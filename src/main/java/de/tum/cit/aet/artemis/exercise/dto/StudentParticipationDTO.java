@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO.ParticipationExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO representing the REST response for a student participation.
@@ -31,7 +32,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * @param presentationScore     the presentation score, if assigned
  * @param testRun               whether this is an exam test run or course practice participation
  * @param type                  the polymorphic participation discriminator
- * @param submissionCount       the transient number of submissions, if calculated
  * @param participantName       the visible participant name, if authorized
  * @param participantIdentifier the visible participant identifier, if authorized
  * @param student               safe public student information, if authorized and initialized
@@ -43,11 +43,13 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
  * @param branch                the programming repository branch, if applicable
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentParticipationDTO(Long id, @Nullable InitializationState initializationState, @Nullable ZonedDateTime initializationDate,
-        @Nullable ZonedDateTime individualDueDate, @Nullable Double presentationScore, boolean testRun, String type, @Nullable Integer submissionCount,
+public record StudentParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable InitializationState initializationState,
+        @Nullable ZonedDateTime initializationDate, @Nullable ZonedDateTime individualDueDate, @Nullable Double presentationScore,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+                "student", "programming" }) String type,
         @Nullable String participantName, @Nullable String participantIdentifier, @Nullable UserPublicInfoDTO student, @Nullable TeamDTO team,
         @Nullable ParticipationExerciseDTO exercise, @Nullable List<ParticipationSubmissionDTO> submissions, @Nullable String repositoryUri, @Nullable String buildPlanId,
-        @Nullable String branch) {
+        @Nullable String branch){
 
     /**
      * The participant as the response reports it: either both DTO and name/identifier, or nothing at all.
@@ -91,7 +93,7 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
     public static StudentParticipationDTO of(StudentParticipationSubmitTargetDTO target, Exercise exercise, @Nullable Participant participant, boolean includeParticipant) {
         ParticipantViewDTO participantView = includeParticipant ? ParticipantViewDTO.of(participant) : ParticipantViewDTO.HIDDEN;
         return new StudentParticipationDTO(target.id(), target.initializationState(), target.initializationDate(), target.individualDueDate(), target.presentationScore(),
-                target.testRun(), StudentParticipation.TYPE, null, participantView.name(), participantView.identifier(), participantView.student(), participantView.team(),
+                target.testRun(), StudentParticipation.TYPE, participantView.name(), participantView.identifier(), participantView.student(), participantView.team(),
                 ParticipationMapper.exercise(exercise), null, null, null, null);
     }
 
@@ -108,6 +110,24 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
         }
         return build(participation, includeStudent ? ParticipantViewDTO.of(initializedParticipant(participation)) : ParticipantViewDTO.HIDDEN,
                 ParticipationMapper.exercise(participation.getExercise()), null);
+    }
+
+    /**
+     * Maps a selected participation without its exercise and submissions.
+     *
+     * @param participation      the selected participation
+     * @param includeParticipant whether the student or team may be reported
+     * @return the participation response
+     */
+    public static StudentParticipationDTO of(ParticipationRowDTO participation, boolean includeParticipant) {
+        UserPublicInfoDTO student = includeParticipant && participation.studentId() != null ? new UserPublicInfoDTO(participation.studentId(), participation.studentLogin(),
+                participation.studentFirstName(), participation.studentLastName(), participation.studentImageUrl()) : null;
+        TeamDTO team = includeParticipant && student == null ? participation.team() : null;
+        String participantName = includeParticipant ? participation.participantName() : null;
+        String participantIdentifier = includeParticipant ? participation.participantIdentifier() : null;
+        return new StudentParticipationDTO(participation.id(), participation.initializationState(), participation.initializationDate(), participation.individualDueDate(),
+                participation.presentationScore(), participation.testRun(), participation.type(), participantName, participantIdentifier, student, team, null, null,
+                participation.repositoryUri(), participation.buildPlanId(), participation.branch());
     }
 
     /**
@@ -206,8 +226,18 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
             branch = programmingParticipation.getBranch();
         }
         return new StudentParticipationDTO(participation.getId(), participation.getInitializationState(), participation.getInitializationDate(),
-                participation.getIndividualDueDate(), participation.getPresentationScore(), participation.isTestRun(), participation.getType(), participation.getSubmissionCount(),
-                participant.name(), participant.identifier(), participant.student(), participant.team(), exercise, submissions, repositoryUri, buildPlanId, branch);
+                participation.getIndividualDueDate(), participation.getPresentationScore(), participation.isTestRun(), participation.getType(), participant.name(),
+                participant.identifier(), participant.student(), participant.team(), exercise, submissions, repositoryUri, buildPlanId, branch);
+    }
+
+    /**
+     * @param newExercise the exercise to report
+     * @param newTeam     the team to report
+     * @return the same participation with the given exercise and team
+     */
+    public StudentParticipationDTO withExerciseAndTeam(@Nullable ParticipationExerciseDTO newExercise, @Nullable TeamDTO newTeam) {
+        return new StudentParticipationDTO(id, initializationState, initializationDate, individualDueDate, presentationScore, testRun, type, participantName, participantIdentifier,
+                student, newTeam, newExercise, submissions, repositoryUri, buildPlanId, branch);
     }
 
     /**
@@ -216,8 +246,8 @@ public record StudentParticipationDTO(Long id, @Nullable InitializationState ini
      * @return an anonymous participation response
      */
     public StudentParticipationDTO withoutParticipantInformation() {
-        return new StudentParticipationDTO(id, initializationState, initializationDate, individualDueDate, presentationScore, testRun, type, submissionCount, null, null, null,
-                null, exercise, submissions, null, null, null);
+        return new StudentParticipationDTO(id, initializationState, initializationDate, individualDueDate, presentationScore, testRun, type, null, null, null, null, exercise,
+                submissions, null, null, null);
     }
 
 }

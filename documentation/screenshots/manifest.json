@@ -271,7 +271,7 @@
             "route": "/course-management/{courseId}/text-exercises/new",
             "viewport": {
                 "width": 1250,
-                "height": 1180
+                "height": 1230
             },
             "waitFor": "[data-testid=editor-mode-switch] button",
             "steps": [
@@ -834,6 +834,19 @@
             ]
         },
         {
+            "id": "quiz-exercise-edit-ended",
+            "image": "instructor/exercises/assets/quiz/edit-ended-quiz.png",
+            "pages": ["instructor/exercises/quiz-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/quiz-exercises/{exercise:Quiz: Sorting and Searching}/edit",
+            "viewport": {
+                "width": 1440,
+                "height": 900
+            },
+            "waitFor": "jhi-quiz-re-evaluate jhi-multiple-choice",
+            "source": ["src/main/webapp/app/quiz/manage/re-evaluate", "src/main/webapp/i18n/en/quizExercise.json"]
+        },
+        {
             "id": "quiz-exercise-details",
             "image": "instructor/exercises/assets/quiz/exercise-details-quiz.png",
             "pages": ["instructor/exercises/quiz-exercise.mdx"],
@@ -1181,13 +1194,12 @@
             "image": "instructor/lectures/assets/lectures/create-text-unit.png",
             "pages": ["instructor/lectures/lectures.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 640
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=text",
+            "viewport": {
+                "width": 1440,
+                "height": 1400
             },
+            "selector": "[data-testid=\"lecture-unit-create-form\"]",
             "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/lectureUnit.json"]
         },
         {
@@ -1195,13 +1207,12 @@
             "image": "instructor/lectures/assets/lectures/create-online-unit.png",
             "pages": ["instructor/lectures/lectures.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/online-units/create",
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 640
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=online",
+            "viewport": {
+                "width": 1440,
+                "height": 1400
             },
+            "selector": "[data-testid=\"lecture-unit-create-form\"]",
             "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/lectureUnit.json"]
         },
         {
@@ -1209,13 +1220,12 @@
             "image": "instructor/lectures/assets/lectures/create-exercise-unit.png",
             "pages": ["instructor/lectures/lectures.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/exercise-units/create",
-            "clip": {
-                "x": 170,
-                "y": 64,
-                "width": 1264,
-                "height": 640
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=exercise",
+            "viewport": {
+                "width": 1440,
+                "height": 1400
             },
+            "selector": "[data-testid=\"lecture-unit-create-form\"]",
             "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/lectureUnit.json"]
         },
         {
@@ -1438,7 +1448,7 @@
             "image": "instructor/analytics/assets/adaptive-learning/competency-link.png",
             "pages": ["instructor/analytics/adaptive-learning.mdx"],
             "user": "instructor",
-            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
+            "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/edit?createUnit=text",
             "waitFor": "text=Linked Competencies",
             "steps": [
                 {

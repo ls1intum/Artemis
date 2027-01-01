@@ -13,7 +13,7 @@ import { StudentExamConductionApi } from 'app/openapi/api/student-exam-conductio
 import type { OwnStudentExam } from 'app/openapi/model/own-student-exam';
 import type { StudentExamForConduction } from 'app/openapi/model/student-exam-for-conduction';
 import type { StudentExamForSummary } from 'app/openapi/model/student-exam-for-summary';
-import { toExamsForOverview, toSidebarExam, toStudentExamDTOs } from 'app/exam/overview/util/generated-exam-participation.util';
+import { toExamsForOverview, toStudentExamDTOs } from 'app/exam/overview/util/generated-exam-participation.util';
 import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
@@ -126,8 +126,8 @@ export class ExamParticipationService {
     ): Observable<StudentExam | undefined> {
         const request =
             purpose === 'instructor-owner'
-                ? this.studentExamConductionApi.getStudentExamForInstructorConduction(courseId, examId, studentExamId)
-                : this.studentExamConductionApi.getStudentExamForConduction(courseId, examId, studentExamId);
+                ? this.studentExamConductionApi.startStudentExamConductionForInstructor(courseId, examId, studentExamId)
+                : this.studentExamConductionApi.startStudentExamConduction(courseId, examId, studentExamId);
         // The request creates the exam session, which records the browser fingerprint, so it has to carry it. The wait is bounded, and there is none when
         // the fingerprint is disabled or already available: a fingerprint that is not available never keeps a student from starting the exam.
         const fingerprint$ = this.browserFingerprintService.isFingerprintPending() ? from(this.browserFingerprintService.ensureFingerprint()) : of(undefined);
@@ -232,7 +232,7 @@ export class ExamParticipationService {
      * @param examId the id of the exam
      */
     public getOwnStudentExam(courseId: number, examId: number): Observable<StudentExam> {
-        return this.examApi.getOwnStudentExam(courseId, examId).pipe(
+        return this.examApi.getOrCreateOwnStudentExam(courseId, examId).pipe(
             map((response) => {
                 const convertedStudentExam = ExamParticipationService.convertStudentExamDateFromServer(ExamParticipationService.toStudentExam(response));
                 this.currentlyLoadedStudentExam.next(convertedStudentExam);
@@ -249,12 +249,8 @@ export class ExamParticipationService {
         return this.examApi.getExamsForCourseOverview(courseId).pipe(map((exams) => toExamsForOverview(exams)));
     }
 
-    public getRealExamSidebarData(courseId: number): Observable<Exam[]> {
-        return this.examApi.getSidebarDataForRealExams(courseId).pipe(map((exams) => exams.map((exam) => toSidebarExam(exam))));
-    }
-
     public loadTestRunWithExercisesForConduction(courseId: number, examId: number, testRunId: number): Observable<StudentExam> {
-        return this.studentExamConductionApi.getTestRunForConduction(courseId, examId, testRunId).pipe(
+        return this.studentExamConductionApi.startTestRunConduction(courseId, examId, testRunId).pipe(
             map((response) => {
                 const convertedStudentExam = ExamParticipationService.convertStudentExamDateFromServer(ExamParticipationService.toStudentExam(response));
                 this.currentlyLoadedStudentExam.next(convertedStudentExam);

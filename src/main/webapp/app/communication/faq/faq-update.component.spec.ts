@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
@@ -11,8 +12,10 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FaqUpdateComponent } from 'app/communication/faq/faq-update.component';
 import { FaqService } from 'app/communication/faq/faq.service';
+import { CourseTitleBarComponent } from 'app/course/shared/course-title-bar/course-title-bar.component';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { Faq } from 'app/communication/shared/entities/faq.model';
+import { FaqApi } from 'app/openapi/api/faq-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
@@ -37,6 +40,8 @@ describe('FaqUpdateComponent', () => {
 
     let alertServiceStub: ReturnType<typeof vi.spyOn>;
     let alertService: AlertService;
+
+    const answerEditor = () => faqUpdateComponentFixture.debugElement.query(By.css('#field_description')).componentInstance as MarkdownEditorMonacoComponent;
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -83,23 +88,9 @@ describe('FaqUpdateComponent', () => {
                     },
                 },
                 MockProvider(FaqService, {
-                    findForManagement: () => {
-                        return of(
-                            new HttpResponse({
-                                body: faq1,
-                                status: 200,
-                            }),
-                        );
-                    },
-                    findAllCategoriesForManagement: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [],
-                                status: 200,
-                            }),
-                        );
-                    },
+                    findForManagement: () => of(faq1),
                 }),
+                MockProvider(FaqApi, { getFaqCategoriesForManagement: () => of([]) }),
 
                 MockProvider(ProfileService, {
                     // The mock must return a boolean to match the service method signature
@@ -127,7 +118,7 @@ describe('FaqUpdateComponent', () => {
 
     it('reloads newly proposed FAQ using management detail', () => {
         const management = vi.spyOn(faqService, 'findForManagement');
-        const student = vi.spyOn(faqService, 'find');
+        const student = vi.spyOn(TestBed.inject(FaqApi), 'getFaq');
         faqUpdateComponent.faq = new Faq();
         faqUpdateComponent['onSaveSuccess'](faq1);
         expect(management).toHaveBeenCalledExactlyOnceWith(faqUpdateComponent.courseId, faq1.id);
@@ -138,17 +129,13 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
         faqUpdateComponent.isAtLeastInstructor.set(true);
         const createSpy = vi.spyOn(faqService, 'create').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {
-                        id: 3,
-                        questionTitle: 'test1',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 3,
+                questionTitle: 'test1',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -162,17 +149,13 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { questionTitle: 'test1' } as Faq;
         faqUpdateComponent.isAtLeastInstructor.set(false);
         const createSpy = vi.spyOn(faqService, 'create').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {
-                        id: 3,
-                        questionTitle: 'test1',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 3,
+                questionTitle: 'test1',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -188,18 +171,14 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { id: 6, questionTitle: 'test1Updated' } as Faq;
 
         const updateSpy = vi.spyOn(faqService, 'update').mockReturnValue(
-            of<HttpResponse<Faq>>(
-                new HttpResponse({
-                    body: {
-                        id: 6,
-                        questionTitle: 'test1Updated',
-                        questionAnswer: 'answer',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 6,
+                questionTitle: 'test1Updated',
+                questionAnswer: 'answer',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -214,18 +193,14 @@ describe('FaqUpdateComponent', () => {
         faqUpdateComponent.faq = { id: 6, questionTitle: 'test1Updated' } as Faq;
 
         const updateSpy = vi.spyOn(faqService, 'update').mockReturnValue(
-            of<HttpResponse<Faq>>(
-                new HttpResponse({
-                    body: {
-                        id: 6,
-                        questionTitle: 'test1Updated',
-                        questionAnswer: 'answer',
-                        course: {
-                            id: 1,
-                        },
-                    } as Faq,
-                }),
-            ),
+            of({
+                id: 6,
+                questionTitle: 'test1Updated',
+                questionAnswer: 'answer',
+                course: {
+                    id: 1,
+                },
+            } as Faq),
         );
 
         faqUpdateComponent.save();
@@ -295,6 +270,16 @@ describe('FaqUpdateComponent', () => {
         titleView.destroy();
     });
 
+    it('should let the title bar render the title before the form is initialized', () => {
+        activatedRoute.parent!.data = of({ course: { id: 1 }, faq: { id: 6 } });
+        // Angular checks the views in the order of their creation, and on the course page the title bar comes first.
+        const titleBarFixture = TestBed.createComponent(CourseTitleBarComponent);
+        TestBed.createComponent(FaqUpdateComponent);
+        titleBarFixture.detectChanges();
+
+        expect(titleBarFixture.nativeElement.querySelector('h5').textContent).toContain('artemisApp.faq.home.editLabel');
+    });
+
     it('should follow the question while the user types', () => {
         faqUpdateComponent.faq = { questionAnswer: 'answer' } as Faq;
         faqUpdateComponent.validate();
@@ -321,13 +306,41 @@ describe('FaqUpdateComponent', () => {
         { faq: { questionTitle: 'test1' }, fields: ['field_description'] },
         { faq: { questionTitle: ' ', questionAnswer: 'test1' }, fields: ['field_title'] },
         { faq: { questionTitle: 'test', questionAnswer: 'test1' }, fields: [] },
-    ])('should name the fields that are missing: $fields', ({ faq, fields }) => {
+        { faq: { questionTitle: 'q'.repeat(2001), questionAnswer: 'test1' }, fields: ['field_title'] },
+        { faq: { questionTitle: 'test', questionAnswer: 'a'.repeat(2001) }, fields: ['field_description'] },
+        { faq: { questionTitle: 'q'.repeat(2000), questionAnswer: 'a'.repeat(2000) }, fields: [] },
+    ])('should name the fields that are missing or too long: $fields', ({ faq, fields }) => {
         faqUpdateComponent.faq = faq as Faq;
         faqUpdateComponent.validate();
         faqUpdateComponentFixture.changeDetectorRef.detectChanges();
 
         expect(faqUpdateComponent.invalidReasons().map((reason) => reason.field?.elementId)).toEqual(fields);
         expect(faqUpdateComponentFixture.nativeElement.querySelector('#save-entity').getAttribute('aria-disabled')).toBe(String(fields.length > 0));
+    });
+
+    it('should show the limit and the error while the user types', () => {
+        const element: HTMLElement = faqUpdateComponentFixture.nativeElement;
+        const input = element.querySelector<HTMLInputElement>('#field_title')!;
+        input.value = 'What?';
+        input.dispatchEvent(new Event('input'));
+        answerEditor().markdownChange.emit('a'.repeat(2001));
+        faqUpdateComponentFixture.changeDetectorRef.detectChanges();
+
+        expect(element.querySelector('[data-testid="faq-question-counter"]')!.textContent.trim()).toBe('5 / 2000');
+        expect(element.querySelector('[data-testid="faq-answer-counter"]')!.textContent.trim()).toBe('2001 / 2000');
+        expect(element.querySelector('#field_description_error')).not.toBeNull();
+    });
+
+    it('should not save when the last characters, which the editor still holds back, exceed the limit', () => {
+        faqUpdateComponent.faq = { questionTitle: 'title', questionAnswer: 'a'.repeat(2000) } as Faq;
+        const create = vi.spyOn(faqService, 'create');
+        const editor = answerEditor();
+        vi.spyOn(editor, 'flushPendingTextChange').mockImplementation(() => editor.markdownChange.emit('a'.repeat(2001)));
+
+        faqUpdateComponent.save();
+
+        expect(create).not.toHaveBeenCalled();
+        expect(faqUpdateComponent.isSaving()).toBe(false);
     });
 
     it('should fail while saving with ErrorResponse', () => {

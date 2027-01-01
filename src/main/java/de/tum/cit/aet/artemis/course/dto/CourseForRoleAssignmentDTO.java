@@ -4,6 +4,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Minimal course information for choosing a course in which an administrator assigns a course role to a user.
  *
@@ -13,5 +15,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param semester  the semester of the course, if any
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CourseForRoleAssignmentDTO(long id, @Nullable String title, @Nullable String shortName, @Nullable String semester) {
+public record CourseForRoleAssignmentDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Nullable String title, @Nullable String shortName,
+        @Nullable String semester) {
 }

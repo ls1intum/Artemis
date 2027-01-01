@@ -4,13 +4,13 @@
 # project root.
 
 catalog:
-  '@analogjs/vite-plugin-angular': 3.2.0
-  '@analogjs/vitest-angular': 3.2.0
+  '@analogjs/vite-plugin-angular': 3.2.1
+  '@analogjs/vitest-angular': 3.2.1
   # Released from angular/components with @angular/cdk, and peers on exactly that cdk version:
   # move both together.
-  '@angular/aria': 22.3.4
+  '@angular/aria': 22.3.6
   '@angular/build': 22.3.2
-  '@angular/cdk': 22.3.4
+  '@angular/cdk': 22.3.6
   '@angular/cli': 22.3.2
   '@angular/common': 22.3.4
   '@angular/compiler': 22.3.4
@@ -36,7 +36,7 @@ catalog:
   postcss: 8.5.35
   rxjs: 7.8.2
   semver: 7.8.6
-  stylelint: 18.2.0
+  stylelint: 18.3.0
   tailwindcss: 4.3.5
   tslib: 2.9.1
   typescript: 6.0.3
@@ -145,7 +145,7 @@ overrides:
   # 0.18.11 was published by accident with breaking changes and is deprecated on npm ("Use 0.19.0 instead"); 0.19.0 is the real
   # release of those changes. They only concern the `strict` option (a glyph missing from the font is reported as
   # `symbolNotInFont`), which the markdown renderer leaves at its default. Do not use 0.18.11.
-  katex: '0.19.1'
+  katex: '0.19.6'
   # Must stay >= 0.2.119: 0.2.118 only fixes CVE-2026-102360, 0.2.119 also fixes CVE-2026-102521. Mend flags 0.2.117, reached through yjs,
   # y-protocols, y-monaco and @tumaet/apollon, none of which declare a patched range of their own yet.
   lib0: '0.2.121'
@@ -155,9 +155,9 @@ overrides:
   # @angular/build pulls less in transitively and accepts ^4.2.0, so pinning the latest 4.x
   # drops the package from the tree entirely instead.
   less: '4.9.1'
-  # Must stay >= 11.0.1, which fixed GHSA-g3hv-75wg-m249 (denial of service through globparts amplification).
+  # Must stay >= 11.0.25, which fixed GHSA-p9q2-3w37-w9wr (superlinear pattern compilation); 11.0.1 fixed GHSA-g3hv-75wg-m249.
   # The 10.x line never got the fix, and every consumer (eslint, typescript-estree) asks for a range that does not reach 11.
-  minimatch: '11.0.19'
+  minimatch: '11.0.31'
   # Reached dev-side via postcss. 6.x is outside postcss's declared range, but the production build and the client tests pass with it
   # (checked 2026-11-14). It must stay on a patched release (GHSA: custom generators can loop indefinitely when size is zero).
   nanoid: '6.0.2'

@@ -20,16 +20,18 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
-import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -50,6 +52,9 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     private static final String TEST_PREFIX = "plagconfigloadprofile";
 
     private static final Pattern PLAGIARISM_DETECTION_CONFIG_TABLE = Pattern.compile("\\bplagiarism_detection_config\\b");
+
+    @Autowired
+    private ExerciseDataRepository exerciseDataRepository;
 
     @Autowired
     private CourseTestRepository courseRepository;
@@ -145,8 +150,8 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     void theFindersThatUsedToFetchTheConfigurationNoLongerReadIt() throws Exception {
         assertThat(readsTheTable(() -> programmingExerciseRepository.findForUpdateByIdElseThrow(programmingExerciseId))).isFalse();
         assertThat(readsTheTable(() -> programmingExerciseRepository.findByIdForImportElseThrow(programmingExerciseId))).isFalse();
-        assertThat(readsTheTable(() -> programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExerciseId))).isFalse();
-        assertThat(readsTheTable(() -> textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(textExerciseId))).isFalse();
+        assertThat(readsTheTable(() -> programmingExerciseRepository.findDetailsById(programmingExerciseId))).isFalse();
+        assertThat(readsTheTable(() -> exerciseDataRepository.findByIdElseThrow(textExerciseId))).isFalse();
         assertThat(readsTheTable(() -> textExerciseRepository.findForVersioningById(textExerciseId))).isFalse();
     }
 
@@ -182,22 +187,18 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     }
 
     @Test
-    void attachingTheConfigurationsOfSeveralExercisesCostsOneQuery() throws Exception {
-        List<Exercise> exercises = List.of(exerciseRepository.findByIdElseThrow(textExerciseId), exerciseRepository.findByIdElseThrow(modelingExerciseId),
-                exerciseRepository.findByIdElseThrow(fileUploadExerciseId), exerciseRepository.findByIdElseThrow(programmingExerciseId));
+    void loadingTheConfigurationsOfSeveralExercisesCostsOneQuery() throws Exception {
+        List<Long> exerciseIds = List.of(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId);
 
-        assertThatDb(() -> {
-            plagiarismDetectionConfigRepository.attachTo(exercises);
-            return exercises;
-        }).hasBeenCalledTimes(1);
+        var configurations = assertThatDb(() -> plagiarismDetectionConfigRepository.loadAllFor(exerciseIds)).hasBeenCalledTimes(1);
 
-        assertThat(exercises).allSatisfy(exercise -> assertThat(exercise.getPlagiarismDetectionConfig()).isNotNull());
-        assertThat(exercises.getFirst().getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(90);
-        assertThat(exercises.getLast().getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(60);
+        assertThat(configurations).containsOnlyKeys(exerciseIds);
+        assertThat(configurations.get(textExerciseId).similarityThreshold()).isEqualTo(90);
+        assertThat(configurations.get(programmingExerciseId).similarityThreshold()).isEqualTo(60);
     }
 
     @Test
-    void theSchedulerQueryFiltersOnTheConfigurationAndLeavesTheSlotsEmptyUntilTheyAreAttached() throws Exception {
+    void theSchedulerQueryFiltersOnTheConfigurationsWhichOneMoreQueryLoads() throws Exception {
         long secondTextExerciseId = withConfig(textExerciseUtilService.createSampleTextExercise(courseRepository.findByIdElseThrow(courseId)), 50).getId();
         // an exercise of another course, as another test class leaves behind in the shared database
         long foreignExerciseId = withConfig(textExerciseUtilService.createSampleTextExercise(courseUtilService.createCourse()), 40).getId();
@@ -213,13 +214,11 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
             List<Long> ownExerciseIds = List.of(textExerciseId, secondTextExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId, examExerciseId);
             // exactly the exercises whose configuration switches the control on are returned, although the query does not fetch it
             assertThat(scheduled).extracting(Exercise::getId).filteredOn(ownExerciseIds::contains).containsExactlyInAnyOrder(textExerciseId, secondTextExerciseId);
-            assertThat(scheduled).allSatisfy(returned -> assertThat(returned.getPlagiarismDetectionConfig()).as("nothing fills the slot by itself").isNull());
 
-            assertThatDb(() -> {
-                plagiarismDetectionConfigRepository.attachTo(scheduled);
-                return scheduled;
-            }).hasBeenCalledTimes(1);
-            assertThat(scheduled).allSatisfy(returned -> assertThat(returned.getPlagiarismDetectionConfig().isContinuousPlagiarismControlEnabled()).isTrue());
+            List<Long> scheduledIds = scheduled.stream().map(Exercise::getId).toList();
+            var configurations = assertThatDb(() -> plagiarismDetectionConfigRepository.loadAllFor(scheduledIds)).hasBeenCalledTimes(1);
+            assertThat(configurations).containsOnlyKeys(scheduledIds);
+            assertThat(configurations.values()).allSatisfy(configuration -> assertThat(configuration.continuousPlagiarismControlEnabled()).isTrue());
         }
         finally {
             // leave nothing behind that a query like the scheduler's would return to the tests that run after this one
@@ -240,34 +239,28 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
 
     @Test
     void updatingTheSettingsKeepsTheSameRow() {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(textExerciseId);
         long idBefore = plagiarismDetectionConfigRepository.findByExerciseId(textExerciseId).orElseThrow().getId();
 
-        PlagiarismDetectionConfig replacement = PlagiarismDetectionConfig.createDefault();
-        replacement.setSimilarityThreshold(55);
-        replacement.setMinimumSize(12);
-        plagiarismDetectionConfigRepository.applyTo(exercise, replacement);
-        plagiarismDetectionConfigRepository.applyTo(exercise, replacement);
+        var replacement = new PlagiarismDetectionConfigDTO(null, false, false, 7, 55, 0, 12);
+        plagiarismDetectionConfigRepository.applyTo(textExerciseId, replacement);
+        plagiarismDetectionConfigRepository.applyTo(textExerciseId, replacement);
 
         List<PlagiarismDetectionConfig> rows = plagiarismDetectionConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
         assertThat(rows).hasSize(1);
         assertThat(rows.getFirst().getId()).as("the permanent row is updated in place, never replaced").isEqualTo(idBefore);
         assertThat(rows.getFirst().getSimilarityThreshold()).isEqualTo(55);
         assertThat(rows.getFirst().getMinimumSize()).isEqualTo(12);
-        assertThat(exercise.getPlagiarismDetectionConfig().getId()).isEqualTo(idBefore);
     }
 
     @Test
     void anUpdateThatCarriesNoConfigurationLeavesTheStoredOneAlone() {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(textExerciseId);
         long idBefore = plagiarismDetectionConfigRepository.findByExerciseId(textExerciseId).orElseThrow().getId();
 
-        var reported = plagiarismDetectionConfigRepository.applyTo(exercise, null);
+        plagiarismDetectionConfigRepository.applyTo(textExerciseId, null);
 
-        assertThat(reported).isNotNull();
-        assertThat(reported.getId()).isEqualTo(idBefore);
-        assertThat(exercise.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(90);
-        assertThat(plagiarismDetectionConfigRepository.findByExerciseId(textExerciseId)).isPresent();
+        var stored = plagiarismDetectionConfigRepository.findByExerciseId(textExerciseId).orElseThrow();
+        assertThat(stored.getId()).isEqualTo(idBefore);
+        assertThat(stored.getSimilarityThreshold()).isEqualTo(90);
     }
 
     @Test
@@ -288,12 +281,14 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
         Exercise exercise = exerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(exerciseRepository.findByIdElseThrow(examExerciseId).getExerciseGroup()));
         assertThat(plagiarismDetectionConfigRepository.findByExerciseId(exercise.getId())).isEmpty();
 
-        var repaired = plagiarismDetectionConfigRepository.applyTo(exercise, null);
+        plagiarismDetectionConfigRepository.applyTo(exercise.getId(), null);
 
-        assertThat(repaired.getId()).isNotNull();
-        PlagiarismDetectionConfig requested = PlagiarismDetectionConfig.createDefault();
-        requested.setSimilarityThreshold(73);
-        var updated = plagiarismDetectionConfigRepository.applyTo(exercise, requested);
+        var repaired = plagiarismDetectionConfigRepository.findByExerciseId(exercise.getId()).orElseThrow();
+        assertThat(repaired.getSimilarityThreshold()).isEqualTo(90);
+
+        plagiarismDetectionConfigRepository.applyTo(exercise.getId(), new PlagiarismDetectionConfigDTO(null, false, false, 7, 73, 0, 50));
+
+        var updated = plagiarismDetectionConfigRepository.findByExerciseId(exercise.getId()).orElseThrow();
         assertThat(updated.getId()).as("the repaired row is updated in place, not replaced").isEqualTo(repaired.getId());
         assertThat(updated.getSimilarityThreshold()).isEqualTo(73);
     }
@@ -301,10 +296,9 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     @Test
     void initializingAnExerciseGivesItTheDefaultsExactlyOnceAndAppliesTheRequestedSettings() {
         Exercise exercise = exerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(exerciseRepository.findByIdElseThrow(examExerciseId).getExerciseGroup()));
-        PlagiarismDetectionConfig requested = PlagiarismDetectionConfig.createDefault();
-        requested.setSimilarityThreshold(42);
+        var requested = new PlagiarismDetectionConfigDTO(null, false, false, 7, 42, 0, 50);
 
-        exerciseConfigurationService.initialize(exercise, null, requested);
+        exerciseConfigurationService.initialize(exercise, new ExerciseSettingsDTO(null, requested, null));
         exerciseConfigurationService.initialize(exercise);
 
         List<PlagiarismDetectionConfig> rows = plagiarismDetectionConfigRepository.findAllByExerciseIdIn(List.of(exercise.getId()));
@@ -313,67 +307,23 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     }
 
     @Test
-    void attachingTheConfigurationOfOnePersistedExerciseReadsItInOneQuery() throws Exception {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(textExerciseId);
-        assertThat(exercise.getPlagiarismDetectionConfig()).as("an exercise read from the database carries no configuration").isNull();
+    void loadingTheConfigurationOfOneExerciseReadsItInOneQuery() throws Exception {
         PlagiarismDetectionConfig stored = plagiarismDetectionConfigRepository.findByExerciseId(textExerciseId).orElseThrow();
 
-        assertThatDb(() -> {
-            plagiarismDetectionConfigRepository.attachTo(exercise);
-            return exercise;
-        }).hasBeenCalledTimes(1);
+        var configuration = assertThatDb(() -> plagiarismDetectionConfigRepository.loadFor(textExerciseId)).hasBeenCalledTimes(1);
 
-        assertThat(exercise.getPlagiarismDetectionConfig()).isNotNull();
-        assertThat(exercise.getPlagiarismDetectionConfig().getId()).isEqualTo(stored.getId());
-        assertThat(exercise.getPlagiarismDetectionConfig().getExerciseId()).isEqualTo(textExerciseId);
-        assertThat(exercise.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(90);
+        assertThat(stored.getExerciseId()).isEqualTo(textExerciseId);
+        assertThat(configuration).isNotNull();
+        assertThat(configuration.id()).isEqualTo(stored.getId());
+        assertThat(configuration.similarityThreshold()).isEqualTo(90);
     }
 
     @Test
-    void attachingTheConfigurationOfAnExerciseThatIsNotPersistedYetReadsNothingAndLeavesTheSlotUntouched() throws Exception {
-        TextExercise unsaved = new TextExercise();
-        PlagiarismDetectionConfig placeholder = PlagiarismDetectionConfig.createDefault();
-        placeholder.setSimilarityThreshold(12);
-        unsaved.setPlagiarismDetectionConfig(placeholder);
-        assertThat(unsaved.getId()).isNull();
-
-        assertThatDb(() -> {
-            plagiarismDetectionConfigRepository.attachTo(unsaved);
-            return unsaved;
-        }).hasBeenCalledTimes(0);
-
-        assertThat(unsaved.getPlagiarismDetectionConfig()).isSameAs(placeholder);
-        assertThat(unsaved.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(12);
-    }
-
-    @Test
-    void attachingTheConfigurationOfAnExerciseWithoutAStoredRowEmptiesTheSlot() {
+    void loadingTheConfigurationOfAnExerciseWithoutAStoredRowReturnsNone() {
         Exercise exercise = exerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(exerciseRepository.findByIdElseThrow(examExerciseId).getExerciseGroup()));
         assertThat(plagiarismDetectionConfigRepository.findByExerciseId(exercise.getId())).isEmpty();
-        exercise.setPlagiarismDetectionConfig(PlagiarismDetectionConfig.createDefault());
 
-        plagiarismDetectionConfigRepository.attachTo(exercise);
-
-        assertThat(exercise.getPlagiarismDetectionConfig()).as("a stale slot must not survive when nothing is stored").isNull();
-    }
-
-    @Test
-    void attachingTheConfigurationReplacesWhatTheSlotCarried() {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(modelingExerciseId);
-        PlagiarismDetectionConfig stale = PlagiarismDetectionConfig.createDefault();
-        stale.setSimilarityThreshold(5);
-        exercise.setPlagiarismDetectionConfig(stale);
-
-        plagiarismDetectionConfigRepository.attachTo(exercise);
-
-        assertThat(exercise.getPlagiarismDetectionConfig()).isNotSameAs(stale);
-        assertThat(exercise.getPlagiarismDetectionConfig().getSimilarityThreshold()).isEqualTo(80);
-        assertThat(exercise.getPlagiarismDetectionConfig().getExerciseId()).isEqualTo(modelingExerciseId);
-    }
-
-    @Test
-    void attachingTheConfigurationOfNoExerciseIsRejected() {
-        assertThatThrownBy(() -> plagiarismDetectionConfigRepository.attachTo((Exercise) null)).isInstanceOf(NullPointerException.class);
+        assertThat(plagiarismDetectionConfigRepository.loadFor(exercise.getId())).isNull();
     }
 
     @Test

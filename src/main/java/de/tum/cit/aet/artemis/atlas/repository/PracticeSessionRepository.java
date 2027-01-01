@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.practice.PracticeSession;
+import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -19,13 +20,13 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface PracticeSessionRepository extends ArtemisJpaRepository<PracticeSession, Long> {
 
     @Query("""
-            SELECT ps
+            SELECT ps.id, ps.course.id, ps.startTime, ps.completedAt, ps.score, ps.maxPoints, ps.completedAt IS NOT NULL
             FROM PracticeSession ps
             WHERE ps.user.id = :userId
                 AND ps.course.id = :courseId
             ORDER BY ps.startTime DESC
             """)
-    List<PracticeSession> findAllByUserIdAndCourseIdOrderByStartTimeDesc(@Param("userId") long userId, @Param("courseId") long courseId);
+    List<PracticeSessionSummaryDTO> findSummariesLatestFirst(@Param("userId") long userId, @Param("courseId") long courseId);
 
     @Query("""
             SELECT ps

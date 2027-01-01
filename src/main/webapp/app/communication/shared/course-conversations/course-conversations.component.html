@@ -56,7 +56,7 @@
                             </div>
                         }
                         <div
-                            class="communication-message-wrap bg-(--module-bg) scrollable-communication-content shrink-0 grow basis-0 rounded-lg"
+                            class="communication-message-wrap bg-(--module-bg) scrollable-communication-content shrink-0 grow basis-0 rounded"
                             [class.is-answer-thread-open]="!!postInThread()"
                         >
                             @if (activeConversation()) {
@@ -107,7 +107,7 @@
         }
     </jhi-loading-indicator-container>
 } @else if (isManagementView() && !isCommunicationEnabled() && course()?.isAtLeastInstructor) {
-    <div class="bg-(--module-bg) scrollable-content rounded-lg p-4">
+    <div class="bg-(--module-bg) scrollable-content rounded p-4">
         <jhi-feature-activation
             [headerTitle]="'artemisApp.communicationDisabled.title'"
             [description]="'artemisApp.communicationDisabled.description'"

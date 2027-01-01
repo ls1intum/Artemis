@@ -12,9 +12,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TutorialGroupDetailDataDTO(@NotNull Long id, @NotNull String title, @NotNull String language, @NotNull Boolean isOnline, @NotNull String tutorName,
+public record TutorialGroupDetailDataDTO(@NotNull Long id, @NotNull String title, @Nullable String language, @NotNull Boolean isOnline, @NotNull String tutorName,
         @NotNull String tutorLogin, @NotNull Long tutorId, @Nullable String tutorImageUrl, @Nullable Integer capacity, @Nullable String campus,
-        @Nullable String additionalInformation, @Nullable Long groupChannelId, @Nullable Long tutorChatId, @NotNull List<TutorialGroupSessionDTO> sessions,
+        @Nullable String additionalInformation, @Nullable Long groupChannelId, @Nullable Long tutorChatId, @Nullable List<TutorialGroupSessionDTO> sessions,
         @Nullable Double averageAttendance, @Nullable Integer attendancePercentage) {
 
     /**

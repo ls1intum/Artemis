@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.LearnerProfileDTO;
 import de.tum.cit.aet.artemis.atlas.repository.LearnerProfileRepository;
 
 @Conditional(AtlasEnabled.class)
@@ -38,6 +39,16 @@ public class LearnerProfileService {
     }
 
     /**
+     * Get the feedback preferences of a user. A user without a profile gets the default values; the profile is only created when the user saves preferences.
+     *
+     * @param userId the user whose preferences are read
+     * @return the stored preferences, or the default ones with the id 0
+     */
+    public LearnerProfileDTO getLearnerProfile(long userId) {
+        return learnerProfileRepository.findDTOByUserId(userId).map(LearnerProfileDTO::withValuesInRange).orElse(LearnerProfileDTO.DEFAULT);
+    }
+
+    /**
      * Get or create a learner profile for a user.
      * <p>
      * Concurrent calls for the same user can both find no profile and both try to create one. The unique constraint on the user lets only one of them
@@ -51,6 +62,11 @@ public class LearnerProfileService {
         if (existingProfile.isPresent()) {
             return existingProfile.get();
         }
+        return createMissingProfile(user);
+    }
+
+    /** The caller already checked profile existence, individually or for the whole roster. */
+    LearnerProfile createMissingProfile(User user) {
         try {
             return createProfile(user);
         }

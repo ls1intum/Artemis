@@ -8,13 +8,10 @@ import dayjs from 'dayjs/esm';
 import { ProgrammingAssessmentRepoExportDialogComponent } from 'app/programming/manage/assess/repo-export/export-dialog/programming-assessment-repo-export-dialog.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ProgrammingAssessmentRepoExportService } from 'app/programming/manage/assess/repo-export/programming-assessment-repo-export.service';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
-import { MockProvider } from 'ng-mocks';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -28,7 +25,6 @@ const createBlobHttpResponse = () => {
 describe('ProgrammingAssessmentRepoExportDialogComponent', () => {
     let comp: ProgrammingAssessmentRepoExportDialogComponent;
     let fixture: ComponentFixture<ProgrammingAssessmentRepoExportDialogComponent>;
-    let exerciseService: ExerciseService;
     let repoExportService: ProgrammingAssessmentRepoExportService;
     let dialogRef: TumAetUiDialogRef;
 
@@ -60,7 +56,6 @@ describe('ProgrammingAssessmentRepoExportDialogComponent', () => {
                 LocalStorageService,
                 { provide: TumAetUiDialogRef, useValue: mockDialogRef },
                 { provide: TumAetUiDialogConfig, useValue: { data: dialogConfigData } },
-                MockProvider(ExerciseService),
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
@@ -71,12 +66,8 @@ describe('ProgrammingAssessmentRepoExportDialogComponent', () => {
                 console.error = () => false;
                 fixture = TestBed.createComponent(ProgrammingAssessmentRepoExportDialogComponent);
                 comp = fixture.componentInstance;
-                exerciseService = TestBed.inject(ExerciseService);
                 repoExportService = TestBed.inject(ProgrammingAssessmentRepoExportService);
                 dialogRef = TestBed.inject(TumAetUiDialogRef);
-
-                // stubs
-                vi.spyOn(exerciseService, 'find').mockReturnValue(of({ body: programmingExercise } as HttpResponse<Exercise>));
             });
     });
 

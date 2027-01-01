@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.exam.dto.conduction;
 
 import java.time.ZonedDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -29,16 +31,23 @@ public record ExamForConductionDTO(long id, String title, String moduleNumber, S
     /**
      * Converts an Exam into an ExamForConductionDTO.
      *
-     * @param exam the exam to convert
+     * @param exam                           the exam to convert
+     * @param athenaFormativeFeedbackEnabled whether Athena formative feedback is enabled in the course of the exam, or null if the response does not report it
      * @return the converted DTO, or null if the exam is null
      */
-    public static ExamForConductionDTO of(Exam exam) {
+    public static ExamForConductionDTO of(Exam exam, @Nullable Boolean athenaFormativeFeedbackEnabled) {
         if (exam == null) {
             return null;
         }
         return new ExamForConductionDTO(exam.getId(), exam.getTitle(), exam.getModuleNumber(), exam.getCourseName(), exam.getExaminer(), exam.getExamMode(),
                 exam.isExamWithAttendanceCheck(), exam.getVisibleDate(), exam.getStartDate(), exam.getEndDate(), exam.getGracePeriod(), exam.getWorkingTime(), exam.getStartText(),
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
-                exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), CourseForStudentExamDTO.of(exam.getCourse()));
+                exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), CourseForStudentExamDTO.of(exam.getCourse(), athenaFormativeFeedbackEnabled));
+    }
+
+    public ExamForConductionDTO withAthenaFormativeFeedbackEnabled(boolean enabled) {
+        return new ExamForConductionDTO(id, title, moduleNumber, courseName, examiner, examMode, examWithAttendanceCheck, visibleDate, startDate, endDate, gracePeriod, workingTime,
+                startText, endText, confirmationStartText, confirmationEndText, examMaxPoints, randomizeExerciseOrder, numberOfExercisesInExam, numberOfCorrectionRoundsInExam,
+                course.withAthenaFormativeFeedbackEnabled(enabled));
     }
 }

@@ -126,17 +126,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
 
     @BeforeEach
     void initRepositories() throws Exception {
-        // Classes sharing this context stop the agent's listener (init() is a no-op until resetInitializedState()) or close
-        // its services: start from empty queues and a live, unpaused agent.
-        distributedDataAccessService.getDistributedBuildJobQueue().clear();
-        distributedDataAccessService.getDistributedProcessingJobs().clear();
-        distributedDataAccessService.getDistributedBuildResultQueue().clear();
-        if (buildAgentConfiguration.getBuildExecutor() == null) {
-            buildAgentConfiguration.openBuildAgentServices();
-        }
-        sharedQueueProcessingService.resetInitializedState();
-        sharedQueueProcessingService.setPauseState(false);
-        sharedQueueProcessingService.init();
+        startIdleBuildAgent();
         studentAssignmentRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, assignmentRepositorySlug);
         commitHash = localVCLocalCITestService.commitFile(studentAssignmentRepository.workingCopyPath(), studentAssignmentRepository.workingCopy());
         studentAssignmentRepository.workingCopy().push().call();
@@ -561,7 +551,7 @@ class LocalCIMultiContainerIntegrationTest extends AbstractProgrammingIntegratio
         // The failed container's logs are preserved for the student, labeled with the container that produced them.
         var buildLogs = buildLogEntryService.getLatestBuildLogs(submission);
         assertThat(buildLogs).isNotEmpty();
-        assertThat(buildLogs).allSatisfy(buildLogEntry -> assertThat(buildLogEntry.getContainerName()).isEqualTo(STUDENT_CONTAINER));
+        assertThat(buildLogs).allSatisfy(buildLogEntry -> assertThat(buildLogEntry.containerName()).isEqualTo(STUDENT_CONTAINER));
     }
 
     // -------------------------------------------------------------------------------------------------

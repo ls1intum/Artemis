@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
+import de.tum.cit.aet.artemis.assessment.dto.ScaCategoryOfResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
@@ -68,20 +69,20 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultNotification;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseGradingStatisticsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO;
-import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTestCaseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.StaticCodeAnalysisCategoryRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
 @Profile(PROFILE_CORE)
@@ -122,6 +123,8 @@ public class ProgrammingExerciseGradingService {
 
     private final SubmissionPolicyService submissionPolicyService;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
     private final BuildLogEntryService buildLogService;
@@ -160,7 +163,7 @@ public class ProgrammingExerciseGradingService {
             MavenCentralRateLimitNotificationService mavenCentralRateLimitNotificationService, FeedbackMessageService feedbackMessageService,
             TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository, TestCasePointsService testCasePointsService,
             ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, FeedbackRepository feedbackRepository, BuildJobRepository buildJobRepository,
-            SubmissionResultRepository submissionResultRepository) {
+            SubmissionResultRepository submissionResultRepository, SubmissionPolicyRepository submissionPolicyRepository) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.continuousIntegrationResultService = continuousIntegrationResultService;
         this.resultRepository = resultRepository;
@@ -172,6 +175,7 @@ public class ProgrammingExerciseGradingService {
         this.groupNotificationService = groupNotificationService;
         this.resultService = resultService;
         this.submissionPolicyService = submissionPolicyService;
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.exerciseDateService = exerciseDateService;
         this.buildLogService = buildLogService;
@@ -224,7 +228,7 @@ public class ProgrammingExerciseGradingService {
             Result newResult = parsed.result();
             var latestSubmission = parsed.submission();
             final boolean buildFailed = parsed.buildFailed();
-            List<BuildLogEntry> failedBuildLogs = null;
+            List<BuildLogLine> failedBuildLogs = null;
 
             if (latestSubmission.isBuildFailed() != buildFailed) {
                 // Written directly. This is one boolean on a row that already exists, and it used to reach the database
@@ -235,17 +239,15 @@ public class ProgrammingExerciseGradingService {
 
             if (buildResult.hasLogs()) {
                 var programmingLanguage = exercise.getProgrammingLanguage();
-                var buildLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
+                var buildLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogLine(logEntry.time(), logEntry.log())).toList();
 
                 if (latestSubmission.isBuildFailed()) {
                     // Check the unfiltered logs (asynchronously, so result processing is not delayed), as the filtering below can remove dependency download errors.
-                    // Pass an immutable snapshot of the log messages, because the entries are truncated and filtered in place below while the async check runs.
-                    var buildLogMessages = buildLogs.stream().map(BuildLogEntry::getLog).toList();
+                    var buildLogMessages = buildLogs.stream().map(BuildLogLine::log).toList();
                     mavenCentralRateLimitNotificationService.notifyInstructorsIfBuildWasRateLimited(exercise.getId(), programmingLanguage, buildLogMessages);
                     buildLogs = buildLogService.removeUnnecessaryLogsForProgrammingLanguage(buildLogs, programmingLanguage);
                     // Keep the logs until the result has been persisted below. Its database id is part of the file name, so multiple failed results of this submission can
-                    // remain available independently. The entries are deliberately not put back onto the submission: they are no longer rows, so attaching them would ask
-                    // the cascade on this association to persist entities that have no submission of their own.
+                    // remain available independently.
                     failedBuildLogs = buildLogs;
                 }
             }
@@ -358,7 +360,7 @@ public class ProgrammingExerciseGradingService {
             Result aggregatedResult = getOrCreateAggregatedResult(submission, exercise, aggregatedResultId);
             // as on the single-container path, only the logs of a failed build are kept
             if (containerFailed && buildResult.hasLogs()) {
-                var containerLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
+                var containerLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogLine(logEntry.time(), logEntry.log())).toList();
                 var buildLogs = buildLogService.removeUnnecessaryLogsForProgrammingLanguage(containerLogs, exercise.getProgrammingLanguage());
                 buildLogService.appendContainerBuildLogs(buildLogs, submission, aggregatedResult, containerName, buildResult.buildRunDate());
             }
@@ -444,21 +446,21 @@ public class ProgrammingExerciseGradingService {
 
     /**
      * Locks the repository under a lock-repository policy and merges the feedback into {@code latestOtherResult} if it is
-     * manual. Must run after {@code calculateScoreForResult}, which sets the submission policy on the exercise instance.
+     * manual.
      *
      * @param participation         the student participation the result belongs to
      * @param processedResult       the scored automatic result
      * @param programmingSubmission the submission the result belongs to
      * @param latestOtherResult     the result to merge the feedback into if it is manual, or null
+     * @param submissionPolicy      the submission policy of the exercise, or null if it has none
      * @return the manual result the feedback was merged into, or empty if the automatic result stands on its own
      */
     private Optional<Result> applyStudentResultPolicies(ProgrammingExerciseParticipation participation, Result processedResult, ProgrammingSubmission programmingSubmission,
-            @Nullable Result latestOtherResult) {
+            @Nullable Result latestOtherResult, @Nullable SubmissionPolicy submissionPolicy) {
         // When a student receives a new result, we want to check whether we need to lock the participation and the
         // repository when a lock repository policy is present. Only lock the repository and the participation if the
         // participation is not for a test run (i.e. for a course exercise practice repository or for an instructor exam
         // test run repository). Student practice exam participations will still be locked by this.
-        SubmissionPolicy submissionPolicy = participation.getProgrammingExerciseElseThrow().getSubmissionPolicy();
         if (submissionPolicy instanceof LockRepositoryPolicy policy && !((ProgrammingExerciseStudentParticipation) participation).isPracticeMode()) {
             submissionPolicyService.handleLockRepositoryPolicy(processedResult, (Participation) participation, policy);
         }
@@ -541,14 +543,15 @@ public class ProgrammingExerciseGradingService {
         if (aggregatedResult.getScore() == null) {
             aggregatedResult.setScore(0D);
         }
-        calculateScoreForResult(aggregatedResult, participation.getProgrammingExercise(), isStudentParticipation);
+        SubmissionPolicy submissionPolicy = findApplicableSubmissionPolicy(participation.getProgrammingExercise(), isStudentParticipation);
+        calculateScoreForResult(aggregatedResult, participation.getProgrammingExercise(), isStudentParticipation, submissionPolicy);
         aggregatedResult.setBuildContainerFailed(!allJobsSucceeded || anyContainerFailedToBuild);
         aggregatedResult.setCompletionDate(completionDate);
 
         if (isStudentParticipation && aggregatedResult.getSubmission() instanceof ProgrammingSubmission programmingSubmission) {
             // The latest manual result: the aggregate of an overlapping build of the same commit can be newer than the assessment.
             Result latestManualResult = resultsOfSubmission.stream().filter(Result::isManual).findFirst().orElse(null);
-            var mergedIntoManualResult = applyStudentResultPolicies(participation, aggregatedResult, programmingSubmission, latestManualResult);
+            var mergedIntoManualResult = applyStudentResultPolicies(participation, aggregatedResult, programmingSubmission, latestManualResult, submissionPolicy);
             if (mergedIntoManualResult.isPresent()) {
                 replaceAggregateWithAssessment(programmingSubmission, aggregatedResult, mergedIntoManualResult.get(), anyContainerFailedToBuild);
                 return mergedIntoManualResult.get();
@@ -740,18 +743,20 @@ public class ProgrammingExerciseGradingService {
      * @return the result after processing and persisting.
      */
     private Result processNewProgrammingExerciseResult(final ProgrammingExerciseParticipation participation, final Result newResult) {
-        ProgrammingExercise programmingExercise = participation.getProgrammingExercise();
+        ProgrammingExercise programmingExercise = participation.getProgrammingExerciseElseThrow();
         boolean isSolutionParticipation = participation instanceof SolutionProgrammingExerciseParticipation;
         boolean isTemplateParticipation = participation instanceof TemplateProgrammingExerciseParticipation;
         boolean isStudentParticipation = !isSolutionParticipation && !isTemplateParticipation;
 
-        Result processedResult = calculateScoreForResult(newResult, programmingExercise, isStudentParticipation);
+        SubmissionPolicy submissionPolicy = findApplicableSubmissionPolicy(programmingExercise, isStudentParticipation);
+        Result processedResult = calculateScoreForResult(newResult, programmingExercise, isStudentParticipation, submissionPolicy);
 
         // Note: This programming submission might already have multiple results, however they do not contain the assessor or the feedback
         var programmingSubmission = (ProgrammingSubmission) processedResult.getSubmission();
 
         if (isStudentParticipation) {
-            var mergedIntoManualResult = applyStudentResultPolicies(participation, processedResult, programmingSubmission, programmingSubmission.getLatestResult());
+            var mergedIntoManualResult = applyStudentResultPolicies(participation, processedResult, programmingSubmission, programmingSubmission.getLatestResult(),
+                    submissionPolicy);
             if (mergedIntoManualResult.isPresent()) {
                 return mergedIntoManualResult.get();
             }
@@ -794,7 +799,7 @@ public class ProgrammingExerciseGradingService {
         Result semiAutomaticResult = latestSemiAutomaticResult;
         newAutomaticResult.getTestCaseFeedbacks().stream().map(feedbackService::copyTestCaseFeedback).forEach(semiAutomaticResult::addTestCaseFeedback);
         newAutomaticResult.getScaFeedbacks().stream().map(feedbackService::copyScaFeedback).forEach(semiAutomaticResult::addScaFeedback);
-        // Insert the copies right away: a synthesized legacy view is addressed by the id of its row, so everything that serializes this result afterwards needs the ids. They
+        // Insert the copies right away: the client addresses this feedback by the id of its row, so everything that sends this result afterwards needs the ids. They
         // are persisted (not merged) because they are new, which means the ids land on these very instances - and their test cases stay the initialized ones copied above,
         // which a merge copy would have replaced with uninitialized proxies.
         insertTypedFeedback(semiAutomaticResult);
@@ -821,9 +826,10 @@ public class ProgrammingExerciseGradingService {
      * @param result                 to modify with new score and added feedbacks (not executed tests)
      * @param exercise               the result belongs to.
      * @param isStudentParticipation boolean flag indicating weather the participation of the result is not a solution/template participation.
+     * @param submissionPolicy       the submission policy to apply, or null for none. A template or solution participation has none.
      * @return Result with updated feedbacks and score
      */
-    public Result calculateScoreForResult(Result result, ProgrammingExercise exercise, boolean isStudentParticipation) {
+    public Result calculateScoreForResult(Result result, ProgrammingExercise exercise, boolean isStudentParticipation, @Nullable SubmissionPolicy submissionPolicy) {
         Set<ProgrammingExerciseTestCase> testCases = testCaseRepository.findByExerciseIdAndActive(exercise.getId(), true);
         var relevantTestCases = testCases;
 
@@ -837,8 +843,19 @@ public class ProgrammingExerciseGradingService {
                     testCases.size(), relevantTestCases.size(), relevantTestCases.stream().map(ProgrammingExerciseTestCase::getTestName).sorted().toList());
         }
 
-        // We only apply submission policies if it is a student participation
-        return calculateScoreForResult(testCases, relevantTestCases, result, exercise, isStudentParticipation);
+        return calculateScoreForResult(testCases, relevantTestCases, result, exercise, submissionPolicy);
+    }
+
+    /**
+     * Reads the submission policy that applies to the results of a participation. Submission policies only apply to student participations.
+     *
+     * @param exercise               the exercise of the participation
+     * @param isStudentParticipation whether it is the participation of a student rather than the template or solution participation
+     * @return the submission policy, or null if there is none to apply
+     */
+    @Nullable
+    private SubmissionPolicy findApplicableSubmissionPolicy(ProgrammingExercise exercise, boolean isStudentParticipation) {
+        return isStudentParticipation ? submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()) : null;
     }
 
     /**
@@ -913,12 +930,13 @@ public class ProgrammingExerciseGradingService {
         final Set<ProgrammingExerciseTestCase> testCases = testCaseRepository.findByExerciseIdAndActive(exercise.getId(), true);
         final Set<ProgrammingExerciseTestCase> testCasesBeforeDueDate = filterTestCasesForStudents(testCases, true);
         final Set<ProgrammingExerciseTestCase> testCasesAfterDueDate = filterTestCasesForStudents(testCases, false);
+        final SubmissionPolicy submissionPolicy = findApplicableSubmissionPolicy(exercise, true);
 
         final Optional<StudentParticipation> withAutomaticResult = studentParticipationRepository.findByIdWithLatestAutomaticResultAndFeedbacks(participation.getId());
         final Optional<Result> updatedAutomaticResult = withAutomaticResult
-                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, true));
+                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, submissionPolicy));
         final Optional<Result> updatedManualResult = studentParticipationRepository.findByIdWithManualResultAndFeedbacks(participation.getId())
-                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, true));
+                .flatMap(studentParticipation -> updateLatestResult(exercise, studentParticipation, testCases, testCasesBeforeDueDate, testCasesAfterDueDate, submissionPolicy));
 
         return Stream.of(updatedAutomaticResult, updatedManualResult).flatMap(Optional::stream).toList();
     }
@@ -934,13 +952,15 @@ public class ProgrammingExerciseGradingService {
     private Stream<Result> updateResults(final ProgrammingExercise exercise, final Set<ProgrammingExerciseTestCase> allTestCases, final List<StudentParticipation> participations) {
         final Set<ProgrammingExerciseTestCase> testCasesBeforeDueDate = filterTestCasesForStudents(allTestCases, true);
         final Set<ProgrammingExerciseTestCase> testCasesAfterDueDate = filterTestCasesForStudents(allTestCases, false);
+        final SubmissionPolicy submissionPolicy = findApplicableSubmissionPolicy(exercise, true);
 
         // Load the typed automatic feedback of every result up front with two queries. Without this each result would load its own (the per-result hydration below then finds
         // the collections initialized and does nothing), which is two queries per participation on an exercise that can have thousands.
         hydrateTypedFeedbackBulk(participations.stream().map(Participation::findLatestFinishedResult).filter(Objects::nonNull).filter(result -> result.getId() != null)
                 .filter(result -> !Hibernate.isInitialized(result.getTestCaseFeedbacks()) || !Hibernate.isInitialized(result.getScaFeedbacks())).toList());
 
-        return participations.stream().map(participation -> updateLatestResult(exercise, participation, allTestCases, testCasesBeforeDueDate, testCasesAfterDueDate, true))
+        return participations.stream()
+                .map(participation -> updateLatestResult(exercise, participation, allTestCases, testCasesBeforeDueDate, testCasesAfterDueDate, submissionPolicy))
                 .flatMap(Optional::stream);
     }
 
@@ -958,8 +978,8 @@ public class ProgrammingExerciseGradingService {
         final Optional<SolutionProgrammingExerciseParticipation> solutionParticipation = solutionProgrammingExerciseParticipationRepository
                 .findWithEagerResultsAndFeedbacksAndSubmissionsByProgrammingExerciseId(exercise.getId());
 
-        final Optional<Result> templateResult = templateParticipation.flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, false));
-        final Optional<Result> solutionResult = solutionParticipation.flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, false));
+        final Optional<Result> templateResult = templateParticipation.flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, null));
+        final Optional<Result> solutionResult = solutionParticipation.flatMap(participation -> updateLatestResult(exercise, participation, testCases, testCases, testCases, null));
 
         return Stream.of(templateResult, solutionResult).flatMap(Optional::stream);
     }
@@ -972,11 +992,11 @@ public class ProgrammingExerciseGradingService {
      * @param allTestCases           of this exercise.
      * @param testCasesBeforeDueDate the test cases that are visible to the student before the due date.
      * @param testCasesAfterDueDate  the test cases that are visible to the student after the due date.
-     * @param applySubmissionPolicy  true, if submission policies should be taken into account when updating the score.
+     * @param submissionPolicy       the submission policy to take into account when updating the score, or null for none.
      * @return the latest result with an updated score, or nothing if the participation had no finished results.
      */
     private Optional<Result> updateLatestResult(ProgrammingExercise exercise, Participation participation, Set<ProgrammingExerciseTestCase> allTestCases,
-            Set<ProgrammingExerciseTestCase> testCasesBeforeDueDate, Set<ProgrammingExerciseTestCase> testCasesAfterDueDate, boolean applySubmissionPolicy) {
+            Set<ProgrammingExerciseTestCase> testCasesBeforeDueDate, Set<ProgrammingExerciseTestCase> testCasesAfterDueDate, @Nullable SubmissionPolicy submissionPolicy) {
         // A running multi-container build's result holds only the feedback of its finished containers. Scoring it would store "not executed" feedback for the
         // others' test cases, which their reports could then no longer replace, so the latest finished result is rescored instead.
         final Result result = participation.findLatestFinishedResult();
@@ -988,7 +1008,7 @@ public class ProgrammingExerciseGradingService {
         boolean isBeforeDueDate = exerciseDateService.isBeforeDueDate(participation);
         final Set<ProgrammingExerciseTestCase> testCasesForCurrentDate = isBeforeDueDate ? testCasesBeforeDueDate : testCasesAfterDueDate;
 
-        calculateScoreForResult(allTestCases, testCasesForCurrentDate, result, exercise, applySubmissionPolicy);
+        calculateScoreForResult(allTestCases, testCasesForCurrentDate, result, exercise, submissionPolicy);
         return Optional.of(result);
     }
 
@@ -1089,28 +1109,20 @@ public class ProgrammingExerciseGradingService {
     /**
      * Calculates the grading for a result and updates the feedbacks
      *
-     * @param testCases             All test cases for the exercise
-     * @param relevantTestCases     Test cases relevant at the current due date depending on visibility and permission
-     * @param result                The result to be updated
-     * @param exercise              The current exercise
-     * @param applySubmissionPolicy true, if submission policies should be taken into account when updating the score.
+     * @param testCases         All test cases for the exercise
+     * @param relevantTestCases Test cases relevant at the current due date depending on visibility and permission
+     * @param result            The result to be updated
+     * @param exercise          The current exercise
+     * @param submissionPolicy  The submission policy to take into account when updating the score, or null for none
      * @return The updated result
      */
     private Result calculateScoreForResult(Set<ProgrammingExerciseTestCase> testCases, Set<ProgrammingExerciseTestCase> relevantTestCases, @NonNull Result result,
-            ProgrammingExercise exercise, boolean applySubmissionPolicy) {
+            ProgrammingExercise exercise, @Nullable SubmissionPolicy submissionPolicy) {
         List<ScaFeedback> staticCodeAnalysisFeedback = new ArrayList<>(result.getScaFeedbacks());
         boolean hasTestCaseFeedback = !result.getTestCaseFeedbacks().isEmpty();
 
         // Remove feedback that is in an invisible SCA category, resolve the Artemis category and penalty
         feedbackCreationService.categorizeScaFeedback(result, staticCodeAnalysisFeedback, exercise);
-
-        if (applySubmissionPolicy) {
-            // Only the policy's own values are read. Loading the exercise again to reach them, which is what this used
-            // to do, fetched the problem statement and the course's code of conduct a second time for every result.
-            SubmissionPolicy submissionPolicy = programmingExerciseRepository.findSubmissionPolicyValuesByExerciseId(exercise.getId())
-                    .map(SubmissionPolicyValuesDTO::toDetachedPolicy).orElse(null);
-            exercise.setSubmissionPolicy(submissionPolicy);
-        }
 
         // Case 1: There are tests and test case feedback, find out which tests were not executed or should only count to the score after the due date.
         if (!relevantTestCases.isEmpty() && hasTestCaseFeedback) {
@@ -1118,14 +1130,14 @@ public class ProgrammingExerciseGradingService {
 
             createFeedbackForNotExecutedTests(result, relevantTestCases);
             boolean hasDuplicateTestCases = createFeedbacksForDuplicateTests(result, exercise);
-            createSubmissionPolicyFeedback(result, exercise);
+            replaceSubmissionPolicyFeedback(result, submissionPolicy);
 
             final Set<ProgrammingExerciseTestCase> successfulTestCases = relevantTestCases.stream().filter(testCase -> testCase.isSuccessful(result)).collect(Collectors.toSet());
 
             var scoreCalculationData = new ScoreCalculationData(exercise, result, testCases, successfulTestCases, staticCodeAnalysisFeedback);
             // The score is always calculated from ALL (except visibility=never) test cases, regardless of the current date!
 
-            updateResultScore(scoreCalculationData, hasDuplicateTestCases, applySubmissionPolicy);
+            updateResultScore(scoreCalculationData, hasDuplicateTestCases, submissionPolicy);
 
             result.setTestCaseCount(relevantTestCases.size());
             result.setPassedTestCaseCount(successfulTestCases.size());
@@ -1172,8 +1184,16 @@ public class ProgrammingExerciseGradingService {
         return testCasePointsService.calculateTestCasePoints(exercise, result);
     }
 
-    private void createSubmissionPolicyFeedback(Result result, ProgrammingExercise exercise) {
-        if (exercise.getSubmissionPolicy() instanceof SubmissionPenaltyPolicy penaltyPolicy) {
+    /**
+     * Replaces the feedback of the submission penalty. A re-evaluation grades a result that already carries it, and the score of an assessed result is the sum of its
+     * feedback, so adding it once more would deduct the penalty again.
+     *
+     * @param result           the result to update
+     * @param submissionPolicy the current submission policy of the exercise, or null for none
+     */
+    private void replaceSubmissionPolicyFeedback(Result result, @Nullable SubmissionPolicy submissionPolicy) {
+        result.getFeedbacks().removeIf(feedback -> feedback.getText() != null && feedback.getText().startsWith(Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER));
+        if (submissionPolicy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
             submissionPolicyService.createFeedbackForPenaltyPolicy(result, penaltyPolicy);
         }
     }
@@ -1264,11 +1284,11 @@ public class ProgrammingExerciseGradingService {
      * Takes weight, bonus multiplier and absolute bonus points into account.
      * All tests in this case do not include ones with visibility=never.
      */
-    private void updateResultScore(ScoreCalculationData scoreCalculationData, boolean hasDuplicateTestCases, boolean applySubmissionPolicy) {
+    private void updateResultScore(ScoreCalculationData scoreCalculationData, boolean hasDuplicateTestCases, @Nullable SubmissionPolicy submissionPolicy) {
         double score = 0D;
 
         if (!hasDuplicateTestCases) {
-            score = calculateScore(scoreCalculationData, applySubmissionPolicy);
+            score = calculateScore(scoreCalculationData, submissionPolicy);
         }
 
         scoreCalculationData.result().setScore(score, scoreCalculationData.exercise().getCourseViaExerciseGroupOrCourseMember());
@@ -1279,10 +1299,10 @@ public class ProgrammingExerciseGradingService {
      *
      * @return the final total score in percent that should be given to the result.
      */
-    private double calculateScore(ScoreCalculationData scoreCalculationData, boolean applySubmissionPolicy) {
+    private double calculateScore(ScoreCalculationData scoreCalculationData, @Nullable SubmissionPolicy submissionPolicy) {
 
         double points = calculateSuccessfulTestPoints(scoreCalculationData);
-        points -= calculateTotalPenalty(scoreCalculationData, applySubmissionPolicy);
+        points -= calculateTotalPenalty(scoreCalculationData, submissionPolicy);
 
         points = Math.max(0, points);
 
@@ -1342,8 +1362,8 @@ public class ProgrammingExerciseGradingService {
      */
     private double calculatePointsForTestCase(final ProgrammingExerciseTestCase testCase, ScoreCalculationData scoreCalculationData) {
         boolean isSolutionParticipation = scoreCalculationData.result() != null && scoreCalculationData.participation() instanceof SolutionProgrammingExerciseParticipation;
-        return testCasePointsService.calculatePointsForTestCase(testCase, scoreCalculationData.testCases(), scoreCalculationData.exercise(), scoreCalculationData.weightSum(),
-                isSolutionParticipation);
+        return testCasePointsService.calculatePointsForTestCase(testCase, scoreCalculationData.testCases(), scoreCalculationData.exercise().getMaxPoints(),
+                scoreCalculationData.weightSum(), isSolutionParticipation);
     }
 
     /**
@@ -1353,15 +1373,15 @@ public class ProgrammingExerciseGradingService {
      *
      * @return a total penalty that should be deducted from the score.
      */
-    private double calculateTotalPenalty(ScoreCalculationData scoreCalculationData, boolean applySubmissionPolicy) {
+    private double calculateTotalPenalty(ScoreCalculationData scoreCalculationData, @Nullable SubmissionPolicy submissionPolicy) {
         double penalty = 0;
         var exercise = scoreCalculationData.exercise();
         int maxStaticCodeAnalysisPenalty = Optional.ofNullable(exercise.getMaxStaticCodeAnalysisPenalty()).orElse(100);
-        if (Boolean.TRUE.equals(exercise.isStaticCodeAnalysisEnabled()) && maxStaticCodeAnalysisPenalty > 0) {
+        if (exercise.isStaticCodeAnalysisEnabled() && maxStaticCodeAnalysisPenalty > 0) {
             penalty += calculateStaticCodeAnalysisPenalty(scoreCalculationData.staticCodeAnalysisFeedback(), exercise);
         }
 
-        if (applySubmissionPolicy && exercise.getSubmissionPolicy() instanceof SubmissionPenaltyPolicy penaltyPolicy) {
+        if (submissionPolicy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
             penalty += submissionPolicyService.calculateSubmissionPenalty(scoreCalculationData.participation(), penaltyPolicy);
         }
 
@@ -1483,9 +1503,8 @@ public class ProgrammingExerciseGradingService {
      * The method performs the following steps:
      * 1. Initializes statistics for the number of passed and failed tests per test case.
      * 2. Initializes statistics for the number of students per amount of detected issues per category.
-     * 3. Fetches the latest automatic results for the exercise along with their feedback.
-     * 4. Processes each result to update test case statistics and detect issues per category.
-     * 5. Merges individual result statistics into overall statistics.
+     * 3. Counts the passed and failed tests per test case in the latest automatic results of the exercise.
+     * 4. Counts the issues per category of each of these results and merges them into the overall statistics.
      *
      * @param exerciseId the ID of the exercise
      * @return a {@link ProgrammingExerciseGradingStatisticsDTO} object containing the compiled grading statistics
@@ -1505,82 +1524,28 @@ public class ProgrammingExerciseGradingService {
             categoryIssuesStudentsMap.put(category.getName(), new HashMap<>());
         }
 
-        final var results = resultRepository.findLatestAutomaticResultsWithEagerFeedbacksForExercise(exerciseId);
-        hydrateTypedFeedbackBulk(results);
-        for (Result result : results) {
-            // Count the number of detected issues per category for the current result
-            final var categoryIssuesMap = categorizeStaticCodeAnalysisIssues(result);
-
-            // Update the statistics for each test case based on the feedback
-            updateTestCaseMapBasedOnResultFeedback(result, testCaseStatsMap);
-
-            // Merge the current result's category issues map into the overall map
-            mergeCategoryIssuesMap(categoryIssuesStudentsMap, categoryIssuesMap);
+        final var resultIds = resultRepository.findLatestAutomaticResultIdsByExerciseId(exerciseId);
+        if (!resultIds.isEmpty()) {
+            for (var count : testCaseFeedbackRepository.countByTestCaseForResults(resultIds)) {
+                testCaseStatsMap.merge(count.testName(), new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats((int) count.passed(), (int) count.failed()), (first,
+                        second) -> new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats(first.numPassed() + second.numPassed(), first.numFailed() + second.numFailed()));
+            }
+            countIssuesPerCategoryAndResult(scaFeedbackRepository.findCategoriesByResultIds(resultIds))
+                    .forEach(categoryIssuesMap -> mergeCategoryIssuesMap(categoryIssuesStudentsMap, categoryIssuesMap));
         }
 
-        return new ProgrammingExerciseGradingStatisticsDTO(results.size(), testCaseStatsMap, categoryIssuesStudentsMap);
+        return new ProgrammingExerciseGradingStatisticsDTO(resultIds.size(), testCaseStatsMap, categoryIssuesStudentsMap);
     }
 
     /**
-     * Categorizes static code analysis issues from a given result.
-     * <p>
-     * This method processes the feedbacks associated with the provided result to identify
-     * and count the occurrences of static code analysis issues for each category. The result
-     * is a map where the key is the category name and the value is the count of issues detected
-     * in that category.
+     * Counts the static code analysis issues of each result by category.
      *
-     * @param result The {@link Result} object containing feedbacks to be analyzed
-     * @return A map where the key is the static code analysis category name and the value is the count of occurrences of issues in that category
+     * @param issues the categories of all issues
+     * @return one map per result with issues. The key is the category name and the value is the number of issues in that category.
      */
-    private static Map<String, Integer> categorizeStaticCodeAnalysisIssues(Result result) {
-        return result.getScaFeedbacks().stream()
-                // Map each SCA feedback row to its (Artemis) static code analysis category name
-                .map(ScaFeedback::getCategory)
-                // Filter out any missing category names to avoid counting them
-                .filter(categoryName -> categoryName != null && !categoryName.isEmpty())
-                // Collect the results into a map where the key is the category name and the value is the count of occurrences
-                .collect(Collectors.toMap(
-                        // The key in the resulting map is the category name
-                        categoryName -> categoryName,
-                        // The initial value for each key is 1, representing the first occurrence
-                        categoryName -> 1,
-                        // If the key already exists, sum the existing value with the new value (i.e., increment the count)
-                        Integer::sum));
-    }
-
-    /**
-     * Updates the test case statistics map based on the feedback from a given result.
-     * <p>
-     * This method processes the feedbacks associated with the provided result to update
-     * the test case statistics map. It counts the number of positive and non-positive feedbacks
-     * for each test case and updates the corresponding entries in the provided test case statistics map.
-     *
-     * @param result           The {@link Result} object containing feedbacks to be analyzed
-     * @param testCaseStatsMap The map of test case names to their respective statistics (passed and failed counts)
-     */
-    private static void updateTestCaseMapBasedOnResultFeedback(Result result, HashMap<String, ProgrammingExerciseGradingStatisticsDTO.TestCaseStats> testCaseStatsMap) {
-        result.getTestCaseFeedbacks().stream()
-                // Only rows with a resolvable test case name and an executed test (positive != null) count
-                .filter(feedback -> feedback.getTestCase() != null && feedback.getTestCase().getTestName() != null && feedback.isPositive() != null)
-                // Collect the rows into a map grouped by test case name, and partitioned by whether the test passed
-                .collect(Collectors.groupingBy(
-                        // Group by the name of the test case associated with the feedback
-                        feedback -> feedback.getTestCase().getTestName(),
-                        // Partition each group into positive and non-positive rows, and count the occurrences
-                        Collectors.partitioningBy(TestCaseFeedback::isPositive, Collectors.counting())
-                // Process each entry in the resulting map
-                )).forEach((testName, partitionedFeedbacks) -> {
-                    // Get the count of positive feedbacks for the test case, defaulting to 0 if none exist
-                    long numPassed = partitionedFeedbacks.getOrDefault(true, 0L);
-                    // Get the count of non-positive feedbacks for the test case, defaulting to 0 if none exist
-                    long numFailed = partitionedFeedbacks.getOrDefault(false, 0L);
-                    // Ensure there is an entry for the test case in the testCaseStatsMap, initializing with zero passed and failed if absent
-                    testCaseStatsMap.putIfAbsent(testName, new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats(0, 0));
-                    // Update the entry for the test case in the testCaseStatsMap, incrementing the passed and failed counts
-                    testCaseStatsMap.computeIfPresent(testName,
-                            // Create a new TestCaseStats object with the updated counts and replace the existing entry
-                            (key, stats) -> new ProgrammingExerciseGradingStatisticsDTO.TestCaseStats(stats.numPassed() + (int) numPassed, stats.numFailed() + (int) numFailed));
-                });
+    private static Collection<Map<String, Integer>> countIssuesPerCategoryAndResult(List<ScaCategoryOfResultDTO> issues) {
+        return issues.stream().filter(issue -> !issue.category().isEmpty())
+                .collect(Collectors.groupingBy(ScaCategoryOfResultDTO::resultId, Collectors.toMap(ScaCategoryOfResultDTO::category, issue -> 1, Integer::sum))).values();
     }
 
     /**

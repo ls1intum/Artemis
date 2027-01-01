@@ -3,11 +3,11 @@
         "hyperion": {
             "generation": {
                 "entry": {
-                    "description": "Generiere aus deiner Beschreibung eine Java-Aufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
+                    "description": "Generiere aus deiner Beschreibung eine Programmieraufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "action": "Generieren"
                 },
                 "brief": {
-                    "header": "Java-Aufgabe generieren",
+                    "header": "Programmieraufgabe generieren",
                     "intro": "KI erstellt aus deiner Beschreibung eine Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "consequences": "Erstellt einen unveröffentlichten Entwurf. Plane etwa {{min}}–{{max}} Minuten ein und prüfe die Aufgabe vor der Veröffentlichung.",
                     "label": "Was sollen Studierende lernen und umsetzen?",
@@ -149,11 +149,47 @@
                     "repairRound": "Prüfrunde {{round}} — {{blocking}} zu beheben, {{advisory}} zu sichten ({{carriedOver}} übernommen, {{drained}} erledigt, {{fresh}} neu)",
                     "checkpoint": "Eine funktionierende Fassung ist gesichert. Selbst wenn der Rest scheitert, bekommst du eine Aufgabe."
                 },
+                "teaching": {
+                    "title": "Lernziele",
+                    "heading": "Was tun Studierende und wie wird es bewertet?",
+                    "hint": "Diese Prüfung bezieht sich auf die in diesem Lauf gespeicherte Version. Prüfe die vorgeschlagenen Zuordnungen selbst. Jeder aufgeführte Test ist gewichtet und für Studierende sichtbar. Die Musterlösung hat ihn bestanden, die Vorlage nicht. Die Ergebnisse erlauben keinen Rückschluss auf den Lernerfolg.",
+                    "unavailable": "Für die geprüfte und gespeicherte Version liegt kein vollständiger Stand vor. Prüfe die Aufgaben, die Vorlage und die Tests im Code-Editor.",
+                    "source": {
+                        "brief": "Zitat aus deiner Beschreibung",
+                        "suggested": "Mögliches Ziel aus deiner Beschreibung",
+                        "task": "Aus der Aufgabe im Entwurf abgeleitet"
+                    },
+                    "level": "Vorgeschlagene Bloom-Stufe",
+                    "task": "Aufgabe mit ähnlichem Wortlaut",
+                    "responsibility": "Verhalten laut Testplan",
+                    "work": "Eigenleistung",
+                    "complete": "Unfertigen Code ergänzen in",
+                    "create": "Typ selbst erstellen wie in der Musterlösung unter",
+                    "assessment": "Bewertete Tests",
+                    "noMatch": "Keine Aufgabe passt zu dieser Formulierung. Prüfe, ob das Ziel anders formuliert wurde, oder ergänze eine passende Aufgabe und einen Test für einen typischen Fehler.",
+                    "noWork": "Die Eigenleistung ließ sich nicht zuordnen. Prüfe, welche Entscheidung oder Implementierung die Vorlage offenlässt.",
+                    "noTests": "Es ließ sich kein sichtbarer, bewerteter Test bestätigen, der mit der Vorlage fehlgeschlagen ist. Prüfe die Testzuordnung und ergänze einen Fall, an dem eine plausible falsche Lösung scheitert.",
+                    "noGoals": "Es ließ sich kein Ziel und keine Aufgabe erkennen. Vergleiche deine ursprüngliche Beschreibung mit der gespeicherten Aufgabenstellung.",
+                    "guidance": {
+                        "REMEMBER": "Lass Studierende die passende Regel vor der Anwendung nennen. Prüfe die Antwort getrennt vom Programmverhalten.",
+                        "UNDERSTAND": "Lass Studierende ein Beispiel in eigenen Worten erklären und prüfe die Begründung separat.",
+                        "APPLY": "Gib die Schnittstelle vor und überlasse die Implementierung den Studierenden. Teste einen Grenzfall und eine typische Eingabe.",
+                        "ANALYZE": "Lass Studierende zwei ähnliche Eingaben vergleichen und die unterschiedlichen Ergebnisse erklären. Teste beide Fälle.",
+                        "EVALUATE": "Lass Studierende die Wahl zwischen Alternativen begründen. Ergänze ein Bewertungskriterium für die Begründung.",
+                        "CREATE": "Lass eine Entwurfsentscheidung offen. Teste das geforderte Verhalten so, dass unterschiedliche gültige Entwürfe möglich sind.",
+                        "unknown": "Wähle eine beobachtbare Handlung und prüfe, ob die Vorlage sie den Studierenden überlässt."
+                    },
+                    "competencies": "Um Kurskompetenzen zu bestätigen, öffne die aktuelle Aufgabe im erweiterten Modus. Verwende die Checkliste in der Aufgabenstellung und prüfe jede vorgeschlagene Verknüpfung vor dem Übernehmen.",
+                    "edit": "Aufgabenformular öffnen"
+                },
                 "artifacts": {
                     "title": "Aufgabenmaterialien",
                     "notSavedHint": "Die Dateiaktivität zeigt den Arbeitsstand dieses Durchlaufs. Das Ergebnis zeigt, ob er gespeichert wurde.",
                     "savedHint": "In der Aufgabe gespeichert. Öffne den Code-Editor, um das Ergebnis zu prüfen und zu bearbeiten.",
                     "loading": "Der aufbewahrte Entwurf wird geladen…",
+                    "draftTitle": "Vorschau",
+                    "draftHint": "Dieser Entwurf hat die Build-Prüfungen bestanden. Die Qualitätsprüfung läuft noch und die endgültige Aufgabe kann sich ändern.",
+                    "draftPartial": "In dieser Vorschau fehlen einzelne Dateien oder Abschnitte.",
                     "specTitle": "Aufgabenentwurf",
                     "specHint": "Dieser Entwurf leitet die Erstellung. Studierende sehen ihn nicht.",
                     "variantSpecTitle": "Variantenentwurf",
@@ -284,8 +320,8 @@
                 "blocker": {
                     "requiresEditor": "Du brauchst Editor-Rechte in diesem Kurs, um die Aufgabe mit KI zu ändern.",
                     "examExercise": "Die KI-Erstellung ganzer Aufgaben ist nur für Kursaufgaben verfügbar.",
-                    "unsupportedLanguage": "KI-Erstellung unterstützt nur Java-Aufgaben.",
-                    "unsupportedProjectType": "Diese Java-Aufgabe verwendet einen Projekttyp, den die KI-Erstellung nicht prüfen kann, etwa Maven-Blackbox-Tests. KI-Erstellung unterstützt Java-Aufgaben mit Gradle oder Maven; der Projekttyp lässt sich nach dem Anlegen nicht ändern, lege dafür eine Gradle- oder Maven-Aufgabe an.",
+                    "unsupportedLanguage": "Die KI unterstützt diese Programmiersprache für diese Aktion nicht.",
+                    "unsupportedProjectType": "Dieser Projekttyp wird nicht unterstützt. Verwende Gradle oder Maven für Java und GCC für C.",
                     "staticCodeAnalysis": "Deaktiviere zuerst die statische Codeanalyse in den Aufgabeneinstellungen. Die KI-Prüfung bildet deren Abzüge nicht ab.",
                     "sequentialTestRuns": "Deaktiviere zuerst sequenzielle Testläufe in den Aufgabeneinstellungen. Die KI-Prüfung führt alle Tests in einem Durchlauf aus.",
                     "auxiliaryRepositories": "Entferne zuerst die zusätzlichen Repositories. KI-Erstellung schreibt nur in Vorlage, Lösung und Tests.",
@@ -295,12 +331,68 @@
                     "consistencyCheckBusy": "Warte, bis die laufende Konsistenzprüfung abgeschlossen ist.",
                     "repositorySetupBusy": "Warte, bis der Repository-Vorgang abgeschlossen ist.",
                     "capabilitiesLoading": "Es wird geprüft, ob eine Variante erstellt werden kann…",
+                    "variantTestsUnsupported": "Varianten benötigen sichtbare Tests mit Namen wie test_total. C und OCaml unterstützen bis zu 64 bewertete Tests.",
                     "variantUnavailable": "Aus dieser Aufgabe kann keine Variante erstellt werden. Prüfe die Aufgabeneinstellungen und versuche es erneut.",
                     "saveBeforeVariant": "Speichere deine Änderungen, bevor du eine Variante erstellst. Die Variante verwendet die gespeicherte Aufgabe.",
                     "capabilitiesUnavailable": "Es wird geprüft, ob diese Aufgabe geändert werden kann. Lade die Seite neu, falls dies anhält.",
                     "harnessUnsupported": "Diese Aufgabe verwendet nicht das aktuelle Ares-2-Testgerüst für Gradle oder Maven. Migriere und prüfe das Testgerüst manuell, bevor du die KI-Erstellung verwendest. Artemis ändert die Sicherheitsrichtlinie der Aufgabe nicht automatisch.",
                     "harnessUnavailable": "Artemis konnte das Testgerüst nicht lesen. Prüfe den Lesezugriff auf das Repository und versuche es erneut. Dieser Fehler erfordert keine Migration des Testgerüsts.",
                     "preparationOnly": "KI-Aufgabenerstellung ist nur während der Vorbereitung verfügbar, bevor Prüfungen oder Testläufe zugewiesen werden."
+                },
+                "interview": {
+                    "ask": "Mit KI präzisieren",
+                    "optional": "Optional · Bis zu drei Fragen mit Antwortvorschlägen",
+                    "title": "Beschreibung präzisieren",
+                    "hint": "Übernimm oder ändere die Vorschläge. Artemis ergänzt deine Beschreibung um die Fragen und Antworten, die du nicht überspringst.",
+                    "loading": "Die KI prüft deine Beschreibung auf offene Fragen…",
+                    "skip": "Überspringen",
+                    "include": "Einbeziehen",
+                    "apply": "Antworten hinzufügen",
+                    "keep": "Original beibehalten",
+                    "empty": "Die KI hat keine offenen Fragen gefunden. Du kannst deine Beschreibung weiter bearbeiten.",
+                    "failed": "Die KI konnte keine Fragen vorschlagen. Du kannst mit deiner Beschreibung fortfahren.",
+                    "tooLong": "Mit diesen Antworten wäre die Beschreibung zu lang. Kürze eine Antwort oder überspringe eine Frage."
+                },
+                "briefSources": {
+                    "source": "Ausgangspunkt für deine Beschreibung wählen",
+                    "use": "In Beschreibung einfügen",
+                    "append": "Zur Beschreibung hinzufügen",
+                    "goals": "Kurskompetenzen",
+                    "select": "Kurskompetenzen auswählen",
+                    "help": "Füge die ausgewählten Lernziele als bearbeitbaren Text hinzu. Die Verknüpfungen im Kurs bleiben unverändert.",
+                    "loading": "Kurskompetenzen werden geladen…",
+                    "empty": "In diesem Kurs gibt es noch keine Kompetenzen.",
+                    "failed": "Die Kompetenzen konnten nicht geladen werden. Du kannst weiterhin eine Beschreibung eingeben oder ein Beispiel auswählen.",
+                    "tooLong": "Damit wäre die Beschreibung zu lang. Kürze sie oder wähle weniger Lernziele aus.",
+                    "objectives": "Die Studierenden sollen folgende Fähigkeiten üben.",
+                    "template": {
+                        "label": "Vorlage mit Leitfragen",
+                        "text": "Meine Studierenden kennen bereits [Vorkenntnisse].\nSie sollen lernen, [beobachtbare Fähigkeit].\nGib [Startcode] vor. Überlasse ihnen [wichtige Entscheidungen].\nLass sie [Aufgabe] unter Beachtung von [Regeln und Grenzen] umsetzen.\nZeige an einem Beispiel, wie [Eingabe] zu [Ausgabe] führt.\nPrüfe mit Tests, ob die Lösung [typischen Fehler] vermeidet."
+                    },
+                    "postage": {
+                        "label": "Einstieg · Paketporto",
+                        "text": "Studierende kennen Vergleiche und sollen eine Preistabelle an den Bereichsgrenzen korrekt umsetzen. Gib die Signatur vor und lasse den Funktionsrumpf offen. Das ganzzahlige Gewicht in Gramm bestimmt das Porto in Cent. Für 1–500 g kostet es 250 Cent, für 501–1000 g 400 Cent und für 1001–2000 g 650 Cent. Wirf für alle anderen Gewichte eine Ausnahme. Zeige, warum 500 und 501 g unterschiedlich viel kosten. Teste beide Seiten jeder Grenze und ungültige Eingaben."
+                    },
+                    "account": {
+                        "label": "Einstieg · Bankkonto",
+                        "text": "Studierende kennen Methoden und Variablen. Sie sollen lernen, den Zustand eines Objekts zu schützen. Gib eine Klasse BankAccount mit Methoden für Einzahlungen, Auszahlungen und die Abfrage des Kontostands vor. Die Studierenden wählen die Speicherung des Guthabens in ganzen Cent. Der Anfangswert ist null. Lehne nicht positive Beträge und Überziehungen ohne Zustandsänderung ab. Zeige eine Buchungsfolge. Teste vollständige Abhebungen, abgelehnte Buchungen und unabhängige Konten."
+                    },
+                    "stations": {
+                        "label": "Fortgeschritten · Wetterstationen",
+                        "text": "Studierende kennen Listen und Schleifen. Sie sollen Messwerte nach Station gruppieren und Mittelwerte mit Nachkommastellen vergleichen. Gib den Datentyp und die Funktionssignatur vor. Überlasse die Auswertung den Studierenden. Gib die Namen aller Stationen mit dem höchsten Mittelwert aufsteigend sortiert und ohne Duplikate zurück. Beachte Groß- und Kleinschreibung. Zähle wiederholte Messungen, erhalte die Eingabe und gib bei leerer Eingabe eine leere Liste zurück. Zeige einen Gleichstand bei unterschiedlichen Gruppengrößen. Teste negative Temperaturen, nahe Mittelwerte und einen Fall, in dem das Maximum zu einem anderen Ergebnis führt."
+                    },
+                    "stack": {
+                        "label": "Fortgeschritten · Generischer Stapel",
+                        "text": "Studierende sollen mit generischen Typen einen Stapel mit begrenzter Kapazität entwickeln. Gib die Operationen push, pop, peek und size vor. Die Studierenden wählen die interne Darstellung. Erlaube positive Kapazitäten und wirf bei Überlauf oder Unterlauf eine Ausnahme. Zeige, dass peek das oberste Element erhält. Teste die Entnahmereihenfolge, die Wiederverwendung nach pop, zwei Elementtypen und den unveränderten Zustand nach Fehlern."
+                    },
+                    "booking": {
+                        "label": "Anspruchsvoll · Raumbuchung",
+                        "text": "Studierende sollen eine Überschneidungsprüfung herleiten und Buchungen unabhängig voneinander verwalten. Gib Operationen für Buchung, Stornierung und freie Minuten je Raum vor. Überlasse die Datenstruktur den Studierenden. Verwende halboffene Intervalle innerhalb eines Tages mit 1440 Minuten. Lehne Überschneidungen ab und storniere nur exakte Buchungen. Zeige, dass [30, 50) und [50, 65) nebeneinander möglich sind, aber [49, 51) kollidiert. Verrate die Formel nicht. Teste enthaltene Intervalle, fehlgeschlagene Stornierungen, freie Minuten und unabhängige Räume."
+                    },
+                    "routes": {
+                        "label": "Anspruchsvoll · Routenplanung",
+                        "text": "Studierende kennen Graphen und Prioritätswarteschlangen. Sie sollen einen Algorithmus für kürzeste Wege in einem gerichteten Verkehrsnetz mit positiven ganzzahligen Fahrzeiten entwerfen. Gib den Graphen und die Funktionssignatur vor. Gesucht sind die minimale Fahrzeit, null bei identischen Endpunkten und ein eindeutiges Ergebnis bei unerreichbaren Haltestellen. Zeige eine indirekte Route, die schneller als eine direkte ist. Überlasse den Algorithmus den Studierenden. Teste Zyklen, getrennte Teilnetze und gleich teure Routen."
+                    }
                 }
             },
             "jobs": {

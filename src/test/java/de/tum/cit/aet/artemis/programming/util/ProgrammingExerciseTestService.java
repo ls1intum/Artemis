@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL;
 import static de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.TEAM;
 import static de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.C;
 import static de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.JAVA;
-import static de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.KOTLIN;
 import static de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.SWIFT;
 import static de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService.BUILD_PLAN_FILE_NAME;
 import static de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService.EXPORTED_EXERCISE_DETAILS_FILE_PREFIX;
@@ -31,7 +30,6 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -45,13 +43,9 @@ import java.util.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
-import org.eclipse.jgit.treewalk.CanonicalTreeParser;
 import org.jspecify.annotations.NonNull;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -71,18 +65,13 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.admin.service.export.CourseExamExportService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.config.StaticCodeAnalysisConfigurer;
-import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
-import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
-import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
@@ -92,7 +81,6 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exam.dto.ExamImportDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamImportResultDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
@@ -111,8 +99,13 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
+import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
@@ -127,6 +120,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
@@ -139,9 +133,13 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyDTO;
+import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
@@ -151,10 +149,7 @@ import de.tum.cit.aet.artemis.programming.repository.StaticCodeAnalysisCategoryR
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.AutomaticProgrammingExerciseCleanupService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
-import de.tum.cit.aet.artemis.programming.service.UriService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
-import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTaskTestRepository;
-import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
@@ -187,10 +182,13 @@ public class ProgrammingExerciseTestService {
     private TeamRepository teamRepository;
 
     @Autowired
-    private UserTestRepository userRepo;
+    private TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
     @Autowired
-    private UserCourseRoleTestRepository userCourseRoleTestRepository;
+    private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
+
+    @Autowired
+    private UserTestRepository userRepo;
 
     @Autowired
     private CourseTestRepository courseRepository;
@@ -220,22 +218,10 @@ public class ProgrammingExerciseTestService {
     private AutomaticProgrammingExerciseCleanupService automaticProgrammingExerciseCleanupService;
 
     @Autowired
-    private CourseExamExportService courseExamExportService;
-
-    @Autowired
     private AuxiliaryRepositoryRepository auxiliaryRepositoryRepository;
 
     @Autowired
     private SubmissionPolicyRepository submissionPolicyRepository;
-
-    @Autowired
-    private ProgrammingExerciseTaskTestRepository programmingExerciseTaskRepository;
-
-    @Autowired
-    private ProgrammingExerciseTestCaseTestRepository programmingExerciseTestCaseRepository;
-
-    @Autowired
-    private UriService uriService;
 
     @Autowired
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseParticipationTestRepository;
@@ -308,6 +294,9 @@ public class ProgrammingExerciseTestService {
 
     /** The build configuration {@link #examExercise} is created with. */
     public ProgrammingExerciseBuildConfig examBuildConfig;
+
+    /** The settings of the requests that create {@link #exercise}: they name its channel. */
+    private static final ExerciseSettingsDTO CHANNEL_SETTINGS = ExerciseSettingsDTO.NONE.withChannelName("testchannel-pe");
 
     public static final int NUMBER_OF_STUDENTS = 5;
 
@@ -482,24 +471,12 @@ public class ProgrammingExerciseTestService {
     }
 
     // TEST
-    public void createProgrammingExercise_sequential_validExercise_created(ProgrammingLanguage programmingLanguage) throws Exception {
-        exercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course, programmingLanguage);
-        buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
-        buildConfig.setSequentialTestRuns(true);
-        exercise.setChannelName("testchannel-pe");
-        setupRepositories(exercise);
-        mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        validateProgrammingExercise(request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED));
-    }
-
-    // TEST
     public void createProgrammingExercise_mode_validExercise_created(ExerciseMode mode) throws Exception {
         exercise.setMode(mode);
-        exercise.setChannelName("testchannel-pe");
+        deleteLocalVcProjectIfPresent(exercise);
         mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        validateProgrammingExercise(request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED));
+        validateProgrammingExercise(request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED));
     }
 
     // TEST
@@ -508,11 +485,11 @@ public class ProgrammingExerciseTestService {
         exercise.setProgrammingLanguage(language);
         exercise.setPackageName(ProgrammingExerciseFactory.generatePackageName(language));
         exercise.setProjectType(programmingLanguageFeature.projectTypes().isEmpty() ? null : programmingLanguageFeature.projectTypes().getFirst());
+        deleteLocalVcProjectIfPresent(exercise);
         mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        exercise.setChannelName("testchannel-pe");
         assertThat(programmingLanguageFeature.packageNameRequired()).isEqualTo(exercise.getPackageName() != null);
-        validateProgrammingExercise(request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED));
+        validateProgrammingExercise(request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED));
     }
 
     /**
@@ -534,10 +511,10 @@ public class ProgrammingExerciseTestService {
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(programmingExercise);
 
-        if (programmingExercise.getTemplateParticipation() == null) {
+        if (programmingExercise.getLoadedTemplateParticipation() == null) {
             programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
         }
-        if (programmingExercise.getSolutionParticipation() == null) {
+        if (programmingExercise.getLoadedSolutionParticipation() == null) {
             programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
         }
 
@@ -572,12 +549,12 @@ public class ProgrammingExerciseTestService {
     // TEST
     public void createProgrammingExercise_validExercise_bonusPointsIsNull() throws Exception {
         exercise.setBonusPoints(null);
+        deleteLocalVcProjectIfPresent(exercise);
         mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        exercise.setChannelName("testchannel-pe");
-        var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class);
-        var savedExercise = programmingExerciseRepository.findById(generatedExercise.getId()).orElseThrow();
-        assertThat(generatedExercise.getBonusPoints()).isZero();
+        var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), ProgrammingExerciseResponseDTO.class);
+        var savedExercise = programmingExerciseRepository.findById(generatedExercise.id()).orElseThrow();
+        assertThat(generatedExercise.bonusPoints()).isZero();
         assertThat(savedExercise.getBonusPoints()).isZero();
     }
 
@@ -595,21 +572,24 @@ public class ProgrammingExerciseTestService {
         }
 
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
-        exercise.setChannelName("testchannel-pe");
+        var submissionPolicy = new LockRepositoryPolicy();
+        submissionPolicy.setSubmissionLimit(5);
+        submissionPolicy.setActive(true);
         var importedExercise = request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.OK);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, submissionPolicy, CHANNEL_SETTINGS), "programmingExercise", file,
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
         assertThat(importedExercise).isNotNull();
-        exerciseUtilService.assertHasPermanentConfigurations(importedExercise.getId());
-        assertThat(importedExercise.getProgrammingLanguage()).isEqualTo(JAVA);
-        assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(importedExercise.getProjectType()).isEqualTo(ProjectType.PLAIN_MAVEN);
+        exerciseUtilService.assertHasPermanentConfigurations(importedExercise.id());
+        assertThat(importedExercise.programmingLanguage()).isEqualTo(JAVA);
+        assertThat(importedExercise.mode()).isEqualTo(ExerciseMode.INDIVIDUAL);
+        assertThat(importedExercise.projectType()).isEqualTo(ProjectType.PLAIN_MAVEN);
         if (scaEnabled) {
-            assertThat(importedExercise.isStaticCodeAnalysisEnabled()).isTrue();
+            assertThat(importedExercise.staticCodeAnalysisEnabled()).isTrue();
         }
         else {
-            assertThat(importedExercise.isStaticCodeAnalysisEnabled()).isFalse();
+            assertThat(importedExercise.staticCodeAnalysisEnabled()).isFalse();
         }
-        var savedExercise = programmingExerciseRepository.findById(importedExercise.getId()).orElseThrow();
+        var savedExercise = programmingExerciseRepository.findById(importedExercise.id()).orElseThrow();
         assertThat(savedExercise).isNotNull();
         assertThat(savedExercise.getProgrammingLanguage()).isEqualTo(JAVA);
         assertThat(savedExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
@@ -620,7 +600,10 @@ public class ProgrammingExerciseTestService {
         else {
             assertThat(savedExercise.isStaticCodeAnalysisEnabled()).isFalse();
         }
-        assertThat(importedExercise.getCourseViaExerciseGroupOrCourseMember()).isEqualTo(course);
+        assertThat(importedExercise.course().id()).isEqualTo(course.getId());
+        var savedPolicy = submissionPolicyRepository.findByProgrammingExerciseId(importedExercise.id());
+        assertThat(savedPolicy).isInstanceOf(LockRepositoryPolicy.class);
+        assertThat(savedPolicy.getSubmissionLimit()).isEqualTo(5);
     }
 
     public void importFromFile_validExercise_isSuccessfullyImported(ProgrammingLanguage language) throws Exception {
@@ -641,9 +624,9 @@ public class ProgrammingExerciseTestService {
         };
 
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
-        exercise.setChannelName("testchannel-pe");
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.OK);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
     }
 
     public void importFromFile_embeddedFiles_embeddedFilesCopied() throws Exception {
@@ -663,10 +646,10 @@ public class ProgrammingExerciseTestService {
 
         Resource resource = new ClassPathResource("test-data/import-from-file/valid-import-embedded-files.zip");
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
-        exercise.setChannelName("testchannel-pe");
 
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.OK);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
         assertThat(FilePathConverter.getMarkdownFilePath()).isDirectoryContaining(path -> embeddedFileName1.equals(path.getFileName().toString()))
                 .isDirectoryContaining(path -> embeddedFileName2.equals(path.getFileName().toString()));
 
@@ -677,10 +660,10 @@ public class ProgrammingExerciseTestService {
         mockDelegate.mockConnectorRequestForImportFromFile(exercise);
         var resource = new ClassPathResource("test-data/import-from-file/import-with-build-plan.zip");
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
-        exercise.setChannelName("testchannel-pe");
         var importedExercise = request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.OK);
-        var buildPlan = buildPlanRepository.findByProgrammingExercises_Id(importedExercise.getId());
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
+        var buildPlan = buildPlanRepository.findByProgrammingExercises_Id(importedExercise.id());
         assertThat(buildPlan).isPresent();
         assertThat(buildPlan.orElseThrow().getBuildPlan()).isEqualTo("my super cool build plan");
 
@@ -691,7 +674,7 @@ public class ProgrammingExerciseTestService {
         Resource resource = new ClassPathResource("test-data/import-from-file/missing-json.zip");
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.BAD_REQUEST);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     public void importFromFile_fileNoZip_badRequest() throws Exception {
@@ -699,14 +682,14 @@ public class ProgrammingExerciseTestService {
         Resource resource = new ClassPathResource("test-data/import-from-file/valid-import.zip");
         var file = new MockMultipartFile("file", "test.txt", "application/zip", resource.getInputStream());
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.BAD_REQUEST);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     public void importFromFile_tutor_forbidden() throws Exception {
         deleteLocalVcProjectIfPresent(exercise);
         var file = new MockMultipartFile("file", "test.zip", "application/zip", new byte[0]);
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.FORBIDDEN);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN);
     }
 
     public void importFromFile_missingRepository_BadRequest() throws Exception {
@@ -714,7 +697,7 @@ public class ProgrammingExerciseTestService {
         Resource resource = new ClassPathResource("test-data/import-from-file/missing-repository.zip");
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.BAD_REQUEST);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     public void importFromFile_exception_DirectoryDeleted() throws Exception {
@@ -727,9 +710,9 @@ public class ProgrammingExerciseTestService {
         Resource resource = new ClassPathResource("test-data/import-from-file/valid-import.zip");
 
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
-        exercise.setChannelName("testchannel-pe");
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.OK);
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
     }
 
     /**
@@ -746,67 +729,20 @@ public class ProgrammingExerciseTestService {
         Resource resource = new ClassPathResource("test-data/import-from-file/valid-import.zip");
 
         var file = new MockMultipartFile("file", "test.zip", "application/zip", resource.getInputStream());
-        exercise.setChannelName("testchannel-pe");
         request.postWithMultipartFile("/api/programming/courses/" + course.getId() + "/programming-exercises/import-from-file",
-                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig), "programmingExercise", file, ProgrammingExercise.class, HttpStatus.INTERNAL_SERVER_ERROR);
-    }
-
-    // TEST
-    public void createProgrammingExercise_validExercise_withStaticCodeAnalysis(ProgrammingLanguage language, ProgrammingLanguageFeature programmingLanguageFeature)
-            throws Exception {
-        exercise.setStaticCodeAnalysisEnabled(true);
-        exercise.setProgrammingLanguage(language);
-        if (programmingLanguageFeature.packageNameRequired() && language != JAVA && language != KOTLIN) {
-            exercise.setPackageName("testPackage");
-        }
-        // Exclude ProjectType FACT as SCA is not supported
-        if (language == C) {
-            exercise.setProjectType(ProjectType.GCC);
-        }
-        else {
-            exercise.setProjectType(programmingLanguageFeature.projectTypes().isEmpty() ? null : programmingLanguageFeature.projectTypes().getFirst());
-        }
-        mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        exercise.setChannelName("testchannel-pe");
-        var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED);
-
-        exercise.setId(generatedExercise.getId());
-        assertThat(exercise).isEqualTo(generatedExercise);
-        var staticCodeAnalysisCategories = staticCodeAnalysisCategoryRepository.findByExerciseId(generatedExercise.getId());
-        var defaultCategories = StaticCodeAnalysisConfigurer.staticCodeAnalysisConfiguration().get(exercise.getProgrammingLanguage()).stream()
-                .map(s -> s.toStaticCodeAnalysisCategory(exercise)).collect(Collectors.toSet());
-        assertThat(staticCodeAnalysisCategories).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id", "exercise").containsExactlyInAnyOrderElementsOf(defaultCategories);
-        StaticCodeAnalysisConfigurer.staticCodeAnalysisConfiguration().get(exercise.getProgrammingLanguage()).forEach(config -> config.categoryMappings().forEach(mapping -> {
-            assertThat(mapping.tool()).isNotNull();
-            assertThat(mapping.category()).isNotNull();
-        }));
+                ImportProgrammingExerciseRequestDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), "programmingExercise", file, ProgrammingExerciseResponseDTO.class,
+                HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     // TEST
     public void createProgrammingExercise_failToCreateProjectInCi() throws Exception {
         deleteLocalVcProjectIfPresent(exercise);
         exercise.setMode(ExerciseMode.INDIVIDUAL);
-        exercise.setChannelName("testchannel-pe");
         mockDelegate.mockConnectorRequestsForSetup(exercise, true, false, false);
         doThrow(new InternalServerErrorException("error")).when(continuousIntegrationService).createBuildPlanForExercise(any(), anyString(), any(), any(), any());
-        var programmingExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.INTERNAL_SERVER_ERROR);
+        var programmingExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup",
+                CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS), ProgrammingExerciseResponseDTO.class, HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(programmingExercise).isNull();
-    }
-
-    // TEST
-    public void createProgrammingExerciseForExam_validExercise_created() throws Exception {
-        setupRepositories(examExercise);
-
-        mockDelegate.mockConnectorRequestsForSetup(examExercise, false, false, false);
-        final var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(examExercise, examBuildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED);
-
-        examExercise.setId(generatedExercise.getId());
-        assertThat(examExercise).isEqualTo(generatedExercise);
-        final Exam loadedExam = examTestRepository.findWithExerciseGroupsAndExercisesById(examExercise.getExam().getId()).orElseThrow();
-        assertThat(loadedExam.getNumberOfExercisesInExam()).isEqualTo(1);
     }
 
     // TEST
@@ -818,8 +754,8 @@ public class ProgrammingExerciseTestService {
         mockDelegate.mockConnectorRequestsForSetup(examExercise, false, false, false);
 
         final var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(examExercise, examBuildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED);
-        var generatedBuildConfig = programmingExerciseUtilService.buildConfigOf(generatedExercise);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        var generatedBuildConfig = programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(generatedExercise.id()).orElseThrow();
         assertThat(generatedBuildConfig.getBuildPlanConfiguration()).isNotBlank();
 
         final var phasesDto = BuildPlanPhasesDTO.fromBuildPlanConfiguration(generatedBuildConfig.getBuildPlanConfiguration());
@@ -834,7 +770,7 @@ public class ProgrammingExerciseTestService {
         mockDelegate.mockConnectorRequestsForSetup(examExercise, false, false, false);
 
         request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(dates.applyTo(examExercise), examBuildConfig),
-                ProgrammingExercise.class, HttpStatus.BAD_REQUEST);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     // TEST
@@ -844,8 +780,8 @@ public class ProgrammingExerciseTestService {
         ZonedDateTime someMoment = ZonedDateTime.of(2000, 6, 15, 0, 0, 0, 0, ZoneId.of("Z"));
         examExercise.setDueDate(someMoment);
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(examExercise, examBuildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(examExercise, examBuildConfig),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     private AuxiliaryRepository addAuxiliaryRepositoryToProgrammingExercise(ProgrammingExercise sourceExercise) {
@@ -868,7 +804,6 @@ public class ProgrammingExerciseTestService {
         // Setup exercises for import
         ProgrammingExercise sourceExercise = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExerciseAndStaticCodeAnalysisCategories(programmingLanguage,
                 userPrefix);
-        sourceExercise.setPlagiarismDetectionConfig(PlagiarismDetectionConfig.createDefault());
         sourceExercise.setStaticCodeAnalysisEnabled(staticCodeAnalysisEnabled);
         sourceExercise = programmingExerciseRepository.save(sourceExercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(sourceExercise);
@@ -882,41 +817,35 @@ public class ProgrammingExerciseTestService {
         }
         // Mock requests
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, recreateBuildPlans, addAuxRepos);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        // Create request parameters
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("recreateBuildPlans", String.valueOf(recreateBuildPlans));
-
         // Import the exercise and load all referenced entities
-        var importResponse = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, params, HttpStatus.OK);
+        var importResponse = postImport(sourceExercise, exerciseToBeImported, recreateBuildPlans, HttpStatus.OK);
 
         // Traced read contract of the import response: the client navigates to the new exercise and renders it from
         // the nested course, so id, title, the discriminator and the nested course identity are needed.
-        assertThat(importResponse.getId()).isNotNull();
-        exerciseUtilService.assertHasPermanentConfigurations(importResponse.getId());
-        assertThat(importResponse.getTitle()).isEqualTo("ImportTitle");
-        assertThat(importResponse.getShortName()).isEqualTo("imported");
-        assertThat(importResponse.getProgrammingLanguage()).isEqualTo(programmingLanguage);
-        assertThat(importResponse.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(targetCourse.getId());
-        assertThat(importResponse.getCourseViaExerciseGroupOrCourseMember().getTitle()).isEqualTo(targetCourse.getTitle());
-        assertThat(importResponse.getCourseViaExerciseGroupOrCourseMember().getShortName()).isEqualTo(targetCourse.getShortName());
+        assertThat(importResponse.id()).isNotNull();
+        exerciseUtilService.assertHasPermanentConfigurations(importResponse.id());
+        assertThat(importResponse.title()).isEqualTo("ImportTitle");
+        assertThat(importResponse.shortName()).isEqualTo("imported");
+        assertThat(importResponse.programmingLanguage()).isEqualTo(programmingLanguage);
+        assertThat(importResponse.course().id()).isEqualTo(targetCourse.getId());
+        assertThat(importResponse.course().title()).isEqualTo(targetCourse.getTitle());
+        assertThat(importResponse.course().shortName()).isEqualTo(targetCourse.getShortName());
 
         if (addAuxRepos) {
             // The auxiliary repositories are rebuilt from the source exercise: assert the rows and their back
             // reference from a fresh query, a parent-side assertion passes while the foreign key column is null.
-            var persistedAuxiliaryRepositories = auxiliaryRepositoryRepository.findByExerciseId(importResponse.getId());
+            var persistedAuxiliaryRepositories = auxiliaryRepositoryRepository.findByExerciseId(importResponse.id());
             assertThat(persistedAuxiliaryRepositories).hasSameSizeAs(auxiliaryRepositoryRepository.findByExerciseId(sourceExercise.getId()));
             assertThat(persistedAuxiliaryRepositories).allSatisfy(auxiliaryRepository -> {
                 assertThat(auxiliaryRepository.getName()).isNotBlank();
-                assertThat(auxiliaryRepository.getExercise().getId()).isEqualTo(importResponse.getId());
+                assertThat(auxiliaryRepository.getExercise().getId()).isEqualTo(importResponse.id());
             });
         }
 
-        var importedExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(importResponse);
+        var importedExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(programmingExerciseRepository.findByIdElseThrow(importResponse.id()));
 
         if (staticCodeAnalysisEnabled) {
             // Assert correct creation of static code analysis categories
@@ -960,17 +889,11 @@ public class ProgrammingExerciseTestService {
 
             // Mock requests
             setupSourceRepositories(sourceExercise);
-            setupRepositories(exerciseToBeImported);
             mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
             setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-            // Create request parameters
-            var params = new LinkedMultiValueMap<String, String>();
-            params.add("recreateBuildPlans", String.valueOf(false));
-
             // Import the exercise and load all referenced entities
-            var importedExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                    ProgrammingExercise.class, params, HttpStatus.OK);
+            var importedExercise = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
 
             // other calls are for repository URI replacements, we only care about build plan URL replacements
             List<String> toBeReplacedURLs = toBeReplacedCaptor.getAllValues().subList(0, 2);
@@ -978,7 +901,7 @@ public class ProgrammingExerciseTestService {
 
             // The build plan access secret is a server-side credential and is not part of the response contract, so it
             // is read back from the database instead of from the response.
-            String importedBuildPlanAccessSecret = programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(importedExercise.getId()).orElseThrow()
+            String importedBuildPlanAccessSecret = programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(importedExercise.id()).orElseThrow()
                     .getBuildPlanAccessSecret();
             assertThat(sourceBuildConfig.getBuildPlanAccessSecret()).isNotEqualTo(importedBuildPlanAccessSecret);
             assertThat(toBeReplacedURLs.getFirst()).contains(sourceBuildConfig.getBuildPlanAccessSecret());
@@ -1000,14 +923,9 @@ public class ProgrammingExerciseTestService {
         // Mock requests
         mockDelegate.mockImportProgrammingExerciseWithFailingEnablePlan(sourceExercise, exerciseToBeImported, true, true);
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        // Create request
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("recreateBuildPlans", "false");
-        request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported, ProgrammingExercise.class,
-                params, HttpStatus.INTERNAL_SERVER_ERROR);
+        postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     // TEST
@@ -1021,14 +939,9 @@ public class ProgrammingExerciseTestService {
         // Mock requests
         mockDelegate.mockImportProgrammingExerciseWithFailingEnablePlan(sourceExercise, exerciseToBeImported, false, false);
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        // Create request
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("recreateBuildPlans", "false");
-        request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported, ProgrammingExercise.class,
-                params, HttpStatus.INTERNAL_SERVER_ERROR);
+        postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     // TEST
@@ -1048,25 +961,25 @@ public class ProgrammingExerciseTestService {
         var teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(1);
         teamAssignmentConfig.setMaxTeamSize(10);
-        exerciseToBeImported.setTeamAssignmentConfig(teamAssignmentConfig);
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        exerciseToBeImported = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, HttpStatus.OK);
-        assertThat(exerciseToBeImported.getMode()).isEqualTo(TEAM);
-        assertThat(exerciseToBeImported.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
-        assertThat(exerciseToBeImported.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(exerciseToBeImported, null)).isEmpty();
+        var settings = new ExerciseSettingsDTO(TeamAssignmentConfigDTO.of(teamAssignmentConfig), plagiarismDetectionConfigRepository.loadFor(sourceExercise.getId()), null);
+        var importedExercise = postImport(sourceExercise, ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null, null, settings), false, HttpStatus.OK);
+        assertThat(importedExercise.mode()).isEqualTo(TEAM);
+        var importedTeamAssignmentConfig = teamAssignmentConfigRepository.findByExerciseId(importedExercise.id()).orElseThrow();
+        assertThat(importedTeamAssignmentConfig.getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
+        assertThat(importedTeamAssignmentConfig.getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.id())).isEmpty();
 
         sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(sourceExercise.getTeamAssignmentConfig()).isNull();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
+        assertThat(teamAssignmentConfigRepository.findByExerciseId(sourceExercise.getId())).as("the source exercise keeps the default team sizes")
+                .hasValueSatisfying(config -> assertThat(config.getMaxTeamSize()).isEqualTo(1));
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).isEmpty();
     }
 
     // TEST
@@ -1080,9 +993,9 @@ public class ProgrammingExerciseTestService {
         var teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(1);
         teamAssignmentConfig.setMaxTeamSize(10);
-        sourceExercise.setTeamAssignmentConfig(teamAssignmentConfig);
         sourceExercise.setCourse(sourceExercise.getCourseViaExerciseGroupOrCourseMember());
         programmingExerciseRepository.save(sourceExercise);
+        exerciseUtilService.saveTeamAssignmentConfig(sourceExercise, teamAssignmentConfig);
         var team = new Team();
         team.setShortName("testImportProgrammingExercise_individual_modeChange");
         teamRepository.save(sourceExercise, team);
@@ -1094,20 +1007,18 @@ public class ProgrammingExerciseTestService {
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        exerciseToBeImported = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
 
-        assertThat(exerciseToBeImported.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(exerciseToBeImported.getTeamAssignmentConfig()).isNull();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(exerciseToBeImported, null)).isEmpty();
+        assertThat(importedExercise.mode()).isEqualTo(ExerciseMode.INDIVIDUAL);
+        assertThat(importedExercise.teamAssignmentConfig()).isNull();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.id())).isEmpty();
 
         sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
         assertThat(sourceExercise.getMode()).isEqualTo(TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).hasSize(1);
     }
 
     // TEST
@@ -1123,16 +1034,11 @@ public class ProgrammingExerciseTestService {
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, true, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        // Create request
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("recreateBuildPlans", "true");
-        exerciseToBeImported = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, params, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, exerciseToBeImported, true, HttpStatus.OK);
 
         // Assertions
-        assertThat(exerciseToBeImported.isStaticCodeAnalysisEnabled()).isTrue();
-        assertThat(exerciseToBeImported.getStaticCodeAnalysisCategories()).isEmpty();
-        assertThat(exerciseToBeImported.getMaxStaticCodeAnalysisPenalty()).isNull();
+        assertThat(importedExercise.staticCodeAnalysisEnabled()).isTrue();
+        assertThat(importedExercise.maxStaticCodeAnalysisPenalty()).isNull();
     }
 
     public void testImportProgrammingExercise_scaChange_activated() throws Exception {
@@ -1149,24 +1055,19 @@ public class ProgrammingExerciseTestService {
         // Mock requests
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, true, false);
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        // Create request
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("recreateBuildPlans", "true");
-        exerciseToBeImported = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, params, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, exerciseToBeImported, true, HttpStatus.OK);
 
         // Assertions
-        var staticCodeAnalysisCategories = staticCodeAnalysisCategoryRepository.findByExerciseId(exerciseToBeImported.getId());
-        assertThat(exerciseToBeImported.isStaticCodeAnalysisEnabled()).isTrue();
+        var staticCodeAnalysisCategories = staticCodeAnalysisCategoryRepository.findByExerciseId(importedExercise.id());
+        assertThat(importedExercise.staticCodeAnalysisEnabled()).isTrue();
         ProgrammingExercise finalSourceExercise = sourceExercise;
         var defaultCategories = StaticCodeAnalysisConfigurer.staticCodeAnalysisConfiguration().get(sourceExercise.getProgrammingLanguage()).stream()
                 .map(s -> s.toStaticCodeAnalysisCategory(finalSourceExercise)).collect(Collectors.toSet());
         assertThat(staticCodeAnalysisCategories).usingRecursiveFieldByFieldElementComparatorOnFields("name", "state", "penalty", "maxPenalty")
                 .containsExactlyInAnyOrderElementsOf(defaultCategories);
-        assertThat(exerciseToBeImported.getMaxStaticCodeAnalysisPenalty()).isEqualTo(80);
+        assertThat(importedExercise.maxStaticCodeAnalysisPenalty()).isEqualTo(80);
     }
 
     public void testImportProgrammingExerciseLockRepositorySubmissionPolicyChange() throws Exception {
@@ -1180,32 +1081,28 @@ public class ProgrammingExerciseTestService {
 
         var submissionPolicy = new LockRepositoryPolicy();
         submissionPolicy.setSubmissionLimit(5);
-        exerciseToBeImported.setSubmissionPolicy(submissionPolicy);
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        exerciseToBeImported = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null, submissionPolicy), false, HttpStatus.OK);
 
-        assertThat(exerciseToBeImported.getSubmissionPolicy().getClass()).isEqualTo(LockRepositoryPolicy.class);
-        assertThat(exerciseToBeImported.getSubmissionPolicy().getSubmissionLimit()).isEqualTo(5);
+        assertThat(importedExercise.submissionPolicy().type()).isEqualTo("lock_repository");
+        assertThat(importedExercise.submissionPolicy().submissionLimit()).isEqualTo(5);
 
         // The request carries a policy without an id and the import saves it once: the new exercise must own exactly
         // one row. A duplicate insert stays invisible to every assertion on the response. The count is scoped to this
         // exercise, because the policy table is shared with every test running in parallel.
-        assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(exerciseToBeImported.getId()))).hasSize(1);
-        var persistedPolicy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseToBeImported.getId());
+        assertThat(submissionPolicyRepository.findAllByProgrammingExerciseIds(Set.of(importedExercise.id()))).hasSize(1);
+        var persistedPolicy = submissionPolicyRepository.findByProgrammingExerciseId(importedExercise.id());
         assertThat(persistedPolicy).isNotNull();
-        assertThat(persistedPolicy.getId()).isEqualTo(exerciseToBeImported.getSubmissionPolicy().getId());
+        assertThat(persistedPolicy.getId()).isEqualTo(importedExercise.submissionPolicy().id());
         assertThat(persistedPolicy.getSubmissionLimit()).isEqualTo(5);
         assertThat(persistedPolicy.isActive()).isTrue();
 
-        sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
-        assertThat(sourceExercise.getSubmissionPolicy()).isNull();
+        assertThat(submissionPolicyRepository.findByProgrammingExerciseId(sourceExercise.getId())).isNull();
     }
 
     public void testImportProgrammingExerciseNoneSubmissionPolicyChange() throws Exception {
@@ -1215,28 +1112,24 @@ public class ProgrammingExerciseTestService {
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(sourceExercise);
         var submissionPolicy = new LockRepositoryPolicy();
         submissionPolicy.setSubmissionLimit(5);
-        submissionPolicy.setProgrammingExercise(sourceExercise);
         submissionPolicy.setActive(true);
         programmingExerciseUtilService.addSubmissionPolicyToExercise(submissionPolicy, sourceExercise);
         sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
 
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportTitle", "imported", sourceExercise,
                 courseUtilService.addEnrolledEmptyCourse(userPrefix));
-        exerciseToBeImported.setSubmissionPolicy(null);
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        exerciseToBeImported = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(), exerciseToBeImported,
-                ProgrammingExercise.class, HttpStatus.OK);
+        var importedExercise = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
 
-        assertThat(exerciseToBeImported.getSubmissionPolicy()).isNull();
+        assertThat(importedExercise.submissionPolicy()).isNull();
+        assertThat(submissionPolicyRepository.findByProgrammingExerciseId(importedExercise.id())).isNull();
 
-        sourceExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(sourceExercise);
-        assertThat(sourceExercise.getSubmissionPolicy()).isNotNull();
+        assertThat(submissionPolicyRepository.findByProgrammingExerciseId(sourceExercise.getId())).isNotNull();
     }
 
     /**
@@ -1272,11 +1165,11 @@ public class ProgrammingExerciseTestService {
         Path targetProjectFolder = localVCBasePath.resolve(exerciseToBeImported.getProjectKey());
         RepositoryExportTestUtil.safeDeleteDirectory(targetProjectFolder);
         // Import the exam
-        targetExam.setChannelName("testchannel-imported");
         // The import response carries only the imported exam's id/title; re-fetch the persisted exam graph to assert it.
-        Long importedExamId = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exam-import", ExamImportDTO.of(targetExam, course.getId()),
-                ExamImportResultDTO.class, HttpStatus.CREATED).exam().id();
-        final Exam received = examTestRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(importedExamId);
+        var importResult = request.postWithResponseBody("/api/exam/courses/" + course.getId() + "/exam-import",
+                ExamFactory.createImportRequest(targetExam, course, "testchannel-imported"), ExamImportResultDTO.class, HttpStatus.CREATED);
+        assertThat(importResult.incompleteExercises()).as("no exercise must be reported as incomplete").isNullOrEmpty();
+        final Exam received = examTestRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(importResult.exam().id());
 
         // Extract the programming exercise from the exam
         Exercise exerciseReceived = received.getExerciseGroups().getFirst().getExercises().stream().findFirst().orElseThrow();
@@ -1303,43 +1196,6 @@ public class ProgrammingExerciseTestService {
     }
 
     // TEST
-    public void createProgrammingExercise_validExercise_structureOracle() throws Exception {
-        mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        exercise.setChannelName("testchannel-pe");
-
-        final var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED);
-        String response = request.putWithResponseBody("/api/programming/programming-exercises/" + generatedExercise.getId() + "/generate-tests", generatedExercise, String.class,
-                HttpStatus.OK);
-        assertThat(response).startsWith("Successfully generated the structure oracle");
-
-        List<RevCommit> testRepoCommits = testRepo.workingCopyCommits();
-        assertThat(testRepoCommits).hasSize(2);
-
-        assertThat(testRepoCommits.getFirst().getFullMessage()).isEqualTo("Update the structure oracle file.");
-        List<DiffEntry> changes = getChanges(testRepo.workingCopy().getRepository(), testRepoCommits.getFirst());
-        assertThat(changes).hasSize(1);
-        assertThat(changes.getFirst().getChangeType()).isEqualTo(DiffEntry.ChangeType.MODIFY);
-        assertThat(changes.getFirst().getOldPath()).endsWith("test.json");
-
-        // Second time leads to a bad request because the file did not change
-        var expectedHeaders = new HashMap<String, String>();
-        expectedHeaders.put("X-artemisApp-alert", "Did not update the oracle because there have not been any changes to it.");
-        request.putWithResponseBody("/api/programming/programming-exercises/" + generatedExercise.getId() + "/generate-tests", generatedExercise, String.class,
-                HttpStatus.BAD_REQUEST, expectedHeaders);
-        assertThat(response).startsWith("Successfully generated the structure oracle");
-    }
-
-    // TEST
-    public void createProgrammingExercise_noTutors_created() throws Exception {
-        mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        exercise.setChannelName("testchannel-pe");
-        final var generatedExercise = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig),
-                ProgrammingExercise.class, HttpStatus.CREATED);
-        validateProgrammingExercise(generatedExercise);
-    }
-
-    // TEST
     public void startProgrammingExercise_correctInitializationState(ExerciseMode exerciseMode) throws Exception {
         setupCourseWithProgrammingExercise(exerciseMode);
         var user = userRepo.findOneByLogin(userPrefix + STUDENT_LOGIN).orElseThrow();
@@ -1349,50 +1205,23 @@ public class ProgrammingExerciseTestService {
         }
         mockDelegate.mockConnectorRequestsForStartParticipation(exercise, participant.getParticipantIdentifier(), participant.getParticipants(), true);
         final var path = "/api/exercise/exercises/" + exercise.getId() + "/participations";
-        final var participation = request.postWithResponseBody(path, null, ProgrammingExerciseStudentParticipation.class, HttpStatus.CREATED);
-        assertThat(participation.getInitializationState()).as("Participation should be initialized").isEqualTo(InitializationState.INITIALIZED);
-    }
-
-    // TEST
-    public void startProgrammingExercise_correctInitializationState() throws Exception {
-        var user = userUtilService.createAndSaveUser("edx_student1");
-        user.setInternal(true);
-        user = userRepo.save(user);
-
-        final Course course = setupCourseWithProgrammingExercise(ExerciseMode.INDIVIDUAL);
-        userUtilService.enrollUserInCourse(user, course, CourseRole.STUDENT);
-        Participant participant = user;
-
-        mockDelegate.mockConnectorRequestsForStartParticipation(exercise, participant.getParticipantIdentifier(), participant.getParticipants(), true);
-
-        final var path = "/api/exercise/exercises/" + exercise.getId() + "/participations";
-        final var participation = request.postWithResponseBody(path, null, ProgrammingExerciseStudentParticipation.class, HttpStatus.CREATED);
-        assertThat(participation.getInitializationState()).as("Participation should be initialized").isEqualTo(InitializationState.INITIALIZED);
-    }
-
-    public void startProgrammingExercise(Boolean offlineIde) throws Exception {
-        exercise.setAllowOnlineEditor(true);
-        exercise.setAllowOfflineIde(offlineIde);
-        exercise = saveWithBuildConfig(exercise);
-        programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-
-        startProgrammingExercise_correctInitializationState(INDIVIDUAL);
+        final var participation = request.postWithResponseBody(path, null, StudentParticipationDTO.class, HttpStatus.CREATED);
+        assertThat(participation.initializationState()).as("Participation should be initialized").isEqualTo(InitializationState.INITIALIZED);
     }
 
     private Course setupCourseWithProgrammingExercise(ExerciseMode exerciseMode) {
         final var course = exercise.getCourseViaExerciseGroupOrCourseMember();
         exercise.setMode(exerciseMode);
         saveWithBuildConfig(exercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         return course;
     }
 
     // TEST
     public void resumeProgrammingExercise_doesNotExist(ExerciseMode exerciseMode) throws Exception {
         setupCourseWithProgrammingExercise(exerciseMode);
-        request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/-1/resume-programming-participation", null,
-                ProgrammingExerciseStudentParticipation.class, HttpStatus.NOT_FOUND);
+        request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/-1/resume-programming-participation", null, StudentParticipationDTO.class,
+                HttpStatus.NOT_FOUND);
     }
 
     // TEST
@@ -1407,40 +1236,17 @@ public class ProgrammingExerciseTestService {
         var participant = participation.getParticipant();
         mockDelegate.mockConnectorRequestsForResumeParticipation(exercise, participant.getParticipantIdentifier(), participant.getParticipants(), true);
 
-        participation = request.putWithResponseBody(
+        var resumedParticipation = request.putWithResponseBody(
                 "/api/exercise/exercises/" + exercise.getId() + "/participations/" + participation.getId() + "/resume-programming-participation", null,
-                ProgrammingExerciseStudentParticipation.class, HttpStatus.OK);
+                StudentParticipationDTO.class, HttpStatus.OK);
 
-        assertThat(participation.getInitializationState()).as("Participation should be initialized").isEqualTo(InitializationState.INITIALIZED);
-        assertThat(participation.getBuildPlanId()).as("Build Plan Id should be set")
-                .isEqualTo(exercise.getProjectKey().toUpperCase(Locale.ROOT) + "-" + participant.getParticipantIdentifier().toUpperCase(Locale.ROOT));
-    }
-
-    // TEST TODO Enable
-    public void resumeProgrammingExerciseByPushingIntoRepo_correctInitializationState(ExerciseMode exerciseMode, Object body) throws Exception {
-        var participation = createStudentParticipationWithSubmission(exerciseMode);
-        var participant = participation.getParticipant();
-
-        mockDelegate.mockConnectorRequestsForResumeParticipation(exercise, participant.getParticipantIdentifier(), participant.getParticipants(), true);
-        mockDelegate.mockNotifyPush(participation);
-
-        // These will be updated when pushing a commit
-        participation.setInitializationState(InitializationState.INACTIVE);
-        participation.setBuildPlanId(null);
-        programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
-
-        // Mock REST Call from the VCS for a new programming submission (happens as part of the webhook after pushing code to git)
-        request.postWithoutLocation("/api/programming/public/programming-submissions/" + participation.getId(), body, HttpStatus.OK, new HttpHeaders());
-
-        // Fetch updated participation and assert
-        ProgrammingExerciseStudentParticipation updatedParticipation = (ProgrammingExerciseStudentParticipation) participationRepository.findByIdElseThrow(participation.getId());
-        assertThat(updatedParticipation.getInitializationState()).as("Participation should be initialized").isEqualTo(InitializationState.INITIALIZED);
-        assertThat(updatedParticipation.getBuildPlanId()).as("Build Plan Id should be set")
+        assertThat(resumedParticipation.initializationState()).as("Participation should be initialized").isEqualTo(InitializationState.INITIALIZED);
+        assertThat(resumedParticipation.buildPlanId()).as("Build Plan Id should be set")
                 .isEqualTo(exercise.getProjectKey().toUpperCase(Locale.ROOT) + "-" + participant.getParticipantIdentifier().toUpperCase(Locale.ROOT));
     }
 
     // TEST
-    public void resumeProgrammingExerciseByTriggeringBuild_correctInitializationState(ExerciseMode exerciseMode, SubmissionType submissionType) throws Exception {
+    public void resumeProgrammingExerciseByTriggeringBuild_correctInitializationState(ExerciseMode exerciseMode) throws Exception {
         var participation = createStudentParticipationWithSubmission(exerciseMode);
         var participant = participation.getParticipant();
 
@@ -1454,8 +1260,7 @@ public class ProgrammingExerciseTestService {
         programmingExerciseStudentParticipationRepository.saveAndFlush(participation);
 
         // Construct trigger-build url and execute request
-        submissionType = submissionType == null ? SubmissionType.MANUAL : submissionType;
-        String url = "/api/programming/programming-submissions/" + participation.getId() + "/trigger-build?submissionType=" + submissionType.name();
+        String url = "/api/programming/programming-submissions/" + participation.getId() + "/trigger-build?submissionType=" + SubmissionType.MANUAL;
         request.postWithoutLocation(url, null, HttpStatus.OK, new HttpHeaders());
 
         // Fetch updated participation and assert
@@ -1465,9 +1270,9 @@ public class ProgrammingExerciseTestService {
                 .isEqualTo(exercise.getProjectKey().toUpperCase(Locale.ROOT) + "-" + participant.getParticipantIdentifier().toUpperCase(Locale.ROOT));
 
         // Trigger the build again and make sure no new submission is created
+        var submissionsAfterFirstTrigger = submissionRepository.findAllByParticipationId(participation.getId());
         request.postWithoutLocation(url, null, HttpStatus.OK, new HttpHeaders());
-        var submissions = submissionRepository.findAllByParticipationId(participation.getId());
-        assertThat(submissions).hasSize(1);
+        assertThat(submissionRepository.findAllByParticipationId(participation.getId())).hasSameElementsAs(submissionsAfterFirstTrigger);
     }
 
     // TEST
@@ -1486,9 +1291,8 @@ public class ProgrammingExerciseTestService {
 
         if (!buildPlanExists) {
             mockDelegate.mockConnectorRequestsForResumeParticipation(exercise, participant.getParticipantIdentifier(), participant.getParticipants(), true);
-            participation = request.putWithResponseBody(
-                    "/api/exercise/exercises/" + exercise.getId() + "/participations/" + participation.getId() + "/resume-programming-participation", null,
-                    ProgrammingExerciseStudentParticipation.class, HttpStatus.OK);
+            request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/" + participation.getId() + "/resume-programming-participation", null,
+                    StudentParticipationDTO.class, HttpStatus.OK);
         }
 
         // Construct trigger-build url and execute request
@@ -1596,23 +1400,11 @@ public class ProgrammingExerciseTestService {
         });
     }
 
-    /**
-     * Attempts to export a student repository and verifies that the file is (or is not) returned.
-     *
-     * @param authorized Whether to expect that the user is authorized.
-     */
-    public void exportStudentRepository(boolean authorized) throws Exception {
-        HttpStatus expectedStatus = authorized ? HttpStatus.OK : HttpStatus.FORBIDDEN;
+    public void exportStudentRepository_forbidden() throws Exception {
         generateProgrammingExerciseForExport();
         var participation = createStudentParticipationWithSubmission(INDIVIDUAL);
         var url = "/api/programming/programming-exercises/" + exercise.getId() + "/export-student-repository?participationId=" + participation.getId();
-        String zip = request.get(url, expectedStatus, String.class);
-        if (expectedStatus.is2xxSuccessful()) {
-            assertThat(zip).isNotNull();
-        }
-        else {
-            assertThat(zip).isNull();
-        }
+        request.get(url, HttpStatus.FORBIDDEN, String.class);
     }
 
     // Test
@@ -1623,7 +1415,7 @@ public class ProgrammingExerciseTestService {
      * @throws Exception if the export fails
      */
     public void exportProgrammingExerciseInstructorMaterial_shouldReturnFileWithBuildplan() throws Exception {
-        exportProgrammingExerciseInstructorMaterial_shouldReturnFile(false, true);
+        exportProgrammingExerciseInstructorMaterial_shouldReturnFile(true, true);
     }
 
     /**
@@ -1714,13 +1506,18 @@ public class ProgrammingExerciseTestService {
         fail("Zip file is not complete after " + maxAttempts + " attempts (final size: " + zipFile.length() + " bytes)");
     }
 
-    public void exportProgrammingExerciseInstructorMaterial_withTeamConfig() throws Exception {
+    public void exportProgrammingExerciseInstructorMaterial_withTeamConfigAndSubmissionPolicy() throws Exception {
         TeamAssignmentConfig teamAssignmentConfig = new TeamAssignmentConfig();
         teamAssignmentConfig.setMinTeamSize(1);
         teamAssignmentConfig.setMaxTeamSize(10);
         exercise.setMode(ExerciseMode.TEAM);
         exercise = saveWithBuildConfig(exercise);
         exerciseUtilService.saveTeamAssignmentConfig(exercise, teamAssignmentConfig);
+        var submissionPolicy = new SubmissionPenaltyPolicy();
+        submissionPolicy.setSubmissionLimit(7);
+        submissionPolicy.setExceedingPenalty(1.5);
+        submissionPolicy.setActive(true);
+        submissionPolicyRepository.createFor(exercise, submissionPolicy);
         programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
 
         var zipFile = exportProgrammingExerciseInstructorMaterial(HttpStatus.OK, false, false, false);
@@ -1734,7 +1531,7 @@ public class ProgrammingExerciseTestService {
         Path extractedZipDir = zipFileTestUtilService.extractZipFileRecursively(zipFile.getAbsolutePath());
 
         try (var files = Files.walk(extractedZipDir)) {
-            // Only test the correctly exported team assignment, other properties are tested above
+            // Only test the settings that are rows of their own, other properties are tested above
             var json = files.filter(Files::isRegularFile).filter(file -> file.getFileName().toString().matches(EXPORTED_EXERCISE_DETAILS_FILE_PREFIX + ".*.json")).findFirst();
             assertThat(json).isPresent();
 
@@ -1744,6 +1541,7 @@ public class ProgrammingExerciseTestService {
             assertThat(exportedExercise.teamAssignmentConfig().id()).isNull();
             assertThat(exportedExercise.teamAssignmentConfig().minTeamSize()).isEqualTo(1);
             assertThat(exportedExercise.teamAssignmentConfig().maxTeamSize()).isEqualTo(10);
+            assertThat(exportedExercise.submissionPolicy()).isEqualTo(new SubmissionPolicyDTO(null, SubmissionPolicyDTO.TYPE_SUBMISSION_PENALTY, 7, 1.5, true));
         }
 
         RepositoryExportTestUtil.safeDeleteDirectory(extractedZipDir);
@@ -1823,19 +1621,11 @@ public class ProgrammingExerciseTestService {
      */
     public File exportProgrammingExerciseInstructorMaterial(HttpStatus expectedStatus, boolean problemStatementNull, boolean saveEmbeddedFiles, boolean shouldIncludeBuildplan)
             throws Exception {
-        var originalProblemStatement = exercise.getProblemStatement();
-        log.info("Original problem statement before export: {}", originalProblemStatement);
         if (problemStatementNull) {
             generateProgrammingExerciseWithProblemStatementNullForExport();
         }
         else {
             generateProgrammingExerciseForExport(saveEmbeddedFiles, shouldIncludeBuildplan);
-            if (originalProblemStatement != null) {
-                log.info("Restoring custom problem statement for exercise {}", exercise.getId());
-                exercise.setProblemStatement(originalProblemStatement);
-                exercise = saveWithBuildConfig(exercise);
-                programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-            }
         }
         return exportProgrammingExerciseInstructorMaterial(expectedStatus);
     }
@@ -1954,8 +1744,8 @@ public class ProgrammingExerciseTestService {
         try {
             var localVcUri = new de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri(repositoryUri);
             Path repoPath = localVcUri.getLocalRepositoryPath(localVCBasePath);
-            assertThat(Files.exists(repoPath)).as("LocalVC %s repository should exist at %s", repoType, repoPath).isTrue();
-            assertThat(Files.exists(repoPath.resolve("HEAD"))).as("LocalVC %s repository should have HEAD file", repoType).isTrue();
+            assertThat(repoPath).as("LocalVC %s repository should exist at %s", repoType, repoPath).exists();
+            assertThat(repoPath.resolve("HEAD")).as("LocalVC %s repository should have HEAD file", repoType).exists();
         }
         catch (Exception e) {
             fail("Failed to verify %s repository URI %s: %s", repoType, repositoryUri, e.getMessage());
@@ -1967,8 +1757,7 @@ public class ProgrammingExerciseTestService {
         // Use saveAndFlush to ensure data is committed before the HTTP request
         exercise = saveWithBuildConfig(exercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         exercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(exercise.getId()).orElseThrow();
 
         // Explicitly set the repository URIs to match where setupRepositories created the bare repos.
@@ -2015,8 +1804,7 @@ public class ProgrammingExerciseTestService {
         if (shouldIncludeBuildPlan) {
             buildPlanRepository.setBuildPlanForExercise("my build plan", exercise);
         }
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         exercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(exercise.getId()).orElseThrow();
 
         // Explicitly set the repository URIs to match where setupRepositories created the bare repos.
@@ -2053,8 +1841,7 @@ public class ProgrammingExerciseTestService {
         // Create a programming exercise with solution, template, tests participation and build config
         exercise = saveWithBuildConfig(exercise);
         programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        exercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
         exercise.setProblemStatement("Lorem Ipsum");
         programmingExerciseUtilService.addTestCasesToProgrammingExercise(exercise);
 
@@ -2085,61 +1872,6 @@ public class ProgrammingExerciseTestService {
                     .anyMatch((filename) -> filename.toString().matches(EXPORTED_EXERCISE_DETAILS_FILE_PREFIX + ".*.json"))
                     .anyMatch((filename) -> filename.toString().matches(".*student1"));
         }
-    }
-
-    // TEST - Validates that course export continues gracefully when one participation repo is missing/corrupted
-    public void testExportCourseCannotExportSingleParticipationMissingRepo() throws Exception {
-        createCourseWithProgrammingExerciseAndParticipationWithFiles();
-        testExportCourseWithFaultyParticipationCannotGetOrCheckoutRepository();
-    }
-
-    private void testExportCourseWithFaultyParticipationCannotGetOrCheckoutRepository() throws IOException, GitAPIException {
-        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, userPrefix + "student2");
-
-        // Delete the LocalVC bare repository to trigger real checkout failure (instead of mocking)
-        // This tests that the export service gracefully handles missing/broken repos and continues with others
-        RepositoryExportTestUtil.deleteStudentBareRepo(participation.getProgrammingExercise(), userPrefix + "student2", localVCBasePath);
-
-        course = courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(course.getId());
-        List<String> errors = new ArrayList<>();
-        var optionalExportedCourse = courseExamExportService.exportCourseForArchive(course, courseArchivesDirPath, errors, Map.of());
-        assertThat(optionalExportedCourse).isPresent();
-
-        // Extract the archive
-        Path archivePath = optionalExportedCourse.get();
-        Path extractedArchiveDir = zipFileTestUtilService.extractZipFileRecursively(archivePath.toString());
-
-        // Check that the dummy files we created exist in the archive
-        try (var files = Files.walk(extractedArchiveDir)) {
-            var filenames = files.filter(Files::isRegularFile).map(Path::getFileName).toList();
-            assertThat(filenames).contains(Path.of("Template.java"), Path.of("Solution.java"), Path.of("Tests.java"), Path.of("HelloWorld.java"));
-        }
-
-        RepositoryExportTestUtil.safeDeleteDirectory(extractedArchiveDir);
-        FileUtils.delete(archivePath.toFile());
-    }
-
-    private void createCourseWithProgrammingExerciseAndParticipationWithFiles() throws GitAPIException, IOException {
-        course.setEndDate(ZonedDateTime.now().minusMinutes(4));
-        course.setCourseArchivePath(null);
-        course.setExercises(Set.of(exercise));
-        course = courseRepository.save(course);
-
-        // Create a programming exercise with solution, template, and tests participations
-        exercise = saveWithBuildConfig(exercise);
-        programmingExerciseUtilService.saveBuildConfigIfMissing(exercise);
-        exercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        exercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
-        programmingExerciseUtilService.addTestCasesToProgrammingExercise(exercise);
-
-        // Add student participation
-        exercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(exercise.getId()).orElseThrow();
-        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, userPrefix + STUDENT_LOGIN);
-
-        createAndCommitDummyFileInLocalRepository(studentRepo, "HelloWorld.java");
-        createAndCommitDummyFileInLocalRepository(exerciseRepo, "Template.java");
-        createAndCommitDummyFileInLocalRepository(solutionRepo, "Solution.java");
-        createAndCommitDummyFileInLocalRepository(testRepo, "Tests.java");
     }
 
     public List<StudentExam> prepareStudentExamsForConduction(String testPrefix, ZonedDateTime examVisibleDate, ZonedDateTime examStartDate, ZonedDateTime examEndDate,
@@ -2324,58 +2056,6 @@ public class ProgrammingExerciseTestService {
     }
 
     // TEST
-    public void repositoryAccessIsAdded_whenStudentIsAddedToTeam() throws Exception {
-        setupTeamExercise();
-
-        // Create a team with students
-        Set<User> students = new HashSet<>(userRepo.findAllByUserPrefix(userPrefix + "student"));
-        Team team = new Team().name("Team 1").shortName(userPrefix + TEAM_SHORT_NAME).exercise(exercise).students(students);
-        team = teamRepository.save(exercise, team);
-
-        assertThat(team.getStudents()).as("Students were correctly added to team").hasSize(NUMBER_OF_STUDENTS).hasSameSizeAs(students);
-
-        mockDelegate.mockConnectorRequestsForStartParticipation(exercise, team.getParticipantIdentifier(), team.getStudents(), true);
-
-        // Add a new student to the team
-        User newStudent = userUtilService.generateAndSaveActivatedUsers(userPrefix + "new-student", Set.of(new Authority(Role.STUDENT.getAuthority())), 1).getFirst();
-        newStudent = userRepo.save(newStudent);
-        userUtilService.enrollUserInCourse(newStudent, course, CourseRole.STUDENT);
-        team.addStudents(newStudent);
-
-        // Start participation with original team
-        participationService.startExercise(exercise, team, false);
-
-        // Update team with new student after participation has already started
-        Team serverTeam = request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/teams/" + team.getId(), team, Team.class, HttpStatus.OK);
-        assertThat(serverTeam.getStudents()).as("Team students were updated correctly").hasSize(NUMBER_OF_STUDENTS + 1); // new student was added
-    }
-
-    // TEST
-    public void repositoryAccessIsRemoved_whenStudentIsRemovedFromTeam() throws Exception {
-        setupTeamExercise();
-
-        // Create a team with students
-        Set<User> students = new HashSet<>(userRepo.findAllByUserPrefix(userPrefix + "student"));
-        Team team = new Team().name("Team 1").shortName(userPrefix + TEAM_SHORT_NAME).exercise(exercise).students(students);
-        team = teamRepository.save(exercise, team);
-
-        assertThat(team.getStudents()).as("Students were correctly added to team").hasSize(NUMBER_OF_STUDENTS).hasSameSizeAs(students);
-
-        mockDelegate.mockConnectorRequestsForStartParticipation(exercise, team.getParticipantIdentifier(), team.getStudents(), true);
-
-        // Remove the first student from the team
-        User firstStudent = students.iterator().next();
-        team.removeStudents(firstStudent);
-
-        // Start participation with original team
-        participationService.startExercise(exercise, team, false);
-
-        // Update team with removed student
-        Team serverTeam = request.putWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/teams/" + team.getId(), team, Team.class, HttpStatus.OK);
-        assertThat(serverTeam.getStudents()).as("Team students were updated correctly").hasSize(NUMBER_OF_STUDENTS - 1); // first student was removed
-    }
-
-    // TEST
     public void copyRepository_testNotCreatedError() throws Exception {
         Team team = setupTeamForBadRequestForStartExercise();
         deleteTeamRepository(team);
@@ -2480,8 +2160,7 @@ public class ProgrammingExerciseTestService {
     private void setupTeamExercise() {
         exercise.setMode(TEAM);
         exercise = saveWithBuildConfig(exercise);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(exercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(exercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(exercise);
     }
 
     // TEST
@@ -2624,41 +2303,19 @@ public class ProgrammingExerciseTestService {
         automaticProgrammingExerciseCleanupService.cleanupGitWorkingCopiesOnArtemisServer();
     }
 
-    private void validateProgrammingExercise(ProgrammingExercise generatedExercise) {
-        exercise.setId(generatedExercise.getId());
-        exerciseUtilService.assertHasPermanentConfigurations(generatedExercise.getId());
-        exercise.setTemplateParticipation(generatedExercise.getTemplateParticipation());
-        exercise.setSolutionParticipation(generatedExercise.getSolutionParticipation());
-        assertThat(exercise).isEqualTo(generatedExercise);
-        var templateSubmissions = submissionRepository.findAllByParticipationId(exercise.getTemplateParticipation().getId());
+    private void validateProgrammingExercise(ProgrammingExerciseResponseDTO generatedExercise) {
+        exerciseUtilService.assertHasPermanentConfigurations(generatedExercise.id());
+        var templateSubmissions = submissionRepository.findAllByParticipationId(generatedExercise.templateParticipation().id());
         assertThat(templateSubmissions).hasSize(1);
         Optional<ProgrammingSubmission> templateSubmission = programmingSubmissionRepository.findById(templateSubmissions.getFirst().getId());
-        assertThat(templateSubmission.isPresent()).isTrue();
+        assertThat(templateSubmission).isPresent();
         assertThat(templateSubmission.get().getType()).isEqualTo(SubmissionType.INSTRUCTOR);
-        var solutionSubmissions = submissionRepository.findAllByParticipationId(exercise.getSolutionParticipation().getId());
+        var solutionSubmissions = submissionRepository.findAllByParticipationId(generatedExercise.solutionParticipation().id());
         assertThat(solutionSubmissions).hasSize(1);
         Optional<ProgrammingSubmission> solutionSubmission = programmingSubmissionRepository.findById(solutionSubmissions.getFirst().getId());
-        assertThat(solutionSubmission.isPresent()).isTrue();
+        assertThat(solutionSubmission).isPresent();
         assertThat(solutionSubmission.get().getType()).isEqualTo(SubmissionType.INSTRUCTOR);
-        assertThat(programmingExerciseRepository.findById(exercise.getId())).isPresent();
-    }
-
-    private List<DiffEntry> getChanges(Repository repository, RevCommit commit) throws Exception {
-        try (ObjectReader reader = repository.newObjectReader()) {
-            CanonicalTreeParser oldTreeIter = new CanonicalTreeParser();
-            oldTreeIter.reset(reader, commit.getParents()[0].getTree());
-            CanonicalTreeParser newTreeIter = new CanonicalTreeParser();
-            newTreeIter.reset(reader, commit.getTree());
-
-            // finally get the list of changed files
-            try (Git git = new Git(repository)) {
-                List<DiffEntry> diffs = git.diff().setNewTree(newTreeIter).setOldTree(oldTreeIter).call();
-                for (DiffEntry entry : diffs) {
-                    log.debug("Entry: {}", entry.toString());
-                }
-                return diffs;
-            }
-        }
+        assertThat(programmingExerciseRepository.findById(generatedExercise.id())).isPresent();
     }
 
     // TEST
@@ -2669,20 +2326,17 @@ public class ProgrammingExerciseTestService {
         ProgrammingExercise sourceExercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course1, false);
         ProgrammingExercise exerciseToBeImported = ProgrammingExerciseFactory.generateToBeImportedProgrammingExercise("ImportTitle", "Imported", sourceExercise, course2);
 
-        exerciseToBeImported.setExampleSolutionPublicationDate(sourceExercise.getDueDate().plusDays(1));
+        exerciseToBeImported.setExampleSolutionPublicationDate(sourceExercise.getBuildAndTestStudentSubmissionsAfterDueDate().plusDays(1));
 
         // Mock requests
         setupSourceRepositories(sourceExercise);
-        setupRepositories(exerciseToBeImported);
         mockDelegate.mockConnectorRequestsForImport(sourceExercise, exerciseToBeImported, false, false);
         setupMocksForConsistencyChecksOnImport(sourceExercise);
 
-        ProgrammingExercise newProgrammingExercise = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId(),
-                exerciseToBeImported, ProgrammingExercise.class, HttpStatus.OK);
-        assertThat(newProgrammingExercise.getExampleSolutionPublicationDate()).as("programming example solution publication date was correctly set to null in the response")
-                .isNull();
+        var newProgrammingExercise = postImport(sourceExercise, exerciseToBeImported, false, HttpStatus.OK);
+        assertThat(newProgrammingExercise.exampleSolutionPublicationDate()).as("programming example solution publication date was correctly set to null in the response").isNull();
 
-        ProgrammingExercise newProgrammingExerciseFromDatabase = programmingExerciseRepository.findById(newProgrammingExercise.getId()).orElseThrow();
+        ProgrammingExercise newProgrammingExerciseFromDatabase = programmingExerciseRepository.findById(newProgrammingExercise.id()).orElseThrow();
         assertThat(newProgrammingExerciseFromDatabase.getExampleSolutionPublicationDate())
                 .as("programming example solution publication date was correctly set to null in the database").isNull();
     }
@@ -2699,14 +2353,14 @@ public class ProgrammingExerciseTestService {
 
         mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         exercise.setReleaseDate(baseTime.plusHours(3));
         exercise.setDueDate(null);
         exercise.setExampleSolutionPublicationDate(baseTime.plusHours(2));
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         exercise.setIncludedInOverallScore(IncludedInOverallScore.NOT_INCLUDED);
@@ -2714,12 +2368,12 @@ public class ProgrammingExerciseTestService {
         exercise.setDueDate(baseTime.plusHours(3));
         exercise.setExampleSolutionPublicationDate(baseTime.plusHours(2));
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         exercise.setExampleSolutionPublicationDate(exercise.getDueDate());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         exercise.setReleaseDate(baseTime.plusHours(1));
@@ -2727,12 +2381,12 @@ public class ProgrammingExerciseTestService {
         exercise.setAssessmentDueDate(baseTime.plusHours(4));
         exercise.setExampleSolutionPublicationDate(baseTime.plusHours(3));
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         exercise.setExampleSolutionPublicationDate(exercise.getAssessmentDueDate());
 
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -2746,46 +2400,43 @@ public class ProgrammingExerciseTestService {
         exercise.setDueDate(baseTime.plusHours(2));
         var exampleSolutionPublicationDate = baseTime.plusHours(4);
         exercise.setExampleSolutionPublicationDate(exampleSolutionPublicationDate);
-        exercise.setChannelName("testchannel-pe");
+        deleteLocalVcProjectIfPresent(exercise);
         mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
 
-        var result = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.CREATED);
-        assertThat(result.getExampleSolutionPublicationDate()).isCloseTo(exampleSolutionPublicationDate, within(1, ChronoUnit.MILLIS));
+        var result = request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, CHANNEL_SETTINGS),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.CREATED);
+        assertThat(result.exampleSolutionPublicationDate()).isCloseTo(exampleSolutionPublicationDate, within(1, ChronoUnit.MILLIS));
     }
 
     // TEST
     public void createProgrammingExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
-        exercise.setChannelName("test-programming-channel");
-
         var config = new PlagiarismDetectionConfig();
         config.setSimilarityThreshold(-1); // invalid: below 0
         config.setMinimumScore(50);
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        exercise.setPlagiarismDetectionConfig(config);
 
         mockDelegate.mockConnectorRequestsForSetup(exercise, false, false, false);
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, settingsWith(config)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test invalid minimumScore
         config.setSimilarityThreshold(50);
         config.setMinimumScore(101); // invalid: above 100
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, settingsWith(config)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test invalid minimumSize
         config.setMinimumScore(50);
         config.setMinimumSize(-1); // invalid: negative
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, settingsWith(config)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
         // Test invalid response period
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(32); // invalid: above 31
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(exercise, buildConfig, null, settingsWith(config)),
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     // TEST
@@ -2799,18 +2450,21 @@ public class ProgrammingExerciseTestService {
         config.setMinimumScore(50);
         config.setMinimumSize(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(7);
-        exercise.setPlagiarismDetectionConfig(config);
 
         request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(exercise, programmingExerciseUtilService.buildConfigOf(exercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(exercise, programmingExerciseUtilService.buildConfigOf(exercise), settingsWith(config)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         // Test invalid response period lower bound
         config.setSimilarityThreshold(50);
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(6); // invalid: below 7
         request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(exercise, programmingExerciseUtilService.buildConfigOf(exercise)), ProgrammingExercise.class,
+                UpdateProgrammingExerciseDTO.of(exercise, programmingExerciseUtilService.buildConfigOf(exercise), settingsWith(config)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
+    }
+
+    private static ExerciseSettingsDTO settingsWith(PlagiarismDetectionConfig config) {
+        return new ExerciseSettingsDTO(null, PlagiarismDetectionConfigDTO.of(config), null);
     }
 
     // TEST
@@ -2885,6 +2539,20 @@ public class ProgrammingExerciseTestService {
         examTestRepository.save(exam);
 
         exportStudentRequestedRepository(HttpStatus.FORBIDDEN, false);
+    }
+
+    private ProgrammingExerciseResponseDTO postImport(ProgrammingExercise sourceExercise, ProgrammingExercise exerciseToBeImported, boolean recreateBuildPlans,
+            HttpStatus expectedStatus) throws Exception {
+        // like the client, which sends the plagiarism detection settings of the source exercise
+        var settings = new ExerciseSettingsDTO(null, plagiarismDetectionConfigRepository.loadFor(sourceExercise.getId()), null);
+        return postImport(sourceExercise, ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null, null, settings), recreateBuildPlans, expectedStatus);
+    }
+
+    private ProgrammingExerciseResponseDTO postImport(ProgrammingExercise sourceExercise, ImportProgrammingExerciseRequestDTO importRequest, boolean recreateBuildPlans,
+            HttpStatus expectedStatus) throws Exception {
+        return request.postWithResponseBody(
+                "/api/programming/programming-exercises/import?sourceExerciseId=" + sourceExercise.getId() + "&recreateBuildPlans=" + recreateBuildPlans, importRequest,
+                ProgrammingExerciseResponseDTO.class, expectedStatus);
     }
 
     private void setupMocksForConsistencyChecksOnImport(ProgrammingExercise sourceExercise) throws Exception {

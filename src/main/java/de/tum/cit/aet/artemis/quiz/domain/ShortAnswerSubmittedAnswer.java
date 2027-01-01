@@ -14,8 +14,6 @@ import jakarta.persistence.Entity;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.quiz.domain.compare.SAMapping;
 
 /**
@@ -30,7 +28,6 @@ import de.tum.cit.aet.artemis.quiz.domain.compare.SAMapping;
  */
 @Entity
 @DiscriminatorValue(value = "SA")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ShortAnswerSubmittedAnswer extends SubmittedAnswer {
 
     private ShortAnswerSubmittedAnswerSelection saSelection() {
@@ -72,23 +69,9 @@ public class ShortAnswerSubmittedAnswer extends SubmittedAnswer {
      * @return the resolved submitted texts
      */
     public Set<ShortAnswerSubmittedText> getSubmittedTexts() {
-        // Keeps the stored order: the client sends it back, and texts in another order would count as a changed answer.
-        Set<ShortAnswerSubmittedText> result = new LinkedHashSet<>();
-        if (!(getSelection() instanceof ShortAnswerSubmittedAnswerSelection selection)) {
-            return result;
-        }
         ShortAnswerQuestion question = shortAnswerQuestion();
-        if (question == null) {
-            return result;
-        }
-        for (ShortAnswerTextSelection entry : selection.getSubmittedTexts()) {
-            // Skip texts whose spot no longer exists on the question (deleted during re-evaluation / orphaned entry): the wire, DTO and data-export consumers dereference the spot,
-            // so a null spot would NPE. Mirrors the DnD getMappings() and MC getSelectedOptions() null-skip.
-            if (question.findSpotById(entry.getSpotId()) == null) {
-                continue;
-            }
-            result.add(wrap(entry, question));
-        }
+        Set<ShortAnswerSubmittedText> result = question != null ? question.resolveSubmittedTexts(getSelection()) : new LinkedHashSet<>();
+        result.forEach(submittedText -> submittedText.setSubmittedAnswer(this));
         return result;
     }
 

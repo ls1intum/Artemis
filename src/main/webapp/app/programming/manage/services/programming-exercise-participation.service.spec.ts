@@ -72,16 +72,22 @@ describe('ProgrammingExerciseParticipation Service', () => {
             expect(accessRightsSpy).toHaveBeenCalledExactlyOnceWith(participation.exercise);
         });
 
-        it('getStudentParticipationWithAllResults', () => {
+        it('getCommitHistoryWithResults', () => {
             const participation = { id: 42, exercise: { id: 123 } };
-            const expected = Object.assign({}, participation);
+            const expected = { participation, commits: [{ hash: 'abc' }] };
 
-            service.getStudentParticipationWithAllResults(participation.id).subscribe((resp) => expect(resp).toEqual(expected));
+            service.getCommitHistoryWithResults(participation.id).subscribe((resp) => expect(resp).toEqual(expected));
 
-            const req = httpMock.expectOne({ method: 'GET', url: `${resourceUrlParticipations}${participation.id}/student-participation-with-all-results` });
-            req.flush(participation);
+            const req = httpMock.expectOne({ method: 'GET', url: `${resourceUrlParticipations}${participation.id}/commit-history-with-results` });
+            req.flush(expected);
             expect(titleSpy).toHaveBeenCalledExactlyOnceWith(participation);
             expect(accessRightsSpy).toHaveBeenCalledExactlyOnceWith(participation.exercise);
+        });
+
+        it('returns an empty history when the server omits the empty commit list', () => {
+            const participation = { id: 42 };
+            service.getCommitHistoryWithResults(participation.id).subscribe((resp) => expect(resp).toEqual({ participation, commits: [] }));
+            httpMock.expectOne({ method: 'GET', url: `${resourceUrlParticipations}${participation.id}/commit-history-with-results` }).flush({ participation });
         });
 
         it('checkIfParticipationHasResult', () => {
@@ -162,7 +168,7 @@ describe('ProgrammingExerciseParticipation Service', () => {
             });
 
             const expectedURL = `${resourceUrl}123/files-content-commit-details/selected?commitId=commitId&participationId=42`;
-            const req = httpMock.expectOne({ method: 'POST', url: expectedURL });
+            const req = httpMock.expectOne({ method: 'QUERY', url: expectedURL });
             expect(req.request.body).toEqual(filePaths);
             req.flush({ 'src/Main.java': 'content' });
         });

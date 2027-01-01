@@ -7,15 +7,16 @@ import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getErrorMessage } from 'app/foundation/util/global.utils';
-import { LearningPathCompetencyDTO } from 'app/atlas/shared/entities/learning-path.model';
-import { LearningPathApiService } from 'app/atlas/shared/services/learning-path-api.service';
+import { LearningPathApi } from 'app/openapi/api/learning-path-api';
+import { CompetencyName } from 'app/openapi/model/competency-name';
 import { CompetencyGraphModalComponent } from 'app/atlas/manage/competency-graph-modal/competency-graph-modal.component';
 import { LearningPathNavOverviewLearningObjectsComponent } from 'app/atlas/overview/learning-path-nav-overview-learning-objects/learning-path-nav-overview-learning-objects.component';
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
+import { lastValueFrom } from 'rxjs';
 
 @Component({
     selector: 'jhi-learning-path-nav-overview',
@@ -33,7 +34,7 @@ import { ScienceService } from 'app/foundation/science/science.service';
 export class LearningPathNavOverviewComponent {
     private readonly alertService = inject(AlertService);
     private readonly dialogService = inject(TumAetUiDialogService);
-    private readonly learningPathApiService = inject(LearningPathApiService);
+    private readonly learningPathApi = inject(LearningPathApi);
     private readonly learningPathNavigationService = inject(LearningPathNavigationService);
     private readonly scienceService = inject(ScienceService);
 
@@ -44,7 +45,7 @@ export class LearningPathNavOverviewComponent {
 
     readonly onLearningObjectSelected = output<void>();
     readonly isLoading = signal(false);
-    readonly competencies = signal<LearningPathCompetencyDTO[]>([]);
+    readonly competencies = signal<CompetencyName[]>([]);
 
     // competency id of currently selected learning object
     readonly currentCompetencyId = computed(() => this.learningPathNavigationService.currentLearningObject()?.competencyId);
@@ -70,7 +71,7 @@ export class LearningPathNavOverviewComponent {
         effect(() => {
             const learningPathId = this.learningPathId();
 
-            this.scienceService.logEvent(ScienceEventType.LEARNING_PATH__OPEN_NAVIGATION, learningPathId);
+            this.scienceService.logEvent(ScienceEventType.LearningPathOpenNavigation, learningPathId);
 
             void untracked(() => this.loadCompetencies(learningPathId));
         });
@@ -79,7 +80,7 @@ export class LearningPathNavOverviewComponent {
     async loadCompetencies(learningPathId: number): Promise<void> {
         try {
             this.isLoading.set(true);
-            const competencies = await this.learningPathApiService.getLearningPathCompetencies(learningPathId);
+            const competencies = await lastValueFrom(this.learningPathApi.getCompetencyOrderForLearningPath(learningPathId));
             this.competencies.set(competencies);
         } catch (error) {
             this.alertService.error(getErrorMessage(error));
@@ -109,7 +110,7 @@ export class LearningPathNavOverviewComponent {
 
     openCompetencyGraph(): void {
         // Logged here rather than in the modal, which is created outside the course overview that provides the ScienceService.
-        this.scienceService.logEvent(ScienceEventType.LEARNING_PATH__OPEN_GRAPH, this.learningPathId());
+        this.scienceService.logEvent(ScienceEventType.LearningPathOpenGraph, this.learningPathId());
         CompetencyGraphModalComponent.openCompetencyGraphModal(this.dialogService, this.learningPathId(), undefined);
     }
 }

@@ -19,18 +19,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.annotation.JsonGetter;
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -41,7 +33,6 @@ import de.tum.cit.aet.artemis.exam.domain.room.ExamRoomExamAssignment;
 
 @Entity
 @Table(name = "exam")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Exam extends DomainObject {
 
     @Column(name = "title", nullable = false)
@@ -55,7 +46,7 @@ public class Exam extends DomainObject {
     private ExamMode examMode = ExamMode.REAL;
 
     @Deprecated(forRemoval = true)
-    @Column(name = "test_exam")
+    @Column(name = "test_exam", nullable = false)
     private boolean practiceExam;
 
     /**
@@ -126,8 +117,8 @@ public class Exam extends DomainObject {
     @Column(name = "max_points")
     private Integer examMaxPoints;
 
-    @Column(name = "randomize_exercise_order")
-    private Boolean randomizeExerciseOrder;
+    @Column(name = "randomize_exercise_order", nullable = false)
+    private boolean randomizeExerciseOrder = false;
 
     /**
      * From all exercise groups connected to the exam, this number of exercises is randomly
@@ -162,35 +153,20 @@ public class Exam extends DomainObject {
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("sortOrder ASC, id ASC")
-    @JsonIgnoreProperties(value = "exam", allowSetters = true)
     private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("exam")
     private Set<StudentExam> studentExams = new HashSet<>();
 
-    @Column(name = "exam_archive_path")
+    // Written only by ExamRepository.updateExamArchivePath. Saving an exam that was loaded earlier must not reset it.
+    @Column(name = "exam_archive_path", updatable = false)
     private String examArchivePath;
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("exam")
     private Set<ExamUser> examUsers = new HashSet<>();
 
     @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonManagedReference("examRoomExamAssignments_exam")
     private Set<ExamRoomExamAssignment> examRoomExamAssignments = new HashSet<>();
-
-    @Transient
-    private Long numberOfExamUsersTransient;
-
-    /**
-     * Used for receiving the value from client.
-     */
-    @Transient
-    private String channelNameTransient;
-
-    @Transient
-    private Integer quizExamMaxPoints;
 
     public String getTitle() {
         return title;
@@ -247,7 +223,6 @@ public class Exam extends DomainObject {
     /**
      * @return the duration of the exam in seconds
      */
-    @JsonIgnore
     public int getDuration() {
         return Math.toIntExact(Duration.between(getStartDate(), getEndDate()).toSeconds());
     }
@@ -356,11 +331,11 @@ public class Exam extends DomainObject {
         this.numberOfCorrectionRoundsInExam = numberOfCorrectionRoundsInExam;
     }
 
-    public Boolean getRandomizeExerciseOrder() {
+    public boolean getRandomizeExerciseOrder() {
         return randomizeExerciseOrder;
     }
 
-    public void setRandomizeExerciseOrder(Boolean randomizeExerciseOrder) {
+    public void setRandomizeExerciseOrder(boolean randomizeExerciseOrder) {
         this.randomizeExerciseOrder = randomizeExerciseOrder;
     }
 
@@ -401,8 +376,7 @@ public class Exam extends DomainObject {
         return List.copyOf(exerciseGroups);
     }
 
-    /** @return the exercise groups for serialization, or null if the query omitted them */
-    @JsonGetter("exerciseGroups")
+    /** @return the exercise groups, or null if the query omitted them */
     public @Nullable List<ExerciseGroup> exerciseGroupsIfLoaded() {
         return Hibernate.isInitialized(exerciseGroups) ? getExerciseGroups() : null;
     }
@@ -467,7 +441,6 @@ public class Exam extends DomainObject {
         return examUsers;
     }
 
-    @JsonIgnore
     public Set<User> getRegisteredUsers() {
         return this.getExamUsers().stream().map(ExamUser::getUser).collect(Collectors.toSet());
     }
@@ -494,20 +467,8 @@ public class Exam extends DomainObject {
         examUser.setExam(null);
     }
 
-    public Long getNumberOfExamUsers() {
-        return this.numberOfExamUsersTransient;
-    }
-
-    public void setNumberOfExamUsers(Long numberOfExamUsersTransient) {
-        this.numberOfExamUsersTransient = numberOfExamUsersTransient;
-    }
-
     public String getExamArchivePath() {
         return examArchivePath;
-    }
-
-    public void setExamArchivePath(String examArchivePath) {
-        this.examArchivePath = examArchivePath;
     }
 
     /**
@@ -515,7 +476,6 @@ public class Exam extends DomainObject {
      *
      * @return true, if students are allowed to see this exam, otherwise false
      */
-    @JsonIgnore
     public boolean isVisibleToStudents() {
         return visibleDate.isBefore(ZonedDateTime.now());
     }
@@ -525,8 +485,11 @@ public class Exam extends DomainObject {
      *
      * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
-    @JsonIgnore
     public boolean isStarted() {
+        return isStarted(startDate);
+    }
+
+    public static boolean isStarted(@Nullable ZonedDateTime startDate) {
         return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 
@@ -535,12 +498,18 @@ public class Exam extends DomainObject {
      *
      * @return true, if the results are published, false if not published or not set!
      */
-    @JsonIgnore
     public boolean resultsPublished() {
-        if (publishResultsDate == null) {
-            return false;
-        }
-        return publishResultsDate.isBefore(ZonedDateTime.now());
+        return resultsPublished(publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #resultsPublished()} for callers that read the exam as a projection.
+     *
+     * @param publishResultsDate the publication date of the results, may be null
+     * @return true, if the results are published, false if not published or not set!
+     */
+    public static boolean resultsPublished(@Nullable ZonedDateTime publishResultsDate) {
+        return publishResultsDate != null && publishResultsDate.isBefore(ZonedDateTime.now());
     }
 
     /**
@@ -551,13 +520,25 @@ public class Exam extends DomainObject {
      *
      * @return true if the exam summary may be shown to students, false otherwise
      */
-    @JsonIgnore
     public boolean isExamSummaryPublished() {
+        return isExamSummaryPublished(examMode, examSummaryPublicationDate, publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #isExamSummaryPublished()} for callers that read the exam as a projection.
+     *
+     * @param examMode                   the exam mode
+     * @param examSummaryPublicationDate the configured publication date of the summary, may be null
+     * @param publishResultsDate         the publication date of the results, may be null
+     * @return true if the exam summary may be shown to students, false otherwise
+     */
+    public static boolean isExamSummaryPublished(ExamMode examMode, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime publishResultsDate) {
         // practice exams are self-service practice with no shift concern; their summary is always available
         if (!examMode.isReal() || examSummaryPublicationDate == null) {
             return true;
         }
-        return examSummaryPublicationDate.isBefore(ZonedDateTime.now()) || resultsPublished();
+        ZonedDateTime now = ZonedDateTime.now();
+        return examSummaryPublicationDate.isBefore(now) || publishResultsDate != null && publishResultsDate.isBefore(now);
     }
 
     /**
@@ -565,7 +546,6 @@ public class Exam extends DomainObject {
      *
      * @return true if the exam writing time of the student with the longest extension has been exceeded
      */
-    @JsonIgnore
     public boolean isAfterLatestStudentExamEnd() {
         return ZonedDateTime.now().isAfter(getStartDate().plusSeconds(getStudentExams().stream().mapToInt(StudentExam::getWorkingTime).max().orElse(0)));
     }
@@ -577,7 +557,6 @@ public class Exam extends DomainObject {
      * @param now the current time
      * @return true if is a practice exam or a practice exam with a supervised session and the supervised session is over
      */
-    @JsonIgnore
     public boolean isTestOrPractice(ZonedDateTime now) {
         return isTestOrPractice(examMode, getSupervisedSessionEndDate(), now);
     }
@@ -594,7 +573,6 @@ public class Exam extends DomainObject {
         return examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
     }
 
-    @JsonIgnore
     public ZonedDateTime getSupervisedSessionEndDate() {
         return supervisedSessionEndDate(startDate, workingTime);
     }
@@ -610,7 +588,6 @@ public class Exam extends DomainObject {
         return startDate.plusSeconds(workingTime);
     }
 
-    @JsonIgnore
     public boolean hasExamArchive() {
         return examArchivePath != null && !examArchivePath.isEmpty();
     }
@@ -624,7 +601,6 @@ public class Exam extends DomainObject {
         this.exampleSolutionPublicationDate = exampleSolutionPublicationDate;
     }
 
-    @JsonIgnore
     public boolean isExampleSolutionsVisibleToTutors() {
         return exampleSolutionsVisibleToTutors;
     }
@@ -633,30 +609,11 @@ public class Exam extends DomainObject {
         this.exampleSolutionsVisibleToTutors = exampleSolutionsVisibleToTutors;
     }
 
-    public String getChannelName() {
-        return channelNameTransient;
-    }
-
-    public void setChannelName(String channelNameTransient) {
-        this.channelNameTransient = channelNameTransient;
-    }
-
-    @JsonProperty(value = "quizExamMaxPoints", access = JsonProperty.Access.READ_ONLY)
-    public Integer getQuizExamMaxPoints() {
-        return quizExamMaxPoints;
-    }
-
-    @JsonProperty(value = "quizExamMaxPoints", access = JsonProperty.Access.WRITE_ONLY)
-    public void setQuizExamMaxPoints(Integer quizExamMaxPoints) {
-        this.quizExamMaxPoints = quizExamMaxPoints;
-    }
-
     /**
      * Returns the exam title in a form that is safe to use in file or directory names.
      *
      * @return the sanitized exam title, or a stable unique fallback if the title has no ASCII representation
      */
-    @JsonIgnore
     public String getSanitizedExamTitle() {
         // exam titles are non-nullable, but may sanitize to an empty string when they consist only of non-ASCII letters
         // (sanitizeStringForFileName reduces the input to ASCII). Fall back to a stable, unique name in that case.

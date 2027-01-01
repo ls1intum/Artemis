@@ -9,7 +9,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
-const course = { id: SEED_COURSES.examManagement.id } as any;
+const course = SEED_COURSES.examManagement;
 
 type Call = { method: 'get' | 'post' | 'put' | 'patch' | 'delete'; path: string; data?: unknown; multipart?: Record<string, { name: string; mimeType: string; buffer: Buffer }> };
 
@@ -27,9 +27,7 @@ test.describe('Exam authorization', { tag: '@slow' }, () => {
     let otherStudentExamId: number;
     let calls: { instructorOnly: Call[]; editorOnly: Call[]; tutorLevel: Call[] };
 
-    test.afterAll('Delete the exam', async ({ browser }) => {
-        await asAdmin(browser, (examAPIRequests) => examAPIRequests.deleteExam(exam));
-    });
+    test.afterAll('Delete the exam', ({ cleanup }) => cleanup.deleteExam(exam));
 
     test.beforeAll('Prepare a running exam with two registered students and describe the calls', async ({ browser }) => {
         await asAdmin(browser, async (examAPIRequests) => {
@@ -49,7 +47,7 @@ test.describe('Exam authorization', { tag: '@slow' }, () => {
         calls = {
             instructorOnly: [
                 { method: 'get', path: `${examBase}/statistics/for-instructor` },
-                { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/conduction/for-instructor` },
+                { method: 'post', path: `${examBase}/student-exams/${ownStudentExamId}/conduction/for-instructor` },
                 { method: 'post', path: `${base}/exams`, data: examBody },
                 { method: 'put', path: `${base}/exams`, data: exam },
                 { method: 'patch', path: `${examBase}/working-time`, data: 60 },
@@ -178,7 +176,7 @@ test.describe('Exam authorization', { tag: '@slow' }, () => {
         const examBase = `api/exam/courses/${course.id}/exams/${exam.id}`;
         await login(studentTwo);
         const foreign = [
-            { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/conduction` },
+            { method: 'post', path: `${examBase}/student-exams/${ownStudentExamId}/conduction` },
             { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/summary` },
             { method: 'get', path: `${examBase}/student-exams/${ownStudentExamId}/grade-summary` },
         ] as Call[];
@@ -235,9 +233,7 @@ test.describe('Exam authorization of published results', { tag: '@slow' }, () =>
         otherId = await asUser(browser, studentTwo, (requests) => requests.getOwnStudentExamId(resultExam));
     });
 
-    test.afterAll('Delete the exam', async ({ browser }) => {
-        await asAdmin(browser, (examAPIRequests) => examAPIRequests.deleteExam(resultExam));
-    });
+    test.afterAll('Delete the exam', ({ cleanup }) => cleanup.deleteExam(resultExam));
 
     test('A student reads their own summary and grade summary, but not those of another student', async ({ page, login }) => {
         const examBase = `api/exam/courses/${course.id}/exams/${resultExam.id}`;

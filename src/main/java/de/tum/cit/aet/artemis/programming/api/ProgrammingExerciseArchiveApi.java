@@ -22,11 +22,13 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDetailsService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportFromFileService;
 
@@ -57,10 +59,15 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
 
     private final CompetencyExerciseLinkService competencyExerciseLinkService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
+    private final ProgrammingExerciseDetailsService exerciseDetailsService;
+
     public ProgrammingExerciseArchiveApi(ProgrammingExerciseRepository exerciseRepository, ProgrammingExerciseBuildConfigRepository buildConfigRepository,
             ProgrammingExerciseExportService exportService, ProgrammingExerciseImportFromFileService importService, UserRepository userRepository,
             CourseRepository courseRepository, CourseService courseService, AuthorizationCheckService authorizationCheckService,
-            CompetencyExerciseLinkService competencyExerciseLinkService) {
+            CompetencyExerciseLinkService competencyExerciseLinkService, ExerciseConfigurationService exerciseConfigurationService,
+            ProgrammingExerciseDetailsService exerciseDetailsService) {
         this.exerciseRepository = exerciseRepository;
         this.buildConfigRepository = buildConfigRepository;
         this.exportService = exportService;
@@ -70,6 +77,8 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
         this.courseService = courseService;
         this.authorizationCheckService = authorizationCheckService;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
+        this.exerciseDetailsService = exerciseDetailsService;
     }
 
     /**
@@ -94,9 +103,11 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
     public IOFunction<MultipartFile, ProgrammingExerciseResponseDTO> prepareImport(ImportProgrammingExerciseRequestDTO request, long courseId) {
         var exercise = request.toEntity();
         var buildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(request);
+        var submissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(request);
         var user = userRepository.getUserWithAuthorities();
         var course = exercise.isExamExercise() ? courseService.retrieveCourseOverExerciseGroupOrCourseId(exercise) : courseRepository.findByIdElseThrow(courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, user);
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(request);
 
         return archive -> {
             if (!exercise.isExamExercise()) {
@@ -104,8 +115,10 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
             }
             competencyExerciseLinkService.updateCompetencyLinks(request, exercise);
             try {
-                var imported = importService.importProgrammingExerciseFromFile(exercise, buildConfig, archive, course, user);
-                return ProgrammingExerciseResponseDTO.of(imported, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(imported.getId()));
+                var imported = importService.importProgrammingExerciseFromFile(exercise, buildConfig, ProgrammingExerciseRequestDTO.buildScriptOf(request), submissionPolicy,
+                        ProgrammingExerciseRequestDTO.settingsOf(request), archive, course, user);
+                return ProgrammingExerciseResponseDTO.of(imported, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(imported.getId()), submissionPolicy,
+                        exerciseConfigurationService.loadConfigurations(imported));
             }
             catch (GitAPIException e) {
                 throw new IOException("Could not import the repositories of the programming exercise", e);
@@ -122,7 +135,7 @@ public class ProgrammingExerciseArchiveApi implements AbstractApi {
     public IOSupplier<Path> prepareExport(long exerciseId) {
         authorizationCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exerciseRepository.findByIdElseThrow(exerciseId), null);
         return () -> {
-            var exercise = exerciseRepository.findByIdWithGradingCriteriaElseThrow(exerciseId);
+            var exercise = exerciseDetailsService.loadForExport(exerciseId, false);
             List<String> errors = new ArrayList<>();
             Path archive = exportService.exportProgrammingExerciseForDownload(exercise, errors);
             if (!errors.isEmpty()) {

@@ -11,13 +11,15 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
+import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO;
 
 /**
  * Spring Data JPA repository for the QuizQuestion entity.
@@ -27,6 +29,23 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 @Repository
 public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestion, Long> {
 
+    String QUESTIONS_WITH_SOLUTIONS = """
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO(
+                new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionBaseDTO(q.id, q.title, q.text, q.hint, q.points, q.scoringType, q.randomizeOrder, COALESCE(q.invalid, FALSE),
+                    CASE TYPE(q)
+                        WHEN MultipleChoiceQuestion THEN 'multiple-choice'
+                        WHEN DragAndDropQuestion THEN 'drag-and-drop'
+                        ELSE 'short-answer'
+                    END),
+                q.explanation, q.content, TREAT(q AS MultipleChoiceQuestion).singleChoice, TREAT(q AS DragAndDropQuestion).backgroundFilePath,
+                TREAT(q AS ShortAnswerQuestion).similarityValue, TREAT(q AS ShortAnswerQuestion).matchLetterCase)
+            FROM QuizQuestion q
+            """;
+
+    String PRACTICE_QUESTIONS = QUESTIONS_WITH_SOLUTIONS + """
+            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
+            """;
+
     @Query("""
             SELECT question
             FROM QuizQuestion question
@@ -35,27 +54,27 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             """)
     List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
-    @Query("""
-            SELECT question
-            FROM DragAndDropQuestion question
-            WHERE question.id = :questionId
+    @Query(QUESTIONS_WITH_SOLUTIONS + """
+            WHERE q.exercise.id = :exerciseId AND q.exercise.exerciseGroup.exam.id = :examId
+            ORDER BY q.sortOrder, q.id
             """)
-    Optional<DragAndDropQuestion> findDnDQuestionById(@Param("questionId") long questionId);
+    List<QuizQuestionWithSolutionRowDTO> findSolutionsByExamIdAndExerciseId(long examId, long exerciseId);
 
     @Query("""
-            SELECT q
-            FROM QuizQuestion q
-            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
+            SELECT COUNT(quiz) > 0
+            FROM QuizExercise quiz
+            WHERE quiz.id = :exerciseId AND quiz.exerciseGroup.exam.id = :examId
             """)
-    Slice<QuizQuestion> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
+    boolean existsQuizInExam(long examId, long exerciseId);
 
-    @Query("""
-            SELECT q
-            FROM QuizQuestion q
-            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now AND q.id NOT IN (:ids)
+    @Query(PRACTICE_QUESTIONS)
+    Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
+
+    @Query(PRACTICE_QUESTIONS + """
+                AND q.id NOT IN (:ids)
             """)
-    Slice<QuizQuestion> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId, @Param("now") ZonedDateTime now,
-            Pageable pageable);
+    Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId,
+            @Param("now") ZonedDateTime now, Pageable pageable);
 
     @Query("""
             SELECT COUNT(q) > 0
@@ -70,10 +89,6 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
             """)
     long countAllQuizQuestionsByCourseIdBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now);
-
-    default DragAndDropQuestion findDnDQuestionByIdOrElseThrow(Long questionId) {
-        return getValueElseThrow(findDnDQuestionById(questionId), questionId);
-    }
 
     @Query("""
             SELECT q
@@ -95,4 +110,17 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
     default QuizQuestion findByIdAndCourseIdWithDueDateBeforeElseThrow(long questionId, long courseId, ZonedDateTime now) {
         return getValueElseThrow(findByIdAndCourseIdWithDueDateBefore(questionId, courseId, now), questionId);
     }
+
+    @Query("""
+            SELECT e.id, e.course.id, e.exerciseGroup.id, e.releaseDate, q.backgroundFilePath, q.content
+            FROM DragAndDropQuestion q
+                JOIN q.exercise e
+            WHERE q.id = :questionId
+            """)
+    Optional<QuizPictureDTO> findPictureByQuestionId(long questionId);
+
+    // The caller already has the quiz and its course or exam.
+    @EntityGraph(attributePaths = { "id" })
+    List<QuizQuestion> findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set<Long> exerciseIds);
+
 }

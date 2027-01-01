@@ -3,10 +3,14 @@ package de.tum.cit.aet.artemis.programming.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongFunction;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +29,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -44,9 +49,9 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -388,61 +393,51 @@ public class ProgrammingSubmissionResource {
         Exercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
 
         final boolean examMode = exercise.isExamExercise();
-        List<ProgrammingSubmission> programmingSubmissions;
+        List<ProgrammingSubmissionForAssessmentDTO> programmingSubmissions;
         if (assessedByTutor) {
-            User user = userRepository.getUserWithAuthorities();
-            programmingSubmissions = programmingSubmissionService.getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(exerciseId, user, examMode,
-                    correctionRound);
+            programmingSubmissions = programmingSubmissionService.getAllProgrammingSubmissionsAssessedByTutorForCorrectionRoundAndExercise(exerciseId,
+                    userRepository.getUserIdElseThrow(), examMode, correctionRound);
         }
         else {
             programmingSubmissions = programmingSubmissionService.getProgrammingSubmissions(exerciseId, submittedOnly);
         }
 
-        if (!examMode) {
-            programmingSubmissions.forEach(Submission::removeNullResults);
+        if (!participationAuthCheckService.canSeeParticipantInformation(exercise)) {
+            programmingSubmissions = programmingSubmissions.stream().map(ProgrammingSubmissionForAssessmentDTO::withoutParticipantInformation).toList();
         }
-        // The nested exercise is not part of this list payload (the dashboard already holds the exercise), matching
-        // the service, which detaches it from the participations before returning them.
-        boolean hideParticipant = !participationAuthCheckService.canSeeParticipantInformation(exercise);
-        var submissionDTOs = programmingSubmissions.stream().map(submission -> {
-            var response = ProgrammingSubmissionForAssessmentDTO.ofWithLoadedResults(submission);
-            return hideParticipant ? response.withoutParticipantInformation() : response;
-        }).toList();
-        return ResponseEntity.ok().body(submissionDTOs);
+        return ResponseEntity.ok().body(programmingSubmissions);
     }
 
     /**
-     * GET /programming-submissions/:submissionId/lock : get the programmingSubmissions participation by its id and locks the corresponding submission for assessment
+     * POST /programming-submissions/:submissionId/lock : get the programmingSubmissions participation by its id and locks the corresponding submission for assessment
      *
      * @param submissionId    the id of the participation to retrieve
      * @param correctionRound correction round for which we prepare the submission
      * @return the ResponseEntity with status 200 (OK) and with body the programmingSubmissions participation
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
-    @GetMapping("programming-submissions/{submissionId}/lock")
+    @PostMapping("programming-submissions/{submissionId}/lock")
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> lockAndGetProgrammingSubmission(@PathVariable Long submissionId,
             @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get ProgrammingSubmission with id: {}", submissionId);
-        var submission = submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(submissionId);
-        final var participation = submission.getParticipation();
-        if (participation == null) {
+        var context = submissionRepository.findAssessmentContext(submissionId).orElseThrow(() -> new EntityNotFoundException("Submission", submissionId));
+        if (context.participationId() == null) {
             throw new AccessForbiddenException();
         }
         final User user = userRepository.getUserWithAuthorities();
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, participation.getExercise(), user);
-        if (!(submission instanceof ProgrammingSubmission programmingSubmission)) {
+        if (!context.programming()) {
+            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exerciseRepository.findByIdElseThrow(context.exerciseId()), user);
             throw new BadRequestAlertException("The submission is not a programming submission", "programmingSubmission", "invalidSubmissionType");
         }
-        final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(participation.getExercise().getId());
-        // the code editor gates feedback suggestions on the course's Athena setting, which the reload above does not carry
-        courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
+        final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(context.exerciseId());
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, programmingExercise, user);
         final var numberOfEnabledCorrectionRounds = programmingExercise.getNumberOfCorrectionRounds();
         var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(programmingExercise.getId());
         programmingExercise.setGradingCriteria(gradingCriteria);
 
-        programmingSubmissionService.checkThatAssessmentIsPossibleElseThrow(programmingExercise, participation);
+        programmingSubmissionService.checkAssessmentWindowElseThrow(programmingExercise, context.testRun());
         programmingSubmissionService.checkCorrectionRoundIsValidElseThrow(programmingExercise, submissionId, correctionRound);
         if (!programmingExercise.areManualResultsAllowed()) {
             throw new AccessForbiddenException("Creating manual results is disabled for this exercise!");
@@ -452,8 +447,9 @@ public class ProgrammingSubmissionResource {
         // (a retriggered build or a later commit creates a newer one), so looking only at its own results would create another result with every request.
         // At max 1 for course exercises and at max 2 results in exams with 2 correction rounds enabled.
         // The second (or third) result for complaint responses is not created here.
-        Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService.findSubmissionWithManualResultOfCorrectionRound(participation.getId(),
-                correctionRound);
+        Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService
+                .findSubmissionWithManualResultOfCorrectionRound(context.participationId(), correctionRound);
+        ProgrammingSubmission programmingSubmission;
         if (submissionWithResultOfCorrectionRound.isPresent()) {
             programmingSubmission = submissionWithResultOfCorrectionRound.get();
             // reopening an existing assessment does not lock the submission, which is where the team assessment rules are checked otherwise
@@ -464,14 +460,17 @@ public class ProgrammingSubmissionResource {
             programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId());
 
             // As no manual result is present we need to lock the submission for assessment
-            Result latestAutomaticResult = programmingSubmission.getLatestResult();
+            long targetId = submissionId;
             // Team queue links name the submission to assess; the lock assesses the latest commit of the participation anyway, so no pending submission is needed.
-            if (latestAutomaticResult == null && !programmingExercise.isTeamMode()) {
+            if (!context.hasResult() && !programmingExercise.isTeamMode()) {
                 // if the participation does not have a result we want to create a new result for the submission of the participation.
                 // If there isn't a submission either, we should not create any result.
-                programmingSubmission = programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false).orElseThrow();
+                targetId = programmingSubmissionService.getLatestPendingSubmission(context.participationId(), false).orElseThrow().getId();
             }
-            programmingSubmission = programmingSubmissionService.lockAndGetProgrammingSubmission(programmingSubmission.getId(), correctionRound);
+            programmingSubmission = programmingSubmissionService.lockAndGetProgrammingSubmission(targetId, correctionRound);
+        }
+        else {
+            programmingSubmission = (ProgrammingSubmission) submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(submissionId);
         }
 
         // prepare programming submission for response (double-blind assessment: removes the participant for tutors)
@@ -481,35 +480,57 @@ public class ProgrammingSubmissionResource {
         // round stored on the result itself. The automatic results are filtered in the mapper instead of by mutating
         // the managed submission, whose result collection is mapped with orphanRemoval.
         var resultForCorrectionRound = programmingSubmission.getResultForCorrectionRound(correctionRound);
-        List<Result> resultsForResponse;
-        if (resultForCorrectionRound == null) {
-            resultsForResponse = List.of();
-        }
-        else {
-            // the copied automatic test-case and SCA feedback lives in the JSON-ignored typed collections -
-            // attach the synthesized legacy views so the tutor sees the automatic feedback in the editor
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(resultForCorrectionRound, programmingExercise, false);
-            resultsForResponse = List.of(resultForCorrectionRound);
-        }
+        List<Result> resultsForResponse = resultForCorrectionRound == null ? List.of() : List.of(resultForCorrectionRound);
 
-        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(programmingSubmission, programmingExercise, resultsForResponse));
+        // the code editor gates feedback suggestions on the course's Athena setting
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
+        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(programmingSubmission, programmingExercise, resultsForResponse,
+                loadFeedbackForAssessment(resultsForResponse, programmingExercise), athenaConfig));
     }
 
     /**
-     * GET /programming-submission-without-assessment : get one Programming Submission without assessment.
+     * The manual results together with the automatic feedback that was copied to them, which the tutor sees in the editor. The exercise is passed explicitly because the results
+     * do not reach it without lazy loading.
+     */
+    private Map<Long, List<FeedbackItemDTO>> loadFeedbackForAssessment(Collection<Result> manualResults, ProgrammingExercise exercise) {
+        return manualResults.stream().collect(Collectors.toMap(Result::getId, result -> programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, false)));
+    }
+
+    /**
+     * GET /programming-submission-without-assessment : get one Programming Submission without assessment, to show whether there is still something to assess. The order in which
+     * submissions should be assessed is not considered.
      *
      * @param exerciseId      the id of the exercise
-     * @param lockSubmission  optional value to define if the submission should be locked and has the value of false if not set manually
      * @param correctionRound the correction round for which we want to find the submission
-     * @return the ResponseEntity with status 200 (OK) and the list of Programming Submissions in body
+     * @return the ResponseEntity with status 200 (OK) and the Programming Submission in body, which is empty when none is left
      */
     @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
     @GetMapping("exercises/{exerciseId}/programming-submission-without-assessment")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> getProgrammingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
-            @RequestParam(value = "lock", defaultValue = "false") boolean lockSubmission, @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         log.debug("REST request to get a programming submission without assessment");
+        return findNextSubmission(exerciseId, correctionRound, true, submissionId -> (ProgrammingSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId));
+    }
 
+    /**
+     * POST /programming-submission-without-assessment/lock : select the Programming Submission that should be assessed next and lock it for the current user.
+     *
+     * @param exerciseId      the id of the exercise
+     * @param correctionRound the correction round for which we want to find the submission
+     * @return the ResponseEntity with status 200 (OK) and the locked Programming Submission in body, which is empty when none is left
+     */
+    @FeatureUsage(UserFeature.MANUAL_ASSESSMENT)
+    @PostMapping("exercises/{exerciseId}/programming-submission-without-assessment/lock")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> lockProgrammingSubmissionWithoutAssessment(@PathVariable Long exerciseId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock a programming submission without assessment");
+        return findNextSubmission(exerciseId, correctionRound, false, submissionId -> programmingSubmissionService.lockAndGetProgrammingSubmission(submissionId, correctionRound));
+    }
+
+    private ResponseEntity<ProgrammingSubmissionForTutorAssessmentDTO> findNextSubmission(long exerciseId, int correctionRound, boolean ignoreOrder,
+            LongFunction<ProgrammingSubmission> loader) {
         final ProgrammingExercise programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
 
         Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId);
@@ -523,10 +544,10 @@ public class ProgrammingSubmissionResource {
 
         // Before the selection: it asks Athena which submission to hand out next, and again for the response, where the
         // code editor gates the feedback suggestions on the same setting.
-        courseAthenaConfigRepository.attachToCourseOf(programmingExercise);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(programmingExercise);
         // TODO Check if submission has newly created manual result for this and endpoint and endpoint above
-        Long submissionId = programmingSubmissionService.selectSubmissionForAssessment(programmingExercise, !lockSubmission, programmingExercise.isExamExercise(), correctionRound)
-                .orElse(null);
+        Long submissionId = programmingSubmissionService
+                .selectSubmissionForAssessment(programmingExercise, athenaConfig, ignoreOrder, programmingExercise.isExamExercise(), correctionRound).orElse(null);
 
         // Check if tutors can start assessing the students submission
         programmingSubmissionService.checkIfExerciseDueDateIsReached(programmingExercise);
@@ -536,16 +557,13 @@ public class ProgrammingSubmissionResource {
             return ResponseEntity.ok().body(null);
         }
 
-        ProgrammingSubmission submission = lockSubmission ? programmingSubmissionService.lockAndGetProgrammingSubmission(submissionId, correctionRound)
-                : (ProgrammingSubmission) submissionRepository.findByIdWithResultsElseThrow(submissionId);
+        ProgrammingSubmission submission = loader.apply(submissionId);
         programmingSubmissionService.hideDetails(submission, user);
         // Only the manual results belong in the response. Filtering happens in the mapper, never by mutating the
         // managed submission, whose result collection is mapped with orphanRemoval.
         Set<Result> manualResults = submission.getManualResults();
-        // the copied automatic test-case and SCA feedback lives in the JSON-ignored typed collections -
-        // attach the synthesized legacy views so the tutor sees the automatic feedback in the editor
-        manualResults.forEach(result -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result, programmingExercise, false));
 
-        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(submission, programmingExercise, manualResults));
+        return ResponseEntity.ok(ProgrammingSubmissionForTutorAssessmentDTO.of(submission, programmingExercise, manualResults,
+                loadFeedbackForAssessment(manualResults, programmingExercise), athenaConfig));
     }
 }

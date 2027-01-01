@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.programming.dto;
 
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Flat, wire-compatible representation of a {@link SubmissionPolicy}.
@@ -35,7 +35,8 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submissionLimit, @Nullable Double exceedingPenalty, Boolean active) {
+public record SubmissionPolicyDTO(@Nullable Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        TYPE_LOCK_REPOSITORY, TYPE_SUBMISSION_PENALTY }) String type, Integer submissionLimit, @Nullable Double exceedingPenalty, Boolean active){
 
     /**
      * Jackson subtype id of {@link LockRepositoryPolicy}.
@@ -48,8 +49,7 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
     public static final String TYPE_SUBMISSION_PENALTY = "submission_penalty";
 
     /**
-     * Converts a {@link SubmissionPolicy} entity into its flat DTO representation. A Hibernate proxy is unwrapped
-     * first so the subtype check sees the concrete policy class.
+     * Converts a {@link SubmissionPolicy} entity into its flat DTO representation.
      *
      * @param policy the policy to convert (may be {@code null})
      * @return the converted DTO, or {@code null} if the input was {@code null}
@@ -58,25 +58,22 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
         if (policy == null) {
             return null;
         }
-        SubmissionPolicy concretePolicy = Hibernate.unproxy(policy, SubmissionPolicy.class);
         String type = null;
         Double exceedingPenalty = null;
-        if (concretePolicy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
+        if (policy instanceof SubmissionPenaltyPolicy penaltyPolicy) {
             type = TYPE_SUBMISSION_PENALTY;
             exceedingPenalty = penaltyPolicy.getExceedingPenalty();
         }
-        else if (concretePolicy instanceof LockRepositoryPolicy) {
+        else if (policy instanceof LockRepositoryPolicy) {
             type = TYPE_LOCK_REPOSITORY;
         }
-        return new SubmissionPolicyDTO(concretePolicy.getId(), type, concretePolicy.getSubmissionLimit(), exceedingPenalty, concretePolicy.isActive());
+        return new SubmissionPolicyDTO(policy.getId(), type, policy.getSubmissionLimit(), exceedingPenalty, policy.isActive());
     }
 
     /**
-     * Returns the same policy without the row id, for payloads that are written to a file and read back by another
-     * instance. {@link #toEntity()} carries the id through when a policy is updated, so an exported id would make the
-     * importing instance save onto the exported exercise's policy row.
+     * Copies the policy without its id, which belongs to the exported exercise.
      *
-     * @return a copy of this DTO with a {@code null} id
+     * @return the same policy with a {@code null} id
      */
     public SubmissionPolicyDTO withoutId() {
         return new SubmissionPolicyDTO(null, type, submissionLimit, exceedingPenalty, active);
@@ -102,7 +99,7 @@ public record SubmissionPolicyDTO(@Nullable Long id, String type, Integer submis
         };
         policy.setId(id);
         policy.setSubmissionLimit(submissionLimit);
-        policy.setActive(active);
+        policy.setActive(Boolean.TRUE.equals(active));
         return policy;
     }
 }

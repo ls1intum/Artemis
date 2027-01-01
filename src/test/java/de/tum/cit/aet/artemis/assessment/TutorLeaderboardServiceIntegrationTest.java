@@ -67,6 +67,10 @@ class TutorLeaderboardServiceIntegrationTest extends AbstractSpringIntegrationIn
         modelingSubmission = modelingExerciseUtilService.addModelingSubmissionWithEmptyResult((ModelingExercise) exercise, "", student1.getLogin());
         result = participationUtilService.addResultToSubmission(modelingSubmission, AssessmentType.MANUAL, tutor1, 60.0, true).getLatestResult();
         participationUtilService.addRatingToResult(result, 5);
+
+        // An example keeps the tutor who assessed the original submission. It is no assessment of a student, so it must not count.
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("", exercise, true));
+        participationUtilService.addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, tutor1, 90.0, true);
     }
 
     private void assertLeaderboardData(List<TutorLeaderboardDTO> leaderboardData) {
@@ -87,7 +91,10 @@ class TutorLeaderboardServiceIntegrationTest extends AbstractSpringIntegrationIn
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testLeaderboardData_forCourseWithExercises() {
         Long[] exerciseIds = { exercise.getId() };
+        queryInterceptor.startQueryCount();
         var leaderboardData = tutorLeaderboardService.getCourseLeaderboard(course, new HashSet<>(Arrays.asList(exerciseIds)));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
         assertLeaderboardData(leaderboardData);
     }
 

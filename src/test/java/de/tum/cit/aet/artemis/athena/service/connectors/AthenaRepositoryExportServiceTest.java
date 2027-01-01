@@ -74,14 +74,12 @@ class AthenaRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCI
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         var programmingExercise = programmingExerciseRepository.findAllByCourseId(course.getId()).getFirst();
         // Athena grading feedback is only offered for manually assessed programming exercises; automatically
         // assessed ones rely on unit-test feedback.
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         var programmingExerciseWithId = programmingExerciseRepository.save(programmingExercise);
 
         seedRepository(programmingExerciseWithId, RepositoryType.SOLUTION, "Solution.java");
@@ -108,14 +106,12 @@ class AthenaRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCI
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
         var programmingExercise = programmingExerciseRepository.findAllByCourseId(course.getId()).getFirst();
         // Athena grading feedback is only offered for manually assessed programming exercises; automatically
         // assessed ones rely on unit-test feedback.
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         var programmingExerciseWithId = programmingExerciseRepository.save(programmingExercise);
 
         seedRepository(programmingExerciseWithId, RepositoryType.TEMPLATE, "Template.java");

@@ -1,6 +1,7 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
+import { TumAetUiAccordionComponent, TumAetUiAccordionPanelComponent } from '@tumaet/ui-angular/accordion';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { ExamManagementService, TestExamSolutionExercise } from 'app/exam/manage/services/exam-management.service';
 import { AccountService } from 'app/core/auth/account.service';
@@ -14,7 +15,15 @@ import { map } from 'rxjs';
 @Component({
     selector: 'jhi-test-exam-solutions',
     templateUrl: './test-exam-solutions.component.html',
-    imports: [CourseTitleBarTitleDirective, ExampleSolutionComponent, ProgrammingExerciseExampleSolutionRepoDownloadComponent, QuizExamSummaryComponent, TranslateDirective],
+    imports: [
+        CourseTitleBarTitleDirective,
+        TumAetUiAccordionComponent,
+        TumAetUiAccordionPanelComponent,
+        ExampleSolutionComponent,
+        ProgrammingExerciseExampleSolutionRepoDownloadComponent,
+        QuizExamSummaryComponent,
+        TranslateDirective,
+    ],
 })
 export class TestExamSolutionsComponent {
     private readonly route = inject(ActivatedRoute);
@@ -42,13 +51,4 @@ export class TestExamSolutionsComponent {
         stream: ({ params }) =>
             this.examManagementService.getTestExamQuizSolutions(params.exam.courseId, params.exam.examId, params.exerciseId).pipe(map((quizQuestions) => ({ quizQuestions }))),
     });
-
-    /** Opens the chosen exercise and handles the asynchronous close event of a previously open exercise. */
-    protected onSolutionToggle(exercise: TestExamSolutionExercise, open: boolean): void {
-        if (open) {
-            this.selectedExercise.set(exercise);
-        } else if (this.selectedExercise()?.id === exercise.id) {
-            this.selectedExercise.set(undefined);
-        }
-    }
 }

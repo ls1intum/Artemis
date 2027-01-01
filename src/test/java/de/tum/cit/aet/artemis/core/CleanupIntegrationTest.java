@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -81,6 +82,9 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
 
     @Autowired
     private CleanupJobExecutionRepository cleanupJobExecutionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
@@ -169,45 +173,24 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testDeleteOrphans() throws Exception {
-        var oldExercise = textExerciseRepository.findByCourseIdWithCategories(oldCourse.getId()).getFirst();
-
-        // A result always belongs to a submission, so an orphan result is one whose submission has no participation.
-        var submissionWithoutParticipation = submissionRepository.save(new TextSubmission());
-        var orphanResult = new Result();
-        orphanResult.setExerciseId(oldExercise.getId());
-        orphanResult.setSubmission(submissionWithoutParticipation);
-        orphanResult = resultRepository.save(orphanResult);
-
-        var orphanFeedback = createFeedbackWithLinkedLongFeedback(orphanResult);
-        var orphanTextBlock = createTextBlockForFeedback(orphanFeedback);
-
         var submission = participationUtilService.addSubmission(textExerciseRepository.findByCourseIdWithCategories(newCourse.getId()).getFirst(), new ProgrammingSubmission(),
                 student.getLogin());
 
-        Result nonOrphanResult = new Result();
-        nonOrphanResult.setSubmission(submission);
-        nonOrphanResult.setExerciseId(submission.getParticipation().getExercise().getId());
-        nonOrphanResult = resultRepository.save(nonOrphanResult);
+        Result result = new Result();
+        result.setSubmission(submission);
+        result.setExerciseId(submission.getParticipation().getExercise().getId());
+        result = resultRepository.save(result);
 
-        var nonOrphanFeedback = createFeedbackWithLinkedLongFeedback(nonOrphanResult);
-        var nonOrphanTextBlock = createTextBlockForFeedback(nonOrphanFeedback);
+        var feedback = createFeedbackWithLinkedLongFeedback(result);
+        var textBlock = createTextBlockForFeedback(feedback);
 
-        Rating nonOrphanRating = new Rating();
-        nonOrphanRating.setResult(nonOrphanResult);
-        nonOrphanRating = ratingRepository.save(nonOrphanRating);
-
-        Rating orphanRating = new Rating();
-        orphanRating.setResult(orphanResult);
-        orphanRating = ratingRepository.save(orphanRating);
+        Rating rating = new Rating();
+        rating.setResult(result);
+        rating = ratingRepository.save(rating);
 
         var counts = request.get("/api/admin/cleanup/orphans/count", HttpStatus.OK, OrphanCleanupCountDTO.class);
 
         assertThat(counts).isNotNull();
-        assertThat(counts.orphanFeedbackForOrphanResults()).isEqualTo(1);
-        assertThat(counts.orphanLongFeedbackTextForOrphanResults()).isEqualTo(1);
-        assertThat(counts.orphanTextBlockForOrphanResults()).isEqualTo(1);
-        assertThat(counts.orphanRating()).isEqualTo(1);
-        assertThat(counts.orphanResultsWithoutParticipation()).isEqualTo(1);
         // no unreferenced message is old enough to be collected yet, see the grace period
         assertThat(counts.orphanFeedbackMessage()).isZero();
 
@@ -216,17 +199,11 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         assertThat(responseBody.jobType()).isEqualTo("deleteOrphans");
         assertThat(responseBody.executionDate()).isNotNull();
 
-        assertThat(longFeedbackTextRepository.existsById(orphanFeedback.getLongFeedback().orElseThrow().getId())).isFalse();
-        assertThat(textBlockRepository.existsById(orphanTextBlock.getId())).isFalse();
-        assertThat(feedbackRepository.existsById(orphanFeedback.getId())).isFalse();
-        assertThat(resultRepository.existsById(orphanResult.getId())).isFalse();
-        assertThat(ratingRepository.existsById(orphanRating.getId())).isFalse();
-
-        assertThat(textBlockRepository.existsById(nonOrphanTextBlock.getId())).isTrue();
-        assertThat(longFeedbackTextRepository.existsById(nonOrphanFeedback.getLongFeedback().orElseThrow().getId())).isTrue();
-        assertThat(feedbackRepository.existsById(nonOrphanFeedback.getId())).isTrue();
-        assertThat(ratingRepository.existsById(nonOrphanRating.getId())).isTrue();
-        assertThat(resultRepository.existsById(nonOrphanResult.getId())).isTrue();
+        assertThat(textBlockRepository.existsById(textBlock.getId())).isTrue();
+        assertThat(longFeedbackTextRepository.existsById(feedback.getLongFeedback().orElseThrow().getId())).isTrue();
+        assertThat(feedbackRepository.existsById(feedback.getId())).isTrue();
+        assertThat(ratingRepository.existsById(rating.getId())).isTrue();
+        assertThat(resultRepository.existsById(result.getId())).isTrue();
     }
 
     @Test
@@ -466,7 +443,7 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
                 .submissionVersions();
 
         TextSubmission submission = ParticipationFactory.generateTextSubmission("submissionText", Language.ENGLISH, true);
-        submission = submissionRepository.save(submission);
+        participationUtilService.addSubmission(textExerciseRepository.findByCourseIdWithCategories(newCourse.getId()).getFirst(), submission, student.getLogin());
         SubmissionVersion submissionVersion1 = ParticipationFactory.generateSubmissionVersion("test1", submission, student);
         submissionVersion1 = submissionVersionRepository.save(submissionVersion1);
         SubmissionVersion submissionVersion2 = ParticipationFactory.generateSubmissionVersion("test2", submission, student);
@@ -516,13 +493,15 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         createTextBlockForFeedback(feedbackNonLatestRated);
         participationUtilService.addFeedbackToResult(feedbackNonLatestRated, nonLatestRated);
 
-        var latestNonRated = participationUtilService.generateResult(submission, instructor);
+        // The newer results belong to a later submission of the same participation, as they do after another hand-in.
+        var laterSubmission = participationUtilService.addSubmission(participation, ParticipationFactory.generateProgrammingSubmission(true));
+        var latestNonRated = participationUtilService.generateResult(laterSubmission, instructor);
         latestNonRated.setRated(false);
         var feedbackLatestNonRated = createFeedbackWithLinkedLongFeedback(latestNonRated);
         createTextBlockForFeedback(feedbackLatestNonRated);
         participationUtilService.addFeedbackToResult(feedbackLatestNonRated, latestNonRated);
 
-        var latestRated = participationUtilService.generateResult(submission, instructor); // rated, overall newest id
+        var latestRated = participationUtilService.generateResult(laterSubmission, instructor); // rated, overall newest id
         var feedbackLatestRated = createFeedbackWithLinkedLongFeedback(latestRated);
         createTextBlockForFeedback(feedbackLatestRated);
         participationUtilService.addFeedbackToResult(feedbackLatestRated, latestRated);
@@ -641,6 +620,26 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void testGetLastExecutionsIgnoresUnknownStoredType() throws Exception {
+        var jobExecution = new CleanupJobExecution();
+        jobExecution.setCleanupJobType(CleanupJobType.ORPHANS);
+        jobExecution.setDeletionTimestamp(ZonedDateTime.now());
+        jobExecution = cleanupJobExecutionRepository.save(jobExecution);
+        jdbcTemplate.update("UPDATE cleanup_job_execution SET operation_type = 'TYPE_OF_A_LATER_VERSION' WHERE id = ?", jobExecution.getId());
+
+        try {
+            var response = request.getList("/api/admin/cleanup/last-executions", HttpStatus.OK, CleanupServiceExecutionRecordDTO.class);
+
+            assertThat(response).extracting(CleanupServiceExecutionRecordDTO::jobType)
+                    .containsExactlyInAnyOrderElementsOf(Arrays.stream(CleanupJobType.values()).map(CleanupJobType::label).toList());
+        }
+        finally {
+            jdbcTemplate.update("DELETE FROM cleanup_job_execution WHERE id = ?", jobExecution.getId());
+        }
+    }
+
+    @Test
     @WithMockUser(roles = "USER")
     void testUnauthorizedAccess() throws Exception {
         request.delete("/api/admin/cleanup/orphans", HttpStatus.FORBIDDEN, CleanupServiceExecutionRecordDTO.class);
@@ -750,7 +749,8 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         textBlock.setFeedback(feedback);
         // A text block is a range of some submission's text, and the row names which. These blocks are only ever read
         // through their feedback, so the block gets a submission of its own rather than the one behind the result.
-        textBlock.setSubmission(submissionRepository.save(new TextSubmission()));
+        TextExercise textExercise = textExerciseRepository.findByCourseIdWithCategories(newCourse.getId()).getFirst();
+        textBlock.setSubmission((TextSubmission) participationUtilService.addSubmission(textExercise, new TextSubmission(), student.getLogin()));
         // Use the persisted feedback id (not feedback.hashCode(), which is now a constant for HashSet stability)
         // so each TextBlock has a unique text → unique computeId() → no PK collisions on save.
         textBlock.setText("text" + feedback.getId());

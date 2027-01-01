@@ -11,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,17 +21,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
-import de.tum.cit.aet.artemis.core.security.Role;
-import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
-import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO;
@@ -56,11 +51,11 @@ public class ApollonDiagramResource {
 
     private final ApollonDiagramRepository apollonDiagramRepository;
 
-    private final AuthorizationCheckService authCheckService;
+    private final CourseRepository courseRepository;
 
-    public ApollonDiagramResource(ApollonDiagramRepository apollonDiagramRepository, AuthorizationCheckService authCheckService) {
+    public ApollonDiagramResource(ApollonDiagramRepository apollonDiagramRepository, CourseRepository courseRepository) {
         this.apollonDiagramRepository = apollonDiagramRepository;
-        this.authCheckService = authCheckService;
+        this.courseRepository = courseRepository;
     }
 
     /**
@@ -85,7 +80,7 @@ public class ApollonDiagramResource {
             throw new ConflictException("Specified course id does not match request payload", "ApollonDiagram", "courseMismatch");
         }
 
-        ApollonDiagram apollonDiagram = dto.toEntity();
+        ApollonDiagram apollonDiagram = dto.toEntity(courseRepository.findByIdElseThrow(courseId));
         ApollonDiagram result = apollonDiagramRepository.save(apollonDiagram);
         return ResponseEntity.created(new URI("/api/modeling/courses/" + courseId + "/apollon-diagrams/" + result.getId())).body(ApollonDiagramDTO.of(result));
     }
@@ -123,25 +118,6 @@ public class ApollonDiagramResource {
     }
 
     /**
-     * GET /apollon-diagrams/:diagramId/title : Returns the title of the diagram with the given id
-     *
-     * @param diagramId the id of the diagram
-     * @return the ResponseEntity with status 200 (OK) and with body the title of the diagram or 404 Not Found if no diagram with that id exists
-     */
-    @UsageInteraction(FeatureInteraction.AUTOMATIC)
-    @GetMapping(value = "apollon-diagrams/{diagramId}/title", produces = MediaType.TEXT_PLAIN_VALUE)
-    @EnforceAtLeastStudent
-    public ResponseEntity<String> getDiagramTitle(@PathVariable Long diagramId) {
-        Long courseId = apollonDiagramRepository.findCourseIdById(diagramId);
-        if (courseId == null) {
-            return ResponseEntity.notFound().build();
-        }
-        authCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.STUDENT, courseId);
-        final var title = apollonDiagramRepository.getDiagramTitle(diagramId);
-        return title == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(title);
-    }
-
-    /**
      * GET /courses/{courseId}/apollon-diagrams : get all the apollonDiagrams for current course.
      *
      * @param courseId id of current course
@@ -152,8 +128,7 @@ public class ApollonDiagramResource {
     public ResponseEntity<List<ApollonDiagramDTO>> getDiagramsByCourse(@PathVariable Long courseId) {
         log.debug("REST request to get ApollonDiagrams matching current course");
 
-        List<ApollonDiagramDTO> diagrams = apollonDiagramRepository.findDiagramsByCourseId(courseId).stream().map(ApollonDiagramDTO::of).toList();
-        return ResponseEntity.ok(diagrams);
+        return ResponseEntity.ok(apollonDiagramRepository.findDiagramsByCourseId(courseId));
     }
 
     /**

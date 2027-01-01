@@ -8,7 +8,7 @@ import { FileUploadExerciseManagementResolve } from 'app/fileupload/manage/servi
 
 export const routes: Routes = [
     fileUploadExerciseUpdateRoute('file-upload-exercises/new'),
-    fileUploadExerciseUpdateRoute('file-upload-exercises/:exerciseId/import', 'artemisApp.fileUploadExercise.home.importLabel'),
+    fileUploadExerciseUpdateRoute('file-upload-exercises/:exerciseId/import', { pageTitle: 'artemisApp.fileUploadExercise.home.importLabel' }),
 
     fileUploadExerciseUpdateRoute('file-upload-exercises/:exerciseId/edit'),
     {

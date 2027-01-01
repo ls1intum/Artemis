@@ -41,7 +41,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -107,6 +106,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicySchema;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicyTestAnnotations;
+import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicyYaml;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCommitFiles;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
 
@@ -265,6 +265,7 @@ class SandboxActivationServiceTest {
         bareGitRepositoryService = mock(BareGitRepositoryService.class);
         when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean()))
                 .thenAnswer(_ -> new Repository(new FileRepositoryBuilder().setGitDir(remote.toFile()).setBare().setup(), remote, mock(LocalVCRepositoryUri.class)));
+        when(bareGitRepositoryService.getMaxRepositorySizeBytes(any(Repository.class))).thenReturn(Long.MAX_VALUE);
 
         tempFileUtilService = mock(TempFileUtilService.class);
         when(tempFileUtilService.createTempDirectory(anyString())).thenAnswer(call -> newDirectory(call.getArgument(0, String.class)));
@@ -616,6 +617,80 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffAcrossADeactivateActivateCycle() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+        // Deactivating switches only the class off; the method stays switched off.
+        String deactivated = withSwitchedOffMethod.replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\nclass SortingTest",
+                SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION + "\nclass SortingTest");
+        assertThat(deactivated).isNotEqualTo(withSwitchedOffMethod);
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(deactivated);
+        assertThat(activationService.activate(exercise, "2.2.1", user).status()).isEqualTo(SandboxStatus.CONFIGURED);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(withSwitchedOffMethod);
+    }
+
+    @Test
+    void deactivatingDeletesThePolicyFileOfATestMethodAndActivatingRestoresIt() throws Exception {
+        String stressPolicy = CUSTOM_POLICY.replace(
+                "    regardingThreadCreations:\n      - createTheFollowingNumberOfThreads: 1\n        ofThisClass: \"java.util.concurrent.ThreadLocalRandom\"\n",
+                "    regardingThreadCreations: [ ]\n");
+        String withMethodPolicy = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"StressTests.yaml\")\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withMethodPolicy, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("StressTests.yaml").toFile(), stressPolicy, StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        assertThat(readPushed("StressTests.yaml")).isEmpty();
+        assertThat(stressPolicy).isNotEqualTo(CUSTOM_POLICY);
+
+        assertThat(activationService.activate(exercise, "2.2.1", user).status()).isEqualTo(SandboxStatus.CONFIGURED);
+
+        // Both policies come back as the instructor left them, not as newly generated ones.
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(CUSTOM_POLICY);
+        assertThat(readPushed("StressTests.yaml")).contains(stressPolicy);
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(withMethodPolicy);
+    }
+
+    @Test
+    void deactivationDeletesNoFileThatIsNoPolicy() throws Exception {
+        String classTest = TEST_CLASS.replace("class SortingTest", "class ClassTest").replace("value = \"SecurityPolicy.yaml\"", "value = \"build.gradle\"");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/ClassTest.java").toFile(), classTest, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        String buildFile = readPushed("build.gradle").orElseThrow();
+
+        SandboxConfigurationDTO deactivated = activationService.deactivate(exercise, user);
+
+        assertThat(readPushed("build.gradle")).contains(buildFile);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        // ClassTest is switched off as well, so Ares never reads the build file as a policy; its annotation keeps the path for a later activation.
+        assertThat(deactivated.status()).isEqualTo(SandboxStatus.INACTIVE);
+        assertThat(readPushed("test/de/example/ClassTest.java"))
+                .hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"build.gradle\", activated = false)"));
+    }
+
+    @Test
+    void deactivationKeepsADefaultPolicyFileThatIsNoPolicy() throws Exception {
+        String broken = "regardingTheSupervisedCode: [\n";
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), broken, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(broken);
+    }
+
+    @Test
     void reactivationFailsIfGitIgnoresTheRestoredPolicyFile() throws Exception {
         // The policy file is tracked, so ignoring it only matters once deactivation has removed it from Git.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve(".gitignore").toFile(), TestRepositoryFiles.POLICY_FILE_NAME + "\n", StandardCharsets.UTF_8));
@@ -838,12 +913,15 @@ class SandboxActivationServiceTest {
         pushPolicyAndVersion(BEHAVIOR_POLICY, "2.3.0");
         assertThat(configurationService.getConfiguration(exercise).versionCompatibilities()).containsExactly(
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.3.0", CompatibilityVerdict.UNVERIFIED, List.of()),
+                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.INCOMPATIBLE,
+                        List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": " + UNKNOWN_BEHAVIOR_FIELD)),
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.INCOMPATIBLE,
                         List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": " + UNKNOWN_BEHAVIOR_FIELD)));
 
         pushPolicyAndVersion(CUSTOM_POLICY, "2.2.1");
         assertThat(configurationService.getConfiguration(exercise).versionCompatibilities()).containsExactly(
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.3.0", CompatibilityVerdict.UNVERIFIED, List.of()),
+                new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.2", CompatibilityVerdict.COMPATIBLE, List.of()),
                 new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.COMPATIBLE, List.of()));
 
         activationService.deactivate(exercise, user);
@@ -1561,6 +1639,22 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void addingTestClassesToAPolicyThatWouldBecomeTooLargeNamesThePolicyInTheTranslation() throws Exception {
+        // Text outside ASCII takes two bytes per character, so the policy is below the limit in characters but reaches it in bytes with the new class.
+        String policy = CUSTOM_POLICY + "# " + "ä".repeat((SecurityPolicyYaml.MAX_POLICY_SIZE - CUSTOM_POLICY.getBytes(StandardCharsets.UTF_8).length - 13) / 2) + "\n";
+        pushPolicyAndVersion(policy, "2.2.1");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        int commitsBefore = pushedCommitCount();
+
+        // The translation names the policy, as the message in English does.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.addMissingTestClasses(exercise, user))
+                .matches(exception -> "sandboxPolicyTooLarge".equals(exception.getErrorKey()))
+                .matches(exception -> Map.of("path", TestRepositoryFiles.POLICY_FILE_NAME).equals(exception.getBody().getProperties().get("params")));
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
+    }
+
+    @Test
     void aDeactivationIsRefusedIfATestSourceIsTooLargeToSwitchOff() throws Exception {
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/LargeTest.java").toFile(),
                 NEW_TEST_CLASS.replace("NewTest", "LargeTest") + "// " + "x".repeat(1024 * 1024) + "\n", StandardCharsets.UTF_8));
@@ -1714,7 +1808,7 @@ class SandboxActivationServiceTest {
     void versionsOlderThanTheMinimumOrUnparseableAreNeverSelectableAndTheNewestComesFirst() {
         Services service = createService("2.1.0", "2.2.10", "not-a-version", "2.3.0");
 
-        assertThat(service.configuration().getFrameworkVersions().selectableVersions()).containsExactly("2.3.0", "2.2.10", "2.2.1");
+        assertThat(service.configuration().getFrameworkVersions().selectableVersions()).containsExactly("2.3.0", "2.2.10", "2.2.2");
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.activation().activate(exercise(ProgrammingLanguage.JAVA), "2.1.0", user))
                 .matches(exception -> "unsupportedFrameworkVersion".equals(exception.getErrorKey()));
         assertThat(SandboxConfigurationService.isAtLeastMinimumVersion("2.3.0-SNAPSHOT")).isTrue();
@@ -1872,9 +1966,9 @@ class SandboxActivationServiceTest {
         }
 
         try (Repository repository = new Repository(checkout.resolve(".git").toString(), null)) {
-            Predicate<String> states = SandboxActivationService.annotationStatesBeforeLastDeactivation(repository);
-            assertThat(states.test("de.example.SortingTest")).isTrue();
-            assertThat(states.test("de.example.ClassTest")).isFalse();
+            TestRepositoryFiles.AnnotationDecision states = SandboxActivationService.annotationStatesBeforeLastDeactivation(repository);
+            assertThat(states.isActive("de.example.SortingTest", null)).isTrue();
+            assertThat(states.isActive("de.example.ClassTest", null)).isFalse();
         }
     }
 

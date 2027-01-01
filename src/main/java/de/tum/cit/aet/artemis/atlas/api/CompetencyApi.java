@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.api;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -10,12 +11,11 @@ import org.springframework.stereotype.Controller;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.dto.ExerciseCompetencySummaryDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyDemoService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 
 @Conditional(AtlasEnabled.class)
 @Controller
@@ -50,12 +50,12 @@ public class CompetencyApi extends AbstractAtlasApi {
         competencyDemoService.createDemo(course, architecture, algorithms, modeling, communication, students);
     }
 
-    public void addCompetencyLinksToExerciseUnits(Lecture lecture) {
-        competencyService.addCompetencyLinksToExerciseUnits(lecture);
-    }
-
-    public Competency loadCompetency(Long competencyId) {
-        return competencyService.loadCompetency(competencyId);
+    /**
+     * @param exerciseIds the visible exercises on the lecture page
+     * @return the competency links for display, without loading the exercise or its course
+     */
+    public List<ExerciseCompetencySummaryDTO> getExerciseCompetencySummaries(Set<Long> exerciseIds) {
+        return competencyService.getExerciseCompetencySummaries(exerciseIds);
     }
 
     public long countByCourseId(long courseId) {

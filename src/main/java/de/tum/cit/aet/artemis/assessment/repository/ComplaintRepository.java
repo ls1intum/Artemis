@@ -1,16 +1,15 @@
 package de.tum.cit.aet.artemis.assessment.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseComplaintCountDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAnsweredMoreFeedbackRequestsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintResponsesDTO;
@@ -34,15 +34,37 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Long> {
 
-    @Query("""
-            SELECT c
+    /** Selects the values of {@link ComplaintRowDTO}. Each complaint has one result, at most one response, and either a student or a team. */
+    String COMPLAINT_ROWS = """
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO(c.id, c.complaintText, c.submittedTime, c.complaintType, c.accepted,
+                r.id, r.completionDate, r.score, r.rated, r.successful, r.assessmentType, s.id, p.id,
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseDTO(e.id, TYPE(e)), e.title,
+                assessor.id, assessor.login, assessor.firstName, assessor.lastName, assessor.imageUrl,
+                response.id, response.responseText, response.submittedTime, response.createdDate,
+                reviewer.id, reviewer.login, reviewer.firstName, reviewer.lastName, reviewer.imageUrl,
+                student.id, student.login, student.firstName, student.lastName, team.id, team.name, team.shortName)
             FROM Complaint c
-                LEFT JOIN FETCH c.result r
-                LEFT JOIN FETCH r.assessor
-                LEFT JOIN r.submission s
+                JOIN c.result r
+                JOIN r.submission s
+                JOIN s.participation p
+                JOIN p.exercise e
+                LEFT JOIN r.assessor assessor
+                LEFT JOIN c.complaintResponse response
+                LEFT JOIN response.reviewer reviewer
+                LEFT JOIN c.student student
+                LEFT JOIN c.team team
+            """;
+
+    /**
+     * Reads the complaint about the result of a submission.
+     *
+     * @param submissionId the id of the submission
+     * @return the complaint, or empty if there is none
+     */
+    @Query(COMPLAINT_ROWS + """
             WHERE s.id = :submissionId
             """)
-    Optional<Complaint> findByResultSubmissionId(@Param("submissionId") Long submissionId);
+    Optional<ComplaintRowDTO> findRowBySubmissionId(@Param("submissionId") long submissionId);
 
     @Query("""
             SELECT c
@@ -87,34 +109,30 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     long countByExerciseIdsAndComplaintType(@Param("exerciseIds") Set<Long> exerciseIds, @Param("complaintType") ComplaintType complaintType);
 
     /**
-     * Retrieve all complaints for an exercise by complaint type.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins for filtering.
+     * Reads the complaints of one type about results of the given exercises.
+     * Filters the denormalized complaint.exerciseId, so the exercise predicate needs no join at all.
      *
-     * @param exerciseId    the id of the exercise
+     * @param exerciseIds   the ids of the exercises
      * @param complaintType the type of complaint
-     * @return list of complaints with eagerly loaded result, assessor, submission, participation and exercise
+     * @param assessorId    the id of the assessor of the results, or null for the results of all assessors
+     * @return the complaints, ordered by id
      */
-    // TODO: reduce the fetched associations if not all are needed
-    @Query("""
-            SELECT c
-            FROM Complaint c
-                LEFT JOIN FETCH c.result r
-                LEFT JOIN FETCH r.assessor
-                LEFT JOIN FETCH r.submission s
-                LEFT JOIN FETCH s.participation p
-                LEFT JOIN FETCH p.exercise e
-            WHERE c.exerciseId = :exerciseId
+    @Query(COMPLAINT_ROWS + """
+            WHERE c.exerciseId IN :exerciseIds
                 AND c.complaintType = :complaintType
+                AND (:assessorId IS NULL OR assessor.id = :assessorId)
+            ORDER BY c.id
             """)
-    List<Complaint> getAllComplaintsByExerciseIdAndComplaintType(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
+    List<ComplaintRowDTO> findRowsByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds, @Param("complaintType") ComplaintType complaintType,
+            @Param("assessorId") @Nullable Long assessorId);
 
     /**
      * Count the number of unaccepted complaints of a student in a given course. Unaccepted means that they are either open/unhandled or rejected. We use this to limit the number
      * of complaints for a student in a course. Requests for more feedback are not counted here.
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation -> exercise -> course.
      *
-     * @param studentId   the id of the student
-     * @param exerciseIds the ids of the exercises in the course
+     * @param studentId the id of the student
+     * @param courseId  the id of the course
      * @return the number of unaccepted complaints
      */
     @Query("""
@@ -122,10 +140,10 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             FROM Complaint c
             WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
                 AND c.student.id = :studentId
-                AND c.exerciseId IN :exerciseIds
+                AND c.exerciseId IN (SELECT e.id FROM Exercise e WHERE e.course.id = :courseId)
                 AND (c.accepted = FALSE OR c.accepted IS NULL)
             """)
-    long countUnacceptedComplaintsByStudentIdAndExerciseIds(@Param("studentId") Long studentId, @Param("exerciseIds") Set<Long> exerciseIds);
+    long countUnacceptedComplaintsByStudentIdAndCourseId(@Param("studentId") Long studentId, @Param("courseId") long courseId);
 
     /**
      * Count the number of unaccepted complaints of a team in a given course. Unaccepted means that they are either open/unhandled or rejected. We use this to limit the number
@@ -133,7 +151,7 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation -> exercise -> course.
      *
      * @param teamShortName the short name of the team
-     * @param exerciseIds   the ids of the exercises in the course
+     * @param courseId      the id of the course
      * @return the number of unaccepted complaints
      */
     @Query("""
@@ -141,25 +159,36 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             FROM Complaint c
             WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
                 AND c.team.shortName = :teamShortName
-                AND c.exerciseId IN :exerciseIds
+                AND c.exerciseId IN (SELECT e.id FROM Exercise e WHERE e.course.id = :courseId)
                 AND (c.accepted = FALSE OR c.accepted IS NULL)
             """)
-    long countUnacceptedComplaintsByTeamShortNameAndExerciseIds(@Param("teamShortName") String teamShortName, @Param("exerciseIds") Set<Long> exerciseIds);
+    long countUnacceptedComplaintsByTeamShortNameAndCourseId(@Param("teamShortName") String teamShortName, @Param("courseId") long courseId);
 
-    /**
-     * This method counts the number of complaints by complaint type associated to an exercise id
-     *
-     * @param exerciseId    - the id of the course we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return number of complaints associated to exercise exerciseId
-     */
+    record DashboardCounts(long complaints, long answeredComplaints, long feedbackRequests, long answeredFeedbackRequests) {
+    }
+
+    // Only the complaint total excludes exam test runs. A draft response never closes a request.
     @Query("""
-            SELECT COUNT(c)
+            SELECT COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND (:examMode = FALSE OR p.testRun = FALSE)),
+                   COUNT(response.submittedTime) FILTER (WHERE c.complaintType = COMPLAINT),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK),
+                   COUNT(response.submittedTime) FILTER (WHERE c.complaintType = MORE_FEEDBACK)
             FROM Complaint c
-            WHERE c.exerciseId = :exerciseId
-                AND c.complaintType = :complaintType
+                LEFT JOIN c.complaintResponse response
+                LEFT JOIN c.result r ON :examMode = TRUE
+                LEFT JOIN r.submission s
+                LEFT JOIN s.participation p
+            WHERE c.exerciseId IN :exerciseIds
             """)
-    long countComplaintsByExerciseIdAndComplaintType(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
+    DashboardCounts countForDashboard(Set<Long> exerciseIds, boolean examMode);
+
+    // Keep unassigned requests and those assessed by the requesting tutor. Filter before loading submissions.
+    @Query(COMPLAINT_ROWS + """
+            WHERE c.exerciseId = :exerciseId AND c.complaintType = MORE_FEEDBACK
+                AND (assessor.id IS NULL OR assessor.login = :login)
+            ORDER BY c.id
+            """)
+    List<ComplaintRowDTO> findFeedbackRequestsForTutor(long exerciseId, String login);
 
     /**
      * Count complaints and requests for more feedback together, including requests without a submitted response.
@@ -193,25 +222,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             """)
     List<ExerciseComplaintCountDTO> countForExamDashboard(@Param("exerciseIds") Set<Long> exerciseIds);
 
-    /**
-     * Similar to {@link ComplaintRepository#countComplaintsByExerciseIdAndComplaintType}
-     * but ignores test run submissions.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins for exercise filtering.
-     * Note: Still requires join to participation for testRun check.
-     *
-     * @param exerciseId    - the id of the exercise we want to filter by
-     * @param complaintType - complaint type we want to filter by
-     * @return number of complaints associated to exercise exerciseId without test runs
-     */
-    @Query("""
-            SELECT COUNT(c)
-            FROM Complaint c
-            WHERE c.complaintType = :complaintType
-                AND c.result.submission.participation.testRun = FALSE
-                AND c.exerciseId = :exerciseId
-            """)
-    long countByResultParticipationExerciseIdAndComplaintTypeIgnoreTestRuns(@Param("exerciseId") Long exerciseId, @Param("complaintType") ComplaintType complaintType);
-
     @Query("""
             SELECT COUNT(c)
             FROM Complaint c
@@ -240,38 +250,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     void deleteByResult_Id(@Param("resultId") long resultId);
 
     /**
-     * Given a course id, retrieve all complaints related to assessments related to that course.
-     * Filters the denormalized complaint.exerciseId, so the exercise predicate needs no join at all.
-     *
-     * @param exerciseIds - the ids of the exercises in the course
-     * @return a list of complaints
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "result.submission.participation.exercise", "result.assessor", "complaintResponse.reviewer" })
-    List<Complaint> findAllByExerciseIdIn(Set<Long> exerciseIds);
-
-    /**
-     * Given a user id and an exercise id retrieve all complaints related to assessments made by that assessor in that exercise.
-     * Filters the denormalized complaint.exerciseId; the result is only joined for the assessor.
-     *
-     * @param assessorId - the id of the assessor
-     * @param exerciseId - the id of the exercise
-     * @return a list of complaints
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "result.submission.participation.exercise", "result.assessor", "complaintResponse.reviewer" })
-    List<Complaint> findAllByResult_Assessor_IdAndExerciseId(Long assessorId, Long exerciseId);
-
-    /**
-     * Given a user id and exercise ids retrieve all complaints related to assessments made by that assessor in those exercises.
-     * Filters the denormalized complaint.exerciseId; the result is only joined for the assessor.
-     *
-     * @param assessorId  - the id of the assessor
-     * @param exerciseIds - the ids of the exercises (e.g., from a course)
-     * @return a list of complaints
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "result.submission.participation.exercise", "result.assessor", "complaintResponse.reviewer" })
-    List<Complaint> findAllByResult_Assessor_IdAndExerciseIdIn(Long assessorId, Set<Long> exerciseIds);
-
-    /**
      * Get the number of Complaints for all tutors of a course.
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
      *
@@ -296,30 +274,35 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             """)
     List<TutorLeaderboardComplaintsDTO> findTutorLeaderboardComplaintsByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
 
-    /**
-     * Get the number of Complaints for all tutors of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardComplaints
-     */
+    record AssessorCounts(Long userId, long complaints, long accepted, long feedbackRequests, long unanswered) {
+    }
+
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintsDTO(
-                r.assessor.id,
-                COUNT(c),
-                SUM(CASE WHEN c.accepted = TRUE THEN 1L ELSE 0L END),
-                CAST(SUM(CASE WHEN c.accepted = TRUE THEN e.maxPoints ELSE 0.0 END) AS double)
-            )
+            SELECT r.assessor.id,
+                   COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT),
+                   COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND c.accepted = TRUE),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK AND c.accepted IS NULL)
             FROM Complaint c
                 JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-                AND r.assessor.id IS NOT NULL
+            WHERE c.exerciseId = :exerciseId AND r.completionDate IS NOT NULL AND r.assessor.id IS NOT NULL
             GROUP BY r.assessor.id
             """)
-    List<TutorLeaderboardComplaintsDTO> findTutorLeaderboardComplaintsByExerciseId(@Param("exerciseId") long exerciseId);
+    List<AssessorCounts> countByAssessorForExercise(long exerciseId);
+
+    record ReviewerCounts(Long userId, long complaints, long feedbackRequests) {
+    }
+
+    @Query("""
+            SELECT response.reviewer.id,
+                   COUNT(*) FILTER (WHERE c.complaintType = COMPLAINT AND c.accepted IS NOT NULL),
+                   COUNT(*) FILTER (WHERE c.complaintType = MORE_FEEDBACK AND c.accepted = TRUE)
+            FROM Complaint c
+                JOIN c.complaintResponse response
+            WHERE c.exerciseId = :exerciseId AND c.result.completionDate IS NOT NULL AND response.reviewer.id IS NOT NULL
+            GROUP BY response.reviewer.id
+            """)
+    List<ReviewerCounts> countByReviewerForExercise(long exerciseId);
 
     /**
      * Get the number of Complaints for all tutors of an exam.
@@ -372,31 +355,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     List<TutorLeaderboardComplaintResponsesDTO> findTutorLeaderboardComplaintResponsesByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     /**
-     * Get the number of complaintResponses for all tutors assessments of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardComplaintResponses
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardComplaintResponsesDTO(
-                cr.reviewer.id,
-                COUNT(c),
-                SUM(e.maxPoints)
-            )
-            FROM Complaint c
-                JOIN c.complaintResponse cr
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.COMPLAINT
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-                AND c.accepted IS NOT NULL
-            GROUP BY cr.reviewer.id
-            """)
-    List<TutorLeaderboardComplaintResponsesDTO> findTutorLeaderboardComplaintResponsesByExerciseId(@Param("exerciseId") long exerciseId);
-
-    /**
      * Get the number of complaintResponses for all tutors assessments of an exam.
      * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
      *
@@ -447,30 +405,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
     List<TutorLeaderboardMoreFeedbackRequestsDTO> findTutorLeaderboardMoreFeedbackRequestsByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
 
     // Valid JPQL syntax. Only SCA fails to properly detect the types.
-    /**
-     * Get the number of Feedback Requests for all tutors assessments of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardMoreFeedbackRequests
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardMoreFeedbackRequestsDTO(
-                r.assessor.id,
-                COUNT(c),
-                SUM(CASE WHEN c.accepted IS NULL THEN 1L ELSE 0L END),
-                CAST(SUM(CASE WHEN c.accepted IS NULL THEN e.maxPoints ELSE 0.0 END) AS double)
-            )
-            FROM Complaint c
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE
-                c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.MORE_FEEDBACK
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-            GROUP BY r.assessor.id
-            """)
-    List<TutorLeaderboardMoreFeedbackRequestsDTO> findTutorLeaderboardMoreFeedbackRequestsByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Get the number of Feedback Request Responses for all tutors assessments of a course.
@@ -496,31 +430,6 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
             GROUP BY cr.reviewer.id
             """)
     List<TutorLeaderboardAnsweredMoreFeedbackRequestsDTO> findTutorLeaderboardAnsweredMoreFeedbackRequestsByCourseId(@Param("exerciseIds") Collection<Long> exerciseIds);
-
-    /**
-     * Get the number of Feedback Request Responses for all tutors assessments of an exercise.
-     * Uses the denormalized complaint.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseId - id of the exercise
-     * @return list of TutorLeaderboardAnsweredMoreFeedbackRequests
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAnsweredMoreFeedbackRequestsDTO(
-                cr.reviewer.id,
-                COUNT(c),
-                SUM(e.maxPoints)
-            )
-            FROM Complaint c
-                JOIN c.complaintResponse cr
-                JOIN c.result r
-                JOIN Exercise e ON c.exerciseId = e.id
-            WHERE c.complaintType = de.tum.cit.aet.artemis.assessment.domain.ComplaintType.MORE_FEEDBACK
-                AND c.exerciseId = :exerciseId
-                AND r.completionDate IS NOT NULL
-                AND c.accepted = TRUE
-            GROUP BY cr.reviewer.id
-            """)
-    List<TutorLeaderboardAnsweredMoreFeedbackRequestsDTO> findTutorLeaderboardAnsweredMoreFeedbackRequestsByExerciseId(@Param("exerciseId") long exerciseId);
 
     default Complaint findWithEagerAssessorByIdElseThrow(Long complaintId) {
         return getValueElseThrow(findByIdWithEagerAssessor(complaintId), complaintId);

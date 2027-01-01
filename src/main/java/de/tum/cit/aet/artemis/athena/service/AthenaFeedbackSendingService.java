@@ -15,10 +15,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.athena.dto.ExerciseBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.FeedbackBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.SubmissionBaseDTO;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
@@ -61,27 +63,29 @@ public class AthenaFeedbackSendingService {
      * Calls the remote Athena service to submit feedback given by a tutor
      * We send the feedback asynchronously because it's not important for the user => quicker response
      *
-     * @param exercise   the exercise the feedback is given for
-     * @param submission the submission the feedback is given for
-     * @param feedbacks  the feedback given by the tutor
+     * @param exercise     the exercise the feedback is given for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param submission   the submission the feedback is given for
+     * @param feedbacks    the feedback given by the tutor
      */
     @Async
-    public void sendFeedback(Exercise exercise, Submission submission, List<Feedback> feedbacks) {
-        sendFeedback(exercise, submission, feedbacks, 1);
+    public void sendFeedback(Exercise exercise, CourseAthenaConfigDTO athenaConfig, Submission submission, List<Feedback> feedbacks) {
+        sendFeedback(exercise, athenaConfig, submission, feedbacks, 1);
     }
 
     /**
      * Calls the remote Athena service to submit feedback given by a tutor
      * We send the feedback asynchronously because it's not important for the user => quicker response
      *
-     * @param exercise   the exercise the feedback is given for
-     * @param submission the submission the feedback is given for
-     * @param feedbacks  the feedback given by the tutor
-     * @param maxRetries number of retries before the request will be canceled
+     * @param exercise     the exercise the feedback is given for
+     * @param athenaConfig the Athena settings of the course the exercise belongs to
+     * @param submission   the submission the feedback is given for
+     * @param feedbacks    the feedback given by the tutor
+     * @param maxRetries   number of retries before the request will be canceled
      */
     @Async
-    public void sendFeedback(Exercise exercise, Submission submission, List<Feedback> feedbacks, int maxRetries) {
-        if (!exercise.areFeedbackSuggestionsEnabled()) {
+    public void sendFeedback(Exercise exercise, CourseAthenaConfigDTO athenaConfig, Submission submission, List<Feedback> feedbacks, int maxRetries) {
+        if (!exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
             throw new IllegalArgumentException("The exercise does not have feedback suggestions enabled.");
         }
 
@@ -96,9 +100,10 @@ public class AthenaFeedbackSendingService {
 
         try {
             // Only send manual feedback from tutors to Athena
-            final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(exercise), athenaDTOConverterService.ofSubmission(exercise.getId(), submission),
+            final RequestDTO request = new RequestDTO(athenaDTOConverterService.ofExercise(AthenaExerciseDTO.of(exercise)),
+                    athenaDTOConverterService.ofSubmission(exercise.getId(), submission),
                     feedbacks.stream().filter(Feedback::isManualFeedback).map((feedback) -> athenaDTOConverterService.ofFeedback(exercise, submission.getId(), feedback)).toList());
-            ResponseDTO response = connector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise) + "/feedbacks", request, maxRetries);
+            ResponseDTO response = connector.invokeWithRetry(athenaModuleService.getAthenaModuleUrl(exercise.getExerciseType()) + "/feedbacks", request, maxRetries);
             log.info("Athena responded to feedback: {}", response.data);
         }
         catch (NetworkingException networkingException) {

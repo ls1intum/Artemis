@@ -39,8 +39,8 @@ describe('CourseTrainingComponent', () => {
         currentTime: new Date(Date.now()).toISOString(),
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             imports: [CourseTrainingComponent],
             providers: [
                 provideHttpClient(),
@@ -58,17 +58,15 @@ describe('CourseTrainingComponent', () => {
                     },
                 },
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                quizTrainingApi = TestBed.inject(QuizTrainingApi);
-                vi.spyOn(quizTrainingApi, 'getQuizTrainingLeaderboard').mockReturnValue(of(mockLeaderboardDTO));
-                vi.spyOn(quizTrainingApi, 'getLeaderboardSettings').mockReturnValue(of({ showInLeaderboard: true }));
+        }).compileComponents();
 
-                fixture = TestBed.createComponent(CourseTrainingComponent);
-                component = fixture.componentInstance;
-                fixture.detectChanges();
-            });
+        quizTrainingApi = TestBed.inject(QuizTrainingApi);
+        vi.spyOn(quizTrainingApi, 'getQuizTrainingLeaderboard').mockReturnValue(of(mockLeaderboardDTO));
+        vi.spyOn(quizTrainingApi, 'getLeaderboardSettings').mockReturnValue(of({ showInLeaderboard: true }));
+
+        fixture = TestBed.createComponent(CourseTrainingComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
     });
 
     afterEach(() => {
@@ -203,7 +201,7 @@ describe('CourseTrainingComponent', () => {
     });
 
     it('should save leaderboard settings', async () => {
-        const saveSpy = vi.spyOn(quizTrainingApi, 'updateLeaderboardSettings').mockReturnValue(of(undefined));
+        const saveSpy = vi.spyOn(quizTrainingApi, 'initializeLeaderboardEntry').mockReturnValue(of(undefined));
         const loadSpy = vi.spyOn(component, 'loadLeaderboard').mockResolvedValue(undefined);
 
         component.showInLeaderboard = true;
@@ -211,16 +209,12 @@ describe('CourseTrainingComponent', () => {
         await component.onSaveDialog();
 
         expect(component.isFirstVisit()).toBe(false);
-        expect(saveSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-                showInLeaderboard: true,
-            }),
-        );
+        expect(saveSpy).toHaveBeenCalledExactlyOnceWith(1, { showInLeaderboard: true });
         expect(loadSpy).toHaveBeenCalledWith(1);
     });
 
     it('should handle error when saving leaderboard settings', async () => {
-        vi.spyOn(quizTrainingApi, 'updateLeaderboardSettings').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        vi.spyOn(quizTrainingApi, 'initializeLeaderboardEntry').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
 
         component.isLoading.set(true);
         await component.onSaveDialog();

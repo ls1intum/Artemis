@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -71,17 +72,22 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     void deleteAllByCourseId(@Param("courseId") long courseId);
 
     /**
-     * Finds all posts related to a given plagiarism case.
+     * Finds the posts of a plagiarism case.
      *
      * @param plagiarismCaseId ID of the plagiarism case
-     * @return list of posts associated with the case
+     * @return the posts without answers and reactions
      */
     @Query("""
-            SELECT DISTINCT post
-            FROM Post post
-            WHERE post.plagiarismCase.id = :plagiarismCaseId
+            SELECT NEW de.tum.cit.aet.artemis.communication.dto.PostRowDTO(
+                p.id,
+                NEW de.tum.cit.aet.artemis.communication.dto.PostingAuthorRowDTO(author.id, author.firstName, author.lastName, author.login, author.imageUrl),
+                p.creationDate, p.updatedDate, p.content, p.title, p.visibleForStudents, p.displayPriority, p.resolved, p.hasForwardedMessages, p.conversation.id, p.plagiarismCase.id)
+            FROM Post p
+                LEFT JOIN p.author author
+            WHERE p.plagiarismCase.id = :plagiarismCaseId
+            ORDER BY p.id
             """)
-    List<Post> findPostsByPlagiarismCaseId(@Param("plagiarismCaseId") long plagiarismCaseId);
+    List<PostRowDTO> findRowsByPlagiarismCaseId(@Param("plagiarismCaseId") long plagiarismCaseId);
 
     /**
      * Retrieves a post by ID or throws an EntityNotFoundException if not found,
@@ -161,12 +167,22 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     List<CoursePostExportDTO> findPostsForCourseExport(@Param("courseId") long courseId);
 
     /**
-     * Finds all posts whose IDs are in the given list.
+     * Finds the posts with the given IDs.
      *
-     * @param idList list of post IDs
-     * @return list of matching posts
+     * @param ids the post IDs
+     * @return the posts without answers and reactions
      */
-    List<Post> findByIdIn(Collection<Long> idList);
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.communication.dto.PostRowDTO(
+                p.id,
+                NEW de.tum.cit.aet.artemis.communication.dto.PostingAuthorRowDTO(author.id, author.firstName, author.lastName, author.login, author.imageUrl),
+                p.creationDate, p.updatedDate, p.content, p.title, p.visibleForStudents, p.displayPriority, p.resolved, p.hasForwardedMessages, p.conversation.id, p.plagiarismCase.id)
+            FROM Post p
+                LEFT JOIN p.author author
+            WHERE p.id IN :ids
+            ORDER BY p.id
+            """)
+    List<PostRowDTO> findRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     /**
      * Counts how many of the given posts are accessible to a specific user.

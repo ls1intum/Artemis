@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,17 +35,18 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentUpdateBaseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.LongFeedbackTextRepository;
@@ -52,21 +54,23 @@ import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.web.AssessmentResource;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -80,6 +84,7 @@ import de.tum.cit.aet.artemis.text.dto.TextAssessmentDTO;
 import de.tum.cit.aet.artemis.text.dto.TextAssessmentUpdateDTO;
 import de.tum.cit.aet.artemis.text.dto.TextBlockDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExampleResultDTO;
+import de.tum.cit.aet.artemis.text.dto.TextExampleSubmissionDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.dto.TextParticipationDTO;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -115,8 +120,6 @@ public class TextAssessmentResource extends AssessmentResource {
 
     private final TextSubmissionRepository textSubmissionRepository;
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
-
     private final GradingCriterionRepository gradingCriterionRepository;
 
     private final FeedbackRepository feedbackRepository;
@@ -132,10 +135,10 @@ public class TextAssessmentResource extends AssessmentResource {
     public TextAssessmentResource(AuthorizationCheckService authCheckService, TextAssessmentService textAssessmentService, TextBlockService textBlockService,
             TextExerciseRepository textExerciseRepository, TextSubmissionRepository textSubmissionRepository, UserRepository userRepository,
             TextSubmissionService textSubmissionService, ExerciseRepository exerciseRepository, ResultRepository resultRepository,
-            GradingCriterionRepository gradingCriterionRepository, ExampleSubmissionRepository exampleSubmissionRepository, SubmissionRepository submissionRepository,
+            GradingCriterionRepository gradingCriterionRepository, ExampleParticipationRepository exampleParticipationRepository, SubmissionRepository submissionRepository,
             FeedbackRepository feedbackRepository, ResultService resultService, LongFeedbackTextRepository longFeedbackTextRepository,
             Optional<AthenaFeedbackApi> athenaFeedbackApi, CourseAthenaConfigRepository courseAthenaConfigRepository) {
-        super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, textAssessmentService, resultRepository, exampleSubmissionRepository, submissionRepository);
+        super(ENTITY_NAME, authCheckService, userRepository, exerciseRepository, textAssessmentService, resultRepository, exampleParticipationRepository, submissionRepository);
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
 
         this.textAssessmentService = textAssessmentService;
@@ -145,7 +148,6 @@ public class TextAssessmentResource extends AssessmentResource {
         this.textSubmissionService = textSubmissionService;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.feedbackRepository = feedbackRepository;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
         this.resultService = resultService;
         this.longFeedbackTextRepository = longFeedbackTextRepository;
         this.athenaFeedbackApi = athenaFeedbackApi;
@@ -192,7 +194,7 @@ public class TextAssessmentResource extends AssessmentResource {
     /**
      * PUT exercises/:exerciseId/example-submissions/:exampleSubmissionId/example-text-assessment : save manual example text assessment
      *
-     * @param exerciseId          the id of the exercise the exampleSubmission belongs to
+     * @param exerciseId          the id of the exercise the exampleParticipation belongs to
      * @param exampleSubmissionId id of the submission
      * @param textAssessment      list of text assessments (consists of feedbacks and text blocks)
      * @return result after saving example text assessment
@@ -207,15 +209,15 @@ public class TextAssessmentResource extends AssessmentResource {
         log.debug("REST request to save text example assessment : {}", exampleSubmissionId);
         final List<Feedback> feedbacks = feedbacksFromDtos(textAssessment.feedbacks());
         final Set<TextBlock> textBlocks = textBlocksFromDtos(textAssessment.textBlocks());
-        Optional<ExampleSubmission> optionalExampleSubmission = exampleSubmissionRepository.findById(exampleSubmissionId);
-        if (optionalExampleSubmission.isPresent()) {
-            ExampleSubmission exampleSubmission = optionalExampleSubmission.get();
-            if (!exampleSubmission.getExercise().getId().equals(exerciseId)) {
+        Optional<ExampleParticipation> optionalExampleParticipation = exampleParticipationRepository.findByIdWithResultsAndFeedback(exampleSubmissionId);
+        if (optionalExampleParticipation.isPresent()) {
+            ExampleParticipation exampleParticipation = optionalExampleParticipation.get();
+            if (!exampleParticipation.getExercise().getId().equals(exerciseId)) {
                 throw new BadRequestAlertException("exerciseId in ExampleSubmission of exampleSubmissionId " + exampleSubmissionId + " doesn't match the paths exerciseId!",
                         "exerciseId", "exerciseIdMismatch");
             }
-            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exampleSubmission.getExercise(), null);
-            checkTextBlocksBelongToSubmissionElseThrow(textBlocks, exampleSubmission.getSubmission().getId());
+            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exampleParticipation.getExercise(), null);
+            checkTextBlocksBelongToSubmissionElseThrow(textBlocks, exampleParticipation.getSubmission().getId());
         }
         else {
             TextExercise textExercise = textExerciseRepository.findByIdElseThrow(exerciseId);
@@ -232,7 +234,7 @@ public class TextAssessmentResource extends AssessmentResource {
     /**
      * DELETE exercises/:exerciseId/example-submissions/:exampleSubmissionId/example-assessment/feedback : delete feedback for example submission.
      *
-     * @param exerciseId          the id of the exercise the exampleSubmission belongs to
+     * @param exerciseId          the id of the exercise the exampleParticipation belongs to
      * @param exampleSubmissionId id of the submission
      * @return 204 No Content
      */
@@ -244,9 +246,9 @@ public class TextAssessmentResource extends AssessmentResource {
     public ResponseEntity<Void> deleteTextExampleAssessment(@PathVariable long exerciseId, @PathVariable long exampleSubmissionId) {
         log.debug("REST request to delete text example assessment : {}", exampleSubmissionId);
         User user = userRepository.getUserWithAuthorities();
-        final var exampleSubmission = exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmissionId);
-        Submission submission = exampleSubmission.getSubmission();
-        Exercise exercise = exampleSubmission.getExercise();
+        final var exampleParticipation = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmissionId);
+        Submission submission = exampleParticipation.getSubmission();
+        Exercise exercise = exampleParticipation.getExercise();
         checkAuthorization(exercise, user);
         // example assessments are training material that is written by editors
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exercise, user);
@@ -371,7 +373,7 @@ public class TextAssessmentResource extends AssessmentResource {
     public ResponseEntity<Void> cancelTextAssessment(@PathVariable Long participationId, @PathVariable Long submissionId,
             @RequestParam(value = "resultId", required = false) Long resultId) {
         Submission submission = submissionRepository.findByIdWithResultsElseThrow(submissionId);
-        if (submission.getParticipation() == null) {
+        if (!(submission.getParticipation() instanceof StudentParticipation)) {
             throw new AccessForbiddenException();
         }
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, submission.getParticipation().getExercise(), null);
@@ -398,67 +400,87 @@ public class TextAssessmentResource extends AssessmentResource {
     }
 
     /**
-     * GET text-submissions/:submissionId/for-assessment
-     * Given a submissionId, the method retrieves from the database all the data needed by the tutor to assess the submission. If the tutor has already started
-     * assessing the submission, then we also return all the results the tutor has already inserted. If another tutor has already started working on this submission, the system
-     * returns that draft with its assessor without claiming it, so that it can only be read, like for the other exercise types
-     * In case an instructors calls, the resultId is used first. In case the resultId is not set, the correctionRound is used.
-     * In case neither resultId nor correctionRound are set, the first correctionRound is used.
+     * GET text-submissions/:submissionId/for-assessment : get the submission with a specific assessment, which only instructors may select.
      *
-     * @param submissionId    the id of the submission we want
-     * @param correctionRound correction round for which we want the submission
-     * @param resultId        if result already exists, we want to get the submission for this specific result
-     * @return a Participation with relevant data for a tutor or instructor to assess the submission
+     * @param submissionId the id of the submission we want
+     * @param resultId     the id of the assessment
+     * @return a Participation with the data an instructor needs to look at or change the assessment
      */
     @GetMapping("text-submissions/{submissionId}/for-assessment")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<TextParticipationDTO> retrieveParticipationForSubmission(@PathVariable Long submissionId,
-            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound, @RequestParam(value = "resultId", required = false) Long resultId) {
+    public ResponseEntity<TextParticipationDTO> retrieveParticipationForSubmission(@PathVariable Long submissionId, @RequestParam Long resultId) {
         log.debug("REST request to get data for tutors text assessment submission: {}", submissionId);
-        var textSubmission = textSubmissionRepository.findByIdWithParticipationExerciseResultAssessorAssessmentNoteElseThrow(submissionId);
-        final Participation participation = textSubmission.getParticipation();
-        final var exercise = participation.getExercise();
         final User user = userRepository.getUserWithAuthorities();
+        final var textSubmission = findSubmissionToAssessElseThrow(submissionId, user, resultId);
+        final Result result = textSubmission.getManualResultsById(resultId);
+        if (result == null) {
+            return ResponseEntity.badRequest()
+                    .headers(HeaderUtil.createFailureAlert(applicationName, true, "TextSubmission", "ResultNotFound", "No Result was found for the given ID."))
+                    .body((TextParticipationDTO) null);
+        }
+        textSubmission.setResults(Set.of(result));
+        return assessmentResponse(textSubmission, result, user);
+    }
+
+    /**
+     * POST text-submissions/:submissionId/lock : open the submission for assessment and lock it for the current user. If the tutor has already started assessing the submission,
+     * the
+     * assessment is returned as the tutor left it. If another tutor has already started working on this submission, the system returns that draft with its assessor without
+     * claiming
+     * it, so that it can only be read, like for the other exercise types
+     *
+     * @param submissionId    the id of the submission to assess
+     * @param correctionRound the correction round of the assessment
+     * @return a Participation with relevant data for a tutor or instructor to assess the submission
+     */
+    @PostMapping("text-submissions/{submissionId}/lock")
+    @EnforceAtLeastStudent
+    @ManualConfig
+    public ResponseEntity<TextParticipationDTO> lockTextSubmission(@PathVariable Long submissionId,
+            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+        log.debug("REST request to lock text submission {} for assessment", submissionId);
+        final User user = userRepository.getUserWithAuthorities();
+        final var textSubmission = findSubmissionToAssessElseThrow(submissionId, user, null);
+        final var exercise = textSubmission.getParticipation().getExercise();
+        textSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, submissionId, correctionRound);
+
+        // A draft of another tutor is not rejected here: like for the other exercise types, the lock keeps its assessor, the editor opens read-only
+        // and saving is rejected by AssessmentService.isAllowedToCreateOrOverrideResult.
+        if (exercise.isTeamMode() && textSubmission.getResultForCorrectionRound(correctionRound) == null) {
+            // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
+            textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+        }
+        // A claim or creation that races with this snapshot is checked under the submission lock.
+        textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
+        textSubmission.removeNotNeededResults(correctionRound);
+        return assessmentResponse(textSubmission, textSubmission.getResultForCorrectionRound(correctionRound), user);
+    }
+
+    private TextSubmission findSubmissionToAssessElseThrow(long submissionId, User user, @Nullable Long resultId) {
+        var textSubmission = textSubmissionRepository.findByIdWithParticipationExerciseResultAssessorAssessmentNoteElseThrow(submissionId);
+        // An example has no student whose work could be assessed. Going on would start a draft on it, although only editors may change its assessment.
+        if (!(textSubmission.getParticipation() instanceof StudentParticipation participation)) {
+            throw new EntityNotFoundException("Student participation", "of text submission " + submissionId);
+        }
+        final var exercise = participation.getExercise();
         checkAuthorization(exercise, user);
-        final boolean isAtLeastInstructorForExercise = authCheckService.isAtLeastInstructorForExercise(exercise, user);
 
         // return forbidden if caller is not allowed to assess
         authCheckService.checkIsAllowedToAssessExerciseElseThrow(exercise, user, resultId);
         textSubmissionService.checkThatAssessmentIsPossibleElseThrow(exercise, participation);
-        textSubmissionService.checkCorrectionRoundIsValidElseThrow(exercise, submissionId, correctionRound);
+        return textSubmission;
+    }
 
-        Result result;
-        if (resultId != null) {
-            // in case resultId is set we get result by id
-            result = textSubmission.getManualResultsById(resultId);
-
-            if (result == null) {
-                return ResponseEntity.badRequest()
-                        .headers(HeaderUtil.createFailureAlert(applicationName, true, "TextSubmission", "ResultNotFound", "No Result was found for the given ID."))
-                        .body((TextParticipationDTO) null);
-            }
-        }
-        else {
-            // in case no resultId is set we get result by correctionRound
-            result = textSubmission.getResultForCorrectionRound(correctionRound);
-
-            // A draft of another tutor is not rejected here: like for the other exercise types, the lock keeps its assessor, the editor opens read-only
-            // and saving is rejected by AssessmentService.isAllowedToCreateOrOverrideResult.
-            if (result == null && exercise.isTeamMode()) {
-                // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
-                textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
-            }
-            // A claim or creation that races with this snapshot is checked under the submission lock.
-            textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
-            result = textSubmission.getResultForCorrectionRound(correctionRound);
-        }
+    private ResponseEntity<TextParticipationDTO> assessmentResponse(TextSubmission textSubmission, Result result, User user) {
+        final var participation = (StudentParticipation) textSubmission.getParticipation();
+        final var exercise = participation.getExercise();
+        final boolean isAtLeastInstructorForExercise = authCheckService.isAtLeastInstructorForExercise(exercise, user);
 
         // prepare and load in all feedbacks
         textAssessmentService.prepareSubmissionForAssessment(textSubmission, result);
 
-        Set<GradingCriterion> gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
-        exercise.setGradingCriteria(gradingCriteria);
+        exercise.setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId()));
         // Remove sensitive information of submission depending on user
         textSubmissionService.hideDetails(textSubmission, user);
 
@@ -466,21 +488,10 @@ public class TextAssessmentResource extends AssessmentResource {
         participation.setSubmissions(Set.of(textSubmission));
         textSubmission.getResults().forEach(res -> res.setSubmission(null));
 
-        // set result again as it was changed
-        if (resultId != null) {
-            result = textSubmission.getManualResultsById(resultId);
-            textSubmission.setResults(Set.of(result));
-        }
-        else {
-            textSubmission.getResultForCorrectionRound(correctionRound);
-        }
-
-        textSubmission.removeNotNeededResults(correctionRound, resultId);
-
         // the assessment editor gates feedback suggestions on the course's Athena setting
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        final TextParticipationDTO participationDTO = TextParticipationDTO.of((StudentParticipation) participation, isAtLeastInstructorForExercise)
-                .withExercise(TextExerciseResponseDTO.of((TextExercise) exercise));
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        final TextParticipationDTO participationDTO = TextParticipationDTO.of(participation, isAtLeastInstructorForExercise)
+                .withExercise(TextExerciseResponseDTO.ofForAssessment((TextExercise) exercise, athenaConfig));
         return ResponseEntity.ok().body(participationDTO);
     }
 
@@ -494,69 +505,62 @@ public class TextAssessmentResource extends AssessmentResource {
     @FeatureUsage(UserFeature.TUTOR_TRAINING)
     @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result")
     @EnforceAtLeastTutorInExercise
+    @NullableSuccessBody
     public ResponseEntity<TextExampleResultDTO> getExampleResultForTutor(@PathVariable long exerciseId, @PathVariable long submissionId) {
         return getExampleResult(exerciseId, submissionId, false);
     }
 
     /**
-     * Returns the complete bundled text example assessment for instructor management.
+     * Returns the complete text example assessment to those who manage it. Tutors who still have to assess the example get a reduced one, see above.
      *
      * @param exerciseId   the exercise the example belongs to
      * @param submissionId the text example submission to load
      * @return the complete example result with its text, language and blocks, or an empty body without a result
      */
-    @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result/for-instructor")
-    @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<TextExampleResultDTO> getExampleResultForInstructor(@PathVariable long exerciseId, @PathVariable long submissionId) {
+    @GetMapping("exercises/{exerciseId}/submissions/{submissionId}/example-result/for-editor")
+    @EnforceAtLeastEditorInExercise
+    @NullableSuccessBody
+    public ResponseEntity<TextExampleResultDTO> getExampleResultForEditor(@PathVariable long exerciseId, @PathVariable long submissionId) {
         return getExampleResult(exerciseId, submissionId, true);
     }
 
-    private ResponseEntity<TextExampleResultDTO> getExampleResult(long exerciseId, long submissionId, boolean instructor) {
+    private ResponseEntity<TextExampleResultDTO> getExampleResult(long exerciseId, long submissionId, boolean complete) {
         log.debug("REST request to get example assessment for tutors text assessment: {}", submissionId);
-        final ExampleSubmission exampleSubmission = exampleSubmissionRepository.findBySubmissionIdWithResultsElseThrow(submissionId);
-        final var textExercise = exampleSubmission.getExercise();
-        if (!textExercise.getId().equals(exerciseId)) {
+        final TextExampleSubmissionDTO example = textSubmissionRepository.findExampleBySubmissionId(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("ExampleParticipation", String.valueOf(submissionId)));
+        if (example.exerciseId() != exerciseId) {
             throw new BadRequestAlertException("Exercise to submission with submissionId " + submissionId + " doesn't have the exerciseId " + exerciseId + " !", "exerciseId",
                     "exerciseIdMismatch");
         }
-
-        Submission submission = exampleSubmission.getSubmission();
-
-        if (!(submission instanceof final TextSubmission textSubmission)) {
+        if (example.textSubmissionId() == null) {
             return ResponseEntity.badRequest().body((TextExampleResultDTO) null);
         }
-
-        final var textBlocks = textBlockService.findAllBySubmissionId(textSubmission.getId());
-        textSubmission.setBlocks(textBlocks);
-        if (textSubmission.getBlocks() == null || textSubmission.getBlocks().isEmpty()) {
-            textBlockService.computeTextBlocksForSubmissionBasedOnSyntax(textSubmission);
-        }
-
-        var result = textSubmission.getLatestResult();
-        if (result == null) {
+        if (example.latestResultId() == null) {
             return ResponseEntity.ok().body((TextExampleResultDTO) null);
         }
 
+        Set<TextBlock> textBlocks = textBlockService.findAllBySubmissionId(submissionId);
+        if (textBlocks.isEmpty()) {
+            textBlocks = textBlockService.splitSubmissionIntoBlocks(new TextSubmission(submissionId).text(example.text()));
+        }
+
         // The tutor needs the submission text and blocks to display and assess the example, in both the masked and full cases.
-        final List<TextBlockDTO> blockDTOs = textSubmission.getBlocks() == null ? List.of() : textSubmission.getBlocks().stream().map(TextBlockDTO::of).toList();
-        final TextExampleResultDTO.ExampleTextSubmissionDTO submissionDTO = new TextExampleResultDTO.ExampleTextSubmissionDTO(textSubmission.getId(), textSubmission.getText(),
-                textSubmission.getLanguage(), blockDTOs);
+        final List<TextBlockDTO> blockDTOs = textBlocks.stream().map(TextBlockDTO::of).toList();
+        final TextExampleResultDTO.ExampleTextSubmissionDTO submissionDTO = new TextExampleResultDTO.ExampleTextSubmissionDTO(submissionId, example.text(), example.language(),
+                blockDTOs);
 
-        final List<Feedback> assessments = feedbackRepository.findByResult(result);
-        result.setFeedbacks(assessments);
+        final List<FeedbackItemDTO> feedbackItems = feedbackRepository.findStoredByResultIds(List.of(example.latestResultId())).stream().map(StoredFeedbackDTO::item).toList();
 
-        if (Boolean.TRUE.equals(exampleSubmission.isUsedForTutorial()) && !instructor) {
+        if (Boolean.TRUE.equals(example.usedForTutorial()) && !complete) {
             // Restricted result: the id is null so the client knows it is restricted, and only id/reference/type of the
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
-            final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()
-                    .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.getType()) && StringUtils.hasText(feedback.getReference()))
-                    .map(feedback -> new FeedbackDTO(feedback.getId(), null, null, false, feedback.getReference(), null, null, feedback.getType(), null, null, null, null))
-                    .toList();
+            final List<FeedbackDTO> maskedFeedbacks = feedbackItems.stream()
+                    .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.type()) && StringUtils.hasText(feedback.reference()))
+                    .map(feedback -> new FeedbackDTO(feedback.id(), null, null, false, feedback.reference(), null, null, feedback.type(), null, null, null, null)).toList();
             return ResponseEntity.ok().body(new TextExampleResultDTO(null, maskedFeedbacks, submissionDTO));
         }
 
-        final List<FeedbackDTO> feedbackDTOs = result.getFeedbacks().stream().map(FeedbackDTO::of).toList();
-        return ResponseEntity.ok().body(new TextExampleResultDTO(result.getId(), feedbackDTOs, submissionDTO));
+        return ResponseEntity.ok().body(new TextExampleResultDTO(example.latestResultId(), feedbackItems.stream().map(FeedbackDTO::of).toList(), submissionDTO));
     }
 
     /**
@@ -702,9 +706,9 @@ public class TextAssessmentResource extends AssessmentResource {
      * Send feedback to Athena (if enabled for both the Artemis instance and the exercise).
      */
     private void sendFeedbackToAthena(final TextExercise exercise, final TextSubmission textSubmission, final Collection<Feedback> feedbacks) {
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        if (athenaFeedbackApi.isPresent() && exercise.areFeedbackSuggestionsEnabled()) {
-            athenaFeedbackApi.get().sendFeedback(exercise, textSubmission, new ArrayList<>(feedbacks));
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        if (athenaFeedbackApi.isPresent() && exercise.areFeedbackSuggestionsEnabled(athenaConfig)) {
+            athenaFeedbackApi.get().sendFeedback(exercise, athenaConfig, textSubmission, new ArrayList<>(feedbacks));
         }
     }
 }

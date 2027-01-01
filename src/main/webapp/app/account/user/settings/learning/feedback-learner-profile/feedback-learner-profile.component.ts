@@ -3,11 +3,12 @@ import { Component, OnInit, WritableSignal, computed, inject, signal } from '@an
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { LearnerProfileApiService } from 'app/account/user/settings/learning/learner-profile-api.service';
+import { LearnerProfileApi } from 'app/openapi/api/learner-profile-api';
+import { LearnerProfile } from 'app/openapi/model/learner-profile';
+import { firstValueFrom } from 'rxjs';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
-import { LearnerProfileDTO } from 'app/account/user/settings/learning/dto/learner-profile-dto.model';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
@@ -16,16 +17,15 @@ import { FeedbackOnboardingModalComponent } from 'app/account/user/settings/lear
 @Component({
     selector: 'jhi-feedback-learner-profile',
     templateUrl: './feedback-learner-profile.component.html',
-    styleUrls: ['../learner-profile.component.css'],
     imports: [ArtemisTranslatePipe, TranslateDirective, FormsModule, TumAetUiButtonComponent, TumAetUiPanelComponent, TumAetUiSelectComponent, FeedbackOnboardingModalComponent],
 })
 export class FeedbackLearnerProfileComponent implements OnInit {
     private alertService = inject(AlertService);
-    private learnerProfileAPIService = inject(LearnerProfileApiService);
+    private learnerProfileApi = inject(LearnerProfileApi);
     protected translateService = inject(TranslateService);
 
     /** Signal containing the learner profile for the current user */
-    public readonly learnerProfile = signal<LearnerProfileDTO | undefined>(undefined);
+    public readonly learnerProfile = signal<LearnerProfile | undefined>(undefined);
 
     /** Computed signal indicating whether the profile is set up */
     public readonly isProfileSetup = computed(() => {
@@ -82,7 +82,7 @@ export class FeedbackLearnerProfileComponent implements OnInit {
      */
     private async loadProfile(): Promise<void> {
         try {
-            const profile = await this.learnerProfileAPIService.getLearnerProfileForCurrentUser();
+            const profile = await firstValueFrom(this.learnerProfileApi.getLearnerProfile());
             this.learnerProfile.set(profile);
             this.disabled.set(false);
             this.updateProfileValues(profile);
@@ -100,9 +100,9 @@ export class FeedbackLearnerProfileComponent implements OnInit {
      * Updates the profile values in the component's signals.
      * @param learnerProfile - The learner profile containing the values to update
      */
-    private updateProfileValues(learnerProfile: LearnerProfileDTO): void {
-        this.feedbackDetail.set(learnerProfile.feedbackDetail ?? undefined);
-        this.feedbackFormality.set(learnerProfile.feedbackFormality ?? undefined);
+    private updateProfileValues(learnerProfile: LearnerProfile): void {
+        this.feedbackDetail.set(learnerProfile.feedbackDetail);
+        this.feedbackFormality.set(learnerProfile.feedbackFormality);
     }
 
     /**
@@ -127,14 +127,14 @@ export class FeedbackLearnerProfileComponent implements OnInit {
             return;
         }
 
-        const updatedProfile = new LearnerProfileDTO({
+        const updatedProfile: LearnerProfile = {
             id: profile.id,
-            feedbackDetail: this.feedbackDetail(),
-            feedbackFormality: this.feedbackFormality(),
-        });
+            feedbackDetail: this.feedbackDetail() ?? profile.feedbackDetail,
+            feedbackFormality: this.feedbackFormality() ?? profile.feedbackFormality,
+        };
 
         try {
-            const result = await this.learnerProfileAPIService.putUpdatedLearnerProfile(updatedProfile);
+            const result = await firstValueFrom(this.learnerProfileApi.updateLearnerProfile(updatedProfile));
             this.learnerProfile.set(result);
             this.alertService.closeAll();
             this.alertService.addAlert({

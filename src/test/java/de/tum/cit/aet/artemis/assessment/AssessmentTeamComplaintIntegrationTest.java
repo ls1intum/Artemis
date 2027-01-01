@@ -27,7 +27,8 @@ import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
@@ -52,7 +52,7 @@ class AssessmentTeamComplaintIntegrationTest extends AbstractSpringIntegrationIn
     private static final String TEST_PREFIX = "assmentteamcomplaint"; // only lower case is supported
 
     @Autowired
-    private ComplaintRepository complaintRepo;
+    private ComplaintTestRepository complaintRepo;
 
     @Autowired
     private SubmissionTestRepository submissionRepository;
@@ -256,10 +256,9 @@ class AssessmentTeamComplaintIntegrationTest extends AbstractSpringIntegrationIn
         complaintResponse.setResponseText("accepted");
 
         final var assessmentUpdate = modelingAssessmentUpdate(feedbacks, complaintResponse);
-        Result receivedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate,
-                Result.class, HttpStatus.OK);
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, ResultDTO.class,
+                HttpStatus.OK);
 
-        assertThat(((StudentParticipation) receivedResult.getSubmission().getParticipation()).getStudent()).as("student is hidden in response").isEmpty();
         Complaint storedComplaint = complaintRepo.findByResultId(modelingAssessment.getId()).orElseThrow();
         assertThat(storedComplaint.isAccepted()).as("complaint is accepted").isTrue();
         Result resultOfComplaint = storedComplaint.getResult();
@@ -286,7 +285,7 @@ class AssessmentTeamComplaintIntegrationTest extends AbstractSpringIntegrationIn
         complaintResponse.setResponseText("accepted");
 
         final var assessmentUpdate = modelingAssessmentUpdate(feedbacks, complaintResponse);
-        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, Result.class,
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, ResultDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
@@ -296,7 +295,7 @@ class AssessmentTeamComplaintIntegrationTest extends AbstractSpringIntegrationIn
         complaint.setParticipant(team);
         complaintRepo.save(complaint);
 
-        request.get("/api/assessment/complaints?submissionId=" + modelingSubmission.getId(), HttpStatus.FORBIDDEN, Complaint.class);
+        request.get("/api/assessment/complaints?submissionId=" + modelingSubmission.getId(), HttpStatus.FORBIDDEN, ComplaintDTO.class);
     }
 
     private void saveModelingSubmissionAndAssessment() throws Exception {

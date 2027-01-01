@@ -12,8 +12,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
 
 /**
@@ -23,7 +21,6 @@ import de.tum.cit.aet.artemis.core.domain.AggregateRoot;
  */
 @Entity
 @Table(name = "security_audit_event")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("Audit trail, deliberately independent.")
 public class SecurityAuditEvent extends AbstractPersistedAuditEvent {
 
@@ -36,7 +33,6 @@ public class SecurityAuditEvent extends AbstractPersistedAuditEvent {
     @CollectionTable(name = "security_audit_evt_data", joinColumns = @JoinColumn(name = "event_id"))
     private Map<String, String> data = new HashMap<>();
 
-    @Override
     public Map<String, String> getData() {
         return data;
     }

@@ -10,9 +10,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -28,7 +25,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "lecture_unit_processing_state")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class LectureUnitProcessingState extends DomainObject {
 
     /**
@@ -37,7 +33,6 @@ public class LectureUnitProcessingState extends DomainObject {
      */
     @OneToOne
     @JoinColumn(name = "lecture_unit_id", unique = true, nullable = false)
-    @JsonIgnoreProperties(value = "processingState", allowSetters = true)
     @Parent
     private LectureUnit lectureUnit;
 
@@ -236,8 +231,8 @@ public class LectureUnitProcessingState extends DomainObject {
      * True when the next dispatch is a quality re-ingestion: Iris bypasses its structural skip
      * checks so unchanged content is genuinely re-processed. Cleared on terminal success.
      */
-    @Column(name = "force_reingest")
-    private Boolean forceReingest;
+    @Column(name = "force_reingest", nullable = false)
+    private boolean forceReingest = false;
 
     /**
      * Newest ingestion pipeline version a quality requeue was already issued for.
@@ -419,10 +414,10 @@ public class LectureUnitProcessingState extends DomainObject {
     }
 
     public boolean isForceReingest() {
-        return Boolean.TRUE.equals(forceReingest);
+        return forceReingest;
     }
 
-    public void setForceReingest(Boolean forceReingest) {
+    public void setForceReingest(boolean forceReingest) {
         this.forceReingest = forceReingest;
     }
 

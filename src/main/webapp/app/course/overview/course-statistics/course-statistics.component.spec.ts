@@ -22,10 +22,10 @@ import dayjs from 'dayjs/esm';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { Competency } from 'app/atlas/shared/entities/competency.model';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CourseOverviewExercisesService } from 'app/course/overview/services/course-overview-exercises.service';
 import { CourseExercisesForOverviewDTO } from 'app/course/shared/entities/course-exercises-for-overview-dto';
 import { GradeStepApi } from 'app/openapi/api/grade-step-api';
@@ -33,7 +33,7 @@ import type { Grade } from 'app/openapi/model/grade';
 import { TumAetUiChartTooltipConfig } from '@tumaet/ui-angular/chart';
 import { CourseStatisticsResultsComponent } from './course-statistics-results.component';
 import { CourseAvailableTabsService } from 'app/course/overview/services/course-available-tabs.service';
-import { CourseStatisticsService } from './course-statistics.service';
+import { LectureApi } from 'app/openapi/api/lecture-api';
 import { throwError } from 'rxjs';
 
 describe('CourseStatisticsComponent', () => {
@@ -54,6 +54,7 @@ describe('CourseStatisticsComponent', () => {
         communication: false,
         training: false,
         smartQuizzes: false,
+        presentations: false,
     };
 
     const testCategories = new Set(['test1', 'test2']);
@@ -547,7 +548,7 @@ describe('CourseStatisticsComponent', () => {
     it('hides optional sections after a successful empty response', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
         vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of(lectureTabs));
-        vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([]));
+        vi.spyOn(TestBed.inject(LectureApi), 'getLearningStatistics').mockReturnValue(of([]));
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('#statistics-material-title')).toBeNull();
     });
@@ -555,7 +556,7 @@ describe('CourseStatisticsComponent', () => {
     it('keeps the score ring and results available if optional material statistics fail', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
         vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of(lectureTabs));
-        vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(throwError(() => new Error('unavailable')));
+        vi.spyOn(TestBed.inject(LectureApi), 'getLearningStatistics').mockReturnValue(throwError(() => new Error('unavailable')));
         fixture.detectChanges();
         expect(comp.materialsFailed()).toBe(true);
         expect(fixture.debugElement.query(By.css('tumaet-ui-doughnut-chart'))).toBeTruthy();
@@ -881,13 +882,6 @@ describe('CourseStatisticsComponent', () => {
     it('shows released material counts and distinguishes competency progress from mastery', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
         vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
-        vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(
-            of([
-                { lectureId: 1, type: 'attachment', total: 5, completed: 3 },
-                { lectureId: 1, type: 'text', total: 3, completed: 2 },
-                { lectureId: 2, type: 'online', total: 2, completed: 1 },
-            ]),
-        );
         const mastered = new Competency();
         mastered.id = 31;
         mastered.title = 'Object-oriented design';
@@ -897,7 +891,15 @@ describe('CourseStatisticsComponent', () => {
         developing.id = 32;
         developing.masteryThreshold = 80;
         developing.userProgress = [{ progress: 70, confidence: 0.7 }];
-        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [mastered, developing] })));
+        vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse').mockReturnValue(of([mastered, developing]));
+        fixture.detectChanges();
+        TestBed.inject(HttpTestingController)
+            .expectOne({ method: 'GET', url: '/api/lecture/courses/1/learning-statistics' })
+            .flush([
+                { lectureId: 1, type: 'attachment', total: 5, completed: 3 },
+                { lectureId: 1, type: 'text', total: 3, completed: 2 },
+                { lectureId: 2, type: 'online', total: 2, completed: 1 },
+            ]);
         fixture.detectChanges();
         expect(comp.materialTotal()).toBe(10);
         expect(comp.materialCompleted()).toBe(6);
@@ -925,10 +927,10 @@ describe('CourseStatisticsComponent', () => {
     it('keeps material statistics available while a competency request fails and succeeds on retry', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
         vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
-        vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([{ lectureId: 1, type: 'text', total: 4, completed: 2 }]));
+        vi.spyOn(TestBed.inject(LectureApi), 'getLearningStatistics').mockReturnValue(of([{ lectureId: 1, type: 'text', total: 4, completed: 2 }]));
         vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse')
             .mockReturnValueOnce(throwError(() => new Error('unavailable')))
-            .mockReturnValueOnce(of(new HttpResponse({ body: [] })));
+            .mockReturnValueOnce(of([]));
         fixture.detectChanges();
         expect(comp.competenciesFailed()).toBe(true);
         expect(comp.materialCompleted()).toBe(2);

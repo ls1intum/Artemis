@@ -13,7 +13,9 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -24,7 +26,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -45,12 +46,12 @@ public abstract class AssessmentResource {
 
     protected final ResultRepository resultRepository;
 
-    protected final ExampleSubmissionRepository exampleSubmissionRepository;
+    protected final ExampleParticipationRepository exampleParticipationRepository;
 
     protected final SubmissionRepository submissionRepository;
 
     public AssessmentResource(String entityName, AuthorizationCheckService authCheckService, UserRepository userRepository, ExerciseRepository exerciseRepository,
-            AssessmentService assessmentService, ResultRepository resultRepository, ExampleSubmissionRepository exampleSubmissionRepository,
+            AssessmentService assessmentService, ResultRepository resultRepository, ExampleParticipationRepository exampleParticipationRepository,
             SubmissionRepository submissionRepository) {
         this.entityName = entityName;
         this.authCheckService = authCheckService;
@@ -58,55 +59,8 @@ public abstract class AssessmentResource {
         this.exerciseRepository = exerciseRepository;
         this.assessmentService = assessmentService;
         this.resultRepository = resultRepository;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.submissionRepository = submissionRepository;
-    }
-
-    /**
-     * Get the latest result using an endpoint-selected owner or instructor audience. Owner reads require current course access, ownership and a published, finished result.
-     * Instructor reads retain the existing result eligibility and test-run exception.
-     *
-     * @param submissionId   the id of the submission that should be sent to the client
-     * @param instructorView whether the endpoint selects the instructor audience
-     * @return the assessment of the given id
-     */
-    protected ResponseEntity<Result> getAssessmentBySubmissionId(Long submissionId, boolean instructorView) {
-        log.debug("REST request to get assessment for submission with id {}", submissionId);
-        Submission submission = loadSubmissionForAssessment(submissionId);
-        if (!(submission.getParticipation() instanceof StudentParticipation participation)) {
-            throw new AccessForbiddenException();
-        }
-        Exercise exercise = participation.getExercise();
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(instructorView ? Role.INSTRUCTOR : Role.STUDENT, exercise, null);
-        if (!instructorView && !authCheckService.isOwnerOfParticipation(participation)) {
-            throw new AccessForbiddenException();
-        }
-
-        Result result = submission.getLatestResult();
-        if (result == null) {
-            throw new EntityNotFoundException("Result with submission", submissionId);
-        }
-
-        if (!authCheckService.isUserAllowedToGetResult(exercise, participation, result, instructorView)) {
-            throw new AccessForbiddenException();
-        }
-
-        if (!instructorView) {
-            exercise.filterSensitiveInformation();
-            result.filterSensitiveInformation();
-        }
-
-        return ResponseEntity.ok(result);
-    }
-
-    /**
-     * Loads the latest-result assessment context, shared with explicit modeling read audiences.
-     *
-     * @param submissionId the submission to load
-     * @return the submission with results, feedback and ownership context
-     */
-    protected Submission loadSubmissionForAssessment(Long submissionId) {
-        return submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNoteAndTeamStudents(submissionId);
     }
 
     /**
@@ -121,7 +75,10 @@ public abstract class AssessmentResource {
      */
     public ResponseEntity<Result> saveAssessment(Submission submission, boolean submit, List<Feedback> feedbackList, Long resultId, String assessmentNote) {
         User user = userRepository.getUserWithAuthorities();
-        StudentParticipation studentParticipation = (StudentParticipation) submission.getParticipation();
+        if (!(submission.getParticipation() instanceof StudentParticipation studentParticipation)) {
+            // the assessment of an example has its own endpoint
+            throw new AccessForbiddenException();
+        }
         long exerciseId = studentParticipation.getExercise().getId();
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         checkAuthorization(exercise, user);
@@ -150,9 +107,9 @@ public abstract class AssessmentResource {
      */
     protected Result saveExampleAssessment(long exampleSubmissionId, List<Feedback> feedbacks) {
         User user = userRepository.getUserWithAuthorities();
-        final var exampleSubmission = exampleSubmissionRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmissionId);
-        Submission submission = exampleSubmission.getSubmission();
-        Exercise exercise = exampleSubmission.getExercise();
+        final var exampleParticipation = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(exampleSubmissionId);
+        Submission submission = exampleParticipation.getSubmission();
+        Exercise exercise = exampleParticipation.getExercise();
         checkAuthorization(exercise, user);
         // example assessments are training material that is written by editors
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, exercise, user);
@@ -174,13 +131,14 @@ public abstract class AssessmentResource {
      * @param submissionId the id of the example submission
      * @return the result linked to the example submission
      */
-    protected ResponseEntity<Result> getExampleAssessment(long exerciseId, long submissionId) {
+    protected ResponseEntity<ResultDTO> getExampleAssessment(long exerciseId, long submissionId) {
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         var user = userRepository.getUserWithAuthorities();
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exercise, user);
 
-        final var exampleSubmission = exampleSubmissionRepository.findBySubmissionIdWithResultsElseThrow(submissionId);
-        if (!exampleSubmission.getExercise().getId().equals(exerciseId)) {
+        final var example = exampleParticipationRepository.findInfoBySubmissionId(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("ExampleParticipation", String.valueOf(submissionId)));
+        if (example.exerciseId() != exerciseId) {
             throw new BadRequestAlertException("The exercise id in the path does not match the exercise id of the example submission", "exampleSubmission", "idsNotMatching");
         }
 
@@ -191,20 +149,13 @@ public abstract class AssessmentResource {
         // The reason is that example submissions with isTutorial = false should be shown immediately (with the assessment) to the tutor and
         // for example submission with isTutorial = true, the assessment should not be shown to the tutor. Instead, the tutor should try to assess it themselves
         // Therefore we send a result with only the references included, which is needed to tell the tutor which elements they missed to assess
-        Result result = assessmentService.getExampleAssessment(submissionId);
+        ResultDTO result = assessmentService.getExampleAssessment(exercise, submissionId);
 
-        if (result != null && !(isAtLeastEditor || (isAtLeastTutor && !exampleSubmission.isUsedForTutorial()))) {
-            Result freshResult = new Result();
-            freshResult.setId(result.getId());
-            if (result.getFeedbacks() != null) {
-                result.getFeedbacks().stream().filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.getType()) && StringUtils.hasText(feedback.getReference()))
-                        .forEach(feedback -> {
-                            Feedback freshFeedback = new Feedback();
-                            freshFeedback.setId(feedback.getId());
-                            freshResult.addFeedback(freshFeedback.reference(feedback.getReference()).type(feedback.getType()));
-                        });
-            }
-            result = freshResult;
+        if (result != null && !(isAtLeastEditor || (isAtLeastTutor && !example.isUsedForTutorial()))) {
+            List<FeedbackDTO> references = result.feedbacks().stream()
+                    .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.type()) && StringUtils.hasText(feedback.reference()))
+                    .map(feedback -> new FeedbackDTO(feedback.id(), null, null, false, feedback.reference(), null, null, feedback.type(), null, null, null, null)).toList();
+            result = new ResultDTO(result.id(), null, null, null, false, null, null, references, null, null, null, null, null, 0L);
         }
 
         return ResponseEntity.ok(result);
@@ -308,8 +259,7 @@ public abstract class AssessmentResource {
         log.info("REST request by user: {} to delete result {}", userRepository.getUser().getLogin(), resultId);
         // check authentication
         Submission submission = submissionRepository.findByIdWithResultsElseThrow(submissionId);
-        Participation participation = submission.getParticipation();
-        if (participation == null) {
+        if (!(submission.getParticipation() instanceof StudentParticipation participation)) {
             throw new AccessForbiddenException();
         }
         Exercise exercise = exerciseRepository.findByIdElseThrow(participation.getExercise().getId());

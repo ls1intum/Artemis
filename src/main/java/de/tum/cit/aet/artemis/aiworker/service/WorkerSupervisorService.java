@@ -108,6 +108,8 @@ public class WorkerSupervisorService implements AutoCloseable {
 
     private boolean prepared;
 
+    private Map<String, String> additionalProfiles = Map.of();
+
     private String imageDigest = "sha256:" + "0".repeat(64);
 
     private static final class ActiveExecution {
@@ -159,6 +161,8 @@ public class WorkerSupervisorService implements AutoCloseable {
     @PostConstruct
     public synchronized void prepare() {
         imageDigest = prepareSandbox.get();
+        WorkloadApi workload = engine.get();
+        additionalProfiles = workload == null ? Map.of() : Map.copyOf(workload.additionalProfiles());
         prepared = true;
     }
 
@@ -240,8 +244,8 @@ public class WorkerSupervisorService implements AutoCloseable {
         }
         WorkloadApi policy = engine.get();
         if (!ready() || policy == null || identity.slot() >= settings.maxConcurrentExecutions() || occupiedExecutions().stream().anyMatch(id -> id.slot() == identity.slot())
-                || !imageDigest.equals(assignment.imageDigest()) || !policy.capability().equals(assignment.capability())) {
-            pendingRejections.put(identity.executionId(), event(WorkerEventType.ERROR, identity, "AI worker is not available for this assignment.", null));
+                || !assignment.imageDigest().equals(settings.capability().imageFor(assignment.capability(), imageDigest, additionalProfiles))) {
+            pendingRejections.put(identity.executionId(), event(WorkerEventType.ERROR, assignment, "AI worker is not available for this assignment.", null));
             return;
         }
         ActiveExecution execution = new ActiveExecution(assignment, policy, nanoTime.getAsLong());
@@ -256,13 +260,13 @@ public class WorkerSupervisorService implements AutoCloseable {
         ExecutionIdentityDTO identity = execution.assignment.identity();
         TerminalResult terminal;
         try {
-            retainEvent(event(WorkerEventType.STARTED, identity, "Starting execution on the isolated worker.", null));
+            retainEvent(event(WorkerEventType.STARTED, execution.assignment, "Starting execution on the isolated worker.", null));
             ExecutionObserver progress = (message, payload, reliable) -> {
-                WorkerEventDTO update = event(reliable ? WorkerEventType.ACCOUNTING : WorkerEventType.PROGRESS, identity, bounded(message), payload);
+                WorkerEventDTO update = event(reliable ? WorkerEventType.ACCOUNTING : WorkerEventType.PROGRESS, execution.assignment, bounded(message), payload);
                 retainEvent(update);
             };
             String result = policy.execute(execution.assignment, new WorkloadApi.StopSignal(execution.cancelled::get, execution.finishRequested::get), progress,
-                    checkpoint -> retainCheckpoint(identity, checkpoint));
+                    checkpoint -> retainCheckpoint(execution.assignment, checkpoint));
             if (result == null || result.isBlank() || result.length() > WorkerEventDTO.MAX_PAYLOAD_LENGTH) {
                 throw new IllegalArgumentException("Workload returned invalid terminal output");
             }
@@ -294,14 +298,14 @@ public class WorkerSupervisorService implements AutoCloseable {
         synchronized (this) {
             active.remove(identity.executionId());
             // Retain this slot until cleanup and delivery both finish, without blocking other slots.
-            WorkerEventDTO completed = execution.cancelled.get() ? event(WorkerEventType.CANCELLED, identity, "Execution cancelled.", null)
-                    : event(terminal.type(), identity, terminal.message(), terminal.output());
+            WorkerEventDTO completed = execution.cancelled.get() ? event(WorkerEventType.CANCELLED, execution.assignment, "Execution cancelled.", null)
+                    : event(terminal.type(), execution.assignment, terminal.message(), terminal.output());
             try {
                 codec.encode(completed);
             }
             catch (RuntimeException invalidEvent) {
                 log.warn("Worker execution {} produced an invalid terminal event ({})", identity.executionId(), invalidEvent.getClass().getSimpleName());
-                completed = event(WorkerEventType.ERROR, identity, "Execution failed on the worker.", null);
+                completed = event(WorkerEventType.ERROR, execution.assignment, "Execution failed on the worker.", null);
             }
             pendingTerminals.put(identity.executionId(), completed);
         }
@@ -323,7 +327,7 @@ public class WorkerSupervisorService implements AutoCloseable {
     @Scheduled(fixedDelayString = "${artemis.aiworker.heartbeat-interval:PT10S}")
     public void heartbeat() {
         flushTerminal();
-        publishBestEffort(event(WorkerEventType.HEARTBEAT, currentIdentity(), null, null));
+        publishBestEffort(event(WorkerEventType.HEARTBEAT, null, null, null));
     }
 
     private void retainEvent(WorkerEventDTO update) {
@@ -351,11 +355,11 @@ public class WorkerSupervisorService implements AutoCloseable {
         return 1_024L + 2L * ((event.payload() == null ? 0 : event.payload().length()) + (event.message() == null ? 0 : event.message().length()));
     }
 
-    private void retainCheckpoint(ExecutionIdentityDTO identity, String checkpoint) {
+    private void retainCheckpoint(ExecutionAssignmentDTO assignment, String checkpoint) {
         if (checkpoint == null || checkpoint.isBlank() || checkpoint.length() > WorkerEventDTO.MAX_PAYLOAD_LENGTH) {
             throw new IllegalArgumentException("Workload returned invalid checkpoint output");
         }
-        WorkerEventDTO update = event(WorkerEventType.CHECKPOINT, identity, null, checkpoint);
+        WorkerEventDTO update = event(WorkerEventType.CHECKPOINT, assignment, null, checkpoint);
         retainEvent(update);
     }
 
@@ -444,9 +448,11 @@ public class WorkerSupervisorService implements AutoCloseable {
         return active.size() == 1 ? active.values().iterator().next().assignment.identity() : null;
     }
 
-    private synchronized WorkerEventDTO event(WorkerEventType type, @Nullable ExecutionIdentityDTO identity, @Nullable String message, @Nullable String payload) {
-        return new WorkerEventDTO(WorkerCommandDTO.PROTOCOL_VERSION, settings.id(), incarnation, sequence.incrementAndGet(), Instant.now(), type, identity, ready(), imageDigest,
-                message, payload, new WorkerCapacityDTO(settings.maxConcurrentExecutions(), occupiedExecutions()), settings.capability());
+    private synchronized WorkerEventDTO event(WorkerEventType type, @Nullable ExecutionAssignmentDTO assignment, @Nullable String message, @Nullable String payload) {
+        var capacity = new WorkerCapacityDTO(settings.maxConcurrentExecutions(), occupiedExecutions(), assignment == null ? additionalProfiles : Map.of());
+        return new WorkerEventDTO(WorkerCommandDTO.PROTOCOL_VERSION, settings.id(), incarnation, sequence.incrementAndGet(), Instant.now(), type,
+                assignment == null ? currentIdentity() : assignment.identity(), ready(), assignment == null ? imageDigest : assignment.imageDigest(), message, payload, capacity,
+                assignment == null ? settings.capability() : assignment.capability());
     }
 
     private synchronized List<ExecutionIdentityDTO> occupiedExecutions() {

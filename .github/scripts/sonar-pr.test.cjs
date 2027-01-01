@@ -35,7 +35,12 @@ function analysisFixture({ eventName = 'pull_request', fork = false } = {}) {
         number: 13999,
         state: 'open',
         draft: false,
-        head: { sha: sourceSha, ref: 'feature/source-branch', repo: { full_name: fork ? 'contributor/Artemis' : 'ls1intum/Artemis' } },
+        head: {
+            sha: sourceSha,
+            ref: 'feature/source-branch',
+            label: (fork ? 'contributor' : 'ls1intum') + ':feature/source-branch',
+            repo: { full_name: fork ? 'contributor/Artemis' : 'ls1intum/Artemis' },
+        },
         base: { sha: otherSha, ref: 'develop', repo: { full_name: 'ls1intum/Artemis' } },
     };
     const state = { pull, promotionSha: sourceSha, defaultSha: otherSha };
@@ -215,6 +220,13 @@ test('Sonar policy: public verification uses the analyzed target rather than the
     await assert.rejects(verifyFork({ pull: f.state.pull, fetchImpl: sonarFetch({ pullRequests: [entry] }) }));
 });
 
+test('Sonar policy: fork verification accepts the source branch with the owner of the fork', async () => {
+    const f = analysisFixture({ fork: true });
+    const entry = sonarEntry();
+    entry.branch = 'contributor:feature/source-branch';
+    await verifyFork({ pull: f.state.pull, fetchImpl: sonarFetch({ pullRequests: [entry] }) });
+});
+
 for (const [name, change] of [
     [
         'different PR key',
@@ -238,6 +250,12 @@ for (const [name, change] of [
         'different source branch',
         (entry) => {
             entry.branch = 'feature/other';
+        },
+    ],
+    [
+        'source branch of another fork',
+        (entry) => {
+            entry.branch = 'someone:feature/source-branch';
         },
     ],
     [
@@ -938,15 +956,12 @@ test('Sonar policy: a manual scan fails before checkout or lookup if its token i
     await assert.rejects(f.prepare({ allowScan: false }), /Sonar token is required/);
     assert.deepEqual(f.calls, []);
 });
-for (const name of ['terminology', 'dead-code']) {
-    test('Sonar metadata: independent ' + name + ' checks skip body edits but still run on retargeting', () => {
-        const body = job(name);
-        const condition = (body.match(/    if: >-\n((?:      [^\n]*\n)+)/) ?? body.match(/    if: (.+)\n/))[1];
-        assert.equal(evaluatePolicy(condition, editEvent()), false);
-        assert.equal(evaluatePolicy(condition, editEvent({ retarget: true })), true);
-    });
-}
-for (const file of ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts']) {
+test('Sonar metadata: the repository checks skip body edits but still run on retargeting', () => {
+    const condition = job('repository-checks').match(/    if: (.+)\n/)[1];
+    assert.equal(evaluatePolicy(condition, editEvent()), false);
+    assert.equal(evaluatePolicy(condition, editEvent({ retarget: true })), true);
+});
+for (const file of ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts', 'config/testing/vitest.shared.ts']) {
     test('Sonar scope: declared configuration inputs include coverage producer ' + file, () => {
         const block = workflow.match(/            has_sonar_config:\n((?:              - [^\n]*\n)+)/)[1];
         const patterns = [...block.matchAll(/- '([^']+)'/g)].map((match) => match[1]);

@@ -66,34 +66,34 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     @Test
     void previewAutomaticAfterDueDate_unauthenticated_returnsUnauthorized() throws Exception {
         var requestDTO = newExerciseRequest();
-        request.postWithoutLocation(BASE_URL, requestDTO, HttpStatus.UNAUTHORIZED, null);
+        request.query(BASE_URL, requestDTO, HttpStatus.UNAUTHORIZED);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void previewAutomaticAfterDueDate_asStudent_returnsForbidden() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
-        request.postWithoutLocation(BASE_URL, requestDTO, HttpStatus.FORBIDDEN, null);
+        request.query(BASE_URL, requestDTO, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void previewAutomaticAfterDueDate_asTutor_returnsForbidden() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
-        request.postWithoutLocation(BASE_URL, requestDTO, HttpStatus.FORBIDDEN, null);
+        request.query(BASE_URL, requestDTO, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void previewAutomaticAfterDueDate_withoutExistingResource_asStudent_returnsCalculatedDate() throws Exception {
-        var result = request.postWithResponseBody(BASE_URL, newExerciseRequest(), ZonedDateTime.class, HttpStatus.OK);
+        var result = request.queryWithResponseBody(BASE_URL, newExerciseRequest(), ZonedDateTime.class, HttpStatus.OK);
         assertThat(result.toInstant()).isEqualTo(BASE_TIME.plusDays(2).plusMinutes(15).toInstant());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void previewAutomaticAfterDueDate_withoutExistingResource_asTutor_returnsCalculatedDate() throws Exception {
-        var result = request.postWithResponseBody(BASE_URL, newExerciseRequest(), ZonedDateTime.class, HttpStatus.OK);
+        var result = request.queryWithResponseBody(BASE_URL, newExerciseRequest(), ZonedDateTime.class, HttpStatus.OK);
         assertThat(result.toInstant()).isEqualTo(BASE_TIME.plusDays(2).plusMinutes(15).toInstant());
     }
 
@@ -101,21 +101,16 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void previewAutomaticAfterDueDate_asEditorOfCourse_returnsOk() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
-        ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
-        // Service may return null (no after-due-date phase) or a date — both are valid here;
-        // what matters is that the request is not rejected.
-        // If it is non-null it must be after the due date.
-        if (result != null) {
-            assertThat(result.toInstant()).isAfterOrEqualTo(courseExercise.getDueDate().toInstant());
-        }
+        ZonedDateTime result = request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        assertThat(result).as("The exercise has no build phase after the due date").isNull();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void previewAutomaticAfterDueDate_asInstructorOfCourse_returnsOk() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
-        // Must not throw (i.e. response is 200 or the body is null — both are fine)
-        request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        ZonedDateTime result = request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        assertThat(result).as("The exercise has no build phase after the due date").isNull();
     }
 
     /**
@@ -126,7 +121,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     @WithMockUser(username = OTHER_EDITOR_LOGIN, roles = "USER")
     void previewAutomaticAfterDueDate_asEditorOfOtherCourse_returnsForbidden() throws Exception {
         var requestDTO = existingCourseExerciseRequest();
-        request.postWithoutLocation(BASE_URL, requestDTO, HttpStatus.FORBIDDEN, null);
+        request.query(BASE_URL, requestDTO, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -134,7 +129,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     void previewAutomaticAfterDueDate_asEditorForExamExercise_returnsOk() throws Exception {
         Exam exam = examExercise.getExerciseGroup().getExam();
         var requestDTO = new AutomaticAfterDueDatePreviewRequestDTO(null, exam.getId(), null, true, ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, false, false);
-        request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
     }
 
     @Test
@@ -142,7 +137,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     void previewAutomaticAfterDueDate_asEditorNotInExamCourse_returnsForbidden() throws Exception {
         Exam exam = examExercise.getExerciseGroup().getExam();
         var requestDTO = new AutomaticAfterDueDatePreviewRequestDTO(null, exam.getId(), null, true, ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, false, false);
-        request.postWithoutLocation(BASE_URL, requestDTO, HttpStatus.FORBIDDEN, null);
+        request.query(BASE_URL, requestDTO, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -151,7 +146,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
         ZonedDateTime dueDate = BASE_TIME.plusDays(5);
         // Use hasAfterDueDateBuildPhase=true so the result is deterministic
         var requestDTO = new AutomaticAfterDueDatePreviewRequestDTO(null, null, dueDate, true, null, null, null, null);
-        ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        ZonedDateTime result = request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
         assertThat(result.toInstant()).isAfterOrEqualTo(dueDate.toInstant());
     }
 
@@ -160,7 +155,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
     void previewAutomaticAfterDueDate_newCourseExercise_noAfterDueDatePhase_returnsNull() throws Exception {
         ZonedDateTime dueDate = BASE_TIME.plusDays(5);
         var requestDTO = new AutomaticAfterDueDatePreviewRequestDTO(null, null, dueDate, false, null, null, null, null);
-        ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        ZonedDateTime result = request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
         assertThat(result).isNull();
     }
 
@@ -176,7 +171,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
 
         ZonedDateTime newDueDate = BASE_TIME.plusDays(7);
         var requestDTO = new AutomaticAfterDueDatePreviewRequestDTO(courseExercise.getId(), null, newDueDate, null, null, null, null, null);
-        ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        ZonedDateTime result = request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
 
         assertThat(result).isNotNull();
         assertThat(result.toInstant()).isAfter(newDueDate.toInstant());
@@ -202,7 +197,7 @@ class AutomaticAfterDueDateResourceTest extends AbstractSpringIntegrationLocalCI
         // Ask the preview for a new due date that is further in the future
         ZonedDateTime newDueDate = originalDueDate.plusDays(4);
         var requestDTO = new AutomaticAfterDueDatePreviewRequestDTO(courseExercise.getId(), null, newDueDate, null, null, null, null, null);
-        ZonedDateTime result = request.postWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
+        ZonedDateTime result = request.queryWithResponseBody(BASE_URL, requestDTO, ZonedDateTime.class, HttpStatus.OK);
 
         // The service should apply the same 2-hour offset to the new due date
         ZonedDateTime expectedDate = newDueDate.plusHours(2);

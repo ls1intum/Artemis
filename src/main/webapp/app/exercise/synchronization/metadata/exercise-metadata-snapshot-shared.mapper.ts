@@ -1,16 +1,14 @@
-import { CompetencyExerciseLink, CourseCompetency, MEDIUM_COMPETENCY_LINK_WEIGHT } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyExerciseLink, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
 import { parseJson } from 'app/foundation/util/json.util';
-import {
-    CompetencyExerciseLinkSnapshotDTO,
-    GradingCriterionSnapshotDTO,
-    GradingInstructionSnapshotDTO,
-    TeamAssignmentConfigSnapshot,
-} from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { CompetencyExerciseLinkSnapshot } from 'app/openapi/model/competency-exercise-link-snapshot';
+import { GradingCriterion as GradingCriterionResponse } from 'app/openapi/model/grading-criterion';
+import { GradingInstruction as GradingInstructionResponse } from 'app/openapi/model/grading-instruction';
+import { TeamAssignmentConfigSnapshot } from 'app/openapi/model/team-assignment-config-snapshot';
 
 export const toTeamAssignmentConfig = (snapshot?: TeamAssignmentConfigSnapshot): TeamAssignmentConfig | undefined => {
     if (!snapshot) {
@@ -74,7 +72,7 @@ export const normalizeCategoryArray = (values: unknown[]): ExerciseCategory[] =>
 /**
  * Maps competency link snapshots onto the current exercise's resolved competencies.
  */
-export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyExerciseLinkSnapshotDTO[] | undefined): CompetencyExerciseLink[] | undefined => {
+export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyExerciseLinkSnapshot[] | undefined): CompetencyExerciseLink[] | undefined => {
     if (!snapshotLinks) {
         return undefined;
     }
@@ -98,26 +96,22 @@ export const toCompetencyLinks = (exercise: Exercise, snapshotLinks: CompetencyE
         if (competencyId == undefined) {
             continue;
         }
-        const competency = competencyById.get(competencyId);
+        let competency = competencyById.get(competencyId);
         if (!competency) {
-            // Competency not found locally — this can happen if another instructor added
-            // a competency that is not yet in the current editor's course data. The link
-            // is intentionally dropped from the resolved result; a page refresh will
-            // resolve it with the latest course competencies. Note: when the user accepts
-            // "incoming" during conflict resolution, this dropped link will be missing
-            // from the applied value — this is an accepted limitation of the current
-            // approach and does not affect the persisted exercise state.
-            continue;
+            // The form may not know a competency that somebody else has just linked. Keep the link by its id: the competency
+            // selection finds the competency with it, and dropping the link would remove it with the next save of this form.
+            competency = new Competency();
+            competency.id = competencyId;
         }
-        mapped.push(new CompetencyExerciseLink(competency, exercise, link.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT));
+        mapped.push(new CompetencyExerciseLink(competency, exercise, link.weight));
     }
     return mapped;
 };
 
 /**
- * Converts a grading instruction snapshot DTO (plain JSON) into a GradingInstruction class instance.
+ * Converts a grading instruction of a snapshot (plain JSON) into a GradingInstruction class instance.
  */
-const toGradingInstruction = (dto: GradingInstructionSnapshotDTO): GradingInstruction => {
+const toGradingInstruction = (dto: GradingInstructionResponse): GradingInstruction => {
     const instruction = new GradingInstruction();
     instruction.id = dto.id;
     instruction.credits = dto.credits ?? 0;
@@ -129,10 +123,10 @@ const toGradingInstruction = (dto: GradingInstructionSnapshotDTO): GradingInstru
 };
 
 /**
- * Converts a grading criterion snapshot DTO (plain JSON) into a GradingCriterion class instance
+ * Converts a grading criterion of a snapshot (plain JSON) into a GradingCriterion class instance
  * with nested GradingInstruction instances.
  */
-const toGradingCriterionEntry = (dto: GradingCriterionSnapshotDTO): GradingCriterion => {
+const toGradingCriterionEntry = (dto: GradingCriterionResponse): GradingCriterion => {
     const criterion = new GradingCriterion();
     criterion.id = dto.id;
     criterion.title = dto.title ?? '';
@@ -141,11 +135,11 @@ const toGradingCriterionEntry = (dto: GradingCriterionSnapshotDTO): GradingCrite
 };
 
 /**
- * Converts grading criteria from snapshot DTO format to proper GradingCriterion class instances.
+ * Converts grading criteria of a snapshot to proper GradingCriterion class instances.
  * The server sends {@code Set<GradingCriterionDTO>} which arrives as plain JSON objects after
  * deserialization; this mapper creates proper class instances expected by the exercise model.
  */
-export const toGradingCriteria = (snapshotCriteria: GradingCriterionSnapshotDTO[] | undefined): GradingCriterion[] | undefined => {
+export const toGradingCriteria = (snapshotCriteria: GradingCriterionResponse[] | undefined): GradingCriterion[] | undefined => {
     if (!snapshotCriteria) {
         return undefined;
     }

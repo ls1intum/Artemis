@@ -25,12 +25,12 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatStatusUpdateDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
 import de.tum.cit.aet.artemis.iris.util.IrisMessageFactory;
 import de.tum.cit.aet.artemis.notification.annotations.CourseNotificationType;
@@ -79,7 +79,7 @@ class IrisResponseNotificationIntegrationTest extends AbstractIrisChatSessionTes
     private IrisChatSessionRepository irisChatSessionRepository;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private CourseNotificationTestRepository courseNotificationTestRepository;
@@ -109,8 +109,8 @@ class IrisResponseNotificationIntegrationTest extends AbstractIrisChatSessionTes
         IrisChatSession session = createSession("student1");
         mockChatResponse(_ -> pipelineDone.set(true));
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED,
-                userAgentHeaders(IOS_USER_AGENT));
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED, userAgentHeaders(IOS_USER_AGENT));
         await().until(pipelineDone::get);
 
         assertThat(userMessageOrigin(session)).isEqualTo(ArtemisApp.IOS);
@@ -214,7 +214,8 @@ class IrisResponseNotificationIntegrationTest extends AbstractIrisChatSessionTes
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), assistantAnswer));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED, userAgentHeaders(userAgent));
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED, userAgentHeaders(userAgent));
         await().until(pipelineDone::get);
     }
 

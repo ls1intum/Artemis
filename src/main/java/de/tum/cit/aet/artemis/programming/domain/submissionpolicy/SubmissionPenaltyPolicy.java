@@ -4,8 +4,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.programming.service.SubmissionPolicyService;
 
@@ -19,7 +17,6 @@ import de.tum.cit.aet.artemis.programming.service.SubmissionPolicyService;
  */
 @Entity
 @DiscriminatorValue("SPP")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class SubmissionPenaltyPolicy extends SubmissionPolicy {
 
     @Column(name = "exceeding_penalty")

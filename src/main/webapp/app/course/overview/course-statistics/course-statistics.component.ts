@@ -26,7 +26,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ScoresStorageService } from 'app/course/manage/course-scores/scores-storage.service';
 import { CourseScores } from 'app/course/manage/course-scores/course-scores';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
-import { CourseStatisticsService } from './course-statistics.service';
+import { LectureApi } from 'app/openapi/api/lecture-api';
 import type { LectureLearningStatistics } from 'app/openapi/model/lecture-learning-statistics';
 import { CourseStatisticsResultsComponent } from './course-statistics-results.component';
 import { CourseStatisticsPerformanceComponent } from './course-statistics-performance.component';
@@ -81,7 +81,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
     private route = inject(ActivatedRoute);
     private gradeStepApi = inject(GradeStepApi);
     categoryFilter = inject(ChartCategoryFilter);
-    private readonly statisticsService = inject(CourseStatisticsService);
+    private readonly lectureApi = inject(LectureApi);
     private readonly availableTabsService = inject(CourseAvailableTabsService);
     private readonly competencyService = inject(CourseCompetencyService);
     private progressSubscription?: Subscription;
@@ -156,7 +156,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
                         this.materialsLoading.set(true);
                         this.materialsFailed.set(false);
                         subscriptions.add(
-                            this.statisticsService.getLearningStatistics(courseId).subscribe({
+                            this.lectureApi.getLearningStatistics(courseId).subscribe({
                                 next: (statistics) => {
                                     this.materialStatistics.set(statistics);
                                     this.materialsLoading.set(false);
@@ -173,8 +173,8 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
                         this.competenciesFailed.set(false);
                         subscriptions.add(
                             this.competencyService.getAllForCourse(courseId).subscribe({
-                                next: (response) => {
-                                    this.competencies.set((response.body ?? []).filter((competency) => competency.type === CourseCompetencyType.COMPETENCY));
+                                next: (competencies) => {
+                                    this.competencies.set(competencies.filter((competency) => competency.type === CourseCompetencyType.COMPETENCY));
                                     this.competenciesLoading.set(false);
                                 },
                                 error: () => {

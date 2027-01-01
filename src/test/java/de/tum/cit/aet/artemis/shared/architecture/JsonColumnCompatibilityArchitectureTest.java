@@ -61,7 +61,7 @@ class JsonColumnCompatibilityArchitectureTest extends AbstractArchitectureTest {
      *
      * @return the generic type of every field annotated with {@code @JdbcTypeCode(SqlTypes.JSON)}
      */
-    private static Stream<Type> jsonColumnTypes() {
+    static Stream<Type> jsonColumnTypes() {
         return productionClasses.stream().flatMap(javaClass -> javaClass.getFields().stream()).filter(field -> field.isAnnotatedWith(JdbcTypeCode.class))
                 .filter(field -> field.getAnnotationOfType(JdbcTypeCode.class).value() == SqlTypes.JSON).map(JavaField::reflect).map(Field::getGenericType);
     }
@@ -90,7 +90,7 @@ class JsonColumnCompatibilityArchitectureTest extends AbstractArchitectureTest {
      * @param storedType the type being stored
      * @return the generic types it holds
      */
-    private static Stream<Type> componentTypesOf(Class<?> storedType) {
+    static Stream<Type> componentTypesOf(Class<?> storedType) {
         if (storedType.isRecord()) {
             return Arrays.stream(storedType.getRecordComponents()).map(RecordComponent::getGenericType);
         }
@@ -105,7 +105,7 @@ class JsonColumnCompatibilityArchitectureTest extends AbstractArchitectureTest {
      * @param type the declared type
      * @return the classes it resolves to
      */
-    private static Stream<Class<?>> rawTypesOf(Type type) {
+    static Stream<Class<?>> rawTypesOf(Type type) {
         return switch (type) {
             case Class<?> clazz -> clazz.isArray() ? rawTypesOf(clazz.getComponentType()) : Stream.of(clazz);
             case ParameterizedType parameterized -> Stream.concat(rawTypesOf(parameterized.getRawType()),

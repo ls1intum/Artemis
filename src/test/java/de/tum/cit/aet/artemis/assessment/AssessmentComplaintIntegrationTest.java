@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -34,10 +35,11 @@ import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintResponseTestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -80,13 +82,13 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
 
     @Autowired
-    private ComplaintRepository complaintRepo;
+    private ComplaintTestRepository complaintRepo;
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private AssessmentService assessmentService;
@@ -439,15 +441,15 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach(feedback -> feedback.setType(FeedbackType.MANUAL));
         queryInterceptor.startQueryCount();
-        Result resultAfterComplaint = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint",
-                modelingAssessmentUpdate(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        ResultDTO resultAfterComplaint = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint",
+                modelingAssessmentUpdate(feedbacks, complaintResponse), ResultDTO.class, HttpStatus.OK);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text ") || sql.contains(" from feedback ") && sql.contains(".id=?"));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("insert into result ")).hasSize(1);
 
         // Accepting a complaint adds a further result rather than replacing the one complained about, and it takes the
         // round after the last one. The client relies on that: it opens the round after the one with the complaint.
         assertThat(resultAfterComplaint).isNotNull();
-        assertThat(resultAfterComplaint.getCorrectionRound()).as("the result of an accepted complaint follows the last correction round").isEqualTo(2);
+        assertThat(resultAfterComplaint.correctionRound()).as("the result of an accepted complaint follows the last correction round").isEqualTo(2);
 
         // Neither of the two rounds loses its own result or moves to another round.
         Submission storedSubmission = submissionRepository.findByIdWithResultsElseThrow(modelingSubmission.getId());
@@ -457,9 +459,9 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         assertThat(storedSubmission.getResultForCorrectionRound(1)).as("the second round still resolves to its own result").isNotNull().extracting(Result::getId)
                 .isEqualTo(secondRoundAssessment.getId());
         assertThat(storedSubmission.getResultForCorrectionRound(2)).as("the complaint result is the one of the following round").isNotNull().extracting(Result::getId)
-                .isEqualTo(resultAfterComplaint.getId());
+                .isEqualTo(resultAfterComplaint.id());
         // The student is shown the newest result, which is the one the complaint produced.
-        assertThat(storedSubmission.getLatestResult()).isNotNull().extracting(Result::getId).isEqualTo(resultAfterComplaint.getId());
+        assertThat(storedSubmission.getLatestResult()).isNotNull().extracting(Result::getId).isEqualTo(resultAfterComplaint.id());
     }
 
     @Test
@@ -480,13 +482,13 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach(feedback -> feedback.setType(FeedbackType.MANUAL));
-        Result resultAfterComplaint = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint",
-                modelingAssessmentUpdate(feedbacks, complaintResponse), Result.class, HttpStatus.OK);
+        ResultDTO resultAfterComplaint = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint",
+                modelingAssessmentUpdate(feedbacks, complaintResponse), ResultDTO.class, HttpStatus.OK);
 
         // The complaint result takes the round after the highest remaining one. Counting the remaining results would
         // give it round 1, which the complained-about result still holds, and one of the two would then be unreachable.
         assertThat(resultAfterComplaint).isNotNull();
-        assertThat(resultAfterComplaint.getCorrectionRound()).as("the result of an accepted complaint follows the highest remaining round").isEqualTo(2);
+        assertThat(resultAfterComplaint.correctionRound()).as("the result of an accepted complaint follows the highest remaining round").isEqualTo(2);
 
         Submission storedSubmission = submissionRepository.findByIdWithResultsElseThrow(modelingSubmission.getId());
         assertThat(storedSubmission.getResults()).as("the remaining round and the complaint result are kept").hasSize(2);
@@ -495,7 +497,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         assertThat(storedSubmission.getResultForCorrectionRound(1)).as("the complained-about result still resolves to its round").isNotNull().extracting(Result::getId)
                 .isEqualTo(secondRoundAssessment.getId());
         assertThat(storedSubmission.getResultForCorrectionRound(2)).as("the complaint result is the one of the following round").isNotNull().extracting(Result::getId)
-                .isEqualTo(resultAfterComplaint.getId());
+                .isEqualTo(resultAfterComplaint.id());
     }
 
     @Test
@@ -510,10 +512,9 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach((feedback -> feedback.setType(FeedbackType.MANUAL)));
         final var assessmentUpdate = modelingAssessmentUpdate(feedbacks, complaintResponse);
-        Result receivedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate,
-                Result.class, HttpStatus.OK);
+        ResultDTO receivedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate,
+                ResultDTO.class, HttpStatus.OK);
 
-        assertThat(((StudentParticipation) receivedResult.getSubmission().getParticipation()).getStudent()).as("student is hidden in response").isEmpty();
         Complaint storedComplaint = complaintRepo.findByResultId(modelingAssessment.getId()).orElseThrow();
         assertThat(storedComplaint.isAccepted()).as("complaint is accepted").isTrue();
         Result result = storedComplaint.getResult();
@@ -521,7 +522,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         result.setCompletionDate(ZonedDateTime.ofInstant(result.getCompletionDate().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC")));
         modelingAssessment.setCompletionDate(ZonedDateTime.ofInstant(modelingAssessment.getCompletionDate().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC")));
         Result storedResult = resultRepository.findByIdWithEagerFeedbacksAndAssessor(modelingAssessment.getId()).orElseThrow();
-        Result resultAfterComplaintResponse = resultRepository.findByIdWithEagerFeedbacksAndAssessor(receivedResult.getId()).orElseThrow();
+        Result resultAfterComplaintResponse = resultRepository.findByIdWithEagerFeedbacksAndAssessor(receivedResult.id()).orElseThrow();
         participationUtilService.checkFeedbackCorrectlyStored(feedbacks, resultAfterComplaintResponse.getFeedbacks(), FeedbackType.MANUAL);
         assertThat(storedResult.getAssessor()).as("assessor is still the original one").isEqualTo(modelingAssessment.getAssessor());
     }
@@ -540,7 +541,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach((feedback -> feedback.setType(FeedbackType.MANUAL)));
         final var assessmentUpdate = modelingAssessmentUpdate(feedbacks, complaintResponse);
-        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, Result.class,
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, ResultDTO.class,
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -558,7 +559,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         List<Feedback> feedbacks = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         feedbacks.forEach((feedback -> feedback.setType(FeedbackType.MANUAL)));
         final var assessmentUpdate = modelingAssessmentUpdate(feedbacks, complaintResponse);
-        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, Result.class,
+        request.putWithResponseBody("/api/modeling/modeling-submissions/" + modelingSubmission.getId() + "/assessment-after-complaint", assessmentUpdate, ResultDTO.class,
                 HttpStatus.OK);
         assertThat(complaintRepo.findByResultId(modelingAssessment.getId())).isPresent();
     }
@@ -710,19 +711,18 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void emptyAssessmentComplaintWithoutParticipationReturnsNotFound() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("{}", modelingExercise, true));
+    void emptyAssessmentComplaintOfExampleIsEmpty() throws Exception {
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("{}", modelingExercise));
         Submission exampleSubmission = participationUtilService.addResultToSubmission(example.getSubmission(), null, modelingExercise.getId());
         Long submissionId = exampleSubmission.getId();
         Long resultId = exampleSubmission.getLatestResult().getId();
-        assertThat(exampleSubmission.getParticipation()).isNull();
         assertThat(request.get("/api/assessment/complaints?submissionId=" + submissionId, HttpStatus.OK, String.class)).isEmpty();
-        request.get("/api/assessment/complaints/for-assessment?submissionId=" + submissionId, HttpStatus.NOT_FOUND, Void.class);
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        assertThat(request.get("/api/assessment/complaints/for-assessment?submissionId=" + submissionId, HttpStatus.OK, String.class)).isEmpty();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(modelingExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
         var storedSubmission = submissionRepository.findWithEagerResultsAndAssessorById(submissionId).orElseThrow();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation()).isInstanceOf(ExampleParticipation.class);
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
         assertThat(storedSubmission.getResults()).extracting(Result::getId).containsExactly(resultId);
         assertThat(resultRepository.findById(resultId).orElseThrow().getSubmission().getId()).isEqualTo(submissionId);
@@ -1068,7 +1068,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         userUtilService.unenrollUserFromCourse(tutor, course);
 
         final var params = new LinkedMultiValueMap<String, String>();
-        request.getList("/api/exercise/exercises/" + modelingExercise.getId() + "/submissions-with-complaints", HttpStatus.FORBIDDEN, Complaint.class, params);
+        request.getList("/api/exercise/exercises/" + modelingExercise.getId() + "/submissions-with-complaints", HttpStatus.FORBIDDEN, SubmissionWithComplaintDTO.class, params);
     }
 
     @Test
@@ -1145,22 +1145,28 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getComplaintsForAssessmentDashboard_sameTutorAsAssessor_studentInfoHidden() throws Exception {
+    void getComplaintsForAssessmentDashboard_studentInfoHiddenAndOwnAssessmentNotListed() throws Exception {
         complaint.setParticipant(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         complaintRepo.save(complaint);
-        complaint.getResult().setHasComplaint(true);
-        resultRepository.save(complaint.getResult());
+        Result result = complaint.getResult();
+        result.setHasComplaint(true);
+        result.setAssessor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor2"));
+        resultRepository.save(result);
 
         final var params = new LinkedMultiValueMap<String, String>();
         params.add("complaintType", ComplaintType.COMPLAINT.name());
-        final var submissionWithComplaintDTOs = request.getList("/api/exercise/exercises/" + modelingExercise.getId() + "/submissions-with-complaints", HttpStatus.OK,
-                SubmissionWithComplaintDTO.class, params);
+        final String url = "/api/exercise/exercises/" + modelingExercise.getId() + "/submissions-with-complaints";
+        final var submissionWithComplaintDTOs = request.getList(url, HttpStatus.OK, SubmissionWithComplaintDTO.class, params);
 
-        submissionWithComplaintDTOs.forEach(dto -> {
+        assertThat(submissionWithComplaintDTOs).singleElement().satisfies(dto -> {
             assertThat(dto.complaint().participant()).as("No student information").isNull();
             assertThat(dto.complaint().result().submission().participation().exercise()).as("No additional exercise information").isNull();
             assertThat(dto.submission().participation().participantName()).as("No student information in participation").isNull();
         });
+
+        result.setAssessor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"));
+        resultRepository.save(result);
+        assertThat(request.getList(url, HttpStatus.OK, SubmissionWithComplaintDTO.class, params)).as("Tutors do not handle complaints about their own assessment").isEmpty();
     }
 
     @Test
@@ -1176,7 +1182,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         final var params = new LinkedMultiValueMap<String, String>();
         params.add("complaintType", ComplaintType.COMPLAINT.name());
         params.add("exerciseId", modelingExercise.getId().toString());
-        request.getList("/api/assessment/complaints", HttpStatus.FORBIDDEN, Complaint.class, params);
+        request.getList("/api/assessment/complaints", HttpStatus.FORBIDDEN, ComplaintDTO.class, params);
     }
 
     @Test
@@ -1207,7 +1213,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         params.add("complaintType", ComplaintType.COMPLAINT.name());
         params.add("exerciseId", modelingExercise.getId().toString());
 
-        final var complaints = request.getList("/api/assessment/complaints", HttpStatus.OK, Complaint.class, params);
+        final var complaints = request.getList("/api/assessment/complaints", HttpStatus.OK, ComplaintDTO.class, params);
         assertThat(complaints).hasSize(0);
     }
 
@@ -1252,7 +1258,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
                 AssessmentType.MANUAL, false);
         courseRepository.save(course);
         complaintUtilService.addComplaintToSubmission(programmingSubmission, TEST_PREFIX + "student1", ComplaintType.COMPLAINT);
-        var programmingResultWithComplaint = programmingSubmission.getResultWithComplaint();
+        var programmingResultWithComplaint = programmingSubmission.getResults().stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElseThrow();
         assertThat(programmingResultWithComplaint).isNotNull();
         var programmingComplaint = complaintRepo.findByResultId(programmingResultWithComplaint.getId()).orElseThrow();
         programmingComplaint.setComplaintText("Programming exercise complaint");
@@ -1280,7 +1286,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
                 TEST_PREFIX + "tutor1");
         courseRepository.save(course);
         complaintUtilService.addComplaintToSubmission(fileUploadSubmission, TEST_PREFIX + "student1", ComplaintType.COMPLAINT);
-        var fileUploadResultWithComplaint = fileUploadSubmission.getResultWithComplaint();
+        var fileUploadResultWithComplaint = fileUploadSubmission.getResults().stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst().orElseThrow();
         assertThat(fileUploadResultWithComplaint).isNotNull();
         var fileUploadComplaint = complaintRepo.findByResultId(fileUploadResultWithComplaint.getId()).orElseThrow();
         fileUploadComplaint.setComplaintText("File upload complaint");
@@ -1306,7 +1312,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         params.add("complaintType", ComplaintType.COMPLAINT.toString());
         params.add("exerciseId", modelingExercise.getId().toString());
 
-        request.getList("/api/assessment/complaints", HttpStatus.FORBIDDEN, ComplaintResponse.class, params);
+        request.getList("/api/assessment/complaints", HttpStatus.FORBIDDEN, ComplaintDTO.class, params);
     }
 
     private void saveModelingSubmissionAndAssessment() throws Exception {
@@ -1336,7 +1342,7 @@ class AssessmentComplaintIntegrationTest extends AbstractSpringIntegrationIndepe
         final var params = new LinkedMultiValueMap<String, String>();
         params.add("complaintType", ComplaintType.COMPLAINT.name());
         params.add("exerciseId", complaint.getResult().getSubmission().getParticipation().getExercise().getId().toString());
-        request.getList("/api/assessment/complaints", HttpStatus.FORBIDDEN, Complaint.class, params);
+        request.getList("/api/assessment/complaints", HttpStatus.FORBIDDEN, ComplaintDTO.class, params);
     }
 
     @Test

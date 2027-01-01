@@ -47,6 +47,20 @@ There are variables for several paths:
 
 
 
+## Package Names of New Exercises
+
+Artemis proposes a package name for new Java and Kotlin exercises: a prefix, followed by the short names of the course and the exercise.
+Set the prefix of your institution in `info.packageNamePrefix` on the core nodes:
+
+```yaml
+info:
+    packageNamePrefix: edu.example # proposes edu.example.<course>.<exercise>
+```
+
+The environment variable is `INFO_PACKAGENAMEPREFIX`. The default is `de.tum.cit.aet`. An empty value proposes names without a prefix.
+Use a prefix that is valid at the beginning of a [package name](/instructor/exercises/programming-exercise#package-name). If a proposed name would not be valid, the field can stay empty and instructors enter a name themselves.
+A change takes effect after a restart of the core nodes and applies only to exercises created afterwards.
+
 ## Templates
 
 Templates are shipped with Artemis (they can be found within the `src/main/resources/templates` folder in GitHub).
@@ -58,6 +72,10 @@ by placing a `templates/` directory with the same structure next to the Artemis 
 Files that are present in the file system will be used, if a file is not present in the file system,
 it is loaded from the classpath (e.g. the `.war` archive).
 
+If you customize the Ares policy for Java exercises, also override `templates/java/test/stageSecurityPolicy.yaml`
+under `artemis.template-path` for sequential tests. Artemis uses this template for both Maven and Gradle.
+Keep the structural and behavior sections separate so each policy lists only the classes compiled for that stage.
+Without this override, new sequential exercises use the permissions in the bundled stage template.
 
 ### Jenkins Template
 

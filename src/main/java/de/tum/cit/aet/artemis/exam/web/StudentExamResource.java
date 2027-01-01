@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exam.web;
 import static de.tum.cit.aet.artemis.core.util.TimeLogUtil.formatDurationFrom;
 import static java.time.ZonedDateTime.now;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -46,11 +47,11 @@ import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exam.domain.event.ExamLiveEvent;
 import de.tum.cit.aet.artemis.exam.dto.AthenaFeedbackUsageDTO;
 import de.tum.cit.aet.artemis.exam.dto.CourseForStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.CreateTestRunDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamExerciseStartPreparationStatusDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamAccessDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
@@ -428,12 +429,13 @@ public class StudentExamResource {
 
         log.info("getStudentExamForSummary done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(), user.getLogin());
         // Only a practice exam or test run summary offers the AI feedback request - the client hides the button for anything else and
-        // StudentExamAthenaFeedbackService rejects it - so a real exam attempt does not read the (lazy) Athena configuration.
+        // StudentExamAthenaFeedbackService rejects it - so a real exam attempt does not read the Athena configuration.
         // A test run is an attempt on a real exam, so it has to be named here separately rather than covered by the exam mode.
+        Boolean athenaFormativeFeedbackEnabled = null;
         if (!studentExam.getExam().getExamMode().isReal() || studentExam.isTestRun()) {
-            courseAthenaConfigRepository.attachTo(studentExam.getExam().getCourse());
+            athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.getExam().getCourse().getId()).formativeFeedbackEnabled();
         }
-        return ResponseEntity.ok(StudentExamForSummaryDTO.of(studentExam));
+        return ResponseEntity.ok(StudentExamForSummaryDTO.of(studentExam, athenaFormativeFeedbackEnabled));
     }
 
     /**
@@ -487,27 +489,28 @@ public class StudentExamResource {
         User currentUser = userRepository.getUserWithAuthorities();
         log.debug("REST request to get the exam live events for exam {} by user {}", examId, currentUser.getLogin());
 
-        StudentExam studentExam = studentExamId == null ? studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId())
-                : studentExamRepository.findByIdElseThrow(studentExamId);
+        StudentExamAccessDTO studentExam = studentExamId == null
+                ? studentExamRepository.findLatestAccessByExamIdAndUserId(examId, currentUser.getId()).orElseThrow(() -> new EntityNotFoundException("StudentExam"))
+                : studentExamRepository.findAccessById(studentExamId).orElseThrow(() -> new EntityNotFoundException("StudentExam", String.valueOf(studentExamId)));
         studentExamAccessService.checkStudentExamAccessElseThrow(courseId, examId, studentExam, currentUser);
 
         if (studentExam.isTestRun()) {
             throw new BadRequestAlertException("Test runs do not have live events", ENTITY_NAME, "testRunNoLiveEvents");
         }
 
-        var history = examLiveEventRepository.findHistoryWithTiming(studentExam.getId());
+        var history = examLiveEventRepository.findHistoryWithTiming(studentExam.id());
         if (history.isEmpty()) {
-            throw new EntityNotFoundException("StudentExam", studentExam.getId());
+            throw new EntityNotFoundException("StudentExam", studentExam.id());
         }
         var deadline = history.getFirst().individualEndDate();
         // The history carries the working time as of its own query. An attempt that it reports as running is not withheld, so that the answer and the deadline it
         // returns agree when the working time was extended after the attempt was loaded.
-        Integer gracePeriod = studentExam.getExam().getGracePeriod();
+        Integer gracePeriod = studentExam.exam().gracePeriod();
         boolean runningInHistory = deadline != null && !ZonedDateTime.now().isAfter(deadline.plusSeconds(gracePeriod == null ? 0 : gracePeriod));
         // The events repeat content of the exam, such as changed problem statements, so they follow the conduction: none while the content is withheld.
         var examLiveEvents = studentExam.isContentWithheldUntilSummary() && !runningInHistory ? List.<ExamLiveEventBaseDTO>of()
-                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
-        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
+                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", String.valueOf(studentExam.id()));
         if (deadline != null) {
             response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
         }
@@ -705,6 +708,10 @@ public class StudentExamResource {
                     + studentExam.getIndividualEndDateWithGracePeriod());
         }
 
+        // The student exam could have been submitted since it was loaded
+        if (studentExamRepository.submitStudentExamIfNotSubmitted(studentExamId, submissionTime, instructorLogin, submissionTime.toInstant()) == 0) {
+            throw new BadRequestException();
+        }
         studentExam.setSubmissionDate(submissionTime);
         studentExam.setSubmitted(true);
 
@@ -713,7 +720,7 @@ public class StudentExamResource {
                 "studentExamId=" + studentExamId);
         auditEventRepository.add(auditEvent);
 
-        return ResponseEntity.ok(StudentExamDTO.of(studentExamRepository.save(studentExam)));
+        return ResponseEntity.ok(StudentExamDTO.of(studentExam));
     }
 
     /**
@@ -745,6 +752,10 @@ public class StudentExamResource {
                     + studentExam.getIndividualEndDateWithGracePeriod());
         }
 
+        // The student exam could have been set to unsubmitted since it was loaded
+        if (studentExamRepository.unsubmitStudentExam(studentExamId, instructorLogin, Instant.now()) == 0) {
+            throw new BadRequestException();
+        }
         studentExam.setSubmissionDate(null);
         studentExam.setSubmitted(false);
 
@@ -753,7 +764,7 @@ public class StudentExamResource {
                 "studentExamId=" + studentExamId);
         auditEventRepository.add(auditEvent);
 
-        return ResponseEntity.ok(StudentExamDTO.of(studentExamRepository.save(studentExam)));
+        return ResponseEntity.ok(StudentExamDTO.of(studentExam));
     }
 
     /**

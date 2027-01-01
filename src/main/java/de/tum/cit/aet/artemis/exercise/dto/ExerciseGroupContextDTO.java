@@ -2,13 +2,16 @@ package de.tum.cit.aet.artemis.exercise.dto;
 
 import java.time.ZonedDateTime;
 
+import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The exam context an exam exercise carries on {@code exercise.exerciseGroup}.
@@ -29,7 +32,8 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
  * @param exam        the exam the group belongs to
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable Boolean isMandatory, @Nullable ExamContextDTO exam) {
+public record ExerciseGroupContextDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Nullable String title, @Nullable Boolean isMandatory,
+        @Nullable ExamContextDTO exam) {
 
     /**
      * The exam an exam exercise belongs to, as the exercise pages read it.
@@ -63,41 +67,74 @@ public record ExerciseGroupContextDTO(long id, @Nullable String title, @Nullable
      * @param course                         the course the exam belongs to
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ExamContextDTO(long id, @Nullable String title, ExamMode examMode, boolean examWithAttendanceCheck, @Nullable Integer numberOfCorrectionRoundsInExam,
-            @Nullable Integer numberOfExercisesInExam, @Nullable ZonedDateTime visibleDate, @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime endDate,
-            @Nullable ZonedDateTime publishResultsDate, @Nullable ZonedDateTime examStudentReviewStart, @Nullable ZonedDateTime examStudentReviewEnd,
-            @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable Integer gracePeriod, int workingTime,
-            int examMaxPoints, @Nullable Boolean randomizeExerciseOrder, @Nullable String startText, @Nullable String endText, @Nullable String confirmationStartText,
-            @Nullable String confirmationEndText, @Nullable String examiner, @Nullable String moduleNumber, @Nullable String courseName, @Nullable String examArchivePath,
-            @Nullable ExerciseCourseDTO course) {
+    public record ExamContextDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Nullable String title,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExamMode examMode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean examWithAttendanceCheck,
+            @Nullable Integer numberOfCorrectionRoundsInExam, @Nullable Integer numberOfExercisesInExam, @Nullable ZonedDateTime visibleDate, @Nullable ZonedDateTime startDate,
+            @Nullable ZonedDateTime endDate, @Nullable ZonedDateTime publishResultsDate, @Nullable ZonedDateTime examStudentReviewStart,
+            @Nullable ZonedDateTime examStudentReviewEnd, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime exampleSolutionPublicationDate,
+            @Nullable Integer gracePeriod, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int workingTime,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int examMaxPoints, @Nullable Boolean randomizeExerciseOrder, @Nullable String startText, @Nullable String endText,
+            @Nullable String confirmationStartText, @Nullable String confirmationEndText, @Nullable String examiner, @Nullable String moduleNumber, @Nullable String courseName,
+            @Nullable String examArchivePath, @Nullable ExerciseCourseDTO course) {
+
+        /** Maps the columns of a query, which reads the course together with the exercise. */
+        public ExamContextDTO(long id, String title, ExamMode examMode, boolean examWithAttendanceCheck, Integer numberOfCorrectionRoundsInExam, Integer numberOfExercisesInExam,
+                ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, ZonedDateTime publishResultsDate, ZonedDateTime examStudentReviewStart,
+                ZonedDateTime examStudentReviewEnd, ZonedDateTime examSummaryPublicationDate, ZonedDateTime exampleSolutionPublicationDate, Integer gracePeriod, int workingTime,
+                Integer examMaxPoints, Boolean randomizeExerciseOrder, String startText, String endText, String confirmationStartText, String confirmationEndText, String examiner,
+                String moduleNumber, String courseName, String examArchivePath) {
+            this(id, title, examMode, examWithAttendanceCheck, Integer.valueOf(numberOfCorrectionRoundsInExam == null ? 1 : numberOfCorrectionRoundsInExam),
+                    numberOfExercisesInExam, visibleDate, startDate, endDate, publishResultsDate, examStudentReviewStart, examStudentReviewEnd, examSummaryPublicationDate,
+                    exampleSolutionPublicationDate, gracePeriod, workingTime, examMaxPoints == null ? 0 : examMaxPoints, randomizeExerciseOrder, startText, endText,
+                    confirmationStartText, confirmationEndText, examiner, moduleNumber, courseName, examArchivePath, null);
+        }
+
+        private ExamContextDTO withCourse(ExerciseCourseDTO newCourse) {
+            return new ExamContextDTO(id, title, examMode, examWithAttendanceCheck, numberOfCorrectionRoundsInExam, numberOfExercisesInExam, visibleDate, startDate, endDate,
+                    publishResultsDate, examStudentReviewStart, examStudentReviewEnd, examSummaryPublicationDate, exampleSolutionPublicationDate, gracePeriod, workingTime,
+                    examMaxPoints, randomizeExerciseOrder, startText, endText, confirmationStartText, confirmationEndText, examiner, moduleNumber, courseName, examArchivePath,
+                    newCourse);
+        }
 
         /**
          * Maps an exam to the context the exercise pages read.
          *
-         * @param exam the exam, with its eager course loaded
+         * @param exam         the exam, with its eager course loaded
+         * @param athenaConfig the Athena settings of the exam's course, or {@code null} if the response does not report them
          * @return the exam context
          */
-        public static ExamContextDTO of(Exam exam) {
+        public static ExamContextDTO of(Exam exam, @Nullable CourseAthenaConfigDTO athenaConfig) {
             return new ExamContextDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), exam.isExamWithAttendanceCheck(), exam.getNumberOfCorrectionRoundsInExam(),
                     exam.getNumberOfExercisesInExam(), exam.getVisibleDate(), exam.getStartDate(), exam.getEndDate(), exam.getPublishResultsDate(),
                     exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getExamSummaryPublicationDate(), exam.getExampleSolutionPublicationDate(),
                     exam.getGracePeriod(), exam.getWorkingTime(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(), exam.getStartText(), exam.getEndText(),
                     exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(), exam.getExamArchivePath(),
-                    ExerciseCourseDTO.of(exam.getCourse()));
+                    Hibernate.isInitialized(exam.getCourse()) ? ExerciseCourseDTO.of(exam.getCourse(), athenaConfig) : null);
         }
+    }
+
+    /**
+     * Adds the course of the exam, which queries read together with the exercise.
+     *
+     * @param course the course of the exam
+     * @return the same exercise group context with the course
+     */
+    public ExerciseGroupContextDTO withCourse(ExerciseCourseDTO course) {
+        return new ExerciseGroupContextDTO(id, title, isMandatory, exam.withCourse(course));
     }
 
     /**
      * Maps an exercise group to the context the exercise pages read.
      *
      * @param exerciseGroup the exercise group, with its eager exam loaded, may be {@code null} for a course exercise
+     * @param athenaConfig  the Athena settings of the exam's course, or {@code null} if the response does not report them
      * @return the exercise group context, or {@code null} for a course exercise
      */
-    public static @Nullable ExerciseGroupContextDTO of(@Nullable ExerciseGroup exerciseGroup) {
+    public static @Nullable ExerciseGroupContextDTO of(@Nullable ExerciseGroup exerciseGroup, @Nullable CourseAthenaConfigDTO athenaConfig) {
         if (exerciseGroup == null) {
             return null;
         }
-        ExamContextDTO exam = exerciseGroup.getExam() == null ? null : ExamContextDTO.of(exerciseGroup.getExam());
+        ExamContextDTO exam = exerciseGroup.getExam() == null ? null : ExamContextDTO.of(exerciseGroup.getExam(), athenaConfig);
         return new ExerciseGroupContextDTO(exerciseGroup.getId(), exerciseGroup.getTitle(), exerciseGroup.getIsMandatory(), exam);
     }
 }

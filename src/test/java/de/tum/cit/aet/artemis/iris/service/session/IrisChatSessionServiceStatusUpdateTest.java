@@ -31,9 +31,9 @@ import org.springframework.context.MessageSource;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
@@ -50,7 +50,6 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -68,6 +67,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.PyrisJob;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -80,7 +80,7 @@ class IrisChatSessionServiceStatusUpdateTest {
 
     private IrisMessageService irisMessageService;
 
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     private IrisChatWebsocketService irisChatWebsocketService;
 
@@ -100,7 +100,7 @@ class IrisChatSessionServiceStatusUpdateTest {
     void setUp() {
         irisSessionRepository = mock(IrisSessionRepository.class);
         irisMessageService = mock(IrisMessageService.class);
-        irisMessageRepository = mock(IrisMessageRepository.class);
+        irisMessageRepository = mock(IrisMessageTestRepository.class);
         irisChatWebsocketService = mock(IrisChatWebsocketService.class);
         llmTokenUsageService = mock(LLMTokenUsageService.class);
         pyrisJobService = mock(PyrisJobService.class);
@@ -155,7 +155,7 @@ class IrisChatSessionServiceStatusUpdateTest {
             return message;
         });
 
-        var tokens = List.of(new LLMRequest("gpt-test", 10, 20, "IRIS_CHAT_TEST"));
+        var tokens = List.of(new LLMRequestDTO("gpt-test", 10, 20, "IRIS_CHAT_TEST"));
         var trace = new LLMTokenUsageTrace();
         trace.setId(200L);
         when(llmTokenUsageService.saveLLMTokenUsage(eq(tokens), eq(LLMServiceType.IRIS), any())).thenReturn(trace);

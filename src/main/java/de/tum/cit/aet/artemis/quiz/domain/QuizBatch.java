@@ -11,9 +11,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -23,7 +20,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "quiz_batch")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class QuizBatch extends DomainObject {
 
     @Nullable
@@ -35,12 +31,10 @@ public class QuizBatch extends DomainObject {
     private String password;
 
     @Column(name = "creator_id")
-    @JsonIgnore
     private Long creator;
 
     @ManyToOne
     @JoinColumn(name = "quiz_id", nullable = false)
-    @JsonIgnore
     @Parent
     private QuizExercise quizExercise;
 
@@ -83,11 +77,8 @@ public class QuizBatch extends DomainObject {
      *
      * @return null, if the batch has not started, the remaining time in seconds otherwise
      */
-    @JsonIgnore
     public Long getRemainingTime() {
-        return isStarted()
-                ? getQuizExercise() == null ? 0 : ChronoUnit.SECONDS.between(ZonedDateTime.now(), ChronoUnit.SECONDS.addTo(getStartTime(), getQuizExercise().getDuration()))
-                : null;
+        return isStarted() ? getQuizExercise() == null ? 0 : remainingSeconds(getStartTime(), getQuizExercise().getDuration()) : null;
     }
 
     /**
@@ -96,7 +87,41 @@ public class QuizBatch extends DomainObject {
      * @return true if batch has started, false otherwise
      */
     public Boolean isStarted() {
-        return getStartTime() != null && ZonedDateTime.now().isAfter(getStartTime());
+        return isStarted(getStartTime());
+    }
+
+    /**
+     * @param startTime the start time of a batch
+     * @return true if the batch has started
+     */
+    public static boolean isStarted(@Nullable ZonedDateTime startTime) {
+        return startTime != null && ZonedDateTime.now().isAfter(startTime);
+    }
+
+    /**
+     * @param startTime       the start time of a batch
+     * @param durationSeconds the duration of its quiz
+     * @return true if the batch has started and submissions are still accepted
+     */
+    public static boolean isSubmissionAllowed(@Nullable ZonedDateTime startTime, Integer durationSeconds) {
+        return isStarted(startTime) && isWithinGracePeriod(remainingSeconds(startTime, durationSeconds));
+    }
+
+    /**
+     * @param startTime       the start time of a batch
+     * @param durationSeconds the duration of its quiz
+     * @return true if the batch has started and submissions are no longer accepted
+     */
+    public static boolean isEnded(@Nullable ZonedDateTime startTime, Integer durationSeconds) {
+        return isStarted(startTime) && !isWithinGracePeriod(remainingSeconds(startTime, durationSeconds));
+    }
+
+    private static long remainingSeconds(ZonedDateTime startTime, Integer durationSeconds) {
+        return ChronoUnit.SECONDS.between(ZonedDateTime.now(), ChronoUnit.SECONDS.addTo(startTime, durationSeconds));
+    }
+
+    private static boolean isWithinGracePeriod(long remainingSeconds) {
+        return remainingSeconds + Constants.QUIZ_GRACE_PERIOD_IN_SECONDS > 0;
     }
 
     /**
@@ -104,9 +129,8 @@ public class QuizBatch extends DomainObject {
      *
      * @return true if submissions are allowed, false otherwise
      */
-    @JsonIgnore
     public Boolean isSubmissionAllowed() {
-        return isStarted() && getRemainingTime() + Constants.QUIZ_GRACE_PERIOD_IN_SECONDS > 0;
+        return isStarted() && isWithinGracePeriod(getRemainingTime());
     }
 
     /**
@@ -114,8 +138,8 @@ public class QuizBatch extends DomainObject {
      *
      * @return true if batch has ended, false otherwise
      */
-    public Boolean isEnded() {
-        return isStarted() && getRemainingTime() + Constants.QUIZ_GRACE_PERIOD_IN_SECONDS <= 0;
+    public boolean isEnded() {
+        return isStarted() && !isWithinGracePeriod(getRemainingTime());
     }
 
     @Override

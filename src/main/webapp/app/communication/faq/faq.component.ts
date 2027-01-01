@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { Faq, FaqState, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
+import { Faq, UpdateFaqDTO } from 'app/communication/shared/entities/faq.model';
 import { faCancel } from '@fortawesome/free-solid-svg-icons/faCancel';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
@@ -9,11 +9,11 @@ import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { BehaviorSubject, Subject, Subscription } from 'rxjs';
-import { debounceTime, map } from 'rxjs/operators';
+import { debounceTime } from 'rxjs/operators';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { FaqService } from 'app/communication/faq/faq.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { onError } from 'app/foundation/util/global.utils';
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { loadCourseFaqCategories } from 'app/communication/faq/faq.utils';
@@ -35,6 +35,8 @@ import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAet
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { FaqState } from 'app/openapi/model/faq-state';
 
 @Component({
     selector: 'jhi-faq',
@@ -65,6 +67,7 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 })
 export class FaqComponent implements OnInit, OnDestroy {
     private faqService = inject(FaqService);
+    private faqApi = inject(FaqApi);
     private route = inject(ActivatedRoute);
     private alertService = inject(AlertService);
     private sortService = inject(SortService);
@@ -86,7 +89,7 @@ export class FaqComponent implements OnInit, OnDestroy {
     /** Every FAQ of the course, whatever the search and the filters show. The actions column depends on it, so it does not come and go while the student types. */
     private readonly allFaqs = signal<Faq[]>([]);
     /** Without any row action (a tutor sees none on accepted FAQs) the table has no empty column at its end. */
-    protected readonly hasRowActions = computed(() => this.isAtLeastInstructor() || this.allFaqs().some((faq) => faq.faqState !== FaqState.ACCEPTED));
+    protected readonly hasRowActions = computed(() => this.isAtLeastInstructor() || this.allFaqs().some((faq) => faq.faqState !== FaqState.Accepted));
     private managementAudience = false;
 
     private dialogErrorSource = new Subject<string>();
@@ -136,7 +139,7 @@ export class FaqComponent implements OnInit, OnDestroy {
     }
 
     deleteFaq(courseId: number, faqId: number) {
-        this.faqService.delete(courseId, faqId).subscribe({
+        this.faqApi.deleteFaq(courseId, faqId).subscribe({
             next: () => this.handleDeleteSuccess(faqId),
             error: (error: HttpErrorResponse) => this.dialogErrorSource.next(error.message),
         });
@@ -187,7 +190,7 @@ export class FaqComponent implements OnInit, OnDestroy {
     /** Reloads the course FAQs while preserving the active search, category filters, and sort order. */
     private loadAll() {
         const request = this.managementAudience ? this.faqService.findAllForManagement(this.courseId()) : this.faqService.findAllByCourseId(this.courseId());
-        request.pipe(map((res: HttpResponse<Faq[]>) => res.body ?? [])).subscribe({
+        request.subscribe({
             next: (res: Faq[]) => {
                 this.faqs = res;
                 this.allFaqs.set(res);
@@ -205,7 +208,7 @@ export class FaqComponent implements OnInit, OnDestroy {
      * @param courseId course whose FAQ categories should be loaded
      */
     private loadCourseFaqCategories(courseId: number) {
-        loadCourseFaqCategories(courseId, this.alertService, this.faqService, undefined, this.managementAudience ? 'management' : 'student').subscribe((existingCategories) => {
+        loadCourseFaqCategories(courseId, this.alertService, this.faqApi, undefined, this.managementAudience ? 'management' : 'student').subscribe((existingCategories) => {
             this.existingCategories.set(existingCategories);
             this.hasCategories.set(existingCategories.length > 0);
             this.checkAppliedFilter(this.activeFilters(), this.existingCategories());
@@ -253,17 +256,21 @@ export class FaqComponent implements OnInit, OnDestroy {
         this.faqService.update(courseId, UpdateFaqDTO.toUpdateDto(faq)).subscribe({
             next: () => this.alertService.success(successMessageKey, { title: faq.questionTitle }),
             error: (error: HttpErrorResponse) => {
-                this.dialogErrorSource.next(error.message);
                 faq.faqState = previousState;
+                // The state is no signal, so a new array makes the row show it.
+                this.filteredFaqs.update((faqs) => [...faqs]);
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    onError(this.alertService, error);
+                }
             },
         });
     }
 
     rejectFaq(courseId: number, faq: Faq) {
-        this.updateFaqState(courseId, faq, FaqState.REJECTED, 'artemisApp.faq.rejected');
+        this.updateFaqState(courseId, faq, FaqState.Rejected, 'artemisApp.faq.rejected');
     }
 
     acceptProposedFaq(courseId: number, faq: Faq) {
-        this.updateFaqState(courseId, faq, FaqState.ACCEPTED, 'artemisApp.faq.accepted');
+        this.updateFaqState(courseId, faq, FaqState.Accepted, 'artemisApp.faq.accepted');
     }
 }

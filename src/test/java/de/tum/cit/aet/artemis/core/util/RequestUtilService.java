@@ -48,9 +48,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 
-// NOTE: Do NOT add @Lazy to this class. The JsonMapper must be properly configured with Jackson modules
-// (HibernateModule, JavaTimeModule, etc.) before this service is used. With @Lazy, the JsonMapper might
-// not have all modules registered, causing "No _valueDeserializer assigned" errors when deserializing entities.
 @Service
 @Profile(SPRING_PROFILE_TEST)
 public class RequestUtilService {
@@ -74,14 +71,17 @@ public class RequestUtilService {
     }
 
     /**
-     * Executes a built MVC request on the {@link #mvc} instance. We don't allow direct access because we need to ensure that the post processor gets applied if needed. See
+     * Executes a built MVC request on the {@link #mvc} instance and compares a successful response with the OpenAPI specification. We don't allow direct access because we need to
+     * ensure that the post processor gets applied if needed. See
      * {@link FixMissingServletPathProcessor} for more information.
      *
      * @param requestBuilder the request to execute
      * @return the result actions
      */
     public ResultActions performMvcRequest(AbstractMockHttpServletRequestBuilder<?> requestBuilder) throws Exception {
-        return RepeatedQueryReport.RUN.track(() -> mvc.perform(addRequestPostProcessorIfAvailable(requestBuilder)));
+        ResultActions actions = RepeatedQueryReport.RUN.track(() -> mvc.perform(addRequestPostProcessorIfAvailable(requestBuilder)));
+        OpenApiSpecification.assertValidResponse(actions.andReturn());
+        return actions;
     }
 
     public JsonMapper getObjectMapper() {
@@ -436,6 +436,47 @@ public class RequestUtilService {
         return tmpFile;
     }
 
+    /**
+     * Sends a QUERY request, which reads like a GET request but has a body.
+     *
+     * @param path           the URL to send the request to
+     * @param body           the body of the request
+     * @param expectedStatus the expected status of the response
+     * @return the response
+     * @throws Exception if the request fails
+     */
+    public MockHttpServletResponse query(String path, Object body, HttpStatus expectedStatus) throws Exception {
+        var request = MockMvcRequestBuilders.request(HttpMethod.QUERY, new URI(path)).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        MvcResult result = performMvcRequest(request).andExpect(status().is(expectedStatus.value())).andReturn();
+        restoreSecurityContext();
+        return result.getResponse();
+    }
+
+    public String queryWithResponseBodyString(String path, Object body, HttpStatus expectedStatus) throws Exception {
+        MockHttpServletResponse response = query(path, body, expectedStatus);
+        return expectedStatus.is2xxSuccessful() ? response.getContentAsString() : null;
+    }
+
+    public <R> R queryWithResponseBody(String path, Object body, Class<R> responseType, HttpStatus expectedStatus) throws Exception {
+        String content = queryWithResponseBodyString(path, body, expectedStatus);
+        return content == null || content.isBlank() ? null : mapper.readValue(content, responseType);
+    }
+
+    public <R> List<R> queryListWithResponseBody(String path, Object body, Class<R> listElementType, HttpStatus expectedStatus) throws Exception {
+        String content = queryWithResponseBodyString(path, body, expectedStatus);
+        return content == null ? null : mapper.readValue(content, mapper.getTypeFactory().constructCollectionType(List.class, listElementType));
+    }
+
+    public File queryWithResponseBodyFile(String path, Object body, HttpStatus expectedStatus) throws Exception {
+        MockHttpServletResponse response = query(path, body, expectedStatus);
+        if (!expectedStatus.is2xxSuccessful()) {
+            return null;
+        }
+        File file = File.createTempFile(response.getHeader("filename"), "", tempPath.toFile());
+        FileUtils.writeByteArrayToFile(file, response.getContentAsByteArray());
+        return file;
+    }
+
     public <T, R> R postWithResponseBody(String path, T body, Class<R> responseType) throws Exception {
         String jsonBody = mapper.writeValueAsString(body);
         MvcResult res = performMvcRequest(MockMvcRequestBuilders.post(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(jsonBody)).andReturn();
@@ -722,9 +763,21 @@ public class RequestUtilService {
         return tmpFile.toFile();
     }
 
-    @SuppressWarnings("unchecked")
     public <T> T get(String path, HttpStatus expectedStatus, Class<T> responseType, @NonNull MultiValueMap<String, String> params, HttpHeaders httpHeaders) throws Exception {
-        MvcResult res = performMvcRequest(MockMvcRequestBuilders.get(new URI(path)).params(params).headers(httpHeaders)).andExpect(status().is(expectedStatus.value())).andReturn();
+        return performWithoutBody(MockMvcRequestBuilders.get(new URI(path)).params(params).headers(httpHeaders), expectedStatus, responseType);
+    }
+
+    public <T> T postWithoutBody(String path, HttpStatus expectedStatus, Class<T> responseType) throws Exception {
+        return postWithoutBody(path, expectedStatus, responseType, new LinkedMultiValueMap<>());
+    }
+
+    public <T> T postWithoutBody(String path, HttpStatus expectedStatus, Class<T> responseType, @NonNull MultiValueMap<String, String> params) throws Exception {
+        return performWithoutBody(MockMvcRequestBuilders.post(new URI(path)).params(params), expectedStatus, responseType);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T performWithoutBody(AbstractMockHttpServletRequestBuilder<?> requestBuilder, HttpStatus expectedStatus, Class<T> responseType) throws Exception {
+        MvcResult res = performMvcRequest(requestBuilder).andExpect(status().is(expectedStatus.value())).andReturn();
         restoreSecurityContext();
 
         // default charset is iso-8859-1 since v5.2.0 but we want utf-8

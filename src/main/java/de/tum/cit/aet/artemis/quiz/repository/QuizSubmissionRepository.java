@@ -13,6 +13,7 @@ import java.util.Set;
 import jakarta.persistence.LockModeType;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -28,9 +29,14 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
+import de.tum.cit.aet.artemis.quiz.dto.result.ResultOfSubmissionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submission.EvaluatedQuizSubmissionRowDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerRowDTO;
 import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 
@@ -241,28 +247,120 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
             """)
     Optional<QuizSubmission> findWithEagerResultAndFeedbackById(@Param("submissionId") long submissionId);
 
+    // The live client works on the oldest submission, even when a newer one exists.
     @Query("""
-            SELECT DISTINCT s
-            FROM QuizSubmission s
-                LEFT JOIN FETCH s.submittedAnswers
-            WHERE s.participation.id IN :participationIds
+            SELECT MIN(s.id)
+            FROM StudentParticipation p
+                JOIN p.submissions s
+            WHERE p.exercise.id = :exerciseId AND TYPE(s) = QuizSubmission
+            GROUP BY p.id
+            ORDER BY MIN(s.id)
             """)
-    List<QuizSubmission> findWithEagerSubmittedAnswersByParticipationIds(@Param("participationIds") Set<Long> participationIds);
+    List<Long> findLiveSubmissionIds(long exerciseId);
+
+    @Query("""
+            SELECT s
+            FROM QuizSubmission s
+                JOIN FETCH s.participation p
+                LEFT JOIN FETCH p.student
+                LEFT JOIN FETCH s.submittedAnswers a
+                LEFT JOIN FETCH a.quizQuestion
+                LEFT JOIN FETCH s.results
+            WHERE s.id IN :ids AND p.exercise.id = :exerciseId
+            ORDER BY s.id
+            """)
+    List<QuizSubmission> findLiveSubmissionsForGrading(long exerciseId, List<Long> ids);
+
+    /**
+     * Grade live submissions while their answers and participations are managed. The submission cascades the
+     * new result at flush. The caller can publish it with the generated ID once the batch has committed.
+     *
+     * @param quiz quiz with questions and solutions
+     * @param ids  oldest live submission IDs in this batch
+     * @return the newly persisted results with their submissions
+     */
+    @Transactional
+    default List<Result> gradeLiveBatch(QuizExercise quiz, List<Long> ids) {
+        var submissions = findLiveSubmissionsForGrading(quiz.getId(), ids);
+        return submissions.stream().map(submission -> {
+            if (submission.isSubmitted()) {
+                if (submission.getType() == null) {
+                    submission.setType(SubmissionType.MANUAL);
+                }
+            }
+            else if (quiz.isQuizEnded()) {
+                submission.setSubmitted(true);
+                submission.setType(SubmissionType.TIMEOUT);
+                submission.setSubmissionDate(ZonedDateTime.now());
+            }
+            submission.getParticipation().setInitializationState(InitializationState.FINISHED);
+            submission.calculateAndUpdateScores(quiz.getQuizQuestions());
+            var result = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC).completionDate(submission.getSubmissionDate());
+            result.setExerciseId(quiz.getId());
+            result.setScore(quiz.getScoreForPoints(submission.getScoreInPoints()), quiz.getCourseViaExerciseGroupOrCourseMember());
+            submission.addResult(result);
+            return result;
+        }).toList();
+    }
+
+    record QuizEntry(QuizSubmission submission, @Nullable Result result) {
+    }
+
+    // Limit the IDs before joining the collection. Without a rated result the oldest submission is the live one.
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository$QuizEntry(s, r)
+            FROM (
+                SELECT sub.id AS submissionId, rated.id AS resultId
+                FROM QuizSubmission sub LEFT JOIN sub.results rated ON rated.rated = TRUE
+                WHERE sub.participation.id = :participationId
+                ORDER BY CASE WHEN rated.id IS NULL THEN 1 ELSE 0 END, rated.completionDate DESC, sub.id
+                LIMIT 1
+            ) selected
+                JOIN QuizSubmission s ON s.id = selected.submissionId
+                LEFT JOIN Result r ON r.id = selected.resultId
+                LEFT JOIN FETCH s.submittedAnswers
+            """)
+    List<QuizEntry> findQuizEntry(long participationId);
 
     @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
     QuizSubmission findWithEagerSubmittedAnswersById(long submissionId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
-    List<QuizSubmission> findWithEagerSubmittedAnswersByParticipationId(long participationId);
+    /**
+     * @param participationId  the participation of the student
+     * @param includingUnrated true for a practice participation, whose results are unrated
+     * @return the latest result and the id of its submission
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.result.ResultOfSubmissionDTO(r.submission.id,
+                new de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE), r.assessmentType))
+            FROM Result r
+            WHERE r.submission.participation.id = :participationId
+                AND (r.rated = TRUE OR :includingUnrated = TRUE)
+            ORDER BY r.completionDate DESC
+            LIMIT 1
+            """)
+    Optional<ResultOfSubmissionDTO> findLatestEvaluation(long participationId, boolean includingUnrated);
 
     @Query("""
-            SELECT DISTINCT submission
-            FROM QuizSubmission submission
-                LEFT JOIN FETCH submission.submittedAnswers
-                JOIN submission.results r
-            WHERE r.id = :resultId
+            SELECT MIN(s.id)
+            FROM QuizSubmission s
+            WHERE s.participation.id = :participationId
             """)
-    Optional<QuizSubmission> findWithEagerSubmittedAnswersByResultId(@Param("resultId") long resultId);
+    Optional<Long> findOldestIdByParticipationId(long participationId);
+
+    @Query("""
+            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.submissionDate, s.scoreInPoints
+            FROM QuizSubmission s
+            WHERE s.id = :submissionId
+            """)
+    Optional<EvaluatedQuizSubmissionRowDTO> findEvaluatedById(long submissionId);
+
+    @Query("""
+            SELECT answer.id, answer.scoreInPoints, answer.quizQuestion.id, answer.selection
+            FROM SubmittedAnswer answer
+            WHERE answer.submission.id = :submissionId
+            """)
+    List<SubmittedAnswerRowDTO> findSubmittedAnswersBySubmissionId(long submissionId);
 
     /**
      * Get the submissions of a quiz exercise that have no result, with their submitted answers. Re-evaluation reaches submissions through their results, so it

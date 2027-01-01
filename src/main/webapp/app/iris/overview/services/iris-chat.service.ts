@@ -1,8 +1,8 @@
 import { OnDestroy, Service, computed, inject, signal } from '@angular/core';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { IrisErrorMessageKey } from 'app/iris/shared/entities/iris-errors.model';
 import { IrisAssistantMessage, IrisMessage, IrisSender, IrisUserMessage } from 'app/iris/shared/entities/iris-message.model';
-import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
+import { IrisMessageResponse } from 'app/openapi/model/iris-message-response';
 import { BehaviorSubject, Observable, Subject, Subscription, catchError, finalize, map, of, tap, throwError } from 'rxjs';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
 import { IrisWebsocketService } from 'app/iris/overview/services/iris-websocket.service';
@@ -17,14 +17,15 @@ import { Router } from '@angular/router';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import dayjs from 'dayjs/esm';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
-import { IrisMessageRequestDTO } from 'app/iris/shared/entities/iris-message-request-dto.model';
+import { IrisMessageRequest } from 'app/openapi/model/iris-message-request';
+import { IrisChatMode } from 'app/openapi/model/iris-chat-mode';
 import { IrisMessageContentDTO } from 'app/iris/shared/entities/iris-message-content-dto.model';
 import { IrisMessageContextDTO } from 'app/iris/shared/entities/iris-message-context-dto.model';
 import { IrisCommand } from 'app/iris/shared/entities/iris-command.model';
 import { IrisPointOut, parsePointOut } from 'app/iris/shared/entities/iris-point-out.model';
 import { randomInt } from 'app/foundation/util/utils';
 import { IrisCitationMetaDTO } from 'app/iris/shared/entities/iris-citation-meta-dto.model';
-import { ChatServiceMode, SessionContext, sameSessionContext } from 'app/iris/shared/entities/iris-session-context.model';
+import { ChatServiceMode, IrisSessionMode, SessionContext, sameSessionContext } from 'app/iris/shared/entities/iris-session-context.model';
 import { IrisChatContextService } from 'app/iris/overview/services/iris-chat-context.service';
 import { contextFromSwitchMarker, parseContextSwitchMarker } from 'app/iris/overview/context-selection/iris-context.util';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -63,7 +64,7 @@ export class IrisChatService implements OnDestroy {
     private readonly materialVersionService = inject(IrisMaterialVersionService);
     private readonly alertService = inject(AlertService);
 
-    private modeRequiresLLMAcceptance = new Map<ChatServiceMode, boolean>([
+    private modeRequiresLLMAcceptance = new Map<IrisSessionMode, boolean>([
         [ChatServiceMode.TEXT_EXERCISE, true],
         [ChatServiceMode.PROGRAMMING_EXERCISE, true],
         [ChatServiceMode.COURSE, true],
@@ -362,9 +363,10 @@ export class IrisChatService implements OnDestroy {
         message = message.trim();
 
         const pendingContext = this.contextService.pending();
-        const pendingContextDTO = pendingContext ? { mode: pendingContext.mode, entityId: pendingContext.entityId } : undefined;
+        // Only the context menu of a chat session sets a pending context, and it offers no tutor suggestion.
+        const pendingContextDTO = pendingContext ? { mode: pendingContext.mode as IrisChatMode, entityId: pendingContext.entityId } : undefined;
         const requestSessionId = this.sessionId;
-        const requestDTO: IrisMessageRequestDTO = {
+        const requestDTO: IrisMessageRequest = {
             content: [IrisMessageContentDTO.text(message)],
             messageDifferentiator: randomInt(),
             uncommittedFiles,
@@ -378,7 +380,7 @@ export class IrisChatService implements OnDestroy {
         const generation = this.stateGeneration;
         this.openPendingRunGeneration();
         return this.irisChatHttpService.createMessage(requestSessionId, requestDTO).pipe(
-            tap((response: HttpResponse<IrisMessageResponseDTO>) => {
+            tap((createdMessage) => {
                 if (this.stateGeneration !== generation || this.sessionId !== requestSessionId) return;
                 if (pendingContext) {
                     this.contextService.commitSentContext(pendingContext);
@@ -394,7 +396,7 @@ export class IrisChatService implements OnDestroy {
                     this.chatSessions.next(updatedSessions);
                 }
                 this.suggestions.next([]);
-                this.replaceOrAddMessage(this.mapMessageDTO(response.body!));
+                this.replaceOrAddMessage(this.mapMessageDTO(createdMessage));
             }),
             map(() => undefined),
             catchError((error: HttpErrorResponse) => {
@@ -435,8 +437,7 @@ export class IrisChatService implements OnDestroy {
                 this.newIrisMessage.next(message);
             }
             // Keep the list ordered by send time: a message can arrive over the websocket and via the
-            // sendMessage HTTP response, so arrival order is racy. sentAt is a dayjs object for runtime
-            // messages but a raw ISO string for session-loaded ones, hence dayjs(); ties break by id.
+            // sendMessage HTTP response, so arrival order is racy. Ties break by id.
             const messages = [...this.messages.getValue(), message];
             messages.sort((a, b) => {
                 const timeDifference = dayjs(a.sentAt).valueOf() - dayjs(b.sentAt).valueOf();
@@ -461,7 +462,7 @@ export class IrisChatService implements OnDestroy {
         const generation = this.stateGeneration;
         this.openPendingRunGeneration();
         return this.irisChatHttpService.resendMessage(this.sessionId, message, this.irisWebsocketService.clientId).pipe(
-            map((r: HttpResponse<IrisMessageResponseDTO>) => this.mapMessageDTO(r.body!)),
+            map((dto) => this.mapMessageDTO(dto)),
             tap((m) => {
                 if (this.stateGeneration !== generation) return;
                 this.replaceMessage(m);
@@ -495,7 +496,7 @@ export class IrisChatService implements OnDestroy {
 
         const generation = this.stateGeneration;
         return this.irisChatHttpService.rateMessage(this.sessionId, message.id, !!helpful).pipe(
-            map((r: HttpResponse<IrisMessageResponseDTO>) => this.mapMessageDTO(r.body!)),
+            map((dto) => this.mapMessageDTO(dto)),
             tap((m) => {
                 if (this.stateGeneration !== generation) return;
                 this.replaceMessage(m);
@@ -627,7 +628,7 @@ export class IrisChatService implements OnDestroy {
      */
     private addLatestEmptySessionToChatSessions(newIrisSession: IrisSession) {
         // Tutor-suggestion sessions have no chat mode and do not belong in the chat-history list.
-        if (newIrisSession.mode === undefined) {
+        if (newIrisSession.mode === undefined || newIrisSession.entityId === undefined) {
             return;
         }
 
@@ -655,13 +656,14 @@ export class IrisChatService implements OnDestroy {
         return {
             next: (newIrisSession: IrisSession) => {
                 this.addLatestEmptySessionToChatSessions(newIrisSession);
-                const serverCtx: SessionContext | undefined = newIrisSession.mode ? { mode: newIrisSession.mode, entityId: newIrisSession.entityId } : undefined;
+                const { mode, entityId } = newIrisSession;
+                const serverCtx: SessionContext | undefined = mode !== undefined && entityId !== undefined ? { mode, entityId } : undefined;
                 this.contextService.adoptServerContext(serverCtx);
 
                 this.sessionId = newIrisSession.id;
                 this.citationInfo.next(newIrisSession.citationInfo || []);
                 // Summaries are for Iris only; the student keeps seeing the original messages.
-                this.messages.next((newIrisSession.messages || []).filter((message) => message.sender !== IrisSender.SUMMARY));
+                this.messages.next((newIrisSession.messages || []).filter((message) => message.sender !== IrisSender.SUMMARY).map((message) => this.mapMessageDTO(message)));
                 this.parseLatestSuggestions(newIrisSession.latestSuggestions);
                 this.resetLiveAssistantDraftTracking();
                 this.resetRunTracking();
@@ -951,8 +953,11 @@ export class IrisChatService implements OnDestroy {
         this.answeredRunIds.set(new Set<string>());
     }
 
-    private mapMessageDTO(dto: IrisMessageResponseDTO): IrisMessage {
+    /** Converts a message of a REST answer or a websocket payload. */
+    private mapMessageDTO(dto: IrisMessageResponse): IrisMessage {
         return cloneWith(dto, {
+            // The server leaves out an empty content list.
+            content: dto.content ?? [],
             sentAt: dto.sentAt ? dayjs(dto.sentAt) : undefined,
         }) as IrisMessage;
     }
@@ -997,16 +1002,9 @@ export class IrisChatService implements OnDestroy {
             throw new Error('Page context not set');
         }
 
-        return this.irisChatHttpService.getCurrentSessionOrCreateIfNotExists(pageContext.mode, pageContext.entityId).pipe(
-            map((response: HttpResponse<IrisSession>) => {
-                if (response.body) {
-                    return response.body;
-                } else {
-                    throw new Error(IrisErrorMessageKey.SESSION_LOAD_FAILED);
-                }
-            }),
-            catchError(() => throwError(() => new Error(IrisErrorMessageKey.SESSION_LOAD_FAILED))),
-        );
+        return this.irisChatHttpService
+            .getCurrentSessionOrCreateIfNotExists(pageContext.mode, pageContext.entityId)
+            .pipe(catchError(() => throwError(() => new Error(IrisErrorMessageKey.SESSION_LOAD_FAILED))));
     }
 
     private getCourseSessionById(sessionId: number): Observable<IrisSession> {
@@ -1024,16 +1022,7 @@ export class IrisChatService implements OnDestroy {
             throw new Error('Course ID not set');
         }
 
-        return this.irisChatHttpService.createCourseSession(courseId).pipe(
-            map((response: HttpResponse<IrisSession>) => {
-                if (response.body) {
-                    return response.body;
-                } else {
-                    throw new Error(IrisErrorMessageKey.SESSION_LOAD_FAILED);
-                }
-            }),
-            catchError(() => throwError(() => new Error(IrisErrorMessageKey.SESSION_LOAD_FAILED))),
-        );
+        return this.irisChatHttpService.createCourseSession(courseId).pipe(catchError(() => throwError(() => new Error(IrisErrorMessageKey.SESSION_LOAD_FAILED))));
     }
 
     private loadChatSessions() {
@@ -1104,7 +1093,7 @@ export class IrisChatService implements OnDestroy {
      * which commits it via a CTXSWAP marker. Reverting to the committed context clears the override.
      * Safe to call before {@link sessionId} is set (e.g. during lecture/exercise auto-preselect).
      */
-    public stagePendingContext(mode: ChatServiceMode, entityId: number, entityName?: string): void {
+    public stagePendingContext(mode: IrisSessionMode, entityId: number, entityName?: string): void {
         this.contextService.stagePending({ mode, entityId, entityName });
     }
 

@@ -9,7 +9,7 @@ import { ExerciseAPIRequests } from '../../support/requests/ExerciseAPIRequests'
 import { expectStoredAnswers } from '../../support/examAnswerAssertions';
 import { ExerciseType } from '../../support/constants';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 const textFixture = 'loremIpsum-short.txt';
 
 /**
@@ -23,10 +23,9 @@ test.describe('Exam access', { tag: '@slow' }, () => {
         exams = [];
     });
 
-    test.afterEach('Delete exams', async ({ login, examAPIRequests }) => {
-        await login(admin);
+    test.afterEach('Delete exams', ({ cleanup }) => {
         for (const exam of exams) {
-            await examAPIRequests.deleteExam(exam);
+            cleanup.deleteExam(exam);
         }
     });
 
@@ -59,13 +58,13 @@ test.describe('Exam access', { tag: '@slow' }, () => {
         const overviewIds = ((await overview.json()) as { id: number }[]).map((exam) => exam.id);
         expect(overviewIds).toContain(registered.exam.id);
         expect(overviewIds).not.toContain(notRegistered.exam.id);
-        expect((await page.request.get(`api/exam/courses/${course.id}/exams/${notRegistered.exam.id}/own-student-exam`)).status()).toBe(403);
-        expect((await page.request.get(`api/exam/courses/${course.id}/exams/${registered.exam.id}/own-student-exam`)).status()).toBe(200);
+        expect((await page.request.put(`api/exam/courses/${course.id}/exams/${notRegistered.exam.id}/own-student-exam`)).status()).toBe(403);
+        expect((await page.request.put(`api/exam/courses/${course.id}/exams/${registered.exam.id}/own-student-exam`)).status()).toBe(200);
 
         // Opening the exam by its address does not get the student into it either.
         await page.goto(`/courses/${course.id}/exams/${notRegistered.exam.id}`);
         await expect(
-            page.getByTestId('alert').filter({ hasText: 'You do not have permission to view the requested content. Contact your course team if you need access.' }),
+            page.getByTestId('alert').filter({ hasText: 'You do not have permission to perform this action. Contact your course team if you need access.' }),
         ).toBeVisible();
         await expect(page.getByTestId('start-exam')).toHaveCount(0);
         await expect(page.getByTestId('hand-in-early')).toHaveCount(0);
@@ -78,7 +77,7 @@ test.describe('Exam access', { tag: '@slow' }, () => {
         await examAPIRequests.generateMissingIndividualExams(exam);
 
         await login(instructor);
-        expect((await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`)).status()).toBe(403);
+        expect((await page.request.put(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`)).status()).toBe(403);
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
         await expect(page.getByText('Since you are not a student, you cannot participate in this exam')).toBeVisible();
         await expect(page.getByTestId('start-exam')).toHaveCount(0);

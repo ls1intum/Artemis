@@ -2,17 +2,15 @@ package de.tum.cit.aet.artemis.programming.dto;
 
 import java.io.Serializable;
 import java.time.ZonedDateTime;
-import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 
-import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 
 /**
@@ -55,41 +53,20 @@ public record ProgrammingSubmissionForAssessmentDTO(Long id, String submissionEx
     }
 
     /**
-     * Converts a submission together with every result that is already loaded on it. Used where the endpoint does not
-     * pick a specific correction round.
-     *
-     * @param submission the submission to convert (may be {@code null})
-     * @return the converted DTO, or {@code null} if the input was {@code null}
-     */
-    public static ProgrammingSubmissionForAssessmentDTO ofWithLoadedResults(ProgrammingSubmission submission) {
-        if (submission == null) {
-            return null;
-        }
-        // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
-        Collection<Result> results = submission.getResults() != null && Hibernate.isInitialized(submission.getResults()) ? submission.getResults() : null;
-        return of(submission, results);
-    }
-
-    /**
-     * Converts a submission together with the results that should be shown.
+     * Maps a submission of the submission list.
      * <p>
-     * The submission list of the nested participation is left {@code null} on purpose: the submission is the root of
-     * the response, so re-emitting it there would only repeat the payload.
+     * The nested participation reports only the number of its submissions: the submission is the root of the response,
+     * so re-emitting it there would only repeat the payload. Its exercise is left out too, because the dashboard already
+     * holds the exercise.
      *
-     * @param submission the submission to convert (may be {@code null})
-     * @param results    the results to nest under the submission; null elements are skipped
-     * @return the converted DTO, or {@code null} if the input was {@code null}
+     * @param row             the submission with its participation and results
+     * @param submissionCount the number of submissions of the participation, or {@code null} if it is not known
+     * @return the submission as the assessment dashboard lists it
      */
-    private static ProgrammingSubmissionForAssessmentDTO of(ProgrammingSubmission submission, Collection<Result> results) {
-        if (submission == null) {
-            return null;
-        }
-        ProgrammingExerciseStudentParticipationDTO participation = null;
-        if (submission.getParticipation() instanceof ProgrammingExerciseStudentParticipation studentParticipation) {
-            participation = ProgrammingExerciseStudentParticipationDTO.of(studentParticipation, null, null);
-        }
-        List<ProgrammingAssessmentResultDTO> resultDTOs = results == null ? null : results.stream().filter(Objects::nonNull).map(ProgrammingAssessmentResultDTO::of).toList();
-        return new ProgrammingSubmissionForAssessmentDTO(submission.getId(), SUBMISSION_EXERCISE_TYPE, submission.getType(), submission.isSubmitted(),
-                submission.getSubmissionDate(), submission.getCommitHash(), submission.isBuildFailed(), participation, resultDTOs);
+    public static ProgrammingSubmissionForAssessmentDTO of(SubmissionWithResultsRowDTO row, @Nullable Integer submissionCount) {
+        SubmissionRowDTO submission = row.submission();
+        var participationDTO = ProgrammingExerciseStudentParticipationDTO.of(row.participation(), submissionCount, null);
+        return new ProgrammingSubmissionForAssessmentDTO(submission.id(), SUBMISSION_EXERCISE_TYPE, submission.type(), submission.submitted(), submission.submissionDate(),
+                submission.commitHash(), submission.buildFailed(), participationDTO, row.results().stream().map(ProgrammingAssessmentResultDTO::of).toList());
     }
 }

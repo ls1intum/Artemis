@@ -73,6 +73,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
@@ -81,7 +82,6 @@ import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
@@ -92,6 +92,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatStatusUpdateD
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisJsonMessageContentDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
 import de.tum.cit.aet.artemis.iris.util.IrisMessageFactory;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -129,7 +130,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     private IrisChatSessionRepository irisChatSessionRepository;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private IrisAdminDashboardRepository irisAdminDashboardRepository;
@@ -174,7 +175,6 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     void sendOneMessage_forwardsPyrisResponseViaWebsocket(IrisChatMode mode) throws Exception {
         IrisChatSession session = createSessionForUser(mode, "student1");
         IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
-        messageToSend.setMessageDifferentiator(1453);
 
         mockChatResponse(dto -> {
             assertThat(dto.settings().authenticationToken()).isNotNull();
@@ -182,7 +182,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend, 1453), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -202,7 +202,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         var settings = sentSettings.get();
@@ -258,7 +258,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
     }
 
@@ -282,7 +282,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -308,7 +308,8 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED);
         await().until(pipelineDone::get);
     }
 
@@ -321,8 +322,10 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         mockChatResponse(dto -> assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World 1", FINISHED, null, null)));
         mockChatResponse(dto -> assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World 2", FINISHED, null, null)));
 
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED);
-        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createIrisMessageForSessionWithContent(session), HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(IrisMessageFactory.createIrisMessageForSessionWithContent(session)),
+                HttpStatus.CREATED);
 
         // Under the run-state protocol each chat run produces exactly three websocket sends to the user:
         // (1) the echoed user message (IrisChatSessionService#sendOverWebsocket),
@@ -339,7 +342,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     void sendMessage_returns403WhenNotSessionOwner(IrisChatMode mode) throws Exception {
         IrisChatSession otherUsersSession = createSessionForUser(mode, "student1");
         IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(otherUsersSession);
-        request.postWithoutResponseBody(messagesUrl(otherUsersSession), messageToSend, HttpStatus.FORBIDDEN);
+        request.postWithoutResponseBody(messagesUrl(otherUsersSession), IrisMessageFactory.createRequest(messageToSend), HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -348,7 +351,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     void sendMessage_returns400WhenContentEmpty(IrisChatMode mode) throws Exception {
         IrisChatSession session = createSessionForUser(mode, "student1");
         IrisMessage messageWithoutContent = IrisMessageFactory.createIrisMessageForSession(session);
-        request.postWithoutResponseBody(messagesUrl(session), messageWithoutContent, HttpStatus.BAD_REQUEST);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageWithoutContent), HttpStatus.BAD_REQUEST);
     }
 
     @ParameterizedTest
@@ -416,11 +419,14 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         var messages = irisSessionRepository.findByIdWithMessagesAndContents(session.getId()).getMessages();
         assertThat(messages).containsExactly(first, second, later);
         assertThat(messages.getFirst().getContent()).extracting(part -> part.getContentAsString()).containsExactly("before", "{}", "after");
+        assertThat(irisMessageRepository.findDisplayedBySessionId(session.getId())).isEqualTo(IrisMessageResponseDTO.ofDisplayed(messages));
 
         var reversed = first.getContent().reversed();
         first.setContent(reversed);
         irisMessageRepository.saveAndFlush(first);
         assertThat(irisMessageRepository.findByIdElseThrow(first.getId()).getContent()).containsExactlyElementsOf(reversed);
+        assertThat(irisMessageRepository.findDisplayedBySessionId(session.getId()).getFirst().content()).extracting(IrisMessageContentResponseDTO::id)
+                .containsExactlyElementsOf(reversed.stream().map(IrisMessageContent::getId).toList());
     }
 
     @Test
@@ -805,7 +811,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
 
-        request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
 
         assertThat(irisSessionRepository.findByIdWithMessagesElseThrow(session.getId()).getTitle()).isEqualTo(expectedTitle);
@@ -840,9 +846,9 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
         configureCourseRateLimit(course, 1, 10);
         try {
-            request.postWithoutResponseBody(messagesUrl(session), first, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(first), HttpStatus.CREATED);
             await().until(() -> irisSessionRepository.findByIdWithMessagesElseThrow(session.getId()).getMessages().size() == 2);
-            request.postWithoutResponseBody(messagesUrl(session), second, HttpStatus.TOO_MANY_REQUESTS);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(second), HttpStatus.TOO_MANY_REQUESTS);
             IrisMessage saved = irisMessageService.saveMessage(second, session, IrisMessageSender.USER);
             request.postWithoutResponseBody(messagesUrl(session) + "/" + saved.getId() + "/resend", null, HttpStatus.TOO_MANY_REQUESTS);
 
@@ -936,7 +942,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             });
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             verify(irisCitationService).resolveCitationInfo(any());
@@ -994,7 +1000,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             }, submissionId);
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -1011,7 +1017,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
             irisRequestMockProvider.mockProgrammingExerciseChatResponseExpectingSubmissionId(_ -> pipelineDone.set(true), submissionId);
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
         }
 
@@ -1022,14 +1028,17 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             Map<String, String> uncommittedFiles = Map.of("src/Main.java", "public class Main { /* uncommitted */ }", "src/Utils.java", "public class Utils { }");
 
             mockChatResponse(dto -> {
-                if (dto.programmingExerciseSubmission() != null && dto.programmingExerciseSubmission().repository() != null) {
-                    assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
-                }
+                assertThat(dto.programmingExerciseSubmission()).isNotNull();
+                assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
+                pipelineDone.set(true);
             });
 
             IrisMessageRequestDTO requestDto = buildTextRequestDto(session, uncommittedFiles);
-            var response = request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.CREATED);
+            var created = request.postWithoutResponseBody(messagesUrl(session), requestDto, HttpStatus.CREATED, null);
+            var response = request.getObjectMapper().readValue(created.getContentAsString(), IrisMessageResponseDTO.class);
             assertThat(response.id()).isNotNull();
+            assertThat(created.getHeader("Location")).isEqualTo(messagesUrl(session) + "/" + response.id());
+            await().until(pipelineDone::get);
         }
 
         @Test
@@ -1065,19 +1074,51 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void sendMessageWithUncommittedFiles_lectureForeignContextIgnored() throws Exception {
+            // Lecture context sent from a programming session must be stripped before forwarding to Pyris.
+            IrisChatSession session = createProgrammingSession(programmingExercise, "student1");
+            IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
+
+            var combinedViewContext = new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(999L, 1), null);
+            Map<String, String> uncommittedFiles = Map.of("Main.java", "public class Main {}");
+
+            List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
+                    .toList();
+            var requestDto = new IrisMessageRequestDTO(contentDtos, null, uncommittedFiles, List.of(combinedViewContext));
+
+            mockChatResponse(dto -> {
+                // Lecture context must be dropped for non-LECTURE_CHAT sessions
+                assertThat(dto.context()).isNull();
+                assertThat(dto.lectureUnitId()).isNull();
+
+                // Uncommitted files are still forwarded via programmingExerciseSubmission.repository
+                assertThat(dto.programmingExerciseSubmission()).isNotNull();
+                assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
+
+                assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Response", FINISHED, null, null));
+                pipelineDone.set(true);
+            });
+
+            request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.CREATED);
+            await().until(pipelineDone::get);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestMessageFromIris_passesUncommittedFilesThroughToPyrisDto() {
             IrisChatSession session = createProgrammingSession(programmingExercise, "student1");
             irisMessageService.saveMessage(IrisMessageFactory.createIrisMessageForSessionWithContent(session), session, IrisMessageSender.USER);
 
             Map<String, String> uncommittedFiles = Map.of("src/Main.java", "public class Main { }");
             mockChatResponse(dto -> {
-                if (dto.programmingExerciseSubmission() != null && dto.programmingExerciseSubmission().repository() != null) {
-                    assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
-                }
+                assertThat(dto.programmingExerciseSubmission()).isNotNull();
+                assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
+                pipelineDone.set(true);
             });
 
             irisSessionService.requestMessageFromIris(session, uncommittedFiles, List.of(), null);
 
+            await().until(pipelineDone::get);
             assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).stream().anyMatch(m -> m.getSender() == IrisMessageSender.USER)).isTrue();
         }
 
@@ -1112,7 +1153,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         private IrisMessageRequestDTO buildTextRequestDto(IrisChatSession session, Map<String, String> uncommittedFiles) {
             IrisMessage source = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
             List<IrisMessageContentDTO> contentDtos = source.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null)).toList();
-            return new IrisMessageRequestDTO(contentDtos, source.getMessageDifferentiator(), uncommittedFiles, null, null);
+            return new IrisMessageRequestDTO(contentDtos, null, uncommittedFiles, null, null);
         }
 
         private ProgrammingExerciseStudentParticipation provisionProgrammingRepositories(ProgrammingExercise exercise) throws GitAPIException, IOException, URISyntaxException {
@@ -1209,7 +1250,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             });
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             User user = userTestRepository.findByIdElseThrow(session.getUserId());
@@ -1524,7 +1565,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
                 pipelineDone.set(true);
             });
 
-            request.postWithoutResponseBody(messagesUrl(session), messageToSend, HttpStatus.CREATED);
+            request.postWithoutResponseBody(messagesUrl(session), IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
             await().until(pipelineDone::get);
 
             var reloaded = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
@@ -1733,7 +1774,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
             List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
                     .toList();
-            var requestDto = new IrisMessageRequestDTO(contentDtos, messageToSend.getMessageDifferentiator(), Map.of(), new IrisPendingContextDTO(null, lecture.getId()), null);
+            var requestDto = new IrisMessageRequestDTO(contentDtos, null, Map.of(), new IrisPendingContextDTO(null, lecture.getId()), null);
 
             request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.BAD_REQUEST);
         }
@@ -1802,50 +1843,9 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             await().until(pipelineDone::get);
         }
 
-        @Test
-        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        void sendMessageWithUncommittedFiles_lectureForeignContextIgnored() throws Exception {
-            // Lecture context sent from a programming session must be stripped before forwarding to Pyris.
-            ProgrammingExercise exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course, false, ProgrammingLanguage.JAVA, "ProgContext", "PROGCTX", null);
-            activateIrisFor(exercise);
-
-            IrisChatSession session = createProgrammingSession(exercise, "student1");
-            IrisMessage messageToSend = IrisMessageFactory.createIrisMessageForSessionWithContent(session);
-
-            var combinedViewContext = new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(999L, 1), null);
-            Map<String, String> uncommittedFiles = Map.of("Main.java", "public class Main {}");
-
-            List<IrisMessageContentDTO> contentDtos = messageToSend.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null))
-                    .toList();
-            var requestDto = new IrisMessageRequestDTO(contentDtos, messageToSend.getMessageDifferentiator(), uncommittedFiles, List.of(combinedViewContext));
-
-            mockChatResponse(dto -> {
-                // Lecture context must be dropped for non-LECTURE_CHAT sessions
-                assertThat(dto.context()).isNull();
-                assertThat(dto.lectureUnitId()).isNull();
-
-                // Uncommitted files are still forwarded via programmingExerciseSubmission.repository
-                if (dto.programmingExerciseSubmission() != null && dto.programmingExerciseSubmission().repository() != null) {
-                    assertThat(dto.programmingExerciseSubmission().repository()).containsAllEntriesOf(uncommittedFiles);
-                }
-
-                assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Response", FINISHED, null, null));
-                pipelineDone.set(true);
-            });
-
-            request.postWithResponseBody(messagesUrl(session), requestDto, IrisMessageResponseDTO.class, HttpStatus.CREATED);
-            await().until(pipelineDone::get);
-        }
-
         private IrisMessageRequestDTO buildRequestWithContext(IrisMessage message, List<IrisMessageContextDTO> context) {
             List<IrisMessageContentDTO> contentDtos = message.getContent().stream().map(content -> new IrisMessageContentDTO("text", content.getContentAsString(), null)).toList();
-            return new IrisMessageRequestDTO(contentDtos, message.getMessageDifferentiator(), Map.of(), context);
-        }
-
-        private IrisChatSession createProgrammingSession(ProgrammingExercise exercise, String studentLogin) {
-            User user = userUtilService.getUserByLogin(TEST_PREFIX + studentLogin);
-            IrisChatSession session = IrisChatSessionFactory.createProgrammingExerciseChatSessionForUser(exercise, user);
-            return irisChatSessionRepository.save(session);
+            return new IrisMessageRequestDTO(contentDtos, null, Map.of(), context);
         }
     }
 

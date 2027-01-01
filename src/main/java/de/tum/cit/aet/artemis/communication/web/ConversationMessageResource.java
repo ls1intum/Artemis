@@ -6,13 +6,16 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -39,10 +42,13 @@ import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingAccessDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
-import de.tum.cit.aet.artemis.communication.service.PostingService;
+import de.tum.cit.aet.artemis.communication.service.PostingReadService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -58,6 +64,13 @@ import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
@@ -82,8 +95,11 @@ public class ConversationMessageResource {
 
     private final ChannelService channelService;
 
+    private final PostingReadService postingReadService;
+
     public ConversationMessageResource(ConversationMessagingService conversationMessagingService, AuthorizationCheckService authorizationCheckService,
-            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService) {
+            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService, PostingReadService postingReadService) {
+        this.postingReadService = postingReadService;
         this.channelService = channelService;
         this.conversationMessagingService = conversationMessagingService;
         this.authorizationCheckService = authorizationCheckService;
@@ -99,6 +115,11 @@ public class ConversationMessageResource {
      * @return ResponseEntity with status 201 (Created) containing the created message post in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "Write a message")
+    @ApiResponse(responseCode = "201", description = "The created message")
+    @ApiResponse(responseCode = "400", description = "The request names no conversation, the conversation belongs to another course, a mention does not match a user, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not write in the conversation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The conversation does not exist.", content = @Content)
     @PostMapping("courses/{courseId}/messages")
     @EnforceAtLeastStudent
     public ResponseEntity<PostResponseDTO> createMessage(@PathVariable Long courseId, @Valid @RequestBody CreatePostDTO post) throws URISyntaxException {
@@ -116,7 +137,9 @@ public class ConversationMessageResource {
         // client is allowed to see (ConversationRefDTO drops conversationParticipants by construction).
 
         log.debug("createMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/messages/" + sendToUserPost.getId())).body(PostResponseDTO.from(sendToUserPost));
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of(sendToUserPost.getAuthor().getId(), createdMessageData.authorRole()));
+        return ResponseEntity.created(new URI("/api/communication/courses/" + courseId + "/messages/" + sendToUserPost.getId()))
+                .body(PostResponseDTO.from(sendToUserPost, details));
     }
 
     /**
@@ -135,7 +158,8 @@ public class ConversationMessageResource {
             Students are notified immediately and the post is visible at once, so confirm the text with the \
             instructor before calling this. Requires at least the instructor role in the course.""")
     @ApiResponse(responseCode = "201", description = "The announcement was posted.")
-    @ApiResponse(responseCode = "400", description = "The channel is not an announcement channel of the course, or the course has no default announcement channel.")
+    @ApiResponse(responseCode = "400", description = "The text is blank, the headline is too long, a mention does not match a user, the channel is not an announcement channel of the course, the course has no default announcement channel, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor of the course, the announcement channel is archived, or the token lacks the scope for this operation.", content = @Content)
     public ResponseEntity<PostResponseDTO> createAnnouncement(@PathVariable long courseId, @Valid @RequestBody CreateAnnouncementDTO announcement) throws URISyntaxException {
         long channelId = channelService.findAnnouncementChannelIdElseThrow(courseId, announcement.channelId());
         var post = new CreatePostDTO(announcement.content(), announcement.title(), false, new CreatePostConversationDTO(channelId));
@@ -147,15 +171,30 @@ public class ConversationMessageResource {
      *
      * @param pageable          pagination settings to fetch messages in smaller batches
      * @param postContextFilter request param for filtering messages
+     * @param markAsRead        whether loading one conversation without a search text marks it as read. The default is only meant for the iOS and Android apps: a GET request must
+     *                              not write, so other clients send false and mark the conversation as read with the endpoint for it. Remove the parameter as soon as the apps do
+     *                              the same.
      * @param principal         contains the login of the user for the purpose of logging
      * @return ResponseEntity with status 200 (OK) and with body all posts for course, that match the specified context
      *         or 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "List messages of one or more conversations", description = """
+            Loading one conversation without a search text also marks it as read for the caller, unless markAsRead is false. \
+            Send false and mark the conversation as read with a separate request.""")
+    // postSortCriterion and sortingOrder order the messages. The page has no effect on the order, so its sort parameter stays out of the specification.
+    @Parameter(name = "page", in = ParameterIn.QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
+    @Parameter(name = "size", in = ParameterIn.QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
+    @ApiResponse(responseCode = "200", description = "One page of messages with their answers and reactions", headers = {
+            @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The request names no conversation, or a filter has an unknown value.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not read one of the conversations, or is not a tutor and filters for unverified Iris answers.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @GetMapping("courses/{courseId}/messages")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<PostResponseDTO>> getMessages(Pageable pageable, PostContextFilterDTO postContextFilter, Principal principal) {
+    public ResponseEntity<List<PostResponseDTO>> getMessages(@Parameter(hidden = true) Pageable pageable, @ParameterObject PostContextFilterDTO postContextFilter,
+            @RequestParam(defaultValue = "true") boolean markAsRead, Principal principal) {
         long timeNanoStart = System.nanoTime();
-        Page<Post> posts;
+        Page<PostResponseDTO> posts;
 
         long courseId = postContextFilter.courseId();
         if (!courseRepository.existsById(courseId)) {
@@ -164,24 +203,22 @@ public class ConversationMessageResource {
         var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
 
         if (postContextFilter.conversationIds() != null && postContextFilter.conversationIds().length > 0) {
-            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer);
+            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer, markAsRead);
         }
         else {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
         }
 
-        conversationMessagingService.setSavedFlags(posts.getContent(), viewer.userId());
         final var headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), posts);
         logDuration(posts.getContent(), principal, timeNanoStart);
-        List<PostResponseDTO> body = posts.getContent().stream().map(PostResponseDTO::from).toList();
-        return new ResponseEntity<>(body, headers, HttpStatus.OK);
+        return new ResponseEntity<>(posts.getContent(), headers, HttpStatus.OK);
     }
 
-    private void logDuration(List<Post> posts, Principal principal, long timeNanoStart) {
+    private void logDuration(List<PostResponseDTO> posts, Principal principal, long timeNanoStart) {
         if (log.isDebugEnabled()) {
-            long answerPosts = posts.stream().mapToLong(post -> post.getAnswers().size()).sum();
-            long reactions = posts.stream().mapToLong(post -> post.getReactions().size()).sum();
-            long answerReactions = posts.stream().flatMap(post -> post.getAnswers().stream()).mapToLong(answerPost -> answerPost.getReactions().size()).sum();
+            long answerPosts = posts.stream().mapToLong(post -> post.answers().size()).sum();
+            long reactions = posts.stream().mapToLong(post -> post.reactions().size()).sum();
+            long answerReactions = posts.stream().flatMap(post -> post.answers().stream()).mapToLong(answerPost -> answerPost.reactions().size()).sum();
             log.debug("/courses/{courseId}/messages finished in {} for {} posts with {} answer posts, {} reactions, and {} answer post reactions for user {}",
                     TimeLogUtil.formatDurationFrom(timeNanoStart), posts.size(), answerPosts, reactions, answerReactions, principal.getName());
         }
@@ -196,15 +233,20 @@ public class ConversationMessageResource {
      * @return ResponseEntity with status 200 (OK) containing the updated message post in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "Edit a message")
+    @ApiResponse(responseCode = "200", description = "The updated message")
+    @ApiResponse(responseCode = "400", description = "The IDs in the path and the body differ, the message belongs to another course, the channel is archived, a mention does not match a user, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller neither wrote the message nor moderates the channel.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The message does not exist.", content = @Content)
     @PutMapping("courses/{courseId}/messages/{messageId}")
     @EnforceAtLeastStudent
     public ResponseEntity<PostResponseDTO> updateMessage(@PathVariable Long courseId, @PathVariable Long messageId, @RequestBody UpdatePostingDTO updatedPost) {
         log.debug("PUT updateMessage invoked for course {} with post {}", courseId, updatedPost.content());
         long start = System.nanoTime();
         // Note: authorization is checked in the service method
-        Post updatedMessagePost = conversationMessagingService.updateMessage(courseId, messageId, updatedPost);
+        PostResponseDTO updatedMessagePost = conversationMessagingService.updateMessage(courseId, messageId, updatedPost);
         log.debug("updateMessage took {}", TimeLogUtil.formatDurationFrom(start));
-        return ResponseEntity.ok(PostResponseDTO.from(updatedMessagePost));
+        return ResponseEntity.ok(updatedMessagePost);
     }
 
     /**
@@ -215,6 +257,11 @@ public class ConversationMessageResource {
      * @return ResponseEntity with status 200 (OK),
      *         or 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "Delete a message", description = "Also deletes its answers and reactions.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The message belongs to another course, the channel is archived, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller neither wrote the message nor moderates the channel.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The message does not exist.", content = @Content)
     @DeleteMapping("courses/{courseId}/messages/{messageId}")
     @EnforceAtLeastStudent
     public ResponseEntity<Void> deleteMessage(@PathVariable Long courseId, @PathVariable Long messageId) {
@@ -236,13 +283,17 @@ public class ConversationMessageResource {
      * @return ResponseEntity with status 200 (OK) containing the updated post in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "Pin or archive a message")
+    @ApiResponse(responseCode = "200", description = "The updated message")
+    @ApiResponse(responseCode = "400", description = "The priority is unknown, the message belongs to another course, or communication is disabled in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not pin or archive messages in this conversation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the message does not exist.", content = @Content)
     @PutMapping("courses/{courseId}/messages/{messageId}/display-priority")
     @EnforceAtLeastStudent
     public ResponseEntity<PostResponseDTO> updateDisplayPriority(@PathVariable Long courseId, @PathVariable("messageId") Long postId,
             @RequestParam DisplayPriority displayPriority) {
         // Note: authorization is checked in the service method
-        Post postWithUpdatedDisplayPriority = conversationMessagingService.changeDisplayPriority(courseId, postId, displayPriority);
-        return ResponseEntity.ok().body(PostResponseDTO.from(postWithUpdatedDisplayPriority));
+        return ResponseEntity.ok(conversationMessagingService.changeDisplayPriority(courseId, postId, displayPriority));
     }
 
     /**
@@ -253,9 +304,15 @@ public class ConversationMessageResource {
      * @return ResponseEntity with status 200 (OK) containing the list of posts in the response body,
      *         or with status 400 (Bad Request) if the checks on user, course or post validity fail
      */
+    @Operation(summary = "Get the original messages of forwarded messages", description = "If the caller sees a message only because someone forwarded it, the response leaves out its conversation, answers and reactions.")
+    @ApiResponse(responseCode = "200", description = "The messages that exist")
+    @ApiResponse(responseCode = "400", description = "An ID is missing or not positive, or a message belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not read one of the messages.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "None of the messages exists.", content = @Content)
     @GetMapping("courses/{courseId}/messages-source-posts")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<PostResponseDTO>> getSourcePostsByIds(@PathVariable Long courseId, @RequestParam List<Long> postIds) {
+    public ResponseEntity<List<PostResponseDTO>> getSourcePostsByIds(@PathVariable Long courseId,
+            @Parameter(description = "IDs of the messages, separated by commas", array = @ArraySchema(schema = @Schema(implementation = Long.class)), explode = Explode.FALSE) @RequestParam List<Long> postIds) {
         log.debug("GET getSourcePostsByIds invoked for course {} with {} posts", courseId, postIds != null ? postIds.size() : 0);
         var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
         long start = System.nanoTime();
@@ -268,7 +325,7 @@ public class ConversationMessageResource {
             throw new BadRequestAlertException("Invalid post ID found", conversationMessagingService.getEntityName(), "invalidPostId");
         }
 
-        List<Post> posts = conversationMessagingService.getMessageByIds(postIds);
+        List<PostRowDTO> posts = conversationMessagingService.getMessageByIds(postIds);
 
         if (posts.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -276,24 +333,26 @@ public class ConversationMessageResource {
 
         // Reading the original conversation and receiving a forward are separate permissions. Only the former
         // permits returning conversation metadata and replies; a forward grants access to its source content alone.
-        Set<Long> foundPostIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
-        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(posts, PostingType.POST, viewer);
+        Set<Long> foundPostIds = posts.stream().map(PostRowDTO::id).collect(Collectors.toSet());
+        var conversations = postingReadService.findConversations(posts.stream().map(PostRowDTO::conversationId));
+        var access = posts.stream().map(post -> PostingAccessDTO.of(post, conversations.get(post.conversationId()))).toList();
+        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(access, PostingType.POST, viewer);
         Set<Long> forwardedSourceIds = directlyAccessibleIds.size() == foundPostIds.size() ? Set.of()
                 : forwardedMessageService.findAccessibleSourceIds(foundPostIds, PostingType.POST, courseId, viewer.userId(), viewer.staff());
         if (foundPostIds.stream().anyMatch(id -> !directlyAccessibleIds.contains(id) && !forwardedSourceIds.contains(id))) {
             throw new AccessForbiddenException("Post", foundPostIds);
         }
 
-        if (posts.stream().anyMatch(post -> !post.getConversation().getCourse().getId().equals(courseId))) {
+        if (conversations.values().stream().anyMatch(conversation -> conversation.courseId() != courseId)) {
             throw new BadRequestAlertException("Some posts do not belong to the specified course", conversationMessagingService.getEntityName(), "invalidCourse");
         }
 
-        // students must never receive unverified Iris replies attached to a source post (the eager answers are serialized as-is)
-        PostingService.hidePendingIrisRepliesFromStudents(posts, viewer.staff());
-
+        // Source posts are shown without the role of the author and without bookmarks. Only tutors receive the pending Iris replies.
+        var readablePosts = posts.stream().filter(post -> directlyAccessibleIds.contains(post.id())).toList();
+        var responses = postingReadService.createPostResponses(readablePosts, conversations, viewer.staff(), authorIds -> Map.of()).stream()
+                .collect(Collectors.toMap(PostResponseDTO::id, Function.identity()));
+        List<PostResponseDTO> body = posts.stream().map(post -> responses.containsKey(post.id()) ? responses.get(post.id()) : PostResponseDTO.fromForwardedSource(post)).toList();
         log.debug("getSourcePostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
-        List<PostResponseDTO> body = posts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source) : PostResponseDTO.fromForwardedSource(source)).toList();
         return ResponseEntity.ok().body(body);
     }
 }

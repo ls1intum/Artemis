@@ -10,7 +10,7 @@
 
 /* show custom thinner scrollbar for Webkit-based browsers */
 .student-group::-webkit-scrollbar-track {
-    border-radius: 4px;
+    border-radius: var(--radius);
     background-color: var(--tumaet-ui-control-background);
 }
 
@@ -19,7 +19,7 @@
 }
 
 .student-group::-webkit-scrollbar-thumb {
-    border-radius: 4px;
+    border-radius: var(--radius);
     background-color: var(--tumaet-ui-muted-color);
 }
 

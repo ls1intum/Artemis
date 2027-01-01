@@ -48,14 +48,14 @@ import de.tum.cit.aet.artemis.demo.service.DemoExerciseSeedingService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.modeling.api.ModelingDemoApi;
 import de.tum.cit.aet.artemis.programming.api.ProgrammingDemoApi;
 import de.tum.cit.aet.artemis.quiz.api.QuizDemoApi;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.api.TextDemoApi;
 
 /**
@@ -68,7 +68,7 @@ import de.tum.cit.aet.artemis.text.api.TextDemoApi;
  * That is safe precisely because seeding is idempotent, which is also why every test can seed first and still be correct regardless of which demo test ran before it. The methods
  * must not run in parallel though, which the resource lock of the base class prevents.
  */
-class DemoDataSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoDataSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     @Autowired
     private DemoDataSeedingService demoDataSeedingService;
@@ -98,7 +98,7 @@ class DemoDataSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
     private UserCourseRoleRepository userCourseRoleRepository;
 
     @Autowired
-    private LectureRepository lectureRepository;
+    private LectureTestRepository lectureRepository;
 
     @Autowired
     private CompetencyRepository competencyRepository;

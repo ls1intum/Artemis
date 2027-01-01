@@ -45,7 +45,6 @@ import { AthenaService } from 'app/assessment/shared/services/athena.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
-import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import type { Complaint as ComplaintDTO } from 'app/openapi/model/complaint';
 import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -70,7 +69,7 @@ describe('ModelingAssessmentEditorComponent', () => {
     let paramMapSubject: BehaviorSubject<ParamMap>;
     let queryParamMapSubject: BehaviorSubject<ParamMap>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.spyOn(ApollonEditor.prototype, 'subscribeToModelChange').mockReturnValue(undefined as any);
         paramMapSubject = new BehaviorSubject(convertToParamMap({}));
         queryParamMapSubject = new BehaviorSubject(convertToParamMap({}));
@@ -106,7 +105,6 @@ describe('ModelingAssessmentEditorComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ProfileService, useClass: MockProfileService },
-                MockProvider(TextAssessmentAnalytics),
                 MockProvider(DeleteDialogService),
                 provideHttpClient(),
                 provideHttpClientTesting(),
@@ -123,7 +121,7 @@ describe('ModelingAssessmentEditorComponent', () => {
         mockAuth = TestBed.inject(AccountService) as any as MockAccountService;
         exampleSubmissionService = TestBed.inject(ExampleSubmissionApi);
         mockAuth.hasAnyAuthorityDirect([]);
-        mockAuth.identity();
+        await mockAuth.identity();
         // Athena active by default; the "module inactive" case is covered explicitly below.
         vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ activeModuleFeatures: [MODULE_FEATURE_ATHENA] } as ProfileInfo);
         fixture.detectChanges();
@@ -1137,10 +1135,10 @@ describe('ModelingAssessmentEditorComponent', () => {
 
         const importSpy = vi.spyOn(exampleSubmissionService, 'importExampleSubmission').mockReturnValue(of({}));
 
-        component.useStudentSubmissionAsExampleSubmission();
+        component.useStudentSubmissionAsExampleSubmission({ title: 'Missing association', usedForTutorial: true });
 
         expect(importSpy).toHaveBeenCalledOnce();
-        expect(importSpy).toHaveBeenCalledWith(component.modelingExercise()!.id, component.submission()!.id);
+        expect(importSpy).toHaveBeenCalledWith(component.modelingExercise()!.id, component.submission()!.id, { title: 'Missing association', usedForTutorial: true });
     });
 
     it('should display error when complaint resolved but assessment invalid', () => {

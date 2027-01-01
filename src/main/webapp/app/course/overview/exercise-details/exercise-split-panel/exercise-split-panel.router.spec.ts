@@ -1,17 +1,18 @@
+import { matchExerciseDetails } from 'app/course/overview/courses.route';
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { ApplicationRef, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockProvider } from 'ng-mocks';
-import { BehaviorSubject, EMPTY, of } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject, of } from 'rxjs';
 import { CourseExerciseDetailsComponent } from 'app/course/overview/exercise-details/course-exercise-details.component';
 import { ExerciseSplitPanelComponent } from 'app/course/overview/exercise-details/exercise-split-panel/exercise-split-panel.component';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
 import { TeamService } from 'app/exercise/team/team.service';
@@ -49,9 +50,8 @@ describe('ExerciseSplitPanelComponent browser history', () => {
                             {
                                 path: 'exercises',
                                 children: [
-                                    { path: ':exerciseId', component: CourseExerciseDetailsComponent, pathMatch: 'full' },
                                     {
-                                        path: 'quiz-exercises/:exerciseId',
+                                        matcher: matchExerciseDetails,
                                         component: CourseExerciseDetailsComponent,
                                         children: [
                                             { path: 'live', component: EmptyRouteComponent },
@@ -69,7 +69,7 @@ describe('ExerciseSplitPanelComponent browser history', () => {
                 { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: ParticipationWebsocketService, useClass: MockParticipationWebsocketService },
-                MockProvider(ExerciseService, { getExerciseDetails: () => of(new HttpResponse({ body: { exercise } })) }),
+                MockProvider(ExerciseService, { getExerciseDetails: () => of({ exercise }) }),
                 MockProvider(TeamService, { teamAssignmentUpdates: Promise.resolve(EMPTY) }),
                 MockProvider(QuizExerciseService),
                 MockProvider(ComplaintService),
@@ -100,16 +100,50 @@ describe('ExerciseSplitPanelComponent browser history', () => {
     });
 
     it('replaces the automatic quiz route so Back leaves the exercise and Forward returns to the live quiz', async () => {
+        const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails');
         await harness.navigateByUrl('/courses/1/exercises/1');
         await TestBed.inject(ApplicationRef).whenStable();
         expect(router.url).toBe('/courses/1/exercises/quiz-exercises/1/live');
 
+        expect(loadDetails).toHaveBeenCalledTimes(1);
         location.back();
         await vi.waitFor(() => expect(router.url).toBe('/courses'));
         location.forward();
         await vi.waitFor(() => expect(router.url).toBe('/courses/1/exercises/quiz-exercises/1/live'));
         location.back();
         await vi.waitFor(() => expect(router.url).toBe('/courses'));
+    });
+
+    it('restores the live quiz when opening the same bare exercise link in the app', async () => {
+        const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails');
+        const live = '/courses/1/exercises/quiz-exercises/1/live';
+        await harness.navigateByUrl(live);
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe(live);
+        await harness.navigateByUrl('/courses/1/exercises/1');
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe(live);
+        expect(loadDetails).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the next exercise instead of reopening the previous quiz', async () => {
+        await harness.navigateByUrl('/courses/1/exercises/quiz-exercises/1/live');
+        await TestBed.inject(ApplicationRef).whenStable();
+        const response = new Subject<ExerciseDetailsType>();
+        const loadDetails = vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails').mockReturnValue(response);
+
+        await harness.navigateByUrl('/courses/1/exercises/2');
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe('/courses/1/exercises/2');
+
+        const exercise = new QuizExercise(undefined, undefined);
+        exercise.id = 2;
+        exercise.studentParticipations = [];
+        response.next({ exercise });
+        response.complete();
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(router.url).toBe('/courses/1/exercises/quiz-exercises/2/live');
+        expect(loadDetails).toHaveBeenCalledExactlyOnceWith(2);
     });
 
     it('keeps an explicit live-to-practice switch in history', async () => {

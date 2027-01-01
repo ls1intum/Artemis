@@ -17,7 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.File;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -70,7 +69,6 @@ import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.dto.RepositoryExportOptionsDTO;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
@@ -113,6 +111,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -134,6 +133,7 @@ import de.tum.cit.aet.artemis.programming.util.MockDelegate;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingRequests;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.programming.util.ShortNameGenerator;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -151,21 +151,11 @@ public class ProgrammingExerciseIntegrationTestService {
 
     private String userPrefix;
 
-    @Value("${artemis.version-control.default-branch:main}")
-    private String defaultBranch;
-
     @Value("${artemis.version-control.local-vcs-repo-path}")
     private Path localVCBasePath;
 
-    @Value("${artemis.temp-path}")
-    private Path tempPath;
-
     @Value("${artemis.version-control.url}")
     private URI localVCBaseUri;
-
-    @Autowired
-    // this will be a MockitoSpyBean because it was configured as MockitoSpyBean in the super class of the actual test class (see AbstractArtemisIntegrationTest)
-    private FileService fileService;
 
     @Value("${server.port}")
     private int serverPort;
@@ -401,7 +391,7 @@ public class ProgrammingExerciseIntegrationTestService {
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + String.join(",", participationIds);
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, excludePracticeSubmissions, false, false, false, false);
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         return unzipExportedFile();
@@ -444,9 +434,6 @@ public class ProgrammingExerciseIntegrationTestService {
         GitService.commit(repo1.workingCopy()).setMessage("seed project and pom").call();
         repo1.workingCopy().push().setRemote("origin").call();
 
-        // Give LocalVC time to sync after push
-        Thread.sleep(100);
-
         var participation = programmingExerciseStudentParticipationRepository.findByExerciseIdAndStudentLogin(programmingExercise.getId(), userPrefix + "student1");
         assertThat(participation).isPresent();
 
@@ -454,7 +441,7 @@ public class ProgrammingExerciseIntegrationTestService {
                 + String.join(",", List.of(participation.get().getId().toString()));
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         // Read exported project files and assert participant identifier appended
@@ -468,16 +455,6 @@ public class ProgrammingExerciseIntegrationTestService {
         assertThat(modifiedPom).contains((userPrefix + "student1").toLowerCase(Locale.ROOT));
         Files.deleteIfExists(projectFilePath);
         Files.deleteIfExists(pomPath);
-    }
-
-    private static Path findFirstFile(@NonNull List<Path> zipPaths, String fileName) throws IOException {
-        if (fileName == null || fileName.isBlank()) {
-            throw new IllegalArgumentException("fileName must not be null/blank");
-        }
-
-        // Prefer a shallower path if multiple matches exist
-        return zipPaths.stream().filter(Files::isRegularFile).filter(p -> p.getFileName().toString().equals(fileName)).min(Comparator.comparingInt(Path::getNameCount))
-                .orElseThrow(() -> new FileNotFoundException("File '" + fileName + "' not found in unzipped export"));
     }
 
     void testExportSubmissionsByParticipationIds_addParticipantIdentifierToProjectNameError() throws Exception {
@@ -495,7 +472,7 @@ public class ProgrammingExerciseIntegrationTestService {
         // addParticipantName is on, so the export tries to rename the project and runs into the unparseable files
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         // The export still succeeds, and the files it could not rename are exported unchanged instead of being corrupted or dropped.
@@ -522,7 +499,7 @@ public class ProgrammingExerciseIntegrationTestService {
         // all options false by default, only test if export works at all
         var exportOptions = new RepositoryExportOptionsDTO();
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         List<Path> entries = unzipExportedFile();
@@ -555,7 +532,7 @@ public class ProgrammingExerciseIntegrationTestService {
 
         // Rest call with options (combine + anonymize enabled in getOptions())
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + participation1.getId();
-        downloadedFile = request.postWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         List<Path> entries = unzipExportedFile();
@@ -588,14 +565,14 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void testExportSubmissionsByParticipationIds_nonExistentParticipationId_notFound() throws Exception {
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + Long.MAX_VALUE;
-        request.postWithResponseBodyFile(path, getOptions(), HttpStatus.NOT_FOUND);
+        request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.NOT_FOUND);
     }
 
     void testExportSubmissionsByParticipationIds_instructorNotInCourse_forbidden() throws Exception {
         createParticipations();
         var participationIds = programmingExerciseStudentParticipationRepository.findAll().stream().map(participation -> participation.getId().toString()).toList();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + String.join(",", participationIds);
-        request.postWithResponseBodyFile(path, getOptions(), HttpStatus.FORBIDDEN);
+        request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.FORBIDDEN);
     }
 
     void testExportSubmissionsByStudentLogins() throws Exception {
@@ -613,12 +590,9 @@ public class ProgrammingExerciseIntegrationTestService {
         RepositoryExportTestUtil.seedStudentRepositoryForParticipation(localVCLocalCITestService, participation2);
         programmingExerciseStudentParticipationRepository.saveAll(List.of(participation1, participation2));
 
-        // Give LocalVC time to sync after repository creation
-        Thread.sleep(100);
-
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/" + userPrefix + "student1,"
                 + userPrefix + "student2";
-        return request.postWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
+        return request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
     }
 
     private RepositoryExportOptionsDTO getOptions() {
@@ -894,9 +868,9 @@ public class ProgrammingExerciseIntegrationTestService {
         testsRepo.workingCopy().push().setRemote("origin").call();
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests";
-        var result = request.putWithResponseBody(path, programmingExercise, String.class, HttpStatus.OK);
+        var result = request.putWithResponseBody(path, null, String.class, HttpStatus.OK);
         assertThat(result).startsWith("Successfully generated the structure oracle");
-        request.putWithResponseBody(path, programmingExercise, String.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody(path, null, String.class, HttpStatus.BAD_REQUEST);
     }
 
     void updateProgrammingExercise_invalidTemplateBuildPlan_badRequest() throws Exception {
@@ -937,9 +911,9 @@ public class ProgrammingExerciseIntegrationTestService {
         mockBuildPlanAndRepositoryCheck(programmingExercise);
 
         var response = request.putWithResponseBody("/api/programming/programming-exercises",
-                de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
-        assertThat(response.getProblemStatement()).as("the REST endpoint should return a problem statement with test names").isEqualTo(problemStatement);
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
+        assertThat(response.problemStatement()).as("the REST endpoint should return a problem statement with test names").isEqualTo(problemStatement);
 
         programmingExercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
         assertThat(programmingExercise.getProblemStatement()).as("test saved exercise contains test ids").isEqualTo(problemStatementWithId);
@@ -973,31 +947,34 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void updateProgrammingExercise_invalidTemplateVcs_badRequest() throws Exception {
         programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
+        var templateParticipation = programmingExercise.getTemplateParticipation();
+        templateParticipation.setRepositoryUri("not a repository uri");
+        templateProgrammingExerciseParticipationRepository.save(templateParticipation);
         mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getTemplateBuildPlanId(), true, false);
         request.putAndExpectError("/api/programming/programming-exercises",
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
                 INVALID_TEMPLATE_REPOSITORY_URL);
     }
 
+    void updateProgrammingExercise_invalidSolutionVcs_badRequest() throws Exception {
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        var solutionParticipation = programmingExercise.getSolutionParticipation();
+        solutionParticipation.setRepositoryUri("not a repository uri");
+        solutionProgrammingExerciseParticipationRepository.save(solutionParticipation);
+        mockBuildPlanAndRepositoryCheck(programmingExercise);
+        request.putAndExpectError("/api/programming/programming-exercises",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
+                INVALID_SOLUTION_REPOSITORY_URL);
+    }
+
     void updateProgrammingExercise_invalidSolutionBuildPlan_badRequest() throws Exception {
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getTemplateBuildPlanId(), true, false);
         mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getSolutionBuildPlanId(), false, false);
 
         request.putAndExpectError("/api/programming/programming-exercises",
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
                 INVALID_SOLUTION_BUILD_PLAN_ID);
-    }
-
-    void updateProgrammingExercise_invalidSolutionRepository_badRequest() throws Exception {
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getTemplateBuildPlanId(), true, false);
-        mockDelegate.mockCheckIfBuildPlanExists(programmingExercise.getProjectKey(), programmingExercise.getSolutionBuildPlanId(), true, false);
-        request.putAndExpectError("/api/programming/programming-exercises",
-                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), HttpStatus.BAD_REQUEST,
-                INVALID_SOLUTION_REPOSITORY_URL);
     }
 
     void updateProgrammingExercise_checkIfBuildPlanExistsFails_badRequest() throws Exception {
@@ -1099,7 +1076,7 @@ public class ProgrammingExerciseIntegrationTestService {
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, programmingExercise, ProgrammingExercise.class, HttpStatus.FORBIDDEN, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN, params);
     }
 
     void updateTimeline_invalidId_notFound() throws Exception {
@@ -1107,25 +1084,25 @@ public class ProgrammingExerciseIntegrationTestService {
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, programmingExercise, ProgrammingExercise.class, HttpStatus.NOT_FOUND, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.NOT_FOUND, params);
     }
 
     void updateTimeline_ok() throws Exception {
         final var endpoint = "/api/programming/programming-exercises/timeline";
         MultiValueMap<String, String> params = new org.springframework.util.LinkedMultiValueMap<>();
         params.add("notificationText", "The notification text");
-        request.putWithResponseBodyAndParams(endpoint, programmingExercise, ProgrammingExercise.class, HttpStatus.OK, params);
+        request.putWithResponseBodyAndParams(endpoint, ProgrammingRequests.timeline(programmingExercise), ProgrammingExerciseResponseDTO.class, HttpStatus.OK, params);
     }
 
     void updateProblemStatement_instructorNotInCourse_forbidden() throws Exception {
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExercise.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
+        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
     }
 
     void updateProblemStatement_invalidId_forbidden() throws Exception {
         programmingExercise.setId(getMaxProgrammingExerciseId() + 1);
         final var endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/problem-statement";
-        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExercise.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
+        request.patchWithResponseBody(endpoint, "a new problem statement", ProgrammingExerciseResponseDTO.class, HttpStatus.FORBIDDEN, MediaType.TEXT_PLAIN);
     }
 
     void createProgrammingExercise_exerciseIsNull_badRequest() throws Exception {
@@ -1194,8 +1171,8 @@ public class ProgrammingExerciseIntegrationTestService {
 
         var params = new LinkedMultiValueMap<String, String>();
         params.add("emptyRepositories", "true");
-        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig), ProgrammingExercise.class,
-                params, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
+                ProgrammingExerciseResponseDTO.class, params, HttpStatus.BAD_REQUEST);
     }
 
     void createProgrammingExercise_sameShortNameInCourse_badRequest() throws Exception {
@@ -1276,8 +1253,8 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExercise.setId(null);
         programmingExercise.setTitle("New title");
         programmingExercise.setShortName("NewShortname");
-        programmingExercise.setStaticCodeAnalysisEnabled(null);
-        request.post("/api/programming/programming-exercises/setup", CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/setup", withoutStaticCodeAnalysisFlag(CreateProgrammingExerciseDTO.of(programmingExercise, buildConfig)),
+                HttpStatus.BAD_REQUEST);
     }
 
     void createProgrammingExercise_staticCodeAnalysisAndSequential_badRequest() throws Exception {
@@ -1413,33 +1390,39 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void importProgrammingExercise_sourceExerciseIdNegative_badRequest() throws Exception {
         programmingExercise.setId(-1L);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExerciseMaxScoreInvalidBadRequest() throws Exception {
         programmingExercise.setMaxPoints(0.0);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_noParticipationModeSelected_badRequest() throws Exception {
         programmingExercise.setAllowOfflineIde(false);
         programmingExercise.setAllowOnlineEditor(false);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_noProgrammingLanguage_badRequest() throws Exception {
         programmingExercise.setProgrammingLanguage(null);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_instructorNotInCourse_forbidden() throws Exception {
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(), programmingExercise, HttpStatus.FORBIDDEN);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + programmingExercise.getId(),
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), HttpStatus.FORBIDDEN);
     }
 
     void importProgrammingExercise_templateIdDoesNotExist_notFound() throws Exception {
         programmingExercise.setShortName("newShortName");
         programmingExercise.setTitle("newTitle");
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, programmingExercise, HttpStatus.NOT_FOUND);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
+                HttpStatus.NOT_FOUND);
     }
 
     void importProgrammingExercise_sameShortNameInCourse_badRequest() throws Exception {
@@ -1451,8 +1434,10 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExerciseInExam.setId(null);
         programmingExerciseInExam.setTitle(programmingExerciseInExam.getTitle() + "change");
         // short name will still be the same
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, programmingExercise, HttpStatus.BAD_REQUEST);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceIdExam, programmingExerciseInExam, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
+                HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceIdExam, ImportProgrammingExerciseRequestDTO.of(programmingExerciseInExam, null),
+                HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_sameTitleInCourse_badRequest() throws Exception {
@@ -1464,15 +1449,24 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExerciseInExam.setId(null);
         programmingExerciseInExam.setShortName(programmingExerciseInExam.getShortName() + "change");
         // title will still be the same
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, programmingExercise, HttpStatus.BAD_REQUEST);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceIdExam, programmingExerciseInExam, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
+                HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceIdExam, ImportProgrammingExerciseRequestDTO.of(programmingExerciseInExam, null),
+                HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_staticCodeAnalysisMustBeSet_badRequest() throws Exception {
         var id = programmingExercise.getId();
         programmingExercise.setId(null);
-        programmingExercise.setStaticCodeAnalysisEnabled(null);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + id, programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + id,
+                withoutStaticCodeAnalysisFlag(ImportProgrammingExerciseRequestDTO.of(programmingExercise, null)), HttpStatus.BAD_REQUEST);
+    }
+
+    private Map<String, Object> withoutStaticCodeAnalysisFlag(Object requestBody) {
+        Map<String, Object> fields = request.getObjectMapper().convertValue(requestBody, new TypeReference<>() {
+        });
+        assertThat(fields.remove("staticCodeAnalysisEnabled")).isNotNull();
+        return fields;
     }
 
     void importProgrammingExercise_scaChanged_badRequest() throws Exception {
@@ -1490,8 +1484,8 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExercise.setTitle("NewTitle1");
         programmingExercise.setShortName("NewShortname1");
         programmingExercise.setStaticCodeAnalysisEnabled(true);
-        request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, programmingExercise, ProgrammingExercise.class, params,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
+                ImportProgrammingExerciseRequestDTO.of(programmingExercise, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.BAD_REQUEST);
 
         // true -> false
         sourceId = programmingExerciseSca.getId();
@@ -1500,28 +1494,32 @@ public class ProgrammingExerciseIntegrationTestService {
         programmingExerciseSca.setMaxStaticCodeAnalysisPenalty(null);
         programmingExerciseSca.setTitle("NewTitle2");
         programmingExerciseSca.setShortName("NewShortname2");
-        request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, programmingExerciseSca, ProgrammingExercise.class, params,
-                HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
+                ImportProgrammingExerciseRequestDTO.of(programmingExerciseSca, null), ProgrammingExerciseResponseDTO.class, params, HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_eitherCourseOrExerciseGroupSet_badRequest() throws Exception {
         createProgrammingExerciseInExam();
         programmingExercise.setCourse(null);
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
+                HttpStatus.BAD_REQUEST);
         programmingExerciseInExam.setCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMember());
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, programmingExerciseInExam, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, ImportProgrammingExerciseRequestDTO.of(programmingExerciseInExam, null),
+                HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_vcsProjectWithSameKeyAlreadyExists_badRequest() throws Exception {
         programmingExercise.setId(null);
         programmingExercise.setShortName("testShortName");
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
+                HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_vcsProjectWithSameTitleAlreadyExists_badRequest() throws Exception {
         programmingExercise.setId(null);
         programmingExercise.setShortName("testShortName");
-        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, programmingExercise, HttpStatus.BAD_REQUEST);
+        request.post("/api/programming/programming-exercises/import?sourceExerciseId=" + NON_EXISTING_ID, ImportProgrammingExerciseRequestDTO.of(programmingExercise, null),
+                HttpStatus.BAD_REQUEST);
     }
 
     void importProgrammingExercise_updatesTestCaseIds() throws Exception {
@@ -1533,7 +1531,7 @@ public class ProgrammingExerciseIntegrationTestService {
         String problemStatement = "[task][Taskname](test1)";
         programmingExercise.setProblemStatement(problemStatementWithId);
         programmingExerciseRepository.save(programmingExercise);
-        programmingExercise = programmingExerciseRepository.findWithTemplateAndSolutionParticipationById(programmingExercise.getId()).orElseThrow();
+        programmingExercise = programmingExerciseUtilService.loadProgrammingExerciseWithEagerReferences(programmingExercise);
 
         String sourceId = programmingExercise.getId().toString();
 
@@ -1545,21 +1543,20 @@ public class ProgrammingExerciseIntegrationTestService {
         mockBuildPlanAndRepositoryCheck(programmingExercise);
         doNothing().when(continuousIntegrationService).updatePlanRepository(any(), any(), any(), any(), any(), any(), any());
 
-        var response = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId, exerciseToBeImported, ProgrammingExercise.class,
-                HttpStatus.OK);
+        var response = request.postWithResponseBody("/api/programming/programming-exercises/import?sourceExerciseId=" + sourceId,
+                ImportProgrammingExerciseRequestDTO.of(exerciseToBeImported, null), ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
 
-        assertThat(response.getProblemStatement()).isEqualTo("[task][Taskname](test1)");
+        assertThat(response.problemStatement()).isEqualTo("[task][Taskname](test1)");
 
-        var newTestCase = programmingExerciseTestCaseRepository.findByExerciseIdAndTestName(response.getId(), test1.getTestName()).orElseThrow();
+        var newTestCase = programmingExerciseTestCaseRepository.findByExerciseIdAndTestName(response.id(), test1.getTestName()).orElseThrow();
         String newProblemStatement = "[task][Taskname](<testid>" + newTestCase.getId() + "</testid>)";
-        var savedProgrammingExercise = programmingExerciseRepository.findByIdElseThrow(response.getId());
+        var savedProgrammingExercise = programmingExerciseRepository.findByIdElseThrow(response.id());
 
         assertThat(savedProgrammingExercise.getProblemStatement()).isEqualTo(newProblemStatement);
-
     }
 
     void exportSubmissionsByStudentLogins_notInstructorForExercise_forbidden() throws Exception {
-        request.post(getDefaultAPIEndpointForExportRepos(), getOptions(), HttpStatus.FORBIDDEN);
+        request.query(getDefaultAPIEndpointForExportRepos(), getOptions(), HttpStatus.FORBIDDEN);
     }
 
     @NonNull
@@ -1569,25 +1566,25 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void exportSubmissionsByStudentLogins_exportAllAsTutor_forbidden() throws Exception {
         final var options = new RepositoryExportOptionsDTO(true, true, false, null, false, true, true, true, true);
-        request.post(getDefaultAPIEndpointForExportRepos(), options, HttpStatus.FORBIDDEN);
+        request.query(getDefaultAPIEndpointForExportRepos(), options, HttpStatus.FORBIDDEN);
     }
 
     void generateStructureOracleForExercise_exerciseDoesNotExist_forbidden() throws Exception {
-        request.put("/api/programming/programming-exercises/" + (programmingExercise.getId() + 8337) + "/generate-tests", programmingExercise, HttpStatus.FORBIDDEN);
+        request.put("/api/programming/programming-exercises/" + (programmingExercise.getId() + 8337) + "/generate-tests", null, HttpStatus.FORBIDDEN);
     }
 
     void generateStructureOracleForExercise_userIsNotAdminInCourse_badRequest() throws Exception {
-        request.put("/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests", programmingExercise, HttpStatus.FORBIDDEN);
+        request.put("/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests", null, HttpStatus.FORBIDDEN);
     }
 
     void generateStructureOracleForExercise_invalidPackageName_badRequest() throws Exception {
         programmingExercise.setPackageName(null);
         programmingExerciseRepository.saveAndFlush(programmingExercise);
-        request.put("/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests", programmingExercise, HttpStatus.BAD_REQUEST);
+        request.put("/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests", null, HttpStatus.BAD_REQUEST);
 
         programmingExercise.setPackageName("ab");
         programmingExerciseRepository.saveAndFlush(programmingExercise);
-        request.put("/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests", programmingExercise, HttpStatus.BAD_REQUEST);
+        request.put("/api/programming/programming-exercises/" + programmingExercise.getId() + "/generate-tests", null, HttpStatus.BAD_REQUEST);
     }
 
     void getTestCaseState_exerciseDoesNotExist_forbidden() throws Exception {
@@ -1795,7 +1792,7 @@ public class ProgrammingExerciseIntegrationTestService {
         prepareTwoStudentAndOneInstructorRepositoriesForPlagiarismChecks(programmingExercise);
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/check-plagiarism";
-        var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        var result = request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertPlagiarismResult(programmingExercise, result, 100.0);
 
         // the compared commit of each side is stored, the compared ids of a programming comparison are participation ids;
@@ -1823,7 +1820,7 @@ public class ProgrammingExerciseIntegrationTestService {
         prepareTwoTeamRepositoriesForPlagiarismChecks(programmingExercise);
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/check-plagiarism";
-        var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        var result = request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertPlagiarismResult(programmingExercise, result, 100.0);
     }
 
@@ -1984,9 +1981,6 @@ public class ProgrammingExerciseIntegrationTestService {
         // Ensure the project folder exists
         Files.createDirectories(localVCBasePath.resolve(projectKey));
 
-        // Give LocalVC time to sync after pushes and verify repos are cloneable
-        Thread.sleep(100);
-
         // Verify that all student repositories can be cloned (catches race conditions early)
         for (ProgrammingExerciseStudentParticipation participation : studentParticipations) {
             var repoUri = participation.getVcsRepositoryUri();
@@ -2024,8 +2018,12 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void testGetPlagiarismResultWithoutExercise() throws Exception {
-        PlagiarismResult result = request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.FORBIDDEN, PlagiarismResult.class);
+        var result = request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class);
         assertThat(result).isNull();
+    }
+
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.NOT_FOUND, PlagiarismResultDTO.class);
     }
 
     void testValidateValidAuxiliaryRepository() throws Exception {
@@ -2242,7 +2240,7 @@ public class ProgrammingExerciseIntegrationTestService {
     private void testAuxRepo(List<AuxiliaryRepository> body, HttpStatus expectedStatus) throws Exception {
         programmingExercise.setAuxiliaryRepositories(new LinkedHashSet<>(body));
         var updateDTO = UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise));
-        request.putWithResponseBody(defaultAuxiliaryRepositoryEndpoint(), updateDTO, ProgrammingExercise.class, expectedStatus);
+        request.putWithResponseBody(defaultAuxiliaryRepositoryEndpoint(), updateDTO, ProgrammingExerciseResponseDTO.class, expectedStatus);
     }
 
     private static class AuxiliaryRepositoryBuilder {

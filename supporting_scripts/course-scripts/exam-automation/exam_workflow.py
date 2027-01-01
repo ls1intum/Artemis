@@ -84,7 +84,7 @@ def student_submit_exercise(student_username: str, student_password: str, exerci
         # Now submit the exam
         # First get the student exam
         student_exam_url = f"{SERVER_URL}/exam/courses/{COURSE_ID}/exams/{exam_id}/own-student-exam"
-        student_exam_response = student_session.get(student_exam_url)
+        student_exam_response = student_session.put(student_exam_url)
 
         if student_exam_response.status_code != 200:
             logging.error(f"Failed to get student exam for {student_username}. Status: {student_exam_response.status_code}\nResponse: {student_exam_response.text}")
@@ -95,7 +95,7 @@ def student_submit_exercise(student_username: str, student_password: str, exerci
 
         # Get the conduction data
         conduction_url = f"{SERVER_URL}/exam/courses/{COURSE_ID}/exams/{exam_id}/student-exams/{student_exam_id}/conduction"
-        conduction_response = student_session.get(conduction_url)
+        conduction_response = student_session.post(conduction_url)
 
         if conduction_response.status_code != 200:
             logging.error(f"Failed to get conduction data for {student_username}. Status: {conduction_response.status_code}\nResponse: {conduction_response.text}")

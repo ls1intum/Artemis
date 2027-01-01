@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -24,8 +25,12 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
+import de.tum.cit.aet.artemis.communication.dto.AnswerMessageDTO;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.CreateAnswerPostDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.dto.VerifyAnswerMessageDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
@@ -107,13 +112,17 @@ public class AnswerMessageService extends PostingService {
      * @param answerMessage answer message to create
      * @return created answer message that was persisted
      */
-    public AnswerPost createAnswerMessage(Long courseId, CreateAnswerPostDTO answerMessage) {
+    public AnswerPostResponseDTO createAnswerMessage(Long courseId, CreateAnswerPostDTO answerMessage) {
         final User author = this.userRepository.getUserWithCourseRolesAndAuthorities();
 
         var newAnswerMessage = new AnswerPost();
         newAnswerMessage.setContent(answerMessage.content());
 
-        Post post = conversationMessageRepository.findMessagePostByIdElseThrow(answerMessage.post().id());
+        Post post = conversationMessageRepository.findReplyParentElseThrow(answerMessage.post().id());
+        // Only linked channels need the exercise or exam for visibility checks and the broadcast.
+        if (post.getConversation() instanceof Channel channel && (channel.getExercise() != null || channel.getExam() != null)) {
+            post.setConversation(conversationService.getConversationById(channel.getId()));
+        }
         // the path courseId is authoritative: reject answers targeting a conversation that belongs to a different course.
         // this must happen before isMemberOrCreateForCourseWideElseThrow, which would otherwise persist a course-wide auto-join for a mismatching course.
         ensureConversationBelongsToCourseElseThrow(post.getConversation(), courseId);
@@ -140,18 +149,21 @@ public class AnswerMessageService extends PostingService {
         newAnswerMessage.setResolvesPost(false);
         // Capture the same eligible audience before persisting. The new reply only adds its own author to the
         // replier query, and that author is excluded from both unread counters and notifications.
-        var usersInvolved = conversationMessageRepository.findUserIdsWhoRepliedInMessage(post.getId());
+        var replies = answerPostRepository.findThreadRepliesByPostId(post.getId());
+        replies.forEach(reply -> reply.setPost(post));
+        post.setAnswers(replies);
+        // The recipient query checks current membership for repliers. The original author is always a candidate.
+        var usersInvolved = replies.stream().map(reply -> reply.getAuthor().getId()).collect(Collectors.toSet());
         usersInvolved.add(post.getAuthor().getId());
 
         boolean visibleToStudents = !(conversation instanceof Channel channel) || channel.isVisibleToStudents();
         // Only group chats support @all. In course-wide channels explicit mentions are resolved separately.
         boolean mentionAll = mentionsAllMembers(conversation, newAnswerMessage.getContent());
-        var candidates = mentionAll ? getNotificationRecipients(conversation) : getThreadRecipients(conversation, usersInvolved);
+        var candidates = mentionAll ? getNotificationRecipients(conversation) : getThreadRecipients(conversation, usersInvolved, post.getAuthor().getId());
         var notificationRecipientsList = candidates.filter(recipient -> visibleToStudents || recipient.isAtLeastTutorInCourse()).toList();
         var unreadRecipients = replyRecipients(usersInvolved, notificationRecipientsList, author.getId());
         AnswerPost savedAnswerMessage = answerPostRepository.saveWithUnreadMessages(newAnswerMessage, unreadRecipients.stream().map(User::getId).collect(Collectors.toSet()));
         savedAnswerMessage.getPost().setConversation(conversation);
-        setAuthorRoleForPosting(savedAnswerMessage, course);
 
         var newAnswerNotification = new NewAnswerNotification(courseId, conversation.getCourse().getTitle(), conversation.getCourse().getCourseIcon(), post.getContent(),
                 post.getCreationDate().toString(), post.getAuthor().getName(), post.getId(), newAnswerMessage.getContent(), newAnswerMessage.getCreationDate().toString(),
@@ -186,10 +198,10 @@ public class AnswerMessageService extends PostingService {
 
         syncAnswerPostWithWeaviate(savedAnswerMessage, conversation);
 
-        this.preparePostAndBroadcast(savedAnswerMessage, course);
-
-        // Include the new answer in the parent post's in-memory answers set so it is part of the thread context forwarded to Iris
+        // Both the broadcast and Iris need the new answer. The current viewer is the author on creation.
         post.addAnswerPost(savedAnswerMessage);
+        PostingDetailsDTO details = findDetails(List.of(post), author.getId(), Map.of(author.getId(), determineAuthorRole(author, course)));
+        broadcastForPost(post, CommunicationCrudAction.UPDATE, courseId, null, details);
         try {
             autonomousTutorApi.ifPresent(api -> api.onNewAnswerMessage(savedAnswerMessage, post, conversation, course));
         }
@@ -197,7 +209,7 @@ public class AnswerMessageService extends PostingService {
             log.error("Failed to forward answer message to autonomous tutor pipeline for answer post {}", savedAnswerMessage.getId(), e);
         }
 
-        return savedAnswerMessage;
+        return AnswerPostResponseDTO.from(savedAnswerMessage, details);
     }
 
     /**
@@ -224,7 +236,7 @@ public class AnswerMessageService extends PostingService {
      * @param answerMessage   answer message to update
      * @return updated answer message that was persisted
      */
-    public AnswerPost updateAnswerMessage(Long courseId, Long answerMessageId, UpdatePostingDTO answerMessage) {
+    public AnswerPostResponseDTO updateAnswerMessage(Long courseId, Long answerMessageId, UpdatePostingDTO answerMessage) {
         final User user = userRepository.getUserWithAuthorities();
 
         // checks
@@ -279,8 +291,8 @@ public class AnswerMessageService extends PostingService {
 
         syncAnswerPostWithWeaviate(updatedAnswerMessage, conversation);
 
-        this.preparePostAndBroadcast(updatedAnswerMessage, course);
-        return updatedAnswerMessage;
+        var details = this.preparePostAndBroadcast(updatedAnswerMessage, course.getId(), user.getId(), Map.of());
+        return AnswerPostResponseDTO.from(updatedAnswerMessage, details);
     }
 
     private Conversation mayUpdateOrDeleteAnswerMessageElseThrow(AnswerPost existingAnswerPost, User user) {
@@ -337,13 +349,12 @@ public class AnswerMessageService extends PostingService {
         // delete
         answerPostRepository.deleteById(answerMessageId);
         searchableEntityWeaviateService.ifPresent(service -> service.deleteEntityAsync(SearchableEntitySchema.TypeValues.ANSWER_POST, answerMessageId));
-        preparePostForBroadcast(updatedMessage);
 
         // Delete all connected saved posts
         var savedPosts = savedPostRepository.findSavedPostByPostIdAndPostType(answerMessageId, PostingType.ANSWER);
         savedPostRepository.deleteAll(savedPosts);
 
-        broadcastForPost(updatedMessage, CommunicationCrudAction.UPDATE, course.getId(), null);
+        broadcastPostUpdate(updatedMessage, course.getId(), user.getId());
     }
 
     /**
@@ -364,36 +375,16 @@ public class AnswerMessageService extends PostingService {
         return answerPostRepository.findAnswerMessageByIdElseThrow(answerMessageId);
     }
 
-    public List<AnswerPost> findByIdIn(List<Long> answerMessageIds) {
-        return answerPostRepository.findByIdIn(answerMessageIds);
-    }
-
     /**
-     * Same as {@link #findByIdIn(List)} but filters out unverified Iris-generated answers when the
-     * requesting user is not at least a tutor in the given course. Used to prevent students from
-     * resolving unverified Iris content via direct id lookup (e.g. when following a forwarded link).
+     * Finds the answers with the given ids and leaves out the Iris replies that no tutor has approved if the viewer is a student. Used to prevent students
+     * from reading unverified Iris content via direct id lookup (e.g. when following a forwarded link).
      *
-     * @param courseId         id of the course used for the role check
-     * @param answerMessageIds requested answer post ids
-     * @return list of visible answer posts
-     */
-    public List<AnswerPost> findVisibleByIdIn(Long courseId, List<Long> answerMessageIds) {
-        return findVisibleByIdIn(authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId), answerMessageIds);
-    }
-
-    /**
-     * Filter unpublished Iris replies using the viewer's verified role in the requested course.
-     *
-     * @param staff            whether the viewer has at least tutor access
+     * @param staff            whether the viewer has at least tutor access in the course
      * @param answerMessageIds requested answer post IDs
      * @return the replies visible to the viewer
      */
-    public List<AnswerPost> findVisibleByIdIn(boolean staff, List<Long> answerMessageIds) {
-        List<AnswerPost> answerPosts = answerPostRepository.findByIdIn(answerMessageIds);
-        if (staff) {
-            return answerPosts;
-        }
-        return answerPosts.stream().filter(answerPost -> !answerPost.isUnverifiedIrisReply()).toList();
+    public List<AnswerPostRowDTO> findVisibleByIdIn(boolean staff, List<Long> answerMessageIds) {
+        return answerPostRepository.findRowsByIdIn(answerMessageIds).stream().filter(answer -> staff || !answer.isUnverifiedIrisReply()).toList();
     }
 
     /**
@@ -408,7 +399,7 @@ public class AnswerMessageService extends PostingService {
      * @param verifyDto       optional updated content; if null or blank, the existing content is kept
      * @return the persisted, verified answer message
      */
-    public AnswerPost verifyAnswerMessage(Long courseId, Long answerMessageId, VerifyAnswerMessageDTO verifyDto) {
+    public AnswerMessageDTO verifyAnswerMessage(Long courseId, Long answerMessageId, VerifyAnswerMessageDTO verifyDto) {
         final User user = userRepository.getUserWithAuthorities();
         var course = preCheckUserAndCourseForMessaging(user, courseId);
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.TEACHING_ASSISTANT, course, user);
@@ -457,8 +448,8 @@ public class AnswerMessageService extends PostingService {
         verifiedAnswerMessage.getPost().getAnswers().removeIf(answer -> !Objects.equals(answer.getId(), verifiedAnswerMessage.getId()) && answer.isUnverifiedIrisReply());
 
         sendMentionNotificationForAnswerMessage(course, conversation, verifiedAnswerMessage, mentionedUsers);
-        this.preparePostAndBroadcast(verifiedAnswerMessage, course);
-        return verifiedAnswerMessage;
+        var details = this.preparePostAndBroadcast(verifiedAnswerMessage, course.getId(), user.getId(), Map.of());
+        return new AnswerMessageDTO(verifiedAnswerMessage, details.savedAnswerIds().contains(answerMessageId));
     }
 
     private void sendMentionNotificationForAnswerMessage(Course course, Conversation conversation, AnswerPost answerMessage, Set<User> mentionedUsers) {

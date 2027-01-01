@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -23,15 +24,18 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseLoadService;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.dto.StruggleEpisodeDTO;
 import de.tum.cit.aet.artemis.iris.dto.StruggleInterventionEventDTO;
 import de.tum.cit.aet.artemis.iris.exception.IrisException;
 import de.tum.cit.aet.artemis.iris.service.IrisLectureMaterialVersionService;
+import de.tum.cit.aet.artemis.iris.service.pyris.client.PyrisHttpClient;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionSettingsDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.autonomoustutor.PyrisAutonomousTutorPipelineExecutionDTO;
@@ -119,13 +123,15 @@ public class PyrisPipelineService {
      * @param aiSelection   the current AI selection of the user
      * @param variant       the variant of the pipeline
      * @param supportLevel  the instructional support level ("low" / "moderate" / "high")
-     * @param event         an optional event variant that can be used to trigger specific event of the given pipeline
      * @param runId         the run id of the registered job
      * @param dtoMapper     a function to create the concrete DTO type for this pipeline from the base DTO
+     * @param dispatch      the generated client operation for the mapped DTO
+     * @param <T>           the request type of the pipeline
      * @param statusUpdater a consumer to update the status of the pipeline execution
+     * @return whether Pyris accepted the run; if not, the consumer has already received the failure
      */
-    public void executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, Optional<String> event, String runId,
-            Function<PyrisPipelineExecutionDTO, Object> dtoMapper, PipelineStatusUpdater statusUpdater) {
+    public <T> boolean executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, String runId,
+            Function<PyrisPipelineExecutionDTO, T> dtoMapper, BiConsumer<PyrisHttpClient, T> dispatch, PipelineStatusUpdater statusUpdater) {
         statusUpdater.accept(runId, PyrisRunState.RUNNING, null);
 
         try {
@@ -140,8 +146,9 @@ public class PyrisPipelineService {
             try {
                 // Execute the pipeline using the connector service
                 long requestStart = System.nanoTime();
-                pyrisConnectorService.executePipeline(name, pipelineDto, event);
+                pyrisConnectorService.executePipeline(client -> dispatch.accept(client, pipelineDto));
                 log.debug("Pyris {} pipeline run request accepted in {} ms", name, (System.nanoTime() - requestStart) / 1_000_000);
+                return true;
             }
             catch (PyrisConnectorException | IrisException e) {
                 log.error("Failed to execute {} pipeline", name, e);
@@ -152,6 +159,7 @@ public class PyrisPipelineService {
             log.error("Failed to prepare {} pipeline execution", name, e);
             statusUpdater.accept(runId, PyrisRunState.FAILED, new PyrisStatusErrorDTO("artemisApp.iris.error.internal", null));
         }
+        return false;
     }
 
     /**
@@ -173,9 +181,9 @@ public class PyrisPipelineService {
                 trigger == null ? null : trigger.clientId());
         materialVersionService.capture(runId, session.getCourseId());
         // @formatter:off
-        executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, eventVariant,
-            runId,
+        executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, runId,
             executionDto -> dtoBuilder.apply(executionDto, user, pyrisUser),
+            (client, dto) -> client.runChat(dto, eventVariant.orElse(null)),
             (statusRunId, runState, error) -> irisChatWebsocketService.sendStatusUpdate(session, statusRunId, runState, error));
         // @formatter:on
     }
@@ -197,14 +205,13 @@ public class PyrisPipelineService {
      * @param supportLevel           the instructional support level ("low" / "moderate" / "high"), sent for consistency with the other pipelines; whether the
      *                                   tutor-suggestion pipeline acts on it is determined by Pyris
      * @param session                the chat session
-     * @param eventVariant           the event variant if this function triggers a pipeline execution due to a specific event
      * @param lectureId              the optional lecture ID if this is due to a specific event
      * @param textExerciseDTO        the optional text exercise DTO if this is due to a specific event
      * @param submissionDTO          the optional submission DTO if this is due to a specific event
      * @param programmingExerciseDTO the optional programming exercise DTO if this is due to a specific event
      * @param post                   the post the session is about
      */
-    public void executeTutorSuggestionPipeline(String variant, String supportLevel, IrisTutorSuggestionSession session, Optional<String> eventVariant, Optional<Long> lectureId,
+    public void executeTutorSuggestionPipeline(String variant, String supportLevel, IrisTutorSuggestionSession session, Optional<Long> lectureId,
             Optional<PyrisTextExerciseDTO> textExerciseDTO, Optional<PyrisSubmissionDTO> submissionDTO, Optional<PyrisProgrammingExerciseDTO> programmingExerciseDTO, Post post) {
         var course = post.getCoursePostingBelongsTo();
         if (course == null) {
@@ -217,9 +224,9 @@ public class PyrisPipelineService {
             userAiPreferenceService.findDecision(user.getId()),
             variant,
             supportLevel,
-            eventVariant,
             pyrisJobService.addTutorSuggestionJob(post.getId(), course.getId(), session.getId()),
             executionDto -> new PyrisTutorSuggestionPipelineExecutionDTO(
+                IrisChatMode.COURSE_CHAT,
                 new PyrisCourseDTO(course),
                 new PyrisPostDTO(post, userAiPreferenceService.findDecisions(PyrisPostDTO.answerAuthorIds(post))),
                 pyrisDTOService.toPyrisMessageDTOList(session.getMessages()),
@@ -230,6 +237,7 @@ public class PyrisPipelineService {
                 programmingExerciseDTO,
                 lectureId
             ),
+            PyrisHttpClient::runTutorSuggestion,
             (runId, runState, error) -> irisChatWebsocketService.sendStatusUpdate(session, runId, runState, error)
         );
         // @formatter:on
@@ -258,10 +266,10 @@ public class PyrisPipelineService {
             PyrisProgrammingExerciseDTO exerciseDTO, @Nullable PyrisSubmissionDTO submissionDTO, PyrisCourseDTO courseDTO, List<PyrisMessageDTO> chatHistory, long exerciseId,
             @Nullable String intent, @Nullable StruggleEpisodeDTO episode, @Nullable String proactivityMode) {
         var pyrisUser = toPyrisUserDTO(user);
-        executePipeline("struggle-intervention", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, Optional.empty(), runId,
+        executePipeline("struggle-intervention", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, runId,
                 executionDto -> new PyrisStruggleInterventionPipelineExecutionDTO(signal, exerciseDTO, submissionDTO, chatHistory, courseDTO, pyrisUser, executionDto.settings(),
                         intent, episode, proactivityMode),
-                (statusRunId, runState, error) -> {
+                PyrisHttpClient::runStruggleIntervention, (statusRunId, runState, error) -> {
                     if (runState == PyrisRunState.FAILED) {
                         // A preparation failure never reached Pyris, but a connector failure is ambiguous and the
                         // exception carries nothing that tells the two apart. Releasing either way makes the
@@ -313,7 +321,6 @@ public class PyrisPipelineService {
             aiSelection,
             variant,
             supportLevel,
-            Optional.empty(),
             pyrisJobService.addAutonomousTutorJob(post.id(), course.getId()),
             executionDto -> new PyrisAutonomousTutorPipelineExecutionDTO(
                 new PyrisCourseDTO(course),
@@ -324,6 +331,7 @@ public class PyrisPipelineService {
                 textExerciseDTO,
                 lectureDTO
             ),
+            PyrisHttpClient::runAutonomousTutor,
             statusUpdateConsumer
         );
         // @formatter:on
@@ -347,7 +355,7 @@ public class PyrisPipelineService {
             return;
         }
         List<StudentParticipation> participations = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentId,
-                course.getExercises());
+                course.getExercises().stream().map(Exercise::getId).toList());
 
         Map<Long, Set<StudentParticipation>> participationMap = new HashMap<>();
         for (StudentParticipation participation : participations) {

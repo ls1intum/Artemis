@@ -12,12 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.util.LinkedMultiValueMap;
 
 import tools.jackson.core.type.TypeReference;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
@@ -33,9 +32,6 @@ class AthenaInternalResourceIntegrationTest extends AbstractAthenaTest {
 
     @Value("${artemis.athena.secret}")
     private String athenaSecret;
-
-    @Autowired
-    private CourseTestRepository courseTestRepository;
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
@@ -72,11 +68,9 @@ class AthenaInternalResourceIntegrationTest extends AbstractAthenaTest {
         var athenaConfig = new CourseAthenaConfig();
         athenaConfig.setCourse(course);
         athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
-        programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
 
         // Write the expected file into the real template, solution and tests repositories of the exercise.
         for (String repositoryUri : List.of(programmingExercise.getTemplateRepositoryUri(), programmingExercise.getSolutionRepositoryUri(),
@@ -101,7 +95,8 @@ class AthenaInternalResourceIntegrationTest extends AbstractAthenaTest {
         authHeaders.add(HttpHeaders.AUTHORIZATION, athenaSecret);
 
         // Expect status 503 because Athena is not enabled for the exercise
-        request.get("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.SERVICE_UNAVAILABLE, Result.class, authHeaders);
+        request.getMap("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.SERVICE_UNAVAILABLE, String.class, String.class,
+                new LinkedMultiValueMap<>(), authHeaders);
     }
 
     @ParameterizedTest
@@ -111,6 +106,7 @@ class AthenaInternalResourceIntegrationTest extends AbstractAthenaTest {
         authHeaders.add(HttpHeaders.AUTHORIZATION, athenaSecret + "-wrong");
 
         // Expect status 403 because the Authorization header is wrong
-        request.get("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.FORBIDDEN, Result.class, authHeaders);
+        request.getMap("/api/athena/internal/programming-exercises/" + programmingExercise.getId() + "/" + urlSuffix, HttpStatus.FORBIDDEN, String.class, String.class,
+                new LinkedMultiValueMap<>(), authHeaders);
     }
 }

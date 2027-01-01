@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.BonusSourceResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.CourseScoreSettingsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.MaxAndReachablePointsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseDashboardExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -220,8 +222,9 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(course, null, student.getId(), 0L);
-        assertThat(courseForDashboard.course()).isEqualTo(CourseDashboardDTO.of(course));
+        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(dashboardCourse(course), course.getExercises(), null,
+                student.getId(), 0L, Map.of());
+        assertThat(courseForDashboard.course()).isEqualTo(dashboardCourse(course).withExercises(dashboardExercises(course)));
         CourseScoresDTO totalCourseScores = courseForDashboard.totalScores();
         assertThat(totalCourseScores.maxPoints()).isZero();
         assertThat(totalCourseScores.reachablePoints()).isZero();
@@ -230,7 +233,7 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         assertThat(totalCourseScores.studentScores().relativeScore()).isZero();
         assertThat(totalCourseScores.studentScores().currentRelativeScore()).isZero();
 
-        assertThat(courseForDashboard.participationResults().size()).isEqualTo(5);
+        assertThat(courseForDashboard.participationResults()).hasSize(5);
     }
 
     @Test
@@ -250,7 +253,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         TimeUtil.setClock(Clock.fixed(FIXED_CALCULATION_TIME.toInstant(), FIXED_CALCULATION_TIME.getZone()));
         CourseForDashboardDTO courseForDashboard;
         try {
-            courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(course, null, student.getId(), 0L);
+            courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(dashboardCourse(course), course.getExercises(), null, student.getId(), 0L,
+                    Map.of());
         }
         finally {
             TimeUtil.resetClock();
@@ -272,8 +276,9 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         Course pastCourse = courseUtilService.createCourseWithAllExerciseTypesAndParticipationsAndSubmissionsAndResults(TEST_PREFIX, true);
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(pastCourse, null, student.getId(), 0L);
-        assertThat(courseForDashboard.course()).isEqualTo(CourseDashboardDTO.of(pastCourse));
+        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(dashboardCourse(pastCourse), pastCourse.getExercises(), null,
+                student.getId(), 0L, Map.of());
+        assertThat(courseForDashboard.course()).isEqualTo(dashboardCourse(pastCourse).withExercises(dashboardExercises(pastCourse)));
         CourseScoresDTO totalCourseScores = courseForDashboard.totalScores();
         assertThat(totalCourseScores.maxPoints()).isEqualTo(25.0);
         assertThat(totalCourseScores.reachablePoints()).isEqualTo(5.0);
@@ -302,6 +307,7 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
     void getScoresAndParticipationResultsForPastCourseWithGradedPresentations() {
         Course pastCourse = courseUtilService.createCourseWithAllExerciseTypesAndParticipationsAndSubmissionsAndResults(TEST_PREFIX, true);
         pastCourse.setPresentationScore(null);
+        courseRepository.save(pastCourse);
 
         GradingScale gradingScale = GradingScaleFactory.generateGradingScaleForCourse(pastCourse, 5, 37.5);
         gradingScaleRepository.save(gradingScale);
@@ -321,8 +327,9 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         assertThat(bonuses).containsEntry(student.getId(), expected.get(student.getId()));
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("sum(") && sql.contains("presentation_score")).singleElement().asString().contains("group by");
 
-        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(pastCourse, gradingScale, student.getId(), 0L);
-        assertThat(courseForDashboard.course()).isEqualTo(CourseDashboardDTO.of(pastCourse));
+        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(dashboardCourse(pastCourse), pastCourse.getExercises(),
+                gradingScale, student.getId(), 0L, Map.of());
+        assertThat(courseForDashboard.course()).isEqualTo(dashboardCourse(pastCourse).withExercises(dashboardExercises(pastCourse)));
         CourseScoresDTO totalCourseScores = courseForDashboard.totalScores();
         assertThat(totalCourseScores.maxPoints()).isEqualTo(40.0);
         assertThat(totalCourseScores.reachablePoints()).isEqualTo(8.0);
@@ -448,8 +455,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         StudentParticipation participation1 = ratedParticipation(variant1, 100.0);
         StudentParticipation participation2 = ratedParticipation(variant2, 100.0);
 
-        StudentScoresDTO scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(variantCourse, null, 1L, List.of(participation1, participation2),
-                new MaxAndReachablePointsDTO(5.0, 5.0, 0.0), List.of());
+        StudentScoresDTO scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse),
+                null, 1L, List.of(participation1, participation2), new MaxAndReachablePointsDTO(5.0, 5.0, 0.0), List.of());
 
         // The credited score caps the group's combined contribution at 5, while the total score keeps the uncapped 10.
         assertThat(scores.absoluteScore()).isEqualTo(5.0);
@@ -484,7 +491,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         var participations = List.of(ratedParticipation(variantExercise(101L, variantCourse, group), 100.0),
                 ratedParticipation(variantExercise(102L, variantCourse, group), 100.0));
 
-        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L, participations, List.of());
+        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 1L,
+                participations, List.of());
 
         // 5 + 5 earned, capped at the group's 5.
         assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 5.0));
@@ -502,7 +510,7 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         // A 50% point-deduction verdict on variant1 halves its 5 points to 2.5; variant2 keeps its 5 → 7.5 total.
         PlagiarismCase deduction = plagiarismCase(student, variant1, PlagiarismVerdict.POINT_DEDUCTION, 50);
 
-        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L,
+        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 1L,
                 List.of(ratedParticipation(variant1, 100.0), ratedParticipation(variant2, 100.0)), List.of(deduction));
 
         assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
@@ -520,7 +528,7 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         // Earlier versions kept the percentage of a point deduction when the verdict changed to another one
         PlagiarismCase earlierDeduction = plagiarismCase(student, variant1, verdict, 50);
 
-        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L,
+        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 1L,
                 List.of(ratedParticipation(variant1, 100.0), ratedParticipation(variant2, 100.0)), List.of(earlierDeduction));
 
         assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 10.0));
@@ -535,7 +543,8 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         var participations = List.of(ratedParticipation(variantExercise(101L, variantCourse, group), 100.0),
                 ratedParticipation(variantExercise(102L, variantCourse, group), 100.0));
 
-        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L, participations, List.of());
+        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 1L,
+                participations, List.of());
 
         // 5 + 5 earned, no cap to apply.
         assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 10.0));
@@ -552,10 +561,19 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         // A full PLAGIARISM verdict zeroes the whole course, so no group contributes anything.
         PlagiarismCase plagiarism = plagiarismCase(student, variant1, PlagiarismVerdict.PLAGIARISM, 0);
 
-        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L,
+        Map<Long, Double> perGroup = courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 1L,
                 List.of(ratedParticipation(variant1, 100.0), ratedParticipation(variant2, 100.0)), List.of(plagiarism));
 
         assertThat(perGroup).isEmpty();
+    }
+
+    /** The stored columns of the course as the dashboard reads them. */
+    private CourseDashboardDTO dashboardCourse(Course course) {
+        return courseRepository.findDashboardCourses(0, true, ZonedDateTime.now()).stream().filter(candidate -> candidate.id() == course.getId()).findFirst().orElseThrow();
+    }
+
+    private static Set<CourseDashboardExerciseDTO> dashboardExercises(Course course) {
+        return course.getExercises().stream().map(exercise -> CourseDashboardExerciseDTO.of(exercise, null)).collect(Collectors.toSet());
     }
 
     /** A capped variant group with the given id and maxPoints. */

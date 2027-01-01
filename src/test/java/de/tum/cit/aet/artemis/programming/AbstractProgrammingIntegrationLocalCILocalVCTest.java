@@ -22,8 +22,8 @@ import de.tum.cit.aet.artemis.localci.service.BuildPhasesTemplateService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localci.service.ProgrammingExerciseFeedbackCreationService;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.StaticCodeAnalysisCategoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
@@ -83,7 +83,7 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTest extends A
     protected StudentParticipationTestRepository studentParticipationRepository;
 
     @Autowired
-    protected PlagiarismCaseRepository plagiarismCaseRepository;
+    protected PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     protected PlagiarismComparisonRepository plagiarismComparisonRepository;
@@ -151,4 +151,21 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTest extends A
 
     @Autowired
     protected ProgrammingExerciseTestService programmingExerciseTestService;
+
+    /**
+     * Starts the build agent with empty queues. The test classes of this context share one agent, and some of them stop it, pause it or close its services, so a test that needs a
+     * build must not rely on the state the previous class left behind.
+     */
+    protected void startIdleBuildAgent() {
+        sharedQueueProcessingService.removeListenerAndCancelScheduledFuture();
+        distributedDataAccessService.getDistributedBuildJobQueue().clear();
+        distributedDataAccessService.getDistributedProcessingJobs().clear();
+        distributedDataAccessService.getDistributedBuildResultQueue().clear();
+        if (buildAgentConfiguration.getBuildExecutor() == null) {
+            buildAgentConfiguration.openBuildAgentServices();
+        }
+        sharedQueueProcessingService.resetInitializedState();
+        sharedQueueProcessingService.setPauseState(false);
+        sharedQueueProcessingService.init();
+    }
 }

@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEvent;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceConsentUpdateDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentSettingsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceEnabledCourseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceEventDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceResearchExportAuditDTO;
@@ -253,7 +254,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
 
     private List<ScienceCourseConsent> consentsOfStudent() {
         long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
-        return scienceCourseConsentRepository.findAllByUserIdAndCourseIdIn(studentId, Set.of(course.getId()));
+        return scienceCourseConsentRepository.findByUserIdAndCourseId(studentId, course.getId()).stream().toList();
     }
 
     @Test
@@ -378,10 +379,10 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
             Files.deleteIfExists(export.path());
         }
 
-        assertThat(scienceResearchExportAuditRepository.findAllByOrderByCreatedDateDesc()).anySatisfy(audit -> {
-            assertThat(audit.getPurpose()).isEqualTo("Regression study");
-            assertThat(audit.getFilter().courseIds()).containsExactly(course.getId());
-            assertThat(audit.getFileChecksum()).isEqualTo(export.fileChecksum());
+        assertThat(scienceResearchExportAuditRepository.findHistory()).anySatisfy(audit -> {
+            assertThat(audit.purpose()).isEqualTo("Regression study");
+            assertThat(audit.filter().courseIds()).containsExactly(course.getId());
+            assertThat(audit.fileChecksum()).isEqualTo(export.fileChecksum());
         });
     }
 
@@ -658,8 +659,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         userUtilService.changeUser("admin");
         var export = scienceCourseService.createResearchExport(new ScienceResearchExportRequestDTO(Set.of(course.getId()), null, null, null, "Deleted course study"));
         Files.deleteIfExists(export.path());
-        var audit = scienceResearchExportAuditRepository.findAllByOrderByCreatedDateDesc().stream().filter(entry -> export.fileChecksum().equals(entry.getFileChecksum()))
-                .findFirst().orElseThrow();
+        var audit = scienceResearchExportAuditRepository.findHistory().stream().filter(entry -> export.fileChecksum().equals(entry.fileChecksum())).findFirst().orElseThrow();
         assertThat(consentsOfStudent()).hasSize(1);
 
         request.delete("/api/admin/courses/" + course.getId(), HttpStatus.ACCEPTED);
@@ -668,7 +668,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(scienceEnabledCourseRepository.findByCourseId(course.getId())).isEmpty();
         assertThat(consentsOfStudent()).isEmpty();
         // The audit records what was handed out, which stays true after the course is gone.
-        assertThat(scienceResearchExportAuditRepository.findById(audit.getId())).isPresent();
+        assertThat(scienceResearchExportAuditRepository.findById(audit.id())).isPresent();
     }
 
     // Admin endpoints over HTTP
@@ -765,7 +765,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         Course foreignCourse = courseUtilService.addEmptyCourse();
         scienceCourseService.enableCourse(foreignCourse.getId());
 
-        var consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentDTO.class);
+        var consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentSettingsDTO.class);
 
         assertThat(consents).filteredOn(consent -> course.getId().equals(consent.courseId())).singleElement().satisfies(consent -> {
             assertThat(consent.courseTitle()).isEqualTo(course.getTitle());
@@ -789,7 +789,6 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         assertThat(undecided.active()).isNull();
         assertThat(undecided.scienceEnabled()).isTrue();
         // Course entry only needs the decision, so the course itself is not loaded.
-        assertThat(undecided.courseTitle()).isNull();
 
         scienceCourseService.saveConsentForCurrentUser(course.getId(), true);
         var active = request.get(path, HttpStatus.OK, ScienceCourseConsentDTO.class);
@@ -872,7 +871,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
 
         var courseConsent = request.get("/api/atlas/science/courses/" + leftCourse.getId() + "/consent", HttpStatus.OK, ScienceCourseConsentDTO.class);
         assertThat(courseConsent.active()).isTrue();
-        var consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentDTO.class);
+        var consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentSettingsDTO.class);
         assertThat(consents).anyMatch(listed -> leftCourse.getId().equals(listed.courseId()) && Boolean.TRUE.equals(listed.active()));
     }
 
@@ -881,12 +880,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
     void testSaveConsentAndDeleteDataOverHttp() throws Exception {
         scienceCourseService.enableCourse(course.getId());
 
-        var consent = request.putWithResponseBody("/api/atlas/science/courses/" + course.getId() + "/consent", new ScienceConsentUpdateDTO(true), ScienceCourseConsentDTO.class,
-                HttpStatus.OK);
-        assertThat(consent.courseId()).isEqualTo(course.getId());
-        assertThat(consent.courseTitle()).isEqualTo(course.getTitle());
-        assertThat(consent.active()).isTrue();
-        assertThat(consent.scienceEnabled()).isTrue();
+        request.put("/api/atlas/science/courses/" + course.getId() + "/consent", new ScienceConsentUpdateDTO(true), HttpStatus.NO_CONTENT);
         assertThat(consentsOfStudent()).singleElement().satisfies(stored -> assertThat(stored.isActive()).isTrue());
 
         sendPutRequest(new ScienceEventDTO(ScienceEventType.EXERCISE__OPEN, 3L, course.getId()));
@@ -914,9 +908,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         scienceCourseService.disableCourse(course.getId());
         String path = "/api/atlas/science/courses/" + course.getId() + "/consent";
 
-        var optedOut = request.putWithResponseBody(path, new ScienceConsentUpdateDTO(false), ScienceCourseConsentDTO.class, HttpStatus.OK);
-        assertThat(optedOut.active()).isFalse();
-        assertThat(optedOut.scienceEnabled()).isFalse();
+        request.put(path, new ScienceConsentUpdateDTO(false), HttpStatus.NO_CONTENT);
 
         request.put(path, new ScienceConsentUpdateDTO(true), HttpStatus.BAD_REQUEST);
         assertThat(consentsOfStudent()).singleElement().satisfies(stored -> assertThat(stored.isActive()).isFalse());
@@ -932,7 +924,7 @@ class ScienceIntegrationTest extends AbstractAtlasIntegrationTest {
         String coursePath = "/api/atlas/science/courses/" + course.getId();
 
         request.put("/api/atlas/science", new ScienceEventDTO(ScienceEventType.EXERCISE__OPEN, 3L, course.getId()), HttpStatus.FORBIDDEN);
-        request.getList("/api/atlas/science/consents", HttpStatus.FORBIDDEN, ScienceCourseConsentDTO.class);
+        request.getList("/api/atlas/science/consents", HttpStatus.FORBIDDEN, ScienceCourseConsentSettingsDTO.class);
         request.get(coursePath + "/consent", HttpStatus.FORBIDDEN, ScienceCourseConsentDTO.class);
         request.put(coursePath + "/consent", new ScienceConsentUpdateDTO(true), HttpStatus.FORBIDDEN);
         request.delete(coursePath + "/data", HttpStatus.FORBIDDEN);

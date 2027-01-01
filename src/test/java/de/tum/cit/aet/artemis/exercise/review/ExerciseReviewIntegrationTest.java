@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
@@ -127,7 +128,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         CommentDTO initialComment = createdThread.comments().getFirst();
 
         UserCommentContentDTO update = new UserCommentContentDTO(null);
-        assertBadRequestWithPut(reviewCommentPath(exercise.getId(), initialComment.id()), update, "error.http.400", null);
+        assertBadRequestWithPut(reviewCommentPath(exercise.getId(), initialComment.id()), update, "error.http.400");
     }
 
     @Test
@@ -163,7 +164,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldMarkConsistencyInlineFixAsApplied() throws Exception {
         TextExercise exercise = createExerciseWithVersion();
-        CommentThreadDTO consistencyThread = createThreadWithConsistencyComment(exercise, "Consistency issue", false);
+        CommentThreadDTO consistencyThread = createThreadWithConsistencyComment(exercise, "Consistency issue", "new");
         CommentDTO consistencyComment = consistencyThread.comments().getFirst();
         clearInvocations(websocketMessagingService);
 
@@ -182,6 +183,16 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         ExerciseReviewThreadUpdateDTO websocketPayload = (ExerciseReviewThreadUpdateDTO) websocketPayloadCaptor.getValue();
         assertThat(websocketPayload.action()).isEqualTo(ReviewThreadSyncAction.COMMENT_UPDATED);
         assertThat(websocketPayload.comment().id()).isEqualTo(consistencyComment.id());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldMarkConsistencyInlineFixAsAppliedWithoutRequestBody() throws Exception {
+        TextExercise exercise = createExerciseWithVersion();
+        CommentDTO comment = createThreadWithConsistencyComment(exercise, "Consistency issue", "new").comments().getFirst();
+
+        request.performMvcRequest(MockMvcRequestBuilders.put(new URI(reviewCommentInlineFixAppliedPath(exercise.getId(), comment.id())))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.suggestedFix.applied").value(true));
     }
 
     @Test
@@ -238,6 +249,17 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         var threads = request.getList(reviewThreadsPath(exercise.getId()), HttpStatus.OK, CommentThreadDTO.class);
         assertThat(threads).hasSize(1);
         assertThat(threads.getFirst().comments()).hasSize(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldLeaveOutReplacementCodeOfFixThatDeletesLine() throws Exception {
+        TextExercise exercise = createExerciseWithVersion();
+        createThreadWithConsistencyComment(exercise, "Superfluous line", "");
+
+        request.performMvcRequest(MockMvcRequestBuilders.get(new URI(reviewThreadsPath(exercise.getId())))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].comments[0].content.suggestedFix.expectedCode").value("old"))
+                .andExpect(jsonPath("$[0].comments[0].content.suggestedFix.replacementCode").doesNotExist());
     }
 
     @Test
@@ -300,7 +322,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldRejectThreadCreationWithNullBody() throws Exception {
         TextExercise exercise = createExerciseWithVersion();
-        assertBadRequestWithNullBody(reviewThreadsPath(exercise.getId()), "error.http.400", null);
+        assertBadRequestWithNullBody(reviewThreadsPath(exercise.getId()), "error.http.400");
     }
 
     @Test
@@ -406,7 +428,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
 
         request.getList(reviewThreadsPath(exercise.getId()), HttpStatus.FORBIDDEN, CommentThreadDTO.class);
 
-        assertThat(commentThreadRepository.findWithCommentsByExerciseId(exercise.getId())).isEmpty();
+        assertThat(commentThreadRepository.findWithCommentsAndGroupByExerciseId(exercise.getId())).isEmpty();
     }
 
     @Test
@@ -573,7 +595,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldRejectThreadGroupCreationWithNullBody() throws Exception {
         TextExercise exercise = createExerciseWithVersion();
-        assertBadRequestWithNullBody(reviewThreadGroupsPath(exercise.getId()), "error.http.400", null);
+        assertBadRequestWithNullBody(reviewThreadGroupsPath(exercise.getId()), "error.http.400");
     }
 
     @Test
@@ -637,7 +659,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         CommentThreadDTO thread = request.postWithResponseBody(reviewThreadsPath(exercise.getId()), buildThreadDTO(buildUserComment("Initial comment")), CommentThreadDTO.class,
                 HttpStatus.CREATED);
 
-        assertBadRequestWithNullBody(reviewCommentsPath(exercise.getId(), thread.id()), "error.http.400", null);
+        assertBadRequestWithNullBody(reviewCommentsPath(exercise.getId(), thread.id()), "error.http.400");
     }
 
     @Test
@@ -647,7 +669,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         CommentThreadDTO thread = request.postWithResponseBody(reviewThreadsPath(exercise.getId()), buildThreadDTO(buildUserComment("Initial comment")), CommentThreadDTO.class,
                 HttpStatus.CREATED);
 
-        assertBadRequestWithPutNullBody(reviewThreadResolvedPath(exercise.getId(), thread.id()), "error.http.400", null);
+        assertBadRequestWithPutNullBody(reviewThreadResolvedPath(exercise.getId(), thread.id()), "error.http.400");
     }
 
     @Test
@@ -658,7 +680,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
                 HttpStatus.CREATED);
         CommentDTO comment = thread.comments().getFirst();
 
-        assertBadRequestWithPutNullBody(reviewCommentPath(exercise.getId(), comment.id()), "error.http.400", null);
+        assertBadRequestWithPutNullBody(reviewCommentPath(exercise.getId(), comment.id()), "error.http.400");
     }
 
     @Test
@@ -736,38 +758,29 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         }
     }
 
-    private void assertBadRequestWithPut(String path, Object body, String expectedMessage, String expectedParams) throws Exception {
+    private void assertBadRequestWithPut(String path, Object body, String expectedMessage) throws Exception {
         String jsonBody = objectMapper.writeValueAsString(body);
         var result = request.performMvcRequest(MockMvcRequestBuilders.put(new URI(path)).contentType(MediaType.APPLICATION_JSON).content(jsonBody))
                 .andExpect(status().isBadRequest()).andReturn();
         String content = result.getResponse().getContentAsString();
         var payload = objectMapper.readValue(content, java.util.Map.class);
         assertThat(payload.get("message")).isEqualTo(expectedMessage);
-        if (expectedParams != null) {
-            assertThat(payload.get("params")).isEqualTo(expectedParams);
-        }
     }
 
-    private void assertBadRequestWithNullBody(String path, String expectedMessage, String expectedParams) throws Exception {
+    private void assertBadRequestWithNullBody(String path, String expectedMessage) throws Exception {
         var result = request.performMvcRequest(MockMvcRequestBuilders.post(new URI(path)).contentType(MediaType.APPLICATION_JSON).content("null"))
                 .andExpect(status().isBadRequest()).andReturn();
         String content = result.getResponse().getContentAsString();
         var payload = objectMapper.readValue(content, java.util.Map.class);
         assertThat(payload.get("message")).isEqualTo(expectedMessage);
-        if (expectedParams != null) {
-            assertThat(payload.get("params")).isEqualTo(expectedParams);
-        }
     }
 
-    private void assertBadRequestWithPutNullBody(String path, String expectedMessage, String expectedParams) throws Exception {
+    private void assertBadRequestWithPutNullBody(String path, String expectedMessage) throws Exception {
         var result = request.performMvcRequest(MockMvcRequestBuilders.put(new URI(path)).contentType(MediaType.APPLICATION_JSON).content("null")).andExpect(status().isBadRequest())
                 .andReturn();
         String content = result.getResponse().getContentAsString();
         var payload = objectMapper.readValue(content, java.util.Map.class);
         assertThat(payload.get("message")).isEqualTo(expectedMessage);
-        if (expectedParams != null) {
-            assertThat(payload.get("params")).isEqualTo(expectedParams);
-        }
     }
 
     private CommentThreadDTO createThreadWithComment(TextExercise exercise, String text) {
@@ -793,7 +806,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         return new CommentThreadDTO(savedThread, List.of(new CommentDTO(savedComment)));
     }
 
-    private CommentThreadDTO createThreadWithConsistencyComment(TextExercise exercise, String text, boolean applied) {
+    private CommentThreadDTO createThreadWithConsistencyComment(TextExercise exercise, String text, String replacementCode) {
         var thread = new CommentThread();
         thread.setExercise(exercise);
         thread.setTargetType(CommentThreadLocationType.PROBLEM_STATEMENT);
@@ -810,7 +823,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         comment.setThread(savedThread);
         comment.setType(CommentType.CONSISTENCY_CHECK);
         comment.setContent(new ConsistencyIssueCommentContentDTO(Severity.HIGH, ConsistencyIssueCategory.IDENTIFIER_NAMING_INCONSISTENCY, text,
-                new InlineCodeChangeDTO(1, 1, "old", "new", applied)));
+                new InlineCodeChangeDTO(1, 1, "old", replacementCode, false)));
         comment.setInitialVersion(savedThread.getInitialVersion());
         var savedComment = commentRepository.save(comment);
 

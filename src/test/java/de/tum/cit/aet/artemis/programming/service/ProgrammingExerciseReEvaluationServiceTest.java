@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,7 +24,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
@@ -93,7 +97,8 @@ class ProgrammingExerciseReEvaluationServiceTest {
         }).when(mappingService).apply(any(), any(), any(), any());
 
         service = new ProgrammingExerciseReEvaluationService(mock(ProgrammingExerciseTestRepository.class), buildConfigRepository, submissionPolicyRepository, mappingService,
-                mutationGuard, creationUpdateService, exerciseService, Optional.empty(), Optional.of(slideApi), participationRepository, exerciseVersionService);
+                mutationGuard, creationUpdateService, exerciseService, Optional.empty(), Optional.of(slideApi), participationRepository, exerciseVersionService,
+                mock(ExerciseConfigurationService.class));
     }
 
     @Test
@@ -106,7 +111,7 @@ class ProgrammingExerciseReEvaluationServiceTest {
                 .isInstanceOf(BadRequestAlertException.class);
 
         verify(exerciseService, never()).reEvaluateExercise(any(), anyBoolean());
-        verify(creationUpdateService, never()).updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(creationUpdateService, never()).updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -120,24 +125,26 @@ class ProgrammingExerciseReEvaluationServiceTest {
         // the stored list is what the request is compared with, and applying the request replaces it
         verify(mappingService, never()).apply(any(), any(), any(), any());
         verify(exerciseService, never()).reEvaluateExercise(any(), anyBoolean());
-        verify(creationUpdateService, never()).updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(creationUpdateService, never()).updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void theChannelNameOfTheRequestIsRefusedBeforeAnythingIsReEvaluated() {
         // the update refuses the name only when it saves the channel, which is after the results have been written
-        doThrow(new BadRequestAlertException("bad name", "channel", "namePatternInvalid")).when(creationUpdateService).validateChannelNameOfUpdate(exercise);
+        var dto = mock(UpdateProgrammingExerciseDTO.class);
+        when(dto.channelName()).thenReturn("bad name");
+        doThrow(new BadRequestAlertException("bad name", "channel", "namePatternInvalid")).when(creationUpdateService).validateChannelNameOfUpdate(EXERCISE_ID, "bad name");
 
-        assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), new User()))
-                .isInstanceOf(BadRequestAlertException.class);
+        assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, dto, false, Set.of(), new User())).isInstanceOf(BadRequestAlertException.class);
 
         verify(exerciseService, never()).reEvaluateExercise(any(), anyBoolean());
-        verify(creationUpdateService, never()).updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(creationUpdateService, never()).updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void theUpdateIsValidatedBeforeTheResultsAreReEvaluated() {
         var dto = mock(UpdateProgrammingExerciseDTO.class);
+        when(dto.channelName()).thenReturn("exercise-name");
         doThrow(new BadRequestAlertException("stop here", "ProgrammingExercise", "stop")).when(exerciseService).reEvaluateExercise(any(), anyBoolean());
 
         assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, dto, false, Set.of(), new User())).isInstanceOf(BadRequestAlertException.class);
@@ -148,14 +155,14 @@ class ProgrammingExerciseReEvaluationServiceTest {
         // a re-evaluation does not require the stored references of the template and solution, which the ordinary update does
         order.verify(mappingService).validateUpdatedExercise(any(), any(), any(), any(), eq(false));
         order.verify(creationUpdateService).validateProblemStatementLength(MAPPED_STATEMENT);
-        order.verify(creationUpdateService).validateChannelNameOfUpdate(exercise);
+        order.verify(creationUpdateService).validateChannelNameOfUpdate(EXERCISE_ID, "exercise-name");
         order.verify(exerciseService).reEvaluateExercise(any(), anyBoolean());
     }
 
     @Test
     void theEffectsAndTheVersionOfTheUpdateComeBeforeTheStoredPolicyIsRead() {
         var user = new User();
-        when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
+        when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
         when(submissionPolicyRepository.findByProgrammingExerciseId(anyLong())).thenThrow(new IllegalStateException("the database is away"));
 
         assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))
@@ -169,5 +176,21 @@ class ProgrammingExerciseReEvaluationServiceTest {
         order.verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
         order.verify(exerciseVersionService).createExerciseVersion(exercise, user);
         order.verify(submissionPolicyRepository).findByProgrammingExerciseId(EXERCISE_ID);
+    }
+
+    @Test
+    void resultsThatCouldNotBeReEvaluatedAreReportedOnlyAfterTheUpdateIsFinished() {
+        var user = new User();
+        var failedResults = List.of(new Result());
+        when(exerciseService.reEvaluateExercise(any(), anyBoolean())).thenReturn(failedResults);
+        doThrow(new InternalServerErrorAlertException("incomplete", "exercise", "reEvaluationIncomplete")).when(exerciseService).throwIfReEvaluationIncomplete(failedResults,
+                exercise);
+        when(creationUpdateService.updateProgrammingExercise(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(exercise);
+
+        assertThatThrownBy(() -> service.reEvaluateAndUpdate(EXERCISE_ID, exercise, mock(UpdateProgrammingExerciseDTO.class), false, Set.of(), user))
+                .isInstanceOf(InternalServerErrorAlertException.class);
+
+        verify(slideApi).handleDueDateChange(ORIGINAL_DUE_DATE, exercise);
+        verify(exerciseVersionService).createExerciseVersion(exercise, user);
     }
 }

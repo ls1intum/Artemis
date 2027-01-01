@@ -7,7 +7,7 @@ import { PendingChangesGuard } from 'app/foundation/guard/pending-changes.guard'
 import { IS_AT_LEAST_INSTRUCTOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 
 export const quizManagementRoute: Routes = [
-    quizExerciseUpdateRoute('quiz-exercises/new', undefined, [PendingChangesGuard]),
+    quizExerciseUpdateRoute('quiz-exercises/new', { canDeactivate: [PendingChangesGuard] }),
     {
         path: 'quiz-exercises/:exerciseId',
         loadChildren: () => import('./quiz-management-detail.route').then((m) => m.quizManagementDetailRoute),
@@ -20,9 +20,10 @@ export const quizManagementRoute: Routes = [
             pageTitle: 'artemisApp.quizExercise.home.title',
         },
         canActivate: [UserRouteAccessService],
+        canDeactivate: [PendingChangesGuard],
     },
-    quizExerciseUpdateRoute('quiz-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
-    quizExerciseUpdateRoute('quiz-exercises/:exerciseId/import', 'artemisApp.quizExercise.home.importLabel', [PendingChangesGuard]),
+    quizExerciseUpdateRoute('quiz-exercises/:exerciseId/edit', { canDeactivate: [PendingChangesGuard] }),
+    quizExerciseUpdateRoute('quiz-exercises/:exerciseId/import', { pageTitle: 'artemisApp.quizExercise.home.importLabel', canDeactivate: [PendingChangesGuard] }),
     {
         path: 'quiz-exercises/:exerciseId/preview',
         loadComponent: () => import('app/quiz/overview/participation/quiz-participation.component').then((m) => m.QuizParticipationComponent),

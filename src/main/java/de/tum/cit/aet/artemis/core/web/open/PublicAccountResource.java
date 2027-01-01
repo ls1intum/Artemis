@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailService;
 
@@ -142,7 +143,7 @@ public class PublicAccountResource {
      */
     @FeatureUsage(UserFeature.REGISTRATION_PASSWORD)
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
-    @PostMapping("email-allowed")
+    @QueryMapping("email-allowed")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.EMAIL_ADDRESS_CHECK)
     public ResponseEntity<EmailAllowedDTO> checkEmailAllowed(@Valid @RequestBody EmailAllowedRequestDTO request) {
@@ -188,7 +189,7 @@ public class PublicAccountResource {
     }
 
     /**
-     * {@code GET /activate} : activate the registered user.
+     * {@code POST /activate} : activate the registered user.
      * <p>
      * The only way an activation key is ever redeemed, and gated behind the self-registration feature just like the mail that
      * carries the key. That is why an unactivated account is only ever meaningful for an internal account on an instance with
@@ -199,7 +200,7 @@ public class PublicAccountResource {
      * @throws BadRequestAlertException {@code 400 (Bad Request)} if the activation key is invalid or expired.
      */
     @FeatureUsage(UserFeature.REGISTRATION_PASSWORD)
-    @GetMapping("activate")
+    @PostMapping("activate")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
     public ResponseEntity<Void> activateAccount(@RequestParam("key") String key) {
@@ -267,14 +268,13 @@ public class PublicAccountResource {
             }
         }
 
-        user.setVisibleRegistrationNumber();
         UserDTO userDTO = getUserDTO(user, shouldPromptUserToSetupPasskey, isLoggedInWithPasskey, isPasskeySuperAdminApproved);
         log.debug("GET /account {} took {}ms", user.getLogin(), System.currentTimeMillis() - start);
         return ResponseEntity.ok(userDTO);
     }
 
     private UserDTO getUserDTO(User user, boolean shouldPromptUserToSetupPasskey, boolean isLoggedInWithPasskey, boolean isPasskeySuperAdminApproved) {
-        UserDTO userDTO = new UserDTO(user);
+        UserDTO userDTO = UserDTO.ofWithRegistrationNumber(user);
         var preference = userAiPreferenceService.findRecordedDecision(user.getId());
         userDTO.setSelectedLLMUsage(preference.decision());
         userDTO.setSelectedLLMUsageTimestamp(preference.recordedAt());

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyBoolean;
 import static org.mockito.Mockito.doNothing;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -715,6 +717,8 @@ class Lti13ServiceTest {
 
         result.addFeedback(feedback1);
         result.addFeedback(feedback2);
+        // a tutor can give points without a text
+        result.addFeedback(new Feedback().type(FeedbackType.MANUAL_UNREFERENCED).credits(1.0));
         // feedback that the learner cannot read in Artemis is not part of the comment
         result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Never shown").visibility(Visibility.NEVER));
         result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));
@@ -803,12 +807,10 @@ class Lti13ServiceTest {
         when(oidcIdToken.getEmail()).thenReturn("testuser@email.com");
 
         doReturn(Optional.of(ltiPlatformConfiguration)).when(ltiPlatformConfigurationRepository).findByRegistrationId(clientRegistrationId);
-        Optional<User> user = Optional.of(new User());
-        doReturn(user).when(userRepository).findOneWithAuthoritiesByLogin(any());
-        doNothing().when(ltiService).authenticateLtiUser(any(), any(), any(), any(), anyBoolean());
-        doNothing().when(ltiService).onSuccessfulLtiAuthentication(any(), any());
 
         lti13Service.startDeepLinking(oidcIdToken, clientRegistrationId);
+
+        verify(ltiService).authenticateLtiUser(eq("testuser@email.com"), any(), any(), any(), eq(true));
     }
 
     @Test
@@ -1083,9 +1085,10 @@ class Lti13ServiceTest {
 
         Course course = createOnlineCourse();
 
-        Exercise exercise = new ProgrammingExercise();
+        ProgrammingExercise exercise = new ProgrammingExercise();
         exercise.setMaxPoints(80d);
         exercise.setCourse(course);
+        when(programmingFeedbackSynthesizerService.loadFeedbackItems(result, exercise, false)).thenReturn(FeedbackItemDTO.ofStored(result));
 
         StudentParticipation participation = new StudentParticipation();
         participation.setExercise(exercise);

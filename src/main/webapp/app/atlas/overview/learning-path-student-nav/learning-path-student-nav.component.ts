@@ -1,7 +1,7 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { LearningPathNavigationObjectDTO } from 'app/atlas/shared/entities/learning-path.model';
+import { LearningPathNavigationObject } from 'app/openapi/model/learning-path-navigation-object';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
@@ -13,7 +13,7 @@ import { LearningPathNavOverviewComponent } from 'app/atlas/overview/learning-pa
 import { LearningPathNavigationService } from 'app/atlas/overview/learning-path-navigation.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 
 @Component({
@@ -62,8 +62,8 @@ export class LearningPathNavComponent {
         });
     }
 
-    async selectLearningObject(selectedLearningObject: LearningPathNavigationObjectDTO, isSuccessor: boolean): Promise<void> {
-        this.scienceService.logEvent(isSuccessor ? ScienceEventType.LEARNING_PATH__NAV_NEXT : ScienceEventType.LEARNING_PATH__NAV_PREV, this.learningPathId());
+    async selectLearningObject(selectedLearningObject: LearningPathNavigationObject, isSuccessor: boolean): Promise<void> {
+        this.scienceService.logEvent(isSuccessor ? ScienceEventType.LearningPathNavNext : ScienceEventType.LearningPathNavPrev, this.learningPathId());
 
         const loadingSpinner = isSuccessor ? this.isLoadingSuccessor : this.isLoadingPredecessor;
         loadingSpinner.set(true);

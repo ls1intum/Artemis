@@ -11,16 +11,12 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyRelation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
@@ -32,27 +28,18 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.UpdateCourseCompetencyRelationDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository.ExerciseLink;
 import de.tum.cit.aet.artemis.atlas.repository.StandardizedCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectImportService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
-import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
-import de.tum.cit.aet.artemis.core.dto.pageablesearch.CompetencyPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.RoundingUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
-import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
-import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
 /**
  * Service for managing competencies.
@@ -64,8 +51,6 @@ public class CourseCompetencyService {
 
     private static final String ENTITY_NAME = "courseCompetency";
 
-    protected final CompetencyProgressRepository competencyProgressRepository;
-
     protected final CourseCompetencyRepository courseCompetencyRepository;
 
     protected final CompetencyRelationRepository competencyRelationRepository;
@@ -76,11 +61,7 @@ public class CourseCompetencyService {
 
     protected final LearningPathService learningPathService;
 
-    protected final AuthorizationCheckService authCheckService;
-
     protected final StandardizedCompetencyRepository standardizedCompetencyRepository;
-
-    private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
 
     private final LearningObjectImportService learningObjectImportService;
 
@@ -88,58 +69,19 @@ public class CourseCompetencyService {
 
     private final CompetencyLectureUnitLinkRepository lectureUnitLinkRepository;
 
-    public CourseCompetencyService(CompetencyProgressRepository competencyProgressRepository, CourseCompetencyRepository courseCompetencyRepository,
-            CompetencyRelationRepository competencyRelationRepository, CompetencyProgressService competencyProgressService, ExerciseService exerciseService,
-            LearningPathService learningPathService, AuthorizationCheckService authCheckService, StandardizedCompetencyRepository standardizedCompetencyRepository,
-            Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, LearningObjectImportService learningObjectImportService, CourseRepository courseRepository,
+    public CourseCompetencyService(CourseCompetencyRepository courseCompetencyRepository, CompetencyRelationRepository competencyRelationRepository,
+            CompetencyProgressService competencyProgressService, ExerciseService exerciseService, LearningPathService learningPathService,
+            StandardizedCompetencyRepository standardizedCompetencyRepository, LearningObjectImportService learningObjectImportService, CourseRepository courseRepository,
             CompetencyLectureUnitLinkRepository lectureUnitLinkRepository) {
-        this.competencyProgressRepository = competencyProgressRepository;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.competencyRelationRepository = competencyRelationRepository;
         this.competencyProgressService = competencyProgressService;
         this.exerciseService = exerciseService;
         this.learningPathService = learningPathService;
-        this.authCheckService = authCheckService;
         this.standardizedCompetencyRepository = standardizedCompetencyRepository;
-        this.lectureUnitRepositoryApi = lectureUnitRepositoryApi;
         this.learningObjectImportService = learningObjectImportService;
         this.courseRepository = courseRepository;
         this.lectureUnitLinkRepository = lectureUnitLinkRepository;
-    }
-
-    /**
-     * Finds a competency by its id and fetches its lecture units, exercises and progress for the provided user. It also fetches the lecture unit progress for the same user.
-     * <p>
-     * As Spring Boot 3 doesn't support conditional JOIN FETCH statements, we have to retrieve the data manually.
-     *
-     * @param competencyId The id of the competency to find
-     * @param userId       The id of the user for which to fetch the progress
-     * @return The found competency
-     */
-    public CourseCompetency findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(Long competencyId, Long userId) {
-        CourseCompetency competency = courseCompetencyRepository.findByIdWithLectureUnitsAndExercisesElseThrow(competencyId);
-        return findProgressAndLectureUnitCompletionsForUser(competency, userId);
-    }
-
-    /**
-     * Finds competencies within a course and fetch progress for the provided user.
-     * <p>
-     * As Spring Boot 3 doesn't support conditional JOIN FETCH statements, we have to retrieve the data manually.
-     *
-     * @param courseId The id of the course for which to fetch the competencies
-     * @param userId   The id of the user for which to fetch the progress
-     * @param filter   Whether to filter out competencies that are not linked to any learning objects
-     * @return The found competency
-     */
-    public List<CourseCompetency> findCourseCompetenciesWithProgressForUserByCourseId(long courseId, long userId, boolean filter) {
-        List<CourseCompetency> competencies;
-        if (filter) {
-            competencies = courseCompetencyRepository.findByCourseIdAndLinkedToLearningObjectOrderById(courseId);
-        }
-        else {
-            competencies = courseCompetencyRepository.findByCourseIdOrderById(courseId);
-        }
-        return findProgressForCompetenciesAndUser(competencies, userId);
     }
 
     /**
@@ -162,52 +104,6 @@ public class CourseCompetencyService {
 
         relation.setType(updateCourseCompetencyRelationDTO.newRelationType());
         competencyRelationRepository.save(relation);
-    }
-
-    /**
-     * Search for all course competencies fitting a {@link CompetencyPageableSearchDTO search query}. The result is paged.
-     *
-     * @param search The search query defining the search terms and the size of the returned page
-     * @param user   The user for whom to fetch the competencies
-     * @return A wrapper object containing a list of all found competencies and the total number of pages
-     */
-    public SearchResultPageDTO<CourseCompetency> getOnPageWithSizeForImport(final CompetencyPageableSearchDTO search, final User user) {
-        final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.COMPETENCY);
-        final String title = StringUtils.isEmpty(search.getTitle()) ? null : search.getTitle();
-        final String description = StringUtils.isEmpty(search.getDescription()) ? null : search.getDescription();
-        final String courseTitle = StringUtils.isEmpty(search.getCourseTitle()) ? null : search.getCourseTitle();
-        final String semester = StringUtils.isEmpty(search.getSemester()) ? null : search.getSemester();
-
-        final Page<CourseCompetency> competencyPage;
-        competencyPage = courseCompetencyRepository.findForImportAndUserHasAccessToCourse(title, description, courseTitle, semester, user.getId(),
-                authCheckService.isCurrentUserAdminAccessEnabled(), pageable);
-        return new SearchResultPageDTO<>(competencyPage.getContent(), competencyPage.getTotalPages());
-    }
-
-    /**
-     * Filters out all learning objects that the user should not see because they are not yet released
-     *
-     * @param competency  The competency to filter the learning objects for
-     * @param currentUser The user for whom to filter the learning objects
-     */
-    public void filterOutLearningObjectsThatUserShouldNotSee(CourseCompetency competency, User currentUser) {
-        competency.setLectureUnitLinks(competency.getLectureUnitLinks().stream()
-                .filter(lectureUnitLink -> authCheckService.isAllowedToSeeLectureUnit(lectureUnitLink.getLectureUnit(), currentUser))
-                .peek(lectureUnitLink -> lectureUnitLink.getLectureUnit().setCompleted(lectureUnitLink.getLectureUnit().isCompletedFor(currentUser))).collect(Collectors.toSet()));
-
-        Set<Exercise> exercises = competency.getExerciseLinks().stream().map(CompetencyExerciseLink::getExercise).collect(Collectors.toSet());
-        Set<Long> exerciseIdsUserIsAllowedToSee = exerciseService.filterOutExercisesThatUserShouldNotSee(exercises, currentUser).stream().map(Exercise::getId)
-                .collect(Collectors.toSet());
-        Set<Exercise> exercisesWithAllInformationNeeded = exerciseService.loadExercisesWithInformationForDashboard(exerciseIdsUserIsAllowedToSee, currentUser);
-
-        Set<CompetencyExerciseLink> exerciseLinksWithAllInformation = competency.getExerciseLinks().stream()
-                .filter(exerciseLink -> exerciseIdsUserIsAllowedToSee.contains(exerciseLink.getExercise().getId())).peek(exerciseLink -> {
-                    Optional<Exercise> exerciseWithAllInformationNeeded = exercisesWithAllInformationNeeded.stream()
-                            .filter(exercise -> exercise.getId().equals(exerciseLink.getExercise().getId())).findFirst();
-                    exerciseWithAllInformationNeeded.ifPresent(exerciseLink::setExercise);
-                }).collect(Collectors.toSet());
-
-        competency.setExerciseLinks(exerciseLinksWithAllInformation);
     }
 
     /**
@@ -367,57 +263,6 @@ public class CourseCompetencyService {
     }
 
     /**
-     * Find the competency progress and lecture unit completions for a course competency and user.
-     *
-     * @param competency The competency to find the lecture unit completions
-     * @param userId     The id of the user for which to fetch the progress
-     * @param <C>        the type of the CourseCompetency
-     * @return The found competency
-     */
-    public <C extends CourseCompetency> C findProgressAndLectureUnitCompletionsForUser(C competency, Long userId) {
-        competencyProgressRepository.findByCompetencyIdAndUserId(competency.getId(), userId).ifPresent(progress -> competency.setUserProgress(Set.of(progress)));
-        Set<LectureUnit> lectureUnits = competency.getLectureUnitLinks().stream().map(CompetencyLectureUnitLink::getLectureUnit).collect(Collectors.toSet());
-        // collect to map lecture unit id -> this
-        LectureUnitRepositoryApi api = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
-        var completions = api.findByLectureUnitsAndUserId(lectureUnits, userId).stream()
-                .collect(Collectors.toMap(completion -> completion.getLectureUnit().getId(), completion -> completion));
-        lectureUnits.forEach(lectureUnit -> {
-            if (completions.containsKey(lectureUnit.getId())) {
-                lectureUnit.setCompletedUsers(Set.of(completions.get(lectureUnit.getId())));
-            }
-            else {
-                lectureUnit.setCompletedUsers(Set.of());
-            }
-        });
-
-        return competency;
-    }
-
-    /**
-     * Find the progress for a list of competencies and a user.
-     *
-     * @param competencies The competencies to find the progress
-     * @param userId       The id of the user for which to fetch the progress
-     * @param <C>          the type of the CourseCompetency
-     * @return The found competency
-     */
-    public <C extends CourseCompetency> List<C> findProgressForCompetenciesAndUser(List<C> competencies, Long userId) {
-        var progress = competencyProgressRepository.findByCompetenciesAndUser(competencies, userId).stream()
-                .collect(Collectors.toMap(completion -> completion.getCompetency().getId(), completion -> completion));
-
-        competencies.forEach(competency -> {
-            if (progress.containsKey(competency.getId())) {
-                competency.setUserProgress(Set.of(progress.get(competency.getId())));
-            }
-            else {
-                competency.setUserProgress(Set.of());
-            }
-        });
-
-        return competencies;
-    }
-
-    /**
      * Gets the course progress for all competencies of a course.
      *
      * @param course the course entity
@@ -475,21 +320,21 @@ public class CourseCompetencyService {
      * Get the competency contributions for a user in an exercise.
      *
      * @param exerciseId The id of the exercise
-     * @param userId     The id of the user
+     * @param login      The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, long userId) {
-        return courseCompetencyRepository.findExerciseContributions(exerciseId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForExercise(long exerciseId, String login) {
+        return courseCompetencyRepository.findExerciseContributions(exerciseId, login);
     }
 
     /**
      * Get the competency contributions for a user in a lecture unit.
      *
      * @param lectureUnitId The id of the lecture unit
-     * @param userId        The id of the user
+     * @param login         The login of the user
      * @return The list of competency contributions
      */
-    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, long userId) {
-        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, userId);
+    public List<CompetencyContributionDTO> getCompetencyContributionsForLectureUnit(long lectureUnitId, String login) {
+        return courseCompetencyRepository.findLectureUnitContributions(lectureUnitId, login);
     }
 }

@@ -15,7 +15,6 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -37,7 +36,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
@@ -47,13 +46,13 @@ import de.tum.cit.aet.artemis.assessment.dto.AssessmentLockLostDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentService;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentUpdate;
 import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintResponseTestRepository;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -81,6 +80,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.dto.ComplaintResponseRequestDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingAssessmentDTO;
 import de.tum.cit.aet.artemis.modeling.dto.ModelingAssessmentUpdateDTO;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingSubmissionResponseDTO;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
@@ -99,7 +99,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     private ParticipationService participationService;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private AssessmentService assessmentService;
@@ -117,7 +117,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     private ComplaintResponseTestRepository complaintResponseRepository;
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private FeedbackRepository feedbackRepository;
@@ -296,8 +296,8 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testSaveExampleAssessmentAsTutor_forbidden() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
-                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
+        ExampleParticipation storedExampleSubmission = participationUtilService
+                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment", toFeedbackDTOs(feedbackList), ResultDTO.class,
                 HttpStatus.FORBIDDEN);
@@ -306,15 +306,15 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExampleAssessmentAsTutor() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
-                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
+        ExampleParticipation storedExampleSubmission = participationUtilService
+                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         queryInterceptor.startQueryCount();
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
-        assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
-        assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
+        assertThat(storedResult.id()).isNotNull();
+        assertThat(exampleParticipationRepository.findById(storedExampleSubmission.getId())).isPresent();
         // the tutor reads the example assessment
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
         var result = request.get(
@@ -337,7 +337,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void exampleAssessmentValidatesGradingInstructionOwnership(String instructionSource) throws Exception {
         boolean ownInstruction = instructionSource.equals("own");
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         var criteria = gradingCriterionRepository.saveAll(exerciseUtilService.addGradingInstructionsToExercise(ownInstruction ? classExercise : activityExercise));
         var instruction = criteria.stream().flatMap(criterion -> criterion.getStructuredGradingInstructions().stream()).filter(item -> item.getUsageCount() == 1).findFirst()
                 .orElseThrow();
@@ -356,7 +356,6 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
                 toFeedbackDTOs(List.of(feedback, repeatedFeedback)), ResultDTO.class, ownInstruction ? HttpStatus.OK : HttpStatus.BAD_REQUEST);
 
         if (ownInstruction) {
-            assertThat(result.exampleResult()).isTrue();
             assertThat(result.score()).isEqualTo(100.0 / classExercise.getMaxPoints());
             assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(result.id()).getFeedbacks()).hasSize(2)
                     .allSatisfy(item -> assertThat(item.getGradingInstruction().getId()).isEqualTo(instruction.getId()));
@@ -391,13 +390,13 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExampleAssessmentAsTutorNoTutorial() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
-                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, false));
+        ExampleParticipation storedExampleSubmission = participationUtilService
+                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, false));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
-        assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
-        assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
+        assertThat(storedResult.id()).isNotNull();
+        assertThat(exampleParticipationRepository.findById(storedExampleSubmission.getId())).isPresent();
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
         request.get("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-assessment",
                 HttpStatus.OK, ResultDTO.class);
@@ -406,13 +405,13 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExampleAssessmentAsInstructor() throws Exception {
-        ExampleSubmission storedExampleSubmission = participationUtilService
-                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true, true));
+        ExampleParticipation storedExampleSubmission = participationUtilService
+                .addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise, true));
         List<Feedback> feedbackList = participationUtilService.loadAssessmentFomResources("test-data/model-assessment/assessment.54727.json");
         ResultDTO storedResult = request.putWithResponseBody("/api/modeling/modeling-submissions/" + storedExampleSubmission.getId() + "/example-assessment",
                 toFeedbackDTOs(feedbackList), ResultDTO.class, HttpStatus.OK);
-        assertThat(storedResult.exampleResult()).as("stored result is flagged as example result").isTrue();
-        assertThat(exampleSubmissionRepository.findById(storedExampleSubmission.getId())).isPresent();
+        assertThat(storedResult.id()).isNotNull();
+        assertThat(exampleParticipationRepository.findById(storedExampleSubmission.getId())).isPresent();
         request.get("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submissions/" + storedExampleSubmission.getSubmission().getId() + "/example-assessment",
                 HttpStatus.OK, ResultDTO.class);
     }
@@ -981,46 +980,44 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
 
         // request to manually assess latest submission (correction round: 0)
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "0");
         queryInterceptor.startQueryCount();
-        ModelingSubmission submissionWithoutFirstAssessment = request.get("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment", HttpStatus.OK,
-                ModelingSubmission.class, params);
+        ModelingSubmissionResponseDTO submissionWithoutFirstAssessment = request.postWithoutBody(
+                "/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment/lock", HttpStatus.OK, ModelingSubmissionResponseDTO.class, params);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
                 .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that no new submission was created
-        assertThat(submissionWithoutFirstAssessment).isEqualTo(submission);
+        assertThat(submissionWithoutFirstAssessment.id()).isEqualTo(submission.getId());
         // verify that the lock has been set
-        assertThat(submissionWithoutFirstAssessment.getLatestResult()).isNotNull();
-        assertThat(submissionWithoutFirstAssessment.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
-        assertThat(submissionWithoutFirstAssessment.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.MANUAL);
+        ResultDTO firstLockedResult = resultsInCreationOrder(submissionWithoutFirstAssessment).getLast();
+        assertThat(firstLockedResult.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
+        assertThat(firstLockedResult.assessmentType()).isEqualTo(AssessmentType.MANUAL);
 
         // make sure that new result correctly appears inside the continue box
         LinkedMultiValueMap<String, String> paramsGetAssessedCR1Tutor1 = new LinkedMultiValueMap<>();
         paramsGetAssessedCR1Tutor1.add("correction-round", "0");
         var assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK,
-                ModelingSubmission.class, paramsGetAssessedCR1Tutor1);
+                ModelingSubmissionResponseDTO.class, paramsGetAssessedCR1Tutor1);
 
         assertThat(assessedSubmissionList).hasSize(1);
-        assertThat(assessedSubmissionList.getFirst().getId()).isEqualTo(submissionWithoutFirstAssessment.getId());
-        assertThat(assessedSubmissionList.getFirst().getResultForCorrectionRound(0)).isEqualTo(submissionWithoutFirstAssessment.getLatestResult());
+        assertThat(assessedSubmissionList.getFirst().id()).isEqualTo(submissionWithoutFirstAssessment.id());
+        assertThat(resultOfCorrectionRound(assessedSubmissionList.getFirst(), 0)).map(ResultDTO::id).contains(firstLockedResult.id());
 
         // assess submission and submit
         List<Feedback> feedbacks = ParticipationFactory.generateFeedback().stream().peek(feedback -> feedback.setDetailText("Good work here")).toList();
         params = new LinkedMultiValueMap<>();
         params.add("submit", "true");
         ModelingAssessmentDTO body = new ModelingAssessmentDTO(toFeedbackDTOs(feedbacks), "text");
-        final var firstSubmittedManualResult = request.putWithResponseBodyAndParams(
-                API_MODELING_SUBMISSIONS + submissionWithoutFirstAssessment.getId() + "/results/" + submissionWithoutFirstAssessment.getFirstResult().getId() + "/assessment", body,
-                ResultDTO.class, HttpStatus.OK, params);
+        final var firstSubmittedManualResult = request.putWithResponseBodyAndParams(API_MODELING_SUBMISSIONS + submissionWithoutFirstAssessment.id() + "/results/"
+                + resultsInCreationOrder(submissionWithoutFirstAssessment).getFirst().id() + "/assessment", body, ResultDTO.class, HttpStatus.OK, params);
 
         // make sure that new result correctly appears after the assessment for first correction round
-        assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK, ModelingSubmission.class,
-                paramsGetAssessedCR1Tutor1);
+        assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK,
+                ModelingSubmissionResponseDTO.class, paramsGetAssessedCR1Tutor1);
 
         assertThat(assessedSubmissionList).hasSize(1);
-        assertThat(assessedSubmissionList.getFirst().getId()).isEqualTo(submissionWithoutFirstAssessment.getId());
-        assertThat(assessedSubmissionList.getFirst().getResultForCorrectionRound(0)).isNotNull();
+        assertThat(assessedSubmissionList.getFirst().id()).isEqualTo(submissionWithoutFirstAssessment.id());
+        assertThat(resultOfCorrectionRound(assessedSubmissionList.getFirst(), 0)).isPresent();
         assertThat(firstSubmittedManualResult.assessor().login()).isEqualTo(TEST_PREFIX + "tutor1");
 
         // verify that the result contains the relationship
@@ -1033,7 +1030,7 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         var fetchedParticipation = databaseRelationshipStateOfResultsOverParticipation.get();
 
         assertThat(fetchedParticipation.getSubmissions()).hasSize(1);
-        assertThat(fetchedParticipation.findLatestSubmission()).contains(submissionWithoutFirstAssessment);
+        assertThat(fetchedParticipation.findLatestSubmission()).map(Submission::getId).contains(submissionWithoutFirstAssessment.id());
         assertThat(fetchedParticipation.findLatestResult().getId()).isEqualTo(firstSubmittedManualResult.id());
 
         var databaseRelationshipStateOfResultsOverSubmission = studentParticipationRepository
@@ -1052,18 +1049,17 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
 
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
-        paramsSecondCorrection.add("lock", "true");
         paramsSecondCorrection.add("correction-round", "1");
 
-        final var submissionWithoutSecondAssessment = request.get("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment", HttpStatus.OK,
-                ModelingSubmission.class, paramsSecondCorrection);
+        final var submissionWithoutSecondAssessment = request.postWithoutBody("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment/lock",
+                HttpStatus.OK, ModelingSubmissionResponseDTO.class, paramsSecondCorrection);
 
         // verify that the submission is not new
-        assertThat(submissionWithoutSecondAssessment).isEqualTo(submission);
+        assertThat(submissionWithoutSecondAssessment.id()).isEqualTo(submission.getId());
         // verify that the lock has been set
-        assertThat(submissionWithoutSecondAssessment.getLatestResult()).isNotNull();
-        assertThat(submissionWithoutSecondAssessment.getLatestResult().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor2");
-        assertThat(submissionWithoutSecondAssessment.getLatestResult().getAssessmentType()).isEqualTo(AssessmentType.MANUAL);
+        ResultDTO secondLockedResult = resultsInCreationOrder(submissionWithoutSecondAssessment).getLast();
+        assertThat(secondLockedResult.assessor().login()).isEqualTo(TEST_PREFIX + "tutor2");
+        assertThat(secondLockedResult.assessmentType()).isEqualTo(AssessmentType.MANUAL);
 
         // verify that the relationship between student participation,
         databaseRelationshipStateOfResultsOverParticipation = studentParticipationRepository.findWithEagerSubmissionsAndResultsAssessorsById(studentParticipation.getId());
@@ -1071,9 +1067,9 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         fetchedParticipation = databaseRelationshipStateOfResultsOverParticipation.get();
 
         assertThat(fetchedParticipation.getSubmissions()).hasSize(1);
-        assertThat(fetchedParticipation.findLatestSubmission()).contains(submissionWithoutSecondAssessment);
+        assertThat(fetchedParticipation.findLatestSubmission()).map(Submission::getId).contains(submissionWithoutSecondAssessment.id());
         assertThat(participationUtilService.getResultsForParticipation(fetchedParticipation).stream().filter(result -> result.getCompletionDate() == null).findFirst())
-                .contains(submissionWithoutSecondAssessment.getLatestResult());
+                .map(Result::getId).contains(secondLockedResult.id());
 
         databaseRelationshipStateOfResultsOverSubmission = studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(exercise.getId());
         assertThat(databaseRelationshipStateOfResultsOverSubmission).extracting(StudentParticipation::getId).containsExactlyInAnyOrder(assessedParticipationId,
@@ -1083,32 +1079,32 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
         assertThat(fetchedParticipation.getSubmissions()).hasSize(1);
         assertThat(fetchedParticipation.findLatestSubmission()).isPresent();
         assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getResults()).hasSize(2);
-        assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getLatestResult()).isEqualTo(submissionWithoutSecondAssessment.getLatestResult());
+        assertThat(fetchedParticipation.findLatestSubmission().orElseThrow().getLatestResult().getId()).isEqualTo(secondLockedResult.id());
 
         // assess submission and submit
         feedbacks = ParticipationFactory.generateFeedback().stream().peek(feedback -> feedback.setDetailText("Good work here")).toList();
         params = new LinkedMultiValueMap<>();
         params.add("submit", "true");
         body = new ModelingAssessmentDTO(toFeedbackDTOs(feedbacks), "text");
-        final var secondSubmittedManualResult = request.putWithResponseBodyAndParams(API_MODELING_SUBMISSIONS + submissionWithoutFirstAssessment.getId() + "/results/"
-                + resultsInCreationOrder(submissionWithoutSecondAssessment).get(1).getId() + "/assessment", body, ResultDTO.class, HttpStatus.OK, params);
+        final var secondSubmittedManualResult = request.putWithResponseBodyAndParams(API_MODELING_SUBMISSIONS + submissionWithoutFirstAssessment.id() + "/results/"
+                + resultsInCreationOrder(submissionWithoutSecondAssessment).get(1).id() + "/assessment", body, ResultDTO.class, HttpStatus.OK, params);
         assertThat(secondSubmittedManualResult).isNotNull();
 
         // make sure that new result correctly appears after the assessment for second correction round
         LinkedMultiValueMap<String, String> paramsGetAssessedCR2 = new LinkedMultiValueMap<>();
         paramsGetAssessedCR2.add("correction-round", "1");
-        assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK, ModelingSubmission.class,
-                paramsGetAssessedCR2);
+        assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK,
+                ModelingSubmissionResponseDTO.class, paramsGetAssessedCR2);
 
         assertThat(assessedSubmissionList).hasSize(1);
-        assertThat(assessedSubmissionList.getFirst().getId()).isEqualTo(submissionWithoutSecondAssessment.getId());
-        assertThat(assessedSubmissionList.getFirst().getResultForCorrectionRound(1).getId()).isEqualTo(secondSubmittedManualResult.id());
+        assertThat(assessedSubmissionList.getFirst().id()).isEqualTo(submissionWithoutSecondAssessment.id());
+        assertThat(resultOfCorrectionRound(assessedSubmissionList.getFirst(), 1)).map(ResultDTO::id).contains(secondSubmittedManualResult.id());
 
         // make sure that they do not appear for the first correction round as the tutor only assessed the second correction round
         LinkedMultiValueMap<String, String> paramsGetAssessedCR1 = new LinkedMultiValueMap<>();
         paramsGetAssessedCR1.add("correction-round", "0");
-        assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK, ModelingSubmission.class,
-                paramsGetAssessedCR1);
+        assessedSubmissionList = request.getList("/api/modeling/exercises/" + exercise.getId() + "/modeling-submissions/assessed-by-me", HttpStatus.OK,
+                ModelingSubmissionResponseDTO.class, paramsGetAssessedCR1);
 
         assertThat(assessedSubmissionList).isEmpty();
 
@@ -1431,8 +1427,12 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
      * The results of a submission in the order they were created. The submission's results are an unordered set, so a
      * test that cares about the order of creation has to say so; ids ascend with creation.
      */
-    private static List<Result> resultsInCreationOrder(Submission submission) {
-        return submission.getResults().stream().filter(Objects::nonNull).sorted(Comparator.comparing(Result::getId)).toList();
+    private static List<ResultDTO> resultsInCreationOrder(ModelingSubmissionResponseDTO submission) {
+        return submission.results().stream().sorted(Comparator.comparing(ResultDTO::id)).toList();
+    }
+
+    private static Optional<ResultDTO> resultOfCorrectionRound(ModelingSubmissionResponseDTO submission, int correctionRound) {
+        return submission.results().stream().filter(result -> result.correctionRound() == correctionRound).findFirst();
     }
 
     @Test

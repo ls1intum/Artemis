@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyValidationService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyWithTailRelation;
+import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyReadService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -51,7 +52,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -84,11 +84,13 @@ public class CompetencyResource {
 
     private final CourseCompetencyService courseCompetencyService;
 
+    private final CourseCompetencyReadService courseCompetencyReadService;
+
     private final CompetencyValidationService competencyValidator;
 
     public CompetencyResource(CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService, UserRepository userRepository,
             CompetencyRepository competencyRepository, CompetencyService competencyService, CourseCompetencyRepository courseCompetencyRepository,
-            CourseCompetencyService courseCompetencyService, CompetencyValidationService competencyValidator) {
+            CourseCompetencyService courseCompetencyService, CourseCompetencyReadService courseCompetencyReadService, CompetencyValidationService competencyValidator) {
         this.courseRepository = courseRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.userRepository = userRepository;
@@ -96,6 +98,7 @@ public class CompetencyResource {
         this.competencyService = competencyService;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseCompetencyService = courseCompetencyService;
+        this.courseCompetencyReadService = courseCompetencyReadService;
         this.competencyValidator = competencyValidator;
     }
 
@@ -115,8 +118,7 @@ public class CompetencyResource {
     public ResponseEntity<List<CourseCompetencyResponseDTO>> getCompetenciesWithProgress(@PathVariable long courseId) {
         log.debug("REST request to get competencies for course with id: {}", courseId);
         User user = userRepository.getUserWithAuthorities();
-        final var competencies = competencyService.findCompetenciesWithProgressForUserByCourseId(courseId, user.getId());
-        return ResponseEntity.ok(competencies.stream().map(CourseCompetencyResponseDTO::of).toList());
+        return ResponseEntity.ok(courseCompetencyReadService.findWithProgress(courseId, Competency.class, user.getId()));
     }
 
     /**
@@ -134,14 +136,12 @@ public class CompetencyResource {
     @Operation(summary = "Get one competency", description = "Returns a competency with the exercises and lecture units linked to it, as far as the caller may see them.")
     public ResponseEntity<CourseCompetencyResponseDTO> getCompetency(@PathVariable long competencyId, @PathVariable long courseId) {
         log.info("REST request to get Competency : {}", competencyId);
-        var currentUser = userRepository.getUserWithAuthorities();
-        var course = courseRepository.findByIdElseThrow(courseId);
-        var competency = competencyService.findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(competencyId, currentUser.getId());
-        checkCourseForCompetency(course, competency);
+        var currentUser = userRepository.getUserWithCourseRolesAndAuthorities();
+        var competency = competencyRepository.getArbitraryValueElseThrow(courseCompetencyReadService.findOverviewWithProgress(competencyId, Competency.class, currentUser.getId()),
+                Long.toString(competencyId));
+        checkCourseForCompetency(courseId, competency.courseId());
 
-        courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
-
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(competency));
+        return ResponseEntity.ok(courseCompetencyReadService.addVisibleLearningObjects(competency, currentUser));
     }
 
     /**
@@ -177,6 +177,7 @@ public class CompetencyResource {
     @FeatureUsage(UserFeature.HYPERION_CHECKLIST)
     @PostMapping("courses/{courseId}/competencies/generated-from-hyperion-checklist")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The competency was created.")
     public ResponseEntity<CourseCompetencyResponseDTO> createCompetencyGeneratedFromHyperionChecklist(@PathVariable long courseId,
             @Valid @RequestBody CourseCompetencyRequestDTO competencyRequest) throws URISyntaxException {
         return createCompetency(courseId, competencyRequest, true);
@@ -226,6 +227,7 @@ public class CompetencyResource {
     @FeatureUsage(UserFeature.AI_COMPETENCY_GENERATION)
     @PostMapping("courses/{courseId}/competencies/bulk/generated-from-description")
     @EnforceAtLeastEditorInCourse
+    @ApiResponse(responseCode = "201", description = "The competencies were created.")
     public ResponseEntity<List<CourseCompetencyResponseDTO>> createCompetenciesGeneratedFromDescription(@PathVariable Long courseId,
             @Valid @RequestBody List<@NotNull @Valid CourseCompetencyRequestDTO> competencies) throws URISyntaxException {
         return createCompetencies(courseId, competencies, true);
@@ -267,6 +269,10 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import one competency", description = """
+            Copies a competency from another course into this one. competencyIds must hold exactly one id. The caller must be \
+            at least an editor in the course it comes from. sourceCourseId is not used.""")
+    @ApiResponse(responseCode = "201", description = "The competency was imported.")
     public ResponseEntity<CourseCompetencyResponseDTO> importCompetency(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to import a competency: {}", importOptions.competencyIds());
@@ -301,6 +307,11 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import/bulk")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import several competencies", description = """
+            Copies the given competencies from other courses into this one. competencyIds must hold at least one id. Ids that no \
+            longer exist are skipped. The caller must be at least an editor in every course they come from. sourceCourseId is \
+            not used.""")
+    @ApiResponse(responseCode = "201", description = "The competencies were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importCompetencies(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to import competencies: {}", importOptions.competencyIds());
@@ -339,6 +350,10 @@ public class CompetencyResource {
      */
     @PostMapping("courses/{courseId}/competencies/import-all")
     @EnforceAtLeastEditorInCourse
+    @Operation(summary = "Import all competencies of a course", description = """
+            Copies all competencies of another course into this one. sourceCourseId is required and must not be this course. \
+            The caller must be at least an editor in the source course. competencyIds is not used.""")
+    @ApiResponse(responseCode = "201", description = "The competencies were imported.")
     public ResponseEntity<Set<CompetencyWithTailRelationDTO>> importAllCompetenciesFromCourse(@PathVariable long courseId, @RequestBody CompetencyImportOptionsDTO importOptions)
             throws URISyntaxException {
         log.info("REST request to all competencies from course {} into course {}", importOptions.sourceCourseId(), courseId);
@@ -400,7 +415,7 @@ public class CompetencyResource {
 
         var course = courseRepository.findByIdElseThrow(courseId);
         var existingCompetency = competencyRepository.findByIdWithLectureUnitsElseThrow(competency.getId());
-        checkCourseForCompetency(course, existingCompetency);
+        checkCourseForCompetency(course.getId(), existingCompetency);
 
         var persistedCompetency = competencyService.updateCourseCompetency(existingCompetency, competency);
 
@@ -421,7 +436,7 @@ public class CompetencyResource {
 
         var course = courseRepository.findByIdElseThrow(courseId);
         var competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(competencyId);
-        checkCourseForCompetency(course, competency);
+        checkCourseForCompetency(course.getId(), competency);
 
         courseCompetencyService.deleteCourseCompetency(competency, course);
 
@@ -431,14 +446,18 @@ public class CompetencyResource {
     /**
      * Checks if the competency matches the course.
      *
-     * @param course     The course for which to check the authorization role for
+     * @param courseId   The course the competency must belong to
      * @param competency The competency to be accessed by the user
      */
-    private void checkCourseForCompetency(@NonNull Course course, @NonNull CourseCompetency competency) {
+    private void checkCourseForCompetency(long courseId, @NonNull CourseCompetency competency) {
         if (competency.getCourse() == null) {
             throw new BadRequestAlertException("A competency must belong to a course", ENTITY_NAME, "competencyNoCourse");
         }
-        if (!competency.getCourse().getId().equals(course.getId())) {
+        checkCourseForCompetency(courseId, competency.getCourse().getId());
+    }
+
+    private void checkCourseForCompetency(long courseId, long courseIdOfCompetency) {
+        if (courseIdOfCompetency != courseId) {
             throw new BadRequestAlertException("The competency does not belong to the correct course", ENTITY_NAME, "competencyWrongCourse");
         }
     }

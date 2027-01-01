@@ -8,11 +8,14 @@ import { TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumae
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
+import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { PolicyFileProblem } from 'app/openapi/model/policy-file-problem';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxCardStatus } from 'app/sandbox/shared/entities/sandbox-card-state.model';
+import { AccountService } from 'app/core/auth/account.service';
+import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 const VERSIONS: SandboxFrameworkVersions = {
@@ -318,7 +321,6 @@ describe('SandboxConfigurationCardComponent', () => {
 
         comp.onActivate();
         expect(api.activate).not.toHaveBeenCalled();
-        expect(comp.isToggleOn()).toBe(true);
         expect(request().key).toBe('sandboxActivateConfirmation');
         expect(request().header).toBe('artemisApp.sandbox.activateConfirmation.header');
         expect(request().message).toBe('artemisApp.sandbox.activateConfirmation.message');
@@ -330,17 +332,16 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
     });
 
-    it('cancelling the activation confirmation sends no request and turns the switch back off', () => {
+    it('cancelling the activation confirmation sends no request and leaves the sandbox off', () => {
         initEdit(inactiveConfig());
         const request = captureConfirmation();
 
         comp.onActivate();
-        expect(comp.isToggleOn()).toBe(true);
         request().reject!();
 
         expect(api.activate).not.toHaveBeenCalled();
         expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
-        expect(comp.isToggleOn()).toBe(false);
+        expect(comp.repositoryActive()).toBe(false);
     });
 
     it('closes an open activation confirmation and never activates the next exercise when the card is reused for another one', () => {
@@ -353,7 +354,7 @@ describe('SandboxConfigurationCardComponent', () => {
         fixture.detectChanges();
 
         expect(close).toHaveBeenCalledExactlyOnceWith('sandboxActivateConfirmation');
-        expect(comp.isToggleOn()).toBe(false);
+        expect(comp.repositoryActive()).toBe(false);
         request().accept();
         expect(api.activate).not.toHaveBeenCalled();
         expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
@@ -376,7 +377,7 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(confirmationService().request('sandboxActivateConfirmation')).toBeUndefined();
         expect(api.getConfiguration).toHaveBeenCalledTimes(2);
         expect(api.getConfiguration).toHaveBeenLastCalledWith(42);
-        expect(comp.isToggleOn()).toBe(false);
+        expect(comp.repositoryActive()).toBe(false);
         request.accept();
         expect(api.activate).not.toHaveBeenCalled();
         expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
@@ -399,7 +400,7 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(confirmationService().request('sandboxDeactivateConfirmation')).toBeUndefined();
         expect(api.getConfiguration).toHaveBeenCalledTimes(2);
         expect(api.getConfiguration).toHaveBeenLastCalledWith(42);
-        expect(comp.isToggleOn()).toBe(true);
+        expect(comp.repositoryActive()).toBe(true);
         request.accept();
         expect(api.deactivate).not.toHaveBeenCalled();
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
@@ -431,7 +432,6 @@ describe('SandboxConfigurationCardComponent', () => {
 
         comp.onDeactivate();
         expect(api.deactivate).not.toHaveBeenCalled();
-        expect(comp.isToggleOn()).toBe(false);
 
         request().accept();
         expect(comp.status()).toBe(SandboxCardStatus.DELETING);
@@ -454,17 +454,16 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(request().message).toBe('artemisApp.sandbox.deactivateConfirmation.message');
     });
 
-    it('cancelling the deactivation confirmation sends no request and turns the switch back on', () => {
+    it('cancelling the deactivation confirmation sends no request and leaves the sandbox on', () => {
         initEdit(configuredConfig());
         const request = captureConfirmation();
 
         comp.onDeactivate();
-        expect(comp.isToggleOn()).toBe(false);
         request().reject!();
 
         expect(api.deactivate).not.toHaveBeenCalled();
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
-        expect(comp.isToggleOn()).toBe(true);
+        expect(comp.repositoryActive()).toBe(true);
     });
 
     it('drops to ERROR on activation failure, then retry re-runs it to CONFIGURED', () => {
@@ -554,7 +553,7 @@ describe('SandboxConfigurationCardComponent', () => {
         fixture.detectChanges();
 
         expect(close).toHaveBeenCalledOnce();
-        expect(comp.isToggleOn()).toBe(true);
+        expect(comp.repositoryActive()).toBe(true);
         request().accept();
         expect(api.deactivate).not.toHaveBeenCalled();
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
@@ -636,41 +635,41 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
     });
 
-    it('on ERROR keeps the toggle off after a failed activation', () => {
+    it('on ERROR keeps the sandbox off after a failed activation', () => {
         initEdit(inactiveConfig());
         api.activate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
         activateConfirmed();
         expect(comp.status()).toBe(SandboxCardStatus.ERROR);
-        expect(comp.isToggleOn()).toBe(false);
+        expect(comp.repositoryActive()).toBe(false);
     });
 
-    it('on ERROR keeps the toggle on after a failed deactivation', () => {
+    it('on ERROR keeps the sandbox on after a failed deactivation', () => {
         initEdit(configuredConfig());
         api.deactivate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
         deactivateConfirmed();
         expect(comp.status()).toBe(SandboxCardStatus.ERROR);
-        expect(comp.isToggleOn()).toBe(true);
+        expect(comp.repositoryActive()).toBe(true);
     });
 
-    it('moves the switch off when a deactivation was committed and only its builds did not start, and keeps Retry', () => {
+    it('shows the sandbox as off when a deactivation was committed and only its builds did not start, and keeps Retry', () => {
         initEdit(configuredConfig());
         api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
         api.getConfiguration.mockReturnValue(of(inactiveConfig()));
         deactivateConfirmed();
 
         expect(comp.status()).toBe(SandboxCardStatus.ERROR);
-        expect(comp.isToggleOn()).toBe(false);
+        expect(comp.repositoryActive()).toBe(false);
         expect(comp.hasFailedOperation()).toBe(true);
     });
 
-    it('moves the switch on when an activation was committed and only its builds did not start, and no longer offers another version to activate', () => {
+    it('shows the sandbox as on when an activation was committed and only its builds did not start, and no longer offers another version to activate', () => {
         initEdit(inactiveConfig());
         api.activate.mockReturnValueOnce(throwError(() => processingFailed()));
         api.getConfiguration.mockReturnValue(of(configuredConfig()));
         activateConfirmed();
 
         expect(comp.status()).toBe(SandboxCardStatus.ERROR);
-        expect(comp.isToggleOn()).toBe(true);
+        expect(comp.repositoryActive()).toBe(true);
         expect(comp.isVersionSelectDisabled()).toBe(true);
         expect(comp.hasFailedOperation()).toBe(true);
     });
@@ -687,80 +686,39 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
     });
 
-    describe('when the edit form shows it again after the simple mode hid it', () => {
-        function hideAndShow(): void {
-            fixture.componentRef.setInput('visible', false);
-            fixture.detectChanges();
-            fixture.componentRef.setInput('visible', true);
+    describe('when it reads the repository again', () => {
+        /** The policy editor asks for it, e.g. after a conflict. */
+        function readAgain(): void {
+            comp['onPolicyReloadRequested']();
             fixture.detectChanges();
         }
 
-        it('loads the configuration again, as a new card would, and shows a load error if that fails', () => {
+        it('shows the configuration as it is now, or a load error if reading it fails', () => {
             initEdit(configuredConfig());
             api.getConfiguration.mockReturnValue(of(misconfiguredConfig()));
 
-            hideAndShow();
+            readAgain();
 
             expect(api.getConfiguration).toHaveBeenCalledTimes(2);
             expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
 
             api.getConfiguration.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
-            hideAndShow();
+            readAgain();
 
             expect(comp.loadFailed()).toBe(true);
         });
 
-        it('loads nothing while it stays visible or hidden', () => {
-            initEdit(configuredConfig());
-            fixture.componentRef.setInput('visible', true);
-            fixture.detectChanges();
-            fixture.componentRef.setInput('visible', false);
-            fixture.detectChanges();
-
-            expect(api.getConfiguration).toHaveBeenCalledOnce();
-            expect(api.getFrameworkVersions).toHaveBeenCalledOnce();
-        });
-
-        it('loads a card that starts hidden, and loads it again when it is shown', () => {
-            api.getConfiguration.mockReturnValue(of(configuredConfig()));
-            fixture.componentRef.setInput('visible', false);
-            fixture.componentRef.setInput('programmingExercise', javaExercise(42));
-            fixture.detectChanges();
-            expect(api.getConfiguration).toHaveBeenCalledOnce();
-
-            fixture.componentRef.setInput('visible', true);
-            fixture.detectChanges();
-
-            expect(api.getConfiguration).toHaveBeenCalledTimes(2);
-            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
-        });
-
-        it('keeps a change that is still running, which settles the card when it completes', () => {
-            initEdit(inactiveConfig());
-            const activate$ = new Subject<SandboxConfiguration>();
-            api.activate.mockReturnValue(activate$.asObservable());
-            activateConfirmed();
-
-            hideAndShow();
-
-            expect(api.getConfiguration).toHaveBeenCalledOnce();
-            expect(comp.status()).toBe(SandboxCardStatus.GENERATING);
-            activate$.next(configuredConfig());
-            activate$.complete();
-            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
-        });
-
-        it('keeps the failure and Retry of a committed change whose builds did not start, and shows the switch as the repository has it', () => {
+        it('keeps the failure and Retry of a committed change whose builds did not start, and shows the sandbox as the repository has it', () => {
             initEdit(configuredConfig());
             api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
             api.getConfiguration.mockReturnValue(of(inactiveConfig()));
             deactivateConfirmed();
 
-            hideAndShow();
+            readAgain();
 
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
             expect(comp.hasFailedOperation()).toBe(true);
-            expect(comp.isToggleOn()).toBe(false);
+            expect(comp.repositoryActive()).toBe(false);
 
             api.resumeProcessing.mockReturnValue(of(inactiveConfig()));
             comp.onRetry();
@@ -775,17 +733,17 @@ describe('SandboxConfigurationCardComponent', () => {
         it.each([
             ['refuses it', new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })],
             ['does not answer', new HttpErrorResponse({ status: 0 })],
-        ])('keeps resuming the builds of a saved change when the server %s for a later change, also when the card is shown again', (_, laterFailure) => {
+        ])('keeps resuming the builds of a saved change when the server %s for a later change, also after reading the repository again', (_, laterFailure) => {
             initEdit(configuredConfig());
             api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
             api.getConfiguration.mockReturnValue(of(inactiveConfig()));
             deactivateConfirmed();
-            expect(comp.isToggleOn()).toBe(false);
+            expect(comp.repositoryActive()).toBe(false);
 
             // The instructor activates again before resuming the builds; the request fails before anything is committed.
             api.activate.mockReturnValueOnce(throwError(() => laterFailure));
             activateConfirmed();
-            hideAndShow();
+            readAgain();
 
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
             expect(comp.hasFailedOperation()).toBe(true);
@@ -827,7 +785,7 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
         });
 
-        it('keeps resuming the builds of a saved change after a resume was refused, also when the card is shown again', () => {
+        it('keeps resuming the builds of a saved change after a resume was refused, also after reading the repository again', () => {
             initEdit(configuredConfig());
             api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
             api.getConfiguration.mockReturnValue(of(inactiveConfig()));
@@ -836,7 +794,7 @@ describe('SandboxConfigurationCardComponent', () => {
             api.resumeProcessing.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
             comp.onRetry();
 
-            hideAndShow();
+            readAgain();
 
             expect(comp.hasFailedOperation()).toBe(true);
             api.resumeProcessing.mockReturnValue(of(inactiveConfig()));
@@ -858,7 +816,7 @@ describe('SandboxConfigurationCardComponent', () => {
 
             expect(api.deactivate).toHaveBeenCalledOnce();
             expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
-            expect(comp.isToggleOn()).toBe(true);
+            expect(comp.repositoryActive()).toBe(true);
         });
 
         it('retries a change that failed before it was saved by sending it again', () => {
@@ -881,7 +839,7 @@ describe('SandboxConfigurationCardComponent', () => {
             deactivateConfirmed();
             // The instructor fixed the repository through Git, and the card loads it again before the read after the failure answers.
             api.getConfiguration.mockReturnValue(of(misconfiguredConfig()));
-            hideAndShow();
+            readAgain();
             expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
 
             afterFailure$.next(inactiveConfig());
@@ -894,7 +852,7 @@ describe('SandboxConfigurationCardComponent', () => {
             initEdit(configuredConfig());
             const load$ = new Subject<SandboxConfiguration>();
             api.getConfiguration.mockReturnValue(load$.asObservable());
-            hideAndShow();
+            readAgain();
             api.deactivate.mockReturnValue(of(inactiveConfig()));
             deactivateConfirmed();
 
@@ -913,12 +871,11 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
 
             api.getConfiguration.mockReturnValue(of(configuredConfig()));
-            hideAndShow();
+            readAgain();
 
             expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
             expect(comp.hasFailedOperation()).toBe(false);
             expect(comp.isMisconfigured()).toBe(false);
-            expect(comp.isToggleDisabled()).toBe(false);
             expect(comp.isVersionSelectDisabled()).toBe(false);
         });
 
@@ -930,7 +887,7 @@ describe('SandboxConfigurationCardComponent', () => {
             deactivateConfirmed();
 
             api.getConfiguration.mockReturnValue(of(configuredConfig('3.5.0')));
-            hideAndShow();
+            readAgain();
             expect(comp.state().frameworkVersion).toBe('3.5.0');
 
             pinnedVersionRead$.next(configuredConfig('3.4.1'));
@@ -955,36 +912,9 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
             expect(comp.hasFailedOperation()).toBe(true);
         });
-
-        it('loads the versions again only if loading them failed', () => {
-            api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
-            initEdit(configuredConfig());
-            expect(comp.versionsLoadFailed()).toBe(true);
-            api.getFrameworkVersions.mockReturnValue(of(VERSIONS));
-
-            hideAndShow();
-
-            expect(api.getFrameworkVersions).toHaveBeenCalledTimes(2);
-            expect(comp.versionsLoadFailed()).toBe(false);
-            expect(comp.selectableVersions()).toEqual(VERSIONS.selectableVersions);
-
-            hideAndShow();
-
-            expect(api.getFrameworkVersions).toHaveBeenCalledTimes(2);
-        });
-
-        it('reads nothing for a card that is not available', () => {
-            fixture.componentRef.setInput('programmingExercise', javaExercise(42, ProjectType.MAVEN_BLACKBOX));
-            fixture.detectChanges();
-
-            hideAndShow();
-
-            expect(api.getConfiguration).not.toHaveBeenCalled();
-            expect(api.getFrameworkVersions).not.toHaveBeenCalled();
-        });
     });
 
-    it('blocks the toggle and version selector while the edit-mode config is loading', () => {
+    it('blocks the controls while the edit-mode config is loading', () => {
         const load$ = new Subject<SandboxConfiguration>();
         api.getConfiguration.mockReturnValue(load$.asObservable());
         fixture.componentRef.setInput('programmingExercise', javaExercise(42));
@@ -1107,7 +1037,6 @@ describe('SandboxConfigurationCardComponent', () => {
             initEdit(misconfiguredConfig());
             const confirm = vi.spyOn(confirmationService(), 'confirm');
             api.activate.mockReturnValue(of(configuredConfig('3.3.0')));
-            expect(comp.showToggle()).toBe(false);
             expect(comp.isBusy()).toBe(false);
 
             comp.onRepair();
@@ -1331,14 +1260,14 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.hasUnrepairableProblem()).toBe(false);
         });
 
-        it('keeps the switch on while an activation is in flight', () => {
+        it('allows no second activation while one is in flight', () => {
             initEdit(inactiveConfig());
             api.activate.mockReturnValue(new Subject<SandboxConfiguration>());
 
             activateConfirmed();
 
             expect(comp.status()).toBe(SandboxCardStatus.GENERATING);
-            expect(comp.isToggleOn()).toBe(true);
+            expect(comp.isActivateDisabled()).toBe(true);
         });
 
         it('ignores a version picked in ERROR after a failed deactivation, so Retry runs exactly what failed', () => {
@@ -1362,12 +1291,11 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
             expect(comp.isVersionSelectDisabled()).toBe(false);
 
-            // The sandbox is still off, so picking a version activates it only after the same confirmation as the switch.
+            // The sandbox is still off, so picking a version activates it only after the same confirmation as the button.
             const request = captureConfirmation();
             comp.onFrameworkVersionChanged('3.3.0');
 
             expect(api.activate).toHaveBeenCalledOnce();
-            expect(comp.isToggleOn()).toBe(true);
             expect(comp.selectedVersion()).toBe('3.3.0');
 
             request().accept();
@@ -1391,7 +1319,7 @@ describe('SandboxConfigurationCardComponent', () => {
 
             expect(api.activate).toHaveBeenCalledOnce();
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
-            expect(comp.isToggleOn()).toBe(false);
+            expect(comp.repositoryActive()).toBe(false);
             expect(comp.selectedVersion()).toBe(versionBefore);
         });
 
@@ -1427,14 +1355,14 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(api.activate).not.toHaveBeenCalled();
         });
 
-        it('locks the switch while it is off and no version can be activated, and keeps a pinned exercise activatable while the versions are unknown', () => {
+        it('disables the activation while no version can be activated, and keeps a pinned exercise activatable while the versions are unknown', () => {
             api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
             fixture.destroy();
             createComponent();
             initEdit({ status: 'INACTIVE' });
 
             expect(comp.activationVersion()).toBeUndefined();
-            expect(comp.isToggleDisabled()).toBe(true);
+            expect(comp.isActivateDisabled()).toBe(true);
             comp.onActivate();
             expect(api.activate).not.toHaveBeenCalled();
 
@@ -1443,7 +1371,7 @@ describe('SandboxConfigurationCardComponent', () => {
             initEdit(inactiveConfig());
 
             expect(comp.activationVersion()).toBe('3.4.1');
-            expect(comp.isToggleDisabled()).toBe(false);
+            expect(comp.isActivateDisabled()).toBe(false);
         });
 
         it('offers to load the versions again after loading them failed, and does not call the pinned version unsupported meanwhile', () => {
@@ -1462,6 +1390,74 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.versionsLoadFailed()).toBe(false);
             expect(comp.selectableVersions()).toEqual(['3.4.1', '3.3.0', '3.2.2']);
             expect(comp.isVersionSelectDisabled()).toBe(false);
+        });
+    });
+
+    describe('the policy editor', () => {
+        beforeEach(() => {
+            vi.spyOn(TestBed.inject(AccountService), 'isAtLeastEditorForExercise').mockReturnValue(true);
+        });
+
+        it('shows the policy editor once a configured sandbox is loaded and follows the configuration the card settles on', () => {
+            initEdit(inactiveConfig());
+            expect(comp.showPolicyEditor()).toBe(false);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+
+            expect(comp.showPolicyEditor()).toBe(true);
+            expect(comp.configuration()).toEqual(configuredConfig('3.3.0'));
+        });
+
+        it('keeps the policy editor, with its unsaved changes, while the card changes the version or loads again', () => {
+            initEdit(configuredConfig('3.3.0'));
+            const versionChange = new Subject<SandboxConfiguration>();
+            api.updateFrameworkVersion.mockReturnValue(versionChange);
+
+            comp.onFrameworkVersionChanged('3.4.1');
+            expect(comp.isBusy()).toBe(true);
+            expect(comp.showPolicyEditor()).toBe(true);
+            versionChange.next(configuredConfig('3.4.1'));
+            expect(comp.configuration()).toEqual(configuredConfig('3.4.1'));
+
+            const reload = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValue(reload);
+            (comp as unknown as { onPolicyReloadRequested(): void }).onPolicyReloadRequested();
+            expect(comp.loading()).toBe(true);
+            expect(comp.showPolicyEditor()).toBe(true);
+        });
+
+        it('drops the policy editor of the previous exercise and hides it once the sandbox is switched off', () => {
+            initEdit(configuredConfig('3.3.0'));
+            api.getConfiguration.mockReturnValue(new Subject<SandboxConfiguration>());
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+            expect(comp.showPolicyEditor()).toBe(false);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            fixture.componentRef.setInput('programmingExercise', javaExercise(44));
+            fixture.detectChanges();
+            expect(comp.showPolicyEditor()).toBe(true);
+            api.deactivate.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            expect(comp.showPolicyEditor()).toBe(false);
+        });
+
+        it('locks the card while the policy editor saves and settles on the configuration the save committed', () => {
+            initEdit(configuredConfig('3.3.0'));
+            expect(comp.isBusy()).toBe(false);
+
+            comp.policySaving.set(true);
+            expect(comp.isBusy()).toBe(true);
+            comp.policySaving.set(false);
+
+            const saved: SandboxConfiguration = { ...configuredConfig('3.3.0'), policyFiles: [{ policyPath: 'Stress.yaml', referencedBy: ['de.x.StressTest'] }] };
+            (comp as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(saved);
+
+            expect(comp.configuration()).toBe(saved);
+            expect(comp.isActive()).toBe(true);
+            expect(comp.isBusy()).toBe(false);
         });
     });
 
@@ -1612,13 +1608,31 @@ describe('SandboxConfigurationCardComponent', () => {
 describe('SandboxConfigurationCardComponent rendering', () => {
     let fixture: ComponentFixture<SandboxConfigurationCardComponent>;
     let api: SandboxApiMock;
+    let policyApi: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
+    let editor: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
         api = createApiMock();
+        policyApi = { getPolicies: vi.fn().mockReturnValue(of({ baseCommitHash: 'a'.repeat(40), policies: [] })), getTestStructure: vi.fn(), savePolicies: vi.fn() };
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), { provide: TranslateService, useClass: MockTranslateService }, { provide: SandboxApi, useValue: api }],
+            providers: [
+                provideHttpClient(),
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: SandboxApi, useValue: api },
+                { provide: SandboxPolicyApi, useValue: policyApi },
+            ],
         });
+        editor = vi.spyOn(TestBed.inject(AccountService), 'isAtLeastEditorForExercise').mockReturnValue(true);
         fixture = TestBed.createComponent(SandboxConfigurationCardComponent);
+    });
+
+    it('shows the policy editor to editors and instructors only, and the rest of the card without it to anyone else', () => {
+        editor.mockReturnValue(false);
+        const element = renderEdit(configuredConfig());
+
+        expect(query(element, 'sandbox-policy-editor')).toBeNull();
+        expect(policyApi.getPolicies).not.toHaveBeenCalled();
+        expect(element.textContent).not.toBe('');
     });
 
     function renderEdit(config: SandboxConfiguration): HTMLElement {
@@ -1630,11 +1644,15 @@ describe('SandboxConfigurationCardComponent rendering', () => {
 
     const query = (element: HTMLElement, testId: string) => element.querySelector(`[data-testid="${testId}"]`);
 
-    it('renders a configured sandbox as CONFIGURED, never as confirmed ready, because no Ares build result confirms it yet (B11)', () => {
+    /** The translation key of the status in the tag. */
+    const statusLabel = () => query(fixture.nativeElement as HTMLElement, 'sandbox-status-pill')?.textContent?.trim();
+
+    it('renders a configured sandbox with its status and Deactivate', () => {
         const element = renderEdit(configuredConfig('3.3.0'));
-        expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--configured');
-        expect(query(element, 'sandbox-status-pill')?.classList).toContain('sf-pill--configured');
-        expect(element.querySelector('[class*="--active"]')).toBeNull();
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.configured');
+        expect(query(element, 'sandbox-status-text')?.textContent).toContain('artemisApp.sandbox.desc.configured');
+        expect(query(element, 'sandbox-deactivate')).not.toBeNull();
+        expect(query(element, 'sandbox-activate')).toBeNull();
     });
 
     it('lists what each version that does not accept the policy does not accept, and nothing without a checked policy (B10)', () => {
@@ -1821,14 +1839,14 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-incompatible-versions')).toBeNull();
     });
 
-    it('renders MISCONFIGURED with the broken policy file, Repair and Deactivate, and no switch', () => {
+    it('renders MISCONFIGURED with the broken policy file, Repair and Deactivate, and no activation', () => {
         const element = renderEdit(misconfiguredConfig('TOO_LARGE'));
-        expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--misconfigured');
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.misconfigured');
         expect(query(element, 'sandbox-misconfigured-problems')?.textContent).toContain('artemisApp.sandbox.misconfigured.TOO_LARGE');
         expect(query(element, 'sandbox-not-repairable')).not.toBeNull();
         expect(query(element, 'sandbox-repair')).not.toBeNull();
         expect(query(element, 'sandbox-deactivate')).not.toBeNull();
-        expect(query(element, 'sandbox-activate-toggle')).toBeNull();
+        expect(query(element, 'sandbox-activate')).toBeNull();
         expect(query(element, 'sandbox-framework-version-select')).not.toBeNull();
     });
 
@@ -1888,7 +1906,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.detectChanges();
 
         expect(api.activate).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.4.1' });
-        expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--configured');
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.configured');
     });
 
     it('shows why a repair failed and keeps Repair and Deactivate', () => {
@@ -1922,14 +1940,19 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-retry')).toBeNull();
     });
 
-    it('announces the sync line to screen readers, so they hear when a change completes or fails', () => {
-        fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+    it('drops a failed change and its Retry once the policy editor saved on top of it', () => {
+        const element = renderEdit(misconfiguredConfig('MISSING'));
+        api.activate.mockReturnValueOnce(throwError(() => new Error('PROCESSING_FAILED')));
+        fixture.componentInstance.onFrameworkVersionChanged('3.4.1');
         fixture.detectChanges();
-        const syncLine = query(fixture.nativeElement as HTMLElement, 'sandbox-sync-line');
+        expect(query(element, 'sandbox-retry')).not.toBeNull();
 
-        // An output element is a live region with the implicit role "status".
-        expect(syncLine).toBeInstanceOf(HTMLOutputElement);
-        expect(syncLine?.textContent).toContain('sync.inactive');
+        (fixture.componentInstance as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(configuredConfig('3.4.1'));
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.hasFailedOperation()).toBe(false);
+        expect(fixture.componentInstance.status()).toBe(SandboxCardStatus.CONFIGURED);
+        expect(query(element, 'sandbox-retry')).toBeNull();
     });
 
     it('shows that the config is loading instead of the placeholder status', () => {
@@ -1940,57 +1963,30 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         const element = fixture.nativeElement as HTMLElement;
 
         expect(query(element, 'sandbox-loading')).not.toBeNull();
-        expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--loading');
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.loading');
+        // An output element is a live region with the implicit role "status", so screen readers hear when a change completes or fails.
+        expect(query(element, 'sandbox-status-text')).toBeInstanceOf(HTMLOutputElement);
         // The card starts as CONFIGURED until the load settles, so the configured text must not show before it does.
         expect(query(element, 'sandbox-status-text')?.textContent).not.toContain('artemisApp.sandbox.desc.configured');
-        expect(query(element, 'sandbox-sync-line')?.textContent).toContain('sync.loading');
 
         load$.next(inactiveConfig());
         fixture.detectChanges();
 
         expect(query(element, 'sandbox-loading')).toBeNull();
-        expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--inactive');
+        expect(query(element, 'sandbox-inactive')).not.toBeNull();
+        expect(query(element, 'sandbox-card')).toBeNull();
     });
 
-    it('renders UNSUPPORTED with its reasons and neither a switch nor a version select', () => {
+    it('renders UNSUPPORTED with its reasons and no controls', () => {
         const element = renderEdit(unsupportedConfig());
-        expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--unsupported');
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.unsupported');
         const reasons = query(element, 'sandbox-unsupported-reasons')?.querySelectorAll('li');
         expect(reasons).toHaveLength(2);
         expect(reasons?.[0].textContent).toContain('artemisApp.sandbox.unsupportedReason.ARES_1');
-        expect(query(element, 'sandbox-activate-toggle')).toBeNull();
+        expect(query(element, 'sandbox-activate')).toBeNull();
         expect(query(element, 'sandbox-framework-version-select')).toBeNull();
         expect(query(element, 'sandbox-repair')).toBeNull();
     });
-
-    it('shows the translated title as the content of the heading, so screen readers can read it', () => {
-        const element = renderEdit(configuredConfig());
-        const heading = element.querySelector('h4');
-        expect(heading?.id).toBe('artemisApp.sandbox.title');
-        expect(heading?.textContent).toContain('artemisApp.sandbox.title');
-    });
-
-    it('asks for confirmation before activating when the switch is turned on and before deactivating when it is turned off', () => {
-        renderEdit(inactiveConfig());
-        api.activate.mockReturnValue(of(configuredConfig()));
-        const toggle = () => fixture.debugElement.query(By.css('[data-testid="sandbox-activate-toggle"]'));
-        let request: TumAetUiConfirmationRequest | undefined;
-        const confirm = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm').mockImplementation((value) => (request = value));
-
-        toggle().triggerEventHandler('changed', true);
-        expect(confirm).toHaveBeenCalledOnce();
-        expect(api.activate).not.toHaveBeenCalled();
-        request!.accept();
-        expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.4.1' });
-
-        fixture.detectChanges();
-        toggle().triggerEventHandler('changed', false);
-        expect(confirm).toHaveBeenCalledTimes(2);
-        expect(api.deactivate).not.toHaveBeenCalled();
-    });
-
-    /** The native checkbox of the real switch. */
-    const switchInput = () => query(fixture.nativeElement as HTMLElement, 'sandbox-activate-toggle')!.querySelector('input[role="switch"]') as HTMLInputElement;
 
     /** Clicks a button of the rendered confirmation dialog by its label. */
     function clickDialogButton(label: string): void {
@@ -1998,59 +1994,64 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         const button = buttons.find((candidate) => candidate.textContent?.trim() === label);
         expect(button).toBeDefined();
         button!.click();
-    }
-
-    /** Renders, then lets ngModel write the switch's value, which it does asynchronously. */
-    async function settle(): Promise<void> {
-        fixture.detectChanges();
-        await fixture.whenStable();
         fixture.detectChanges();
     }
 
-    it('turns the real switch back off and sends nothing when the activation is cancelled in the dialog', async () => {
-        renderEdit(inactiveConfig());
-        await settle();
-        expect(switchInput().checked).toBe(false);
+    function click(testId: string): void {
+        (query(fixture.nativeElement as HTMLElement, testId) as HTMLButtonElement).click();
+        fixture.detectChanges();
+    }
 
-        switchInput().click();
-        await settle();
-        expect(switchInput().checked).toBe(true);
-        expect(document.querySelector('[data-testid="sandbox-activate-details"]')).not.toBeNull();
+    it('shows only the activation of an inactive sandbox, which activates once it is confirmed', () => {
+        const element = renderEdit(inactiveConfig());
+        api.activate.mockReturnValue(of(configuredConfig()));
+        expect(query(element, 'sandbox-framework-version-select')).toBeNull();
 
+        click('sandbox-activate');
+        expect(query(document.body, 'sandbox-activate-details')).not.toBeNull();
         clickDialogButton('entity.action.cancel');
-        await settle();
-
-        expect(document.querySelector('[data-testid="sandbox-activate-details"]')).toBeNull();
-        expect(switchInput().checked).toBe(false);
+        expect(query(document.body, 'sandbox-activate-details')).toBeNull();
+        expect(query(element, 'sandbox-inactive')).not.toBeNull();
         expect(api.activate).not.toHaveBeenCalled();
-        expect(api.deactivate).not.toHaveBeenCalled();
+
+        click('sandbox-activate');
+        clickDialogButton('artemisApp.sandbox.activateConfirmation.confirm');
+        expect(api.activate).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.4.1' });
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.configured');
     });
 
-    it('turns the real switch back on and sends nothing when the deactivation is cancelled in the dialog', async () => {
-        renderEdit(configuredConfig());
-        await settle();
-        expect(switchInput().checked).toBe(true);
-
-        switchInput().click();
-        await settle();
-        expect(switchInput().checked).toBe(false);
-        expect(document.querySelector('[data-testid="sandbox-deactivate-details"]')).not.toBeNull();
-
-        clickDialogButton('entity.action.cancel');
-        await settle();
-
-        expect(document.querySelector('[data-testid="sandbox-deactivate-details"]')).toBeNull();
-        expect(switchInput().checked).toBe(true);
-        expect(api.activate).not.toHaveBeenCalled();
-        expect(api.deactivate).not.toHaveBeenCalled();
-    });
-
-    it('offers the help of the framework version as a button that keyboard users can focus', () => {
+    it('deactivates an active sandbox once it is confirmed', () => {
         const element = renderEdit(configuredConfig());
-        const help = query(element, 'sandbox-framework-version-help') as HTMLButtonElement;
-        expect(help.tagName).toBe('BUTTON');
-        expect(help.type).toBe('button');
-        expect(help.getAttribute('aria-label')).toBe('artemisApp.sandbox.frameworkVersionHelp');
+        api.deactivate.mockReturnValue(of(inactiveConfig()));
+
+        click('sandbox-deactivate');
+        expect(query(document.body, 'sandbox-deactivate-details')).not.toBeNull();
+        clickDialogButton('entity.action.cancel');
+        expect(statusLabel()).toBe('artemisApp.sandbox.status.configured');
+        expect(api.deactivate).not.toHaveBeenCalled();
+        const announcement = query(element, 'sandbox-inactive-announcement');
+        expect(announcement).toBeInstanceOf(HTMLOutputElement);
+        expect(announcement?.textContent?.trim()).toBe('');
+
+        click('sandbox-deactivate');
+        clickDialogButton('artemisApp.sandbox.deactivateConfirmation.confirm');
+        expect(api.deactivate).toHaveBeenCalledExactlyOnceWith(42);
+        expect(query(element, 'sandbox-inactive')).not.toBeNull();
+        // Screen readers announce only a change inside a live region that was already there.
+        expect(query(element, 'sandbox-inactive-announcement')).toBe(announcement);
+        expect(announcement?.textContent).toContain('artemisApp.sandbox.desc.inactive');
+    });
+
+    it('shows the load error of the versions for an inactive exercise that pins none, which can be activated after Retry', () => {
+        api.getFrameworkVersions.mockReturnValueOnce(throwError(() => new Error('LOAD_FAILED')));
+        const element = renderEdit({ status: 'INACTIVE' });
+        expect(query(element, 'sandbox-inactive')).not.toBeNull();
+        expect(query(element, 'sandbox-versions-load-error')).not.toBeNull();
+        expect((query(element, 'sandbox-activate') as HTMLButtonElement).disabled).toBe(true);
+
+        click('sandbox-versions-retry');
+        expect(query(element, 'sandbox-versions-load-error')).toBeNull();
+        expect((query(element, 'sandbox-activate') as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('shows a load error with Retry for the versions, and disables Repair when no version accepts the policy files', () => {
@@ -2068,5 +2069,160 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.componentRef.setInput('programmingExercise', javaExercise(43));
         fixture.detectChanges();
         expect((query(element, 'sandbox-repair') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('shows the policy editor below a configured sandbox only', () => {
+        const inactive = renderEdit(inactiveConfig());
+        expect(query(inactive, 'sandbox-policy-editor')).toBeNull();
+        expect(policyApi.getPolicies).not.toHaveBeenCalled();
+
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+        fixture.detectChanges();
+
+        expect(query(fixture.nativeElement, 'sandbox-policy-editor')).not.toBeNull();
+        expect(policyApi.getPolicies).toHaveBeenCalledExactlyOnceWith(43, expect.objectContaining({ context: expect.anything() }));
+    });
+
+    it('keeps the policy editor, locked, while loading the configuration again failed', () => {
+        renderEdit(configuredConfig());
+        const editor = () => fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))?.componentInstance as SandboxPolicyEditorComponent | undefined;
+        const shown = editor();
+        expect(shown?.locked()).toBe(false);
+
+        api.getConfiguration.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+        (fixture.componentInstance as unknown as { onPolicyReloadRequested(): void }).onPolicyReloadRequested();
+        fixture.detectChanges();
+        expect(query(fixture.nativeElement, 'sandbox-load-error')).not.toBeNull();
+        // The same editor, with its unsaved changes, stays until the configuration is loaded again.
+        expect(editor()).toBe(shown);
+        expect(shown?.locked()).toBe(true);
+
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        (query(fixture.nativeElement, 'sandbox-load-retry') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(editor()).toBe(shown);
+        expect(shown?.locked()).toBe(false);
+    });
+
+    it('tells whether the policy editor has unsaved changes, which the exercise page asks about before it is left', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        expect(card.hasUnsavedPolicyChanges()).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        expect(card.hasUnsavedPolicyChanges()).toBe(true);
+    });
+
+    it('locks the version and Deactivate while the policy editor has unsaved changes, which the server would refuse to save afterwards', () => {
+        renderEdit(configuredConfig('3.4.1'));
+        const card = fixture.componentInstance;
+        api.updateFrameworkVersion.mockReturnValue(of(configuredConfig('3.2.2')));
+        expect(card.isVersionSelectDisabled()).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        fixture.detectChanges();
+
+        expect(card.isVersionSelectDisabled()).toBe(true);
+        expect((query(fixture.nativeElement, 'sandbox-deactivate') as HTMLButtonElement).disabled).toBe(true);
+        expect(query(fixture.nativeElement, 'sandbox-locked-by-draft')).not.toBeNull();
+        card.onFrameworkVersionChanged('3.2.2');
+        expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+    });
+
+    it('holds back adding test classes and a Retry that runs a failed version change again while the policy editor has unsaved changes', () => {
+        renderEdit({
+            ...configuredConfig('3.4.1'),
+            policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] }],
+        });
+        const card = fixture.componentInstance;
+        // A version change fails before it commits anything, so Retry would run it again.
+        api.updateFrameworkVersion.mockReturnValue(throwError(() => new Error('VERSION_CHANGE_FAILED')));
+        api.getConfiguration.mockReturnValue(of({ ...configuredConfig('3.4.1'), policyFiles: card.state().policyFiles }));
+        card.onFrameworkVersionChanged('3.2.2');
+        fixture.detectChanges();
+        expect(card.status()).toBe(SandboxCardStatus.ERROR);
+        expect((query(fixture.nativeElement, 'sandbox-retry') as HTMLButtonElement).disabled).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        fixture.detectChanges();
+
+        expect((query(fixture.nativeElement, 'sandbox-retry') as HTMLButtonElement).disabled).toBe(true);
+        expect(query(fixture.nativeElement, 'sandbox-locked-by-draft')).not.toBeNull();
+        card.onAddMissingTestClasses();
+        expect(api.addMissingTestClasses).not.toHaveBeenCalled();
+    });
+
+    it('keeps what a policy save committed when a load that started before the save answers after it', () => {
+        renderEdit(configuredConfig('3.4.1'));
+        const card = fixture.componentInstance;
+        const load$ = new Subject<SandboxConfiguration>();
+        api.getConfiguration.mockReturnValue(load$.asObservable());
+        (card as unknown as { onPolicyReloadRequested(): void }).onPolicyReloadRequested();
+
+        (card as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(configuredConfig('3.3.0'));
+        load$.next(configuredConfig('3.4.1'));
+
+        expect(card.state().frameworkVersion).toBe('3.3.0');
+    });
+
+    it('reads the configuration again when the policy editor asks for it', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        const calls = api.getConfiguration.mock.calls.length;
+        api.getConfiguration.mockReturnValue(of(misconfiguredConfig()));
+
+        fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance.reloadRequested.emit();
+
+        expect(api.getConfiguration.mock.calls.length).toBe(calls + 1);
+        expect(card.status()).toBe(SandboxCardStatus.MISCONFIGURED);
+    });
+
+    it('drops the error of a failed load once a policy save brings the configuration', () => {
+        renderEdit(configuredConfig('3.3.0'));
+        const card = fixture.componentInstance;
+        api.getConfiguration.mockReturnValue(throwError(() => new Error('offline')));
+        (card as unknown as { onPolicyReloadRequested(): void }).onPolicyReloadRequested();
+        expect(card.loadFailed()).toBe(true);
+
+        (card as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(configuredConfig('3.3.0'));
+
+        expect(card.loadFailed()).toBe(false);
+    });
+
+    it('lets an editor without unsaved changes go once the sandbox is no longer configured, and ends the lock of a save it ran', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        card.policySaving.set(true);
+
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+        (card as unknown as { onPolicyReloadRequested(): void }).onPolicyReloadRequested();
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).toBeNull();
+        // The editor never reports the end of its save, so the card stops waiting for it.
+        expect(card.policySaving()).toBe(false);
+    });
+
+    it('lets the policy editor follow a deactivation that was committed although its builds did not start', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).not.toBeNull();
+        let request: TumAetUiConfirmationRequest | undefined;
+        vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm').mockImplementation((value) => (request = value));
+        api.deactivate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+
+        card.onDeactivate();
+        request!.accept();
+        fixture.detectChanges();
+
+        // The card keeps the failure and its Retry, but the editor no longer shows policies the repository does not use.
+        expect(card.status()).toBe(SandboxCardStatus.ERROR);
+        expect(card.configuration()).toEqual(inactiveConfig());
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).toBeNull();
     });
 });

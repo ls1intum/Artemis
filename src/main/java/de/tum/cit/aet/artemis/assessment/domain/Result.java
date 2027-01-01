@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -37,21 +36,15 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 
@@ -61,7 +54,6 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 @Entity
 @Table(name = "result")
 @EntityListeners(AuditingEntityListener.class)
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Result extends DomainObject implements Comparable<Result> {
 
     @Column(name = "completion_date")
@@ -71,7 +63,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     private Boolean successful;
 
     // A multi-container build can earn full points even when a container times out. Keep the verdict after build jobs expire.
-    @JsonIgnore
     @Column(name = "build_container_failed", nullable = false)
     private boolean buildContainerFailed;
 
@@ -95,7 +86,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     private Boolean rated;
 
     @ManyToOne
-    @JsonIgnoreProperties({ "results" })
     @JoinColumn(nullable = false)
     @Parent
     private Submission submission;
@@ -105,12 +95,7 @@ public class Result extends DomainObject implements Comparable<Result> {
     // avoids the @OrderColumn null-index race (Hibernate "Illegal null value for list index" under
     // concurrent multi-node assessment writes) and avoids the MultipleBagFetchException that an unordered
     // List would trigger together with the assessmentNote bag.
-    // HashSet is intentional — Hibernate7Module's REPLACE_PERSISTENT_COLLECTIONS only swaps the standard
-    // PersistentSet (HashSet-backed) for uninitialized collections; using LinkedHashSet would keep the
-    // persistent wrapper around and fail with LazyInitializationException once the Hibernate session
-    // closes (open-in-view is disabled). Insertion order is not meaningful here anyway.
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "result", allowSetters = true)
     private Set<Feedback> feedbacks = new HashSet<>();
 
     /**
@@ -119,7 +104,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      * for programming-exercise results. See {@link TestCaseFeedback}.
      */
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnore
     private Set<TestCaseFeedback> testCaseFeedbacks = new HashSet<>();
 
     /**
@@ -127,7 +111,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      * structured table. Only populated for programming-exercise results. See {@link ScaFeedback}.
      */
     @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-    @JsonIgnore
     private Set<ScaFeedback> scaFeedbacks = new HashSet<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -152,9 +135,6 @@ public class Result extends DomainObject implements Comparable<Result> {
     @Column(name = "has_complaint")
     private Boolean hasComplaint;
 
-    @Column(name = "example_result")
-    private Boolean exampleResult;
-
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     // OneToMany is required, otherwise the lazy loading does not work
     // it will be ensured programmatically that only ever one note exists for every result object
@@ -173,7 +153,6 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     @LastModifiedDate
     @Column(name = "last_modified_date")
-    @JsonIgnore
     private Instant lastModifiedDate;
 
     @Column(name = "exercise_id", nullable = false)
@@ -431,7 +410,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return the live {@link Set} of test-case feedback; mutations are persisted by the Hibernate session
      */
-    @JsonIgnore
     public Set<TestCaseFeedback> getTestCaseFeedbacks() {
         return testCaseFeedbacks;
     }
@@ -478,7 +456,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return the live {@link Set} of SCA feedback; mutations are persisted by the Hibernate session
      */
-    @JsonIgnore
     public Set<ScaFeedback> getScaFeedbacks() {
         return scaFeedbacks;
     }
@@ -652,14 +629,6 @@ public class Result extends DomainObject implements Comparable<Result> {
         this.hasComplaint = hasComplaint;
     }
 
-    public Boolean isExampleResult() {
-        return exampleResult;
-    }
-
-    public void setExampleResult(Boolean exampleResult) {
-        this.exampleResult = exampleResult;
-    }
-
     public Integer getTestCaseCount() {
         return testCaseCount;
     }
@@ -686,7 +655,7 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     /**
      * Checks the initialization status of the assessment note before returning. Only a single element is returned instead of the list,
-     * because it is modelled that way on the client-side. Jackson therefore needs a single object for the (de-)serialization.
+     * because the client also knows only one note.
      *
      * @return Null, if the field is uninitialized or the encapsulating arraylist is empty, or else, the assessment note.
      */
@@ -727,7 +696,7 @@ public class Result extends DomainObject implements Comparable<Result> {
 
     /**
      * Removes the assessor, internal assessment note and private grading instructions from a result.
-     * Feedback visibility is handled separately by {@link #filterSensitiveFeedbacks(boolean)}.
+     * This does not decide which feedback somebody may see, see {@code FeedbackItemDTO#filterForStudents}.
      */
     public void filterSensitiveInformation() {
         setAssessor(null);
@@ -740,104 +709,11 @@ public class Result extends DomainObject implements Comparable<Result> {
     }
 
     /**
-     * Removes all feedback details that should not be passed to the student.
-     *
-     * @param removeHiddenFeedback true if feedbacks marked with visibility 'after due date' should also be removed.
-     */
-    public void filterSensitiveFeedbacks(boolean removeHiddenFeedback) {
-        filterSensitiveFeedbacks(removeHiddenFeedback, submission.getParticipation().getExercise());
-    }
-
-    /**
-     * Removes all feedback details that should not be passed to the student.
-     *
-     * @param removeHiddenFeedback true if feedbacks marked with visibility 'after due date' should also be removed.
-     * @param exercise             the exercise related to this result. Used to determine if test case names should be removed.
-     */
-    public void filterSensitiveFeedbacks(boolean removeHiddenFeedback, Exercise exercise) {
-        var filteredFeedback = createFilteredFeedbacks(removeHiddenFeedback, exercise);
-        setFeedbacks(filteredFeedback);
-        filterSensitiveTypedFeedbacks(removeHiddenFeedback, exercise);
-
-        if (exercise instanceof ProgrammingExercise) {
-            updateTestCaseCount();
-        }
-    }
-
-    /**
-     * Removes test-case feedback that should not be passed to the student from the (initialized) typed
-     * collections: visibility is derived from the test case. Also strips test names when the exercise
-     * hides them. Like {@link #filterSensitiveFeedbacks(boolean, Exercise)}, this must only be called on
-     * detached entities right before serialization — on an attached entity {@code orphanRemoval} would
-     * delete the filtered rows.
-     *
-     * @param removeHiddenFeedback true if feedback with visibility 'after due date' should also be removed
-     * @param exercise             used to check if students can see the test case names
-     */
-    private void filterSensitiveTypedFeedbacks(boolean removeHiddenFeedback, Exercise exercise) {
-        if (Hibernate.isInitialized(testCaseFeedbacks)) {
-            var filtered = testCaseFeedbacks.stream().filter(feedback -> !feedback.isInvisible()).filter(feedback -> !removeHiddenFeedback || !feedback.isAfterDueDate())
-                    .collect(Collectors.toCollection(HashSet::new));
-            this.testCaseFeedbacks = filtered;
-
-            if (exercise instanceof ProgrammingExercise programmingExercise && !Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents())) {
-                filtered.stream().filter(feedback -> feedback.getTestCase() != null).forEach(feedback -> feedback.getTestCase().setTestName(null));
-            }
-        }
-        // SCA feedback has no visibility concept (it is always visible together with the result)
-    }
-
-    /**
-     * Updates the testCaseCount and passedTestCaseCount attributes after filtering the feedback.
-     * Test-case feedback lives in {@link #testCaseFeedbacks}; the legacy branch over {@link #feedbacks}
-     * only matters for unsaved results whose typed collections were not populated (e.g. in tests).
-     */
-    private void updateTestCaseCount() {
-        if (Hibernate.isInitialized(testCaseFeedbacks) && !testCaseFeedbacks.isEmpty()) {
-            setTestCaseCount(testCaseFeedbacks.size());
-            setPassedTestCaseCount((int) testCaseFeedbacks.stream().filter(feedback -> Boolean.TRUE.equals(feedback.isPositive())).count());
-            return;
-        }
-        var testCaseFeedback = feedbacks.stream().filter(Objects::nonNull).filter(Feedback::isTestFeedback).toList();
-
-        // TODO: this is not good code!
-        setTestCaseCount(testCaseFeedback.size());
-        setPassedTestCaseCount((int) testCaseFeedback.stream().filter(feedback -> Boolean.TRUE.equals(feedback.isPositive())).count());
-    }
-
-    /**
-     * Returns a new list that only contains feedback that should be passed to the student.
-     * Does not change the feedbacks attribute of this entity.
-     * Also removes the test names from all feedback if it should not be shown to the student.
-     *
-     * @see ResultDTO
-     *
-     * @param removeHiddenFeedback true if feedbacks marked with visibility 'after due date' should also be removed.
-     * @param exercise             used to check if students can see the test case names
-     * @return the new filtered list
-     */
-    public List<Feedback> createFilteredFeedbacks(boolean removeHiddenFeedback, Exercise exercise) {
-        var filteredFeedback = feedbacks.stream().filter(Objects::nonNull).filter(feedback -> !feedback.isInvisible())
-                .filter(feedback -> !removeHiddenFeedback || !feedback.isAfterDueDate()).collect(Collectors.toCollection(ArrayList::new));
-
-        if (exercise instanceof ProgrammingExercise programmingExercise && !Boolean.TRUE.equals(programmingExercise.getShowTestNamesToStudents())) {
-            filteredFeedback.stream().filter(Feedback::isTestFeedback).forEach(feedback -> {
-                if (feedback.getTestCase() != null) {
-                    feedback.getTestCase().setTestName(null);
-                }
-            });
-
-        }
-        return filteredFeedback;
-    }
-
-    /**
      * Checks whether the result belongs to a build that has not finished yet. A multi-container build creates its automatic result when its first
      * container finishes and sets the completion date once the last one has, so until then the result holds only part of the feedback and no score.
      *
      * @return true if the result is an automatic result without a completion date
      */
-    @JsonIgnore
     public boolean isBuildInProgress() {
         return AssessmentType.AUTOMATIC == assessmentType && completionDate == null;
     }
@@ -847,7 +723,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is a manual result
      */
-    @JsonIgnore
     public boolean isManual() {
         return AssessmentType.MANUAL == assessmentType || AssessmentType.SEMI_AUTOMATIC == assessmentType;
     }
@@ -857,7 +732,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is an automatic result
      */
-    @JsonIgnore
     public boolean isAutomatic() {
         return AssessmentType.AUTOMATIC == assessmentType;
     }
@@ -867,7 +741,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if the result is an automatic AI Athena result
      */
-    @JsonIgnore
     public boolean isAthenaBased() {
         return AssessmentType.AUTOMATIC_ATHENA == assessmentType;
     }
@@ -904,11 +777,6 @@ public class Result extends DomainObject implements Comparable<Result> {
         var gradingInstructions = new HashMap<Long, Integer>(); // { instructionId: noOfEncounters }
 
         for (Feedback feedback : feedbacks) {
-            if (feedback.isSynthesizedView()) {
-                // A view of one of the typed rows summed below. Counting it here as well would award the automatic
-                // points twice for every result that was passed through the synthesizer before being scored.
-                continue;
-            }
             if (feedback.getGradingInstruction() != null) {
                 totalPoints = feedback.computeTotalScore(totalPoints, gradingInstructions);
             }
@@ -976,7 +844,6 @@ public class Result extends DomainObject implements Comparable<Result> {
      *
      * @return true if there is a completion date, false otherwise
      */
-    @JsonIgnore
     public boolean isAssessmentComplete() {
         return completionDate != null;
     }

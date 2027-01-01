@@ -28,12 +28,13 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
@@ -42,12 +43,13 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.RatingRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackMessageService;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingCriterionUtil;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -103,9 +105,6 @@ import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 @Profile(SPRING_PROFILE_TEST)
 public class ParticipationUtilService {
 
-    @Autowired
-    private ParticipationService participationServiceForEagerResults;
-
     /**
      * Finds a student's participation with its results, and fails the test if there is none.
      * <p>
@@ -118,7 +117,11 @@ public class ParticipationUtilService {
      * @throws EntityNotFoundException if the student has no participation in that exercise
      */
     public StudentParticipation findOneByExerciseAndStudentWithEagerResultsElseThrow(Exercise exercise, User student) {
-        return participationServiceForEagerResults.findOneByExerciseAndStudentAnyStateWithEagerResults(exercise, student)
+        Optional<StudentParticipation> participation = exercise.isTeamMode()
+                ? teamRepo.findOneByExerciseIdAndUserId(exercise.getId(), student.getId())
+                        .flatMap(team -> studentParticipationRepo.findWithEagerResultsByExerciseIdAndTeamId(exercise.getId(), team.getId()))
+                : studentParticipationRepo.findWithEagerResultsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), student.getId(), false);
+        return participation
                 .orElseThrow(() -> new EntityNotFoundException("Could not find a participation to exercise " + exercise.getId() + " and user " + student.getLogin() + "!"));
     }
 
@@ -173,7 +176,7 @@ public class ParticipationUtilService {
     private ProgrammingSubmissionTestRepository programmingSubmissionRepo;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepo;
+    private ExampleParticipationTestRepository exampleSubmissionRepo;
 
     @Autowired
     private ParticipationService participationService;
@@ -220,10 +223,7 @@ public class ParticipationUtilService {
             var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
             participation.setRepositoryUri(localVcRepoUri.toString());
             ensureLocalVcRepositoryExists(localVcRepoUri);
-            programmingExerciseStudentParticipationRepo.save(participation);
-            storedParticipation = programmingExerciseStudentParticipationRepo.findByExerciseIdAndStudentLogin(exercise.getId(), login);
-            assertThat(storedParticipation).isPresent();
-            studentParticipation = studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+            studentParticipation = saveAndReload(participation);
         }
         else {
             studentParticipation = storedParticipation.get();
@@ -305,20 +305,22 @@ public class ParticipationUtilService {
      * @return The created StudentParticipation with eagerly loaded submissions, results and assessors
      */
     public StudentParticipation createAndSaveParticipationForExercise(Exercise exercise, String login) {
-        Optional<StudentParticipation> storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
-                userUtilService.getUserByLogin(login).getId(), false);
-        if (storedParticipation.isEmpty()) {
-            User user = userUtilService.getUserByLogin(login);
-            StudentParticipation participation = new StudentParticipation();
-            participation.setInitializationDate(ZonedDateTime.now());
-            participation.setParticipant(user);
-            participation.setExercise(exercise);
-            studentParticipationRepo.save(participation);
-            storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
-                    userUtilService.getUserByLogin(login).getId(), false);
-            assertThat(storedParticipation).isPresent();
-        }
-        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+        User user = userUtilService.getUserByLogin(login);
+        return studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), false)
+                .map(participation -> studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow())
+                .orElseGet(() -> createParticipation(exercise, user, ZonedDateTime.now()));
+    }
+
+    private StudentParticipation createParticipation(Exercise exercise, Participant participant, ZonedDateTime initializationDate) {
+        StudentParticipation participation = new StudentParticipation();
+        participation.setInitializationDate(initializationDate);
+        participation.setParticipant(participant);
+        participation.setExercise(exercise);
+        return saveAndReload(participation);
+    }
+
+    private StudentParticipation saveAndReload(StudentParticipation participation) {
+        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(studentParticipationRepo.save(participation).getId()).orElseThrow();
     }
 
     /**
@@ -334,6 +336,7 @@ public class ParticipationUtilService {
         participation.setParticipant(userUtilService.getUserByLogin(login));
         participation.setExercise(exercise);
         participation.setPracticeMode(true);
+        participation.setAttempt(1);
         return studentParticipationRepo.save(participation);
     }
 
@@ -345,19 +348,9 @@ public class ParticipationUtilService {
      * @return The created StudentParticipation with eagerly loaded submissions, results and assessors
      */
     public StudentParticipation createAndSaveParticipationForExerciseInTheFuture(Exercise exercise, String login) {
-        Optional<StudentParticipation> storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
-                userUtilService.getUserByLogin(login).getId(), false);
-        storedParticipation.ifPresent(studentParticipation -> studentParticipationRepo.delete(studentParticipation));
         User user = userUtilService.getUserByLogin(login);
-        StudentParticipation participation = new StudentParticipation();
-        participation.setInitializationDate(ZonedDateTime.now().plusDays(2));
-        participation.setParticipant(user);
-        participation.setExercise(exercise);
-        studentParticipationRepo.save(participation);
-        storedParticipation = studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), userUtilService.getUserByLogin(login).getId(),
-                false);
-        assertThat(storedParticipation).isPresent();
-        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+        studentParticipationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), user.getId(), false).ifPresent(studentParticipationRepo::delete);
+        return createParticipation(exercise, user, ZonedDateTime.now().plusDays(2));
     }
 
     /**
@@ -368,18 +361,9 @@ public class ParticipationUtilService {
      * @return The created StudentParticipation with eagerly loaded submissions, results and assessors
      */
     public StudentParticipation addTeamParticipationForExercise(Exercise exercise, long teamId) {
-        Optional<StudentParticipation> storedParticipation = studentParticipationRepo.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), teamId);
-        if (storedParticipation.isEmpty()) {
-            Team team = teamRepo.findById(teamId).orElseThrow();
-            StudentParticipation participation = new StudentParticipation();
-            participation.setInitializationDate(ZonedDateTime.now());
-            participation.setParticipant(team);
-            participation.setExercise(exercise);
-            studentParticipationRepo.save(participation);
-            storedParticipation = studentParticipationRepo.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), teamId);
-            assertThat(storedParticipation).isPresent();
-        }
-        return studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(storedParticipation.get().getId()).orElseThrow();
+        return studentParticipationRepo.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), teamId)
+                .map(participation -> studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow())
+                .orElseGet(() -> createParticipation(exercise, teamRepo.findById(teamId).orElseThrow(), ZonedDateTime.now()));
     }
 
     /**
@@ -395,13 +379,13 @@ public class ParticipationUtilService {
         if (existingParticipation.isPresent()) {
             return existingParticipation.get();
         }
-        ProgrammingExerciseStudentParticipation participation = ParticipationFactory.generateIndividualProgrammingExerciseStudentParticipation(exercise,
-                userUtilService.getUserByLogin(login));
+        User user = userUtilService.getUserByLogin(login);
+        ProgrammingExerciseStudentParticipation participation = ParticipationFactory.generateIndividualProgrammingExerciseStudentParticipation(exercise, user);
         final var repoName = (exercise.getProjectKey() + "-" + login).toLowerCase(Locale.ROOT);
         var localVcRepoUri = new LocalVCRepositoryUri(localVCBaseUri, exercise.getProjectKey(), repoName);
         participation.setRepositoryUri(localVcRepoUri.toString());
         participation = programmingExerciseStudentParticipationRepo.save(participation);
-        studentGitTokenService.createStudentGitToken(userUtilService.getUserByLogin(login), participation);
+        studentGitTokenService.createStudentGitToken(user, participation);
         ensureLocalVcRepositoryExists(localVcRepoUri);
         return (ProgrammingExerciseStudentParticipation) studentParticipationRepo.findWithEagerSubmissionsAndResultsAssessorsById(participation.getId()).orElseThrow();
     }
@@ -447,7 +431,6 @@ public class ParticipationUtilService {
         }
         ProgrammingExerciseStudentParticipation participation = ParticipationFactory.generateIndividualProgrammingExerciseStudentParticipation(exercise,
                 userUtilService.getUserByLogin(login));
-        final var repoName = (exercise.getProjectKey() + "-" + login).toLowerCase(Locale.ROOT);
         participation.setRepositoryUri(localRepoPath.toString());
         ensureLocalVcRepositoryExists(localRepoPath);
         participation = programmingExerciseStudentParticipationRepo.save(participation);
@@ -902,21 +885,19 @@ public class ParticipationUtilService {
     }
 
     /**
-     * Saves the given ExampleSubmission to the corresponding repository.
+     * Saves the given ExampleParticipation to the corresponding repository.
      *
-     * @param exampleSubmission The ExampleSubmission to save
-     * @return The saved ExampleSubmission
+     * @param exampleSubmission The ExampleParticipation to save
+     * @return The saved ExampleParticipation
      */
-    public ExampleSubmission addExampleSubmission(ExampleSubmission exampleSubmission) {
-        Submission submission;
-        if (exampleSubmission.getSubmission() instanceof ModelingSubmission) {
-            submission = modelingSubmissionRepo.save((ModelingSubmission) exampleSubmission.getSubmission());
-        }
-        else {
-            submission = textSubmissionRepo.save((TextSubmission) exampleSubmission.getSubmission());
-        }
-        exampleSubmission.setSubmission(submission);
-        return exampleSubmissionRepo.save(exampleSubmission);
+    public ExampleParticipation addExampleSubmission(ExampleParticipation exampleSubmission) {
+        Submission submission = exampleSubmission.getSubmission();
+        // the submission points to the participation, so the participation is stored first
+        exampleSubmission.setSubmission(null);
+        ExampleParticipation savedExample = exampleSubmissionRepo.save(exampleSubmission);
+        submission.setParticipation(savedExample);
+        savedExample.setSubmission(submissionRepository.save(submission));
+        return savedExample;
     }
 
     /**
@@ -927,12 +908,11 @@ public class ParticipationUtilService {
      * @param credits  the points awarded by the feedback
      * @return the example submission with its result
      */
-    public ExampleSubmission addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
-        var example = addExampleSubmission(generateExampleSubmission(content, exercise, true));
+    public ExampleParticipation addAssessedExampleSubmission(Exercise exercise, String content, double credits) {
+        var example = addExampleSubmission(generateExampleSubmission(content, exercise));
         addResultToSubmission(example.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var submission = submissionRepository.findWithEagerResultAndFeedbackAndAssessmentNoteById(example.getSubmission().getId()).orElseThrow();
         var result = submission.getLatestResult();
-        result.setExampleResult(true);
         result.setScore(credits, exercise.getMaxPoints(), exercise.getCourseViaExerciseGroupOrCourseMember());
         addFeedbackToResult(new Feedback().credits(credits), result);
         example.setSubmission(submission);
@@ -948,42 +928,38 @@ public class ParticipationUtilService {
      */
     public List<Feedback> loadAssessmentFomResources(String path) throws Exception {
         String fileContent = TestResourceUtils.loadFileFromResources(path);
-        return mapper.readValue(fileContent, mapper.getTypeFactory().constructCollectionType(List.class, Feedback.class));
+        List<FeedbackDTO> feedbacks = mapper.readValue(fileContent, new TypeReference<>() {
+        });
+        return feedbacks.stream().map(feedback -> feedback.toAssessmentFeedback(feedback.detailText())).collect(Collectors.toCollection(ArrayList::new));
     }
 
     /**
-     * Generates an ExampleSubmission for a given model or Text and the corresponding Modeling- or TextExercise. Creates and saves a TextSubmission for the ExampleSubmission if
-     * the Exercise is a TextExercise.
+     * Generates an ExampleParticipation for a given model or Text and the corresponding Modeling- or TextExercise. The submission is not saved.
      *
-     * @param modelOrText             The uml model or text for the ExampleSubmission
-     * @param exercise                The Exercise for which the ExampleSubmission is created
-     * @param flagAsExampleSubmission True, if the submission is an ExampleSubmission
-     * @return The generated ExampleSubmission
+     * @param modelOrText The uml model or text for the ExampleParticipation
+     * @param exercise    The Exercise for which the ExampleParticipation is created
+     * @return The generated ExampleParticipation
      */
-    public ExampleSubmission generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission) {
-        return generateExampleSubmission(modelOrText, exercise, flagAsExampleSubmission, false);
+    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise) {
+        return generateExampleSubmission(modelOrText, exercise, false);
     }
 
     /**
-     * Generates an ExampleSubmission for a given model or Text and the corresponding Modeling- or TextExercise. Creates and saves a TextSubmission for the ExampleSubmission if
-     * the Exercise is a TextExercise.
+     * Generates an ExampleParticipation for a given model or Text and the corresponding Modeling- or TextExercise. The submission is not saved.
      *
-     * @param modelOrText             The uml model for the ExampleSubmission
-     * @param exercise                The Exercise for which the ExampleSubmission is created
-     * @param flagAsExampleSubmission True, if the submission is an ExampleSubmission
-     * @param usedForTutorial         True, if the ExampleSubmission is used for a tutorial
-     * @return The generated ExampleSubmission
+     * @param modelOrText     The uml model for the ExampleParticipation
+     * @param exercise        The Exercise for which the ExampleParticipation is created
+     * @param usedForTutorial True, if the ExampleParticipation is used for a tutorial
+     * @return The generated ExampleParticipation
      */
-    public ExampleSubmission generateExampleSubmission(String modelOrText, Exercise exercise, boolean flagAsExampleSubmission, boolean usedForTutorial) {
+    public ExampleParticipation generateExampleSubmission(String modelOrText, Exercise exercise, boolean usedForTutorial) {
         Submission submission;
         if (exercise instanceof ModelingExercise) {
             submission = ParticipationFactory.generateModelingSubmission(modelOrText, false);
         }
         else {
             submission = ParticipationFactory.generateTextSubmission(modelOrText, Language.ENGLISH, false);
-            submission = saveSubmissionToRepo(submission);
         }
-        submission.setExampleSubmission(flagAsExampleSubmission);
         return ParticipationFactory.generateExampleSubmission(submission, exercise, usedForTutorial);
     }
 

@@ -50,7 +50,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
@@ -86,8 +86,11 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerMapping;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSolution;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchDTO;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchTimingDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
@@ -104,6 +107,7 @@ import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.ShortAnswerSolutionRe
 import de.tum.cit.aet.artemis.quiz.dto.question.reevaluate.ShortAnswerSpotReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
+import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
 
 @Profile(PROFILE_CORE)
@@ -116,6 +120,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     private static final Logger log = LoggerFactory.getLogger(QuizExerciseService.class);
 
     private final QuizExerciseRepository quizExerciseRepository;
+
+    private final QuizQuestionRepository quizQuestionRepository;
 
     private final ResultRepository resultRepository;
 
@@ -155,14 +161,16 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
     private final FileUploadService fileUploadService;
 
-    public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, ResultRepository resultRepository, QuizSubmissionRepository quizSubmissionRepository,
-            InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService, QuizStatisticsService quizStatisticsService,
-            QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService, ExerciseService exerciseService, UserRepository userRepository,
-            QuizBatchRepository quizBatchRepository, ChannelService channelService, GroupNotificationScheduleService groupNotificationScheduleService,
-            Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
+    public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, QuizQuestionRepository quizQuestionRepository, ResultRepository resultRepository,
+            QuizSubmissionRepository quizSubmissionRepository, InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService,
+            QuizStatisticsService quizStatisticsService, QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService,
+            ExerciseService exerciseService, UserRepository userRepository, QuizBatchRepository quizBatchRepository, ChannelService channelService,
+            GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi,
+            CompetencyExerciseLinkService competencyExerciseLinkService, Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi,
+            ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
         super();
         this.quizExerciseRepository = quizExerciseRepository;
+        this.quizQuestionRepository = quizQuestionRepository;
         this.resultRepository = resultRepository;
         this.quizSubmissionRepository = quizSubmissionRepository;
         this.instanceMessageSendService = instanceMessageSendService;
@@ -185,7 +193,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore and randomizeQuestionOrder.
+     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore, randomizeQuestionOrder and,
+     * for course quizzes, the categories.
      *
      * @param reEvaluateDTO        the DTO containing the new data
      * @param originalQuizExercise the original quiz exercise to apply the data to
@@ -193,12 +202,20 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     private static boolean applyBaseQuizQuestionData(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
         boolean recalculationNecessary = false;
-        originalQuizExercise.setTitle(reEvaluateDTO.title());
-        if (!originalQuizExercise.getIncludedInOverallScore().equals(reEvaluateDTO.includedInOverallScore())) {
+        if (reEvaluateDTO.title() != null) {
+            originalQuizExercise.setTitle(reEvaluateDTO.title());
+        }
+        if (reEvaluateDTO.includedInOverallScore() != null && !originalQuizExercise.getIncludedInOverallScore().equals(reEvaluateDTO.includedInOverallScore())) {
             recalculationNecessary = true;
             originalQuizExercise.setIncludedInOverallScore(reEvaluateDTO.includedInOverallScore());
         }
-        originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        if (reEvaluateDTO.randomizeQuestionOrder() != null) {
+            originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        }
+        // Categories only label the exercise and do not affect scores or statistics. They are not offered for exam quizzes.
+        if (reEvaluateDTO.categories() != null && originalQuizExercise.isCourseExercise()) {
+            originalQuizExercise.setCategories(new HashSet<>(reEvaluateDTO.categories()));
+        }
         return recalculationNecessary;
     }
 
@@ -543,7 +560,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             recalculationNecessary = true;
             originalQuestion.setSimilarityValue(shortAnswerQuestionDTO.similarityValue());
         }
-        if (!originalQuestion.getMatchLetterCase().equals(shortAnswerQuestionDTO.matchLetterCase())) {
+        if (originalQuestion.getMatchLetterCase() != shortAnswerQuestionDTO.matchLetterCase()) {
             recalculationNecessary = true;
             originalQuestion.setMatchLetterCase(shortAnswerQuestionDTO.matchLetterCase());
         }
@@ -559,6 +576,9 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     private static boolean applyQuizQuestionsFromDTOAndCheckIfChanged(QuizExerciseReEvaluateDTO reEvaluateDTO, QuizExercise originalQuizExercise) {
+        if (reEvaluateDTO.quizQuestions() == null) {
+            return false;
+        }
         List<QuizQuestion> newQuestions = new ArrayList<>();
         boolean questionsChanged = false;
         var originalQuestions = originalQuizExercise.getQuizQuestions();
@@ -639,7 +659,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Removes the references of the submitted answers to changed question elements, and the answers to removed questions.
+     * Removes the references of the submitted answers to changed question elements, and the answers to removed questions. The other answers refer to the changed questions
+     * afterwards.
      *
      * @param quizSubmission the submission with its submitted answers
      * @param quizExercise   the changed quiz exercise
@@ -649,6 +670,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             answer.checkAndDeleteReferences(quizExercise);
             return answer.getQuizQuestion() == null;
         });
+        // The answers refer to the stored questions, but e.g. the letter case setting has to be read from the changed ones, which are saved later.
+        quizSubmission.getSubmittedAnswers().forEach(answer -> answer.setQuizQuestion(quizExercise.findQuestionById(answer.getQuizQuestion().getId())));
     }
 
     /**
@@ -659,22 +682,25 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      */
     public QuizExercise reEvaluate(QuizExerciseReEvaluateDTO quizExerciseDTO, QuizExercise originalQuizExercise, @NonNull List<MultipartFile> files) throws IOException {
         Map<FilePathType, Set<String>> oldPaths = getAllPathsFromDragAndDropQuestionsOfExercise(originalQuizExercise);
-        boolean questionsChanged = applyBaseQuizQuestionData(quizExerciseDTO, originalQuizExercise);
-        questionsChanged = applyQuizQuestionsFromDTOAndCheckIfChanged(quizExerciseDTO, originalQuizExercise) || questionsChanged;
+        boolean recalculationNecessary = applyBaseQuizQuestionData(quizExerciseDTO, originalQuizExercise);
+        recalculationNecessary = applyQuizQuestionsFromDTOAndCheckIfChanged(quizExerciseDTO, originalQuizExercise) || recalculationNecessary;
         validateQuizExerciseFiles(originalQuizExercise, files, oldPaths);
         Map<FilePathType, Set<String>> filesToRemove = new HashMap<>(oldPaths);
 
         deleteOldFiles(originalQuizExercise, files, oldPaths, filesToRemove);
 
         originalQuizExercise.setMaxPoints(originalQuizExercise.getOverallQuizPoints());
-        originalQuizExercise.reconnectJSONIgnoreAttributes();
-        updateResultsOnQuizChanges(originalQuizExercise);
+        originalQuizExercise.setParentOfChildren();
+        // Changed categories, titles or texts keep all results, so the submissions do not have to be loaded and saved.
+        if (recalculationNecessary) {
+            updateResultsOnQuizChanges(originalQuizExercise);
+        }
         QuizExercise savedQuizExercise = save(originalQuizExercise);
 
-        if (questionsChanged) {
+        if (recalculationNecessary) {
             quizStatisticsService.notifyStatisticsChanged(savedQuizExercise.getId());
         }
-        return quizExerciseRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(savedQuizExercise.getId());
+        return quizExerciseRepository.findByIdWithQuestionsAndCompetenciesAndBatchesAndGradingCriteriaElseThrow(savedQuizExercise.getId());
     }
 
     /**
@@ -1169,15 +1195,16 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @param originalQuiz     the original quiz exercise loaded from the database, used for comparisons
      *                             and checks (e.g., to verify if the quiz has started or for file change detection).
      * @param updatedQuiz      the quiz exercise object containing the updated values to be applied and saved.
+     * @param channelName      the requested name of the channel of the quiz, or null to keep the current one.
      * @param files            the list of multipart files for drag-and-drop question updates (may be null or empty).
      * @param notificationText optional text to include in notifications sent about the exercise update.
      * @param originalProgress mastery inputs before the update
-     * @return the updated and saved quiz exercise.
+     * @return the updated and saved quiz exercise together with the new name of its channel.
      * @throws IOException              if an error occurs during file handling or updates.
      * @throws BadRequestAlertException if the updated quiz is invalid (e.g., fails validation checks,
      *                                      quiz has already started, or conversion between exam/course types).
      */
-    public QuizExercise performUpdate(QuizExercise originalQuiz, QuizExercise updatedQuiz, @NonNull List<MultipartFile> files, String notificationText,
+    public UpdatedQuiz performUpdate(QuizExercise originalQuiz, QuizExercise updatedQuiz, @Nullable String channelName, @NonNull List<MultipartFile> files, String notificationText,
             ExerciseProgressSnapshotDTO originalProgress) throws IOException {
 
         if (!updatedQuiz.isValid()) {
@@ -1193,7 +1220,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         // Check if quiz has already started or ended, and reuse the fetched batches
         Set<QuizBatch> batches = checkQuizEditable(originalQuiz);
 
-        updatedQuiz.reconnectJSONIgnoreAttributes();
+        updatedQuiz.setParentOfChildren();
 
         if (originalQuiz.getQuizMode() == QuizMode.SYNCHRONIZED && updatedQuiz.getQuizMode() != QuizMode.SYNCHRONIZED) {
             // The common start does not exist in the other modes. If it was kept, the quiz would count as started and be locked once that time passes. The quiz has not started
@@ -1208,18 +1235,24 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         handleDndQuizFileUpdates(updatedQuiz, originalQuiz, files);
 
-        Channel updatedChannel = channelService.updateExerciseChannel(originalQuiz, updatedQuiz);
+        Channel updatedChannel = channelService.updateExerciseChannel(originalQuiz.getId(), channelName);
 
         updatedQuiz = save(updatedQuiz);
         exerciseService.logUpdate(updatedQuiz, updatedQuiz.getCourseViaExerciseGroupOrCourseMember(), user);
         groupNotificationScheduleService.checkAndCreateAppropriateNotificationsWhenUpdatingExercise(originalQuiz, updatedQuiz, notificationText);
-        if (updatedChannel != null) {
-            updatedQuiz.setChannelName(updatedChannel.getName());
-        }
         QuizExercise finalQuizExercise = updatedQuiz;
         competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedExerciseAsync(originalProgress, finalQuizExercise));
         slideApi.ifPresent(api -> api.handleDueDateChange(originalQuiz, finalQuizExercise));
-        return updatedQuiz;
+        return new UpdatedQuiz(updatedQuiz, updatedChannel == null ? null : updatedChannel.getName());
+    }
+
+    /**
+     * A quiz exercise that was just updated.
+     *
+     * @param quizExercise the saved quiz exercise
+     * @param channelName  the name of its channel, or null if the update did not request one or the quiz has no channel
+     */
+    public record UpdatedQuiz(QuizExercise quizExercise, @Nullable String channelName) {
     }
 
     /**
@@ -1232,7 +1265,6 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     public void mergeDTOIntoDomainObject(QuizExercise quizExercise, UpdateQuizExerciseDTO updateQuizExerciseDTO) {
         // PUT semantics: all fields are assigned directly; null means "clear/unset".
         quizExercise.setTitle(updateQuizExerciseDTO.title());
-        quizExercise.setChannelName(updateQuizExerciseDTO.channelName());
         quizExercise.setCategories(updateQuizExerciseDTO.categories());
         quizExercise.setDifficulty(updateQuizExerciseDTO.difficulty());
         quizExercise.setDuration(updateQuizExerciseDTO.duration());
@@ -1399,13 +1431,15 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * Creates a new quiz exercise, handling validation, file processing, saving, and related updates.
      *
      * @param quizExercise    the quiz exercise domain object to create (without competency links)
+     * @param channelName     the requested name of the channel of a course quiz, or null for the default name
      * @param files           the files for drag and drop questions (optional)
      * @param isExam          true if creating for an exam, false for a course
      * @param competencyLinks the competency links to associate with the exercise (can be null or empty)
      * @return the created and saved quiz exercise
      * @throws IOException if there is an error handling the files
      */
-    public QuizExercise createQuizExercise(QuizExercise quizExercise, List<MultipartFile> files, boolean isExam, Set<CompetencyLinkDTO> competencyLinks) throws IOException {
+    public QuizExercise createQuizExercise(QuizExercise quizExercise, @Nullable String channelName, List<MultipartFile> files, boolean isExam,
+            Set<CompetencyLinkDTO> competencyLinks) throws IOException {
         // Mapping resolution is handled in the Create DTO toDomainObject() methods at question level.
         if (!quizExercise.isValid()) {
             throw new BadRequestAlertException("The quiz exercise is invalid", ENTITY_NAME, "invalidQuiz");
@@ -1428,7 +1462,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
         QuizExercise result = savedExercise;
         if (!isExam) {
-            channelService.createExerciseChannel(result, Optional.ofNullable(quizExercise.getChannelName()));
+            channelService.createExerciseChannel(result, Optional.ofNullable(channelName));
         }
         competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(result));
         return result;
@@ -1437,20 +1471,20 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     /**
      * Creates the appropriate DTO for a student based on the quiz state and batch.
      *
-     * @param quizExercise the quiz exercise to map
-     * @param batch        the optional quiz batch associated with the student
+     * @param header the stored values of the quiz
+     * @param batch  the optional quiz batch associated with the student
      * @return the response DTO for the current quiz state
      */
-    public QuizExerciseForStudentResponseDTO createQuizExerciseDTOForStudent(QuizExercise quizExercise, Optional<QuizBatch> batch) {
-        if (quizExercise.isQuizEnded()) {
-            return QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise));
+    public QuizExerciseForStudentResponseDTO createQuizExerciseDTOForStudent(QuizExerciseHeaderDTO header, Optional<QuizBatchTimingDTO> batch) {
+        boolean ended = header.isQuizEnded();
+        var batches = batch.map(timing -> Set.of(QuizBatchDTO.of(timing, header.duration()))).orElse(Set.of());
+        var quizExercise = QuizExerciseWithoutQuestionsDTO.of(header, batches, ended);
+        if (!ended && (batch.isEmpty() || !QuizBatch.isSubmissionAllowed(batch.get().startTime(), header.duration()))) {
+            return QuizExerciseForStudentResponseDTO.beforeQuizStart(quizExercise);
         }
-        else if (batch.isEmpty() || !batch.get().isSubmissionAllowed()) {
-            return QuizExerciseForStudentResponseDTO.beforeQuizStart(QuizExerciseWithoutQuestionsDTO.of(quizExercise));
-        }
-        else {
-            return QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
-        }
+        var questions = quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set.of(header.id()));
+        return ended ? QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise, questions))
+                : QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise, questions));
     }
 
     /**
@@ -1474,13 +1508,29 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
+     * Checks whether the quiz is over. An exam quiz never has a due date of its own: it is over once all students of a real exam have finished their exam, including individual
+     * working time extensions.
+     *
+     * @param quizExercise the quiz exercise to check
+     * @return true if the quiz (or, for an exam quiz, the exam of all students) has ended
+     */
+    public boolean hasQuizEnded(QuizExercise quizExercise) {
+        if (!quizExercise.isExamExercise()) {
+            return quizExercise.isQuizEnded();
+        }
+        ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
+        ZonedDateTime latestIndividualExamEndDate = api.getLatestIndividualExamEndDate(quizExercise.getExerciseGroup().getExam());
+        return latestIndividualExamEndDate != null && !latestIndividualExamEndDate.isAfter(ZonedDateTime.now());
+    }
+
+    /**
      * Checks if the given quiz exercise is editable and throws an appropriate exception if not.
      * For exam exercises, uses ExamDateApi to distinguish between "during exam" and "after exam end".
      * For course exercises, checks quiz batches and due date.
      *
      * @param quizExercise the quiz exercise to check
      * @return the quiz batches for course exercises (empty set for exam exercises), so callers can reuse them
-     * @throws AccessForbiddenException if the quiz is not editable
+     * @throws AccessForbiddenAlertException if the quiz is not editable
      */
     public Set<QuizBatch> checkQuizEditable(QuizExercise quizExercise) {
         if (quizExercise.isExamExercise()) {
@@ -1489,22 +1539,40 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
                 ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
                 ZonedDateTime latestEnd = api.getLatestIndividualExamEndDate(exam);
                 if (latestEnd != null && ZonedDateTime.now().isAfter(latestEnd)) {
-                    throw new AccessForbiddenException("After the end of the quiz working time, editing is not possible.");
+                    throw new AccessForbiddenAlertException("After the end of the quiz working time, editing is not possible.", ENTITY_NAME, "quizEndedBeforeSaving");
                 }
-                throw new AccessForbiddenException("During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.");
+                throw new AccessForbiddenAlertException("During the quiz, editing is not possible. Instructors can edit it after it has ended.", ENTITY_NAME,
+                        "quizStartedBeforeSaving");
             }
             return Set.of();
         }
         else {
             Set<QuizBatch> batches = quizBatchRepository.findAllByQuizExercise(quizExercise);
             if (quizExercise.isQuizEnded()) {
-                throw new AccessForbiddenException("After the end of the quiz working time, editing is not possible.");
+                throw new AccessForbiddenAlertException("After the end of the quiz working time, editing is not possible.", ENTITY_NAME, "quizEndedBeforeSaving");
             }
             if (batches.stream().anyMatch(QuizBatch::isStarted)) {
-                throw new AccessForbiddenException("During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.");
+                throw new AccessForbiddenAlertException("During the quiz, editing is not possible. Instructors can edit it after it has ended.", ENTITY_NAME,
+                        "quizStartedBeforeSaving");
             }
             return batches;
         }
     }
 
+    /**
+     * Restricts a management response to the batches visible to the requesting user.
+     *
+     * @param user         the requesting user
+     * @param quizExercise the loaded quiz for the response
+     */
+    public void setVisibleQuizBatches(User user, QuizExercise quizExercise) {
+        if (quizExercise.getQuizMode() != null) {
+            Set<QuizBatch> batches = switch (quizExercise.getQuizMode()) {
+                case SYNCHRONIZED -> quizBatchRepository.findAllByQuizExercise(quizExercise);
+                case BATCHED -> quizBatchRepository.findAllByQuizExerciseAndCreator(quizExercise, user.getId());
+                case INDIVIDUAL -> Set.of();
+            };
+            quizExercise.setQuizBatches(batches);
+        }
+    }
 }

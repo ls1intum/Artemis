@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,13 +20,15 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
-import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.GitRepositoryExportService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExportDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.BuildPlanRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 /**
@@ -42,7 +45,7 @@ class ProgrammingExerciseExportServiceCourseTest {
     private ProgrammingExerciseTaskService programmingExerciseTaskService;
 
     @Mock
-    private StudentParticipationTestRepository studentParticipationRepository;
+    private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;
 
     @Mock
     private FileService fileService;
@@ -75,9 +78,10 @@ class ProgrammingExerciseExportServiceCourseTest {
 
     @BeforeEach
     void setUp() {
-        exportService = new ProgrammingExerciseExportService(programmingExerciseRepository, programmingExerciseTaskService, studentParticipationRepository, fileService, gitService,
-                gitRepositoryExportService, repositoryExportGitService, zipFileService, JsonMapper.builder().build(), auxiliaryRepositoryRepository, buildPlanRepository,
-                programmingExerciseBuildConfigRepository, mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class));
+        exportService = new ProgrammingExerciseExportService(programmingExerciseRepository, programmingExerciseTaskService, programmingExerciseStudentParticipationRepository,
+                fileService, gitService, gitRepositoryExportService, repositoryExportGitService, zipFileService, JsonMapper.builder().build(), auxiliaryRepositoryRepository,
+                buildPlanRepository, programmingExerciseBuildConfigRepository, mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
+                mock(SubmissionPolicyRepository.class));
     }
 
     @Test
@@ -87,7 +91,7 @@ class ProgrammingExerciseExportServiceCourseTest {
         exercise.setTitle("Orphan");
         // the repository lookups find nothing (mock default), so only the archive name remains to be derived
 
-        assertThatThrownBy(() -> exportService.exportProgrammingExerciseRepositories(exercise, false, true, outputDir, new ArrayList<>(), new ArrayList<>()))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("4711");
+        assertThatThrownBy(() -> exportService.exportProgrammingExerciseRepositories(ProgrammingExerciseExportDTO.of(exercise), _ -> List.of(), true, outputDir, new ArrayList<>(),
+                new ArrayList<>())).isInstanceOf(IllegalStateException.class).hasMessageContaining("4711");
     }
 }

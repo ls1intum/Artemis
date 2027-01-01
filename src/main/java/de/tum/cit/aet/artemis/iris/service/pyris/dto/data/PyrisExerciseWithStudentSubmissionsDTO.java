@@ -35,6 +35,6 @@ public record PyrisExerciseWithStudentSubmissionsDTO(long id, String title, Exer
 
         return new PyrisExerciseWithStudentSubmissionsDTO(exercise.getId(), exercise.getTitle(), exercise.getExerciseType(), exercise.getMode(), exercise.getMaxPoints(),
                 exercise.getBonusPoints(), exercise.getDifficulty(), toInstant(exercise.getReleaseDate()), toInstant(exercise.getDueDate()), exercise.getIncludedInOverallScore(),
-                Boolean.TRUE.equals(exercise.getPresentationScoreEnabled()), submissionDTOSet, exercise.getProblemStatement());
+                exercise.getPresentationScoreEnabled(), submissionDTOSet, exercise.getProblemStatement());
     }
 }

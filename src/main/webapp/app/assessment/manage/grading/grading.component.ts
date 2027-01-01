@@ -11,13 +11,12 @@ import { FormField, applyEach, form, required, validate, validateTree } from '@a
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { GradeType, GradingScale } from 'app/assessment/shared/entities/grading-scale.model';
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { GradingService } from 'app/assessment/manage/grading/grading-service';
 import { GradingScaleApi } from 'app/openapi/api/grading-scale-api';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { Observable, Subject, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
-import { TranslateService } from '@ngx-translate/core';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
@@ -26,8 +25,6 @@ import { CsvRow, downloadCsv } from 'app/foundation/util/csv-download.util';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
-import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
-import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { GradingPresentationsComponent, PresentationType, PresentationsConfig } from 'app/assessment/manage/grading/grading-presentations/grading-presentations.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { GradingInfoModalComponent } from 'app/assessment/manage/grading/grading-info-modal/grading-info-modal.component';
@@ -35,7 +32,6 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { ModePickerComponent, ModePickerOption } from 'app/exercise/mode-picker/mode-picker.component';
 import { parse } from 'papaparse';
 import { SafeHtmlPipe } from 'app/foundation/pipes/safe-html.pipe';
 import { GradeStepBoundsPipe } from 'app/foundation/pipes/grade-step-bounds.pipe';
@@ -47,10 +43,23 @@ import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
-import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
-import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
-import { faMagic } from '@fortawesome/free-solid-svg-icons/faMagic';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { CdkScrollable } from '@angular/cdk/scrolling';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
+import { FormSectionStatus } from 'app/shared-ui/form/form-section/form-section-status';
+import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { ValidationField, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+
+const MAX_POINTS_FIELD: ValidationField = { labelKey: 'artemisApp.gradingSystem.info.maxPoints.title', elementId: 'grading-max-points' };
+const FIRST_PASSING_GRADE_FIELD: ValidationField = { labelKey: 'artemisApp.gradingSystem.firstPassingGrade', elementId: 'grading-first-passing-grade' };
+
+/** A reason not to save, with the text of that name in `artemisApp.gradingSystem.error`. */
+const invalidReason = (error: string, translateValues: ValidationReason['translateValues'] = {}, field?: ValidationField): ValidationReason => ({
+    translateKey: `artemisApp.gradingSystem.error.${error}`,
+    translateValues,
+    field,
+});
+
 const csvColumnsGrade = Object.freeze({
     gradeName: 'gradeName',
     lowerBoundPercentage: 'lowerBoundPercentage',
@@ -106,13 +115,15 @@ type GradingScaleMeta = Pick<GradingScale, 'id' | 'bonusStrategy' | 'GradeStep' 
         FaIconComponent,
         TumAetUiTooltipDirective,
         FormsModule,
+        CdkScrollable,
+        FormSectionComponent,
+        FormFooterComponent,
         NgTemplateOutlet,
         FormField,
         GradingPresentationsComponent,
         ArtemisTranslatePipe,
         HelpIconComponent,
         DocumentationButtonComponent,
-        ModePickerComponent,
         SafeHtmlPipe,
         GradeStepBoundsPipe,
         DeleteButtonDirective,
@@ -131,7 +142,7 @@ export class GradingComponent implements OnInit {
     private readonly gradingService = inject(GradingService);
     private readonly gradingScaleApi = inject(GradingScaleApi);
     private readonly route = inject(ActivatedRoute);
-    private readonly translateService = inject(TranslateService);
+    private readonly router = inject(Router);
     private readonly courseService = inject(CourseManagementService);
     private readonly examService = inject(ExamManagementService);
 
@@ -143,6 +154,8 @@ export class GradingComponent implements OnInit {
     readonly GradingScale = GradingScale;
     readonly documentationType: DocumentationType = 'Grading';
     readonly MAX_GRADING_POINTS = MAX_GRADING_POINTS;
+    protected readonly MAX_POINTS_FIELD = MAX_POINTS_FIELD;
+    protected readonly FIRST_PASSING_GRADE_FIELD = FIRST_PASSING_GRADE_FIELD;
 
     // State
     /**
@@ -172,18 +185,11 @@ export class GradingComponent implements OnInit {
      */
     readonly gradingForm = form(this.gradeStepsModel, (path) => {
         applyEach(path.gradeSteps, (step) => {
-            required(step.gradeName, { message: this.translateService.instant('artemisApp.gradingSystem.error.emptyFields') });
+            required(step.gradeName);
             validate(step, ({ value }) => this.gradeStepFieldErrors(value()));
         });
         validateTree(path.gradeSteps, ({ value, valueOf }) => this.gradeStepStructureErrors(value(), valueOf(path.gradeType)));
     });
-
-    /**
-     * First validation error message (if any) reported by {@link gradingForm}, shown in the warning banner.
-     * Uses {@link FieldState.errorSummary} (own + descendant errors) because the validators live on the grade-step
-     * sub-fields, so the root field's own {@link FieldState.errors} would be empty.
-     */
-    readonly invalidGradeStepsMessage = computed(() => this.gradingForm().errorSummary()[0]?.message);
 
     lowerBoundInclusivity = true;
     readonly existingGradingScale = signal(false);
@@ -199,23 +205,71 @@ export class GradingComponent implements OnInit {
     readonly exam = signal<Exam | undefined>(undefined);
     maxPoints = signal<number | undefined>(undefined);
 
-    /**
-     * Error message shown when the configured max points are not a whole number, are below 1, or exceed {@link MAX_GRADING_POINTS}.
-     * Also used to block saving, both by disabling the save buttons and by guarding the {@link save} handler.
-     */
-    readonly maxPointsErrorMessage = computed<string | undefined>(() => {
+    /** Why the maximum points cannot be saved. Checked by {@link save} as well. */
+    readonly maxPointsReason = computed<ValidationReason | undefined>(() => {
         const maxPoints = this.maxPoints();
-        if (maxPoints != undefined && !Number.isInteger(maxPoints)) {
-            return this.translateService.instant('artemisApp.gradingSystem.error.maxPointsWholeNumber');
+        if (maxPoints == undefined) {
+            return undefined;
         }
-        if (maxPoints != undefined && maxPoints < 1) {
-            return this.translateService.instant('artemisApp.gradingSystem.error.maxPointsTooLow', { min: 1 });
+        if (!Number.isInteger(maxPoints)) {
+            return invalidReason('maxPointsWholeNumber', {}, MAX_POINTS_FIELD);
         }
-        if (maxPoints != undefined && maxPoints > MAX_GRADING_POINTS) {
-            return this.translateService.instant('artemisApp.gradingSystem.error.maxPointsTooHigh', { max: MAX_GRADING_POINTS });
+        if (maxPoints < 1) {
+            return invalidReason('maxPointsTooLow', { min: 1 }, MAX_POINTS_FIELD);
+        }
+        return maxPoints > MAX_GRADING_POINTS ? invalidReason('maxPointsTooHigh', { max: MAX_GRADING_POINTS }, MAX_POINTS_FIELD) : undefined;
+    });
+
+    /**
+     * The first error of the {@link gradingForm}, whose errors are named like their texts.
+     * Uses {@link FieldState.errorSummary} (own + descendant errors) because the validators live on the grade-step
+     * sub-fields, so the root field's own {@link FieldState.errors} would be empty.
+     */
+    readonly gradeStepsReason = computed<ValidationReason | undefined>(() => {
+        const error = this.gradingForm().errorSummary()[0]?.kind;
+        if (!error) {
+            return undefined;
+        }
+        return invalidReason(error === 'required' ? 'emptyFields' : error, {}, error === 'unsetFirstPassingGrade' ? FIRST_PASSING_GRADE_FIELD : undefined);
+    });
+
+    /** Why the presentation settings cannot be saved. The course carries the number of basic presentations and changes together with the configuration. */
+    readonly presentationsReason = computed<ValidationReason | undefined>(() => {
+        const { presentationType, presentationsNumber, presentationsWeight } = this.presentationsConfig();
+        const presentationScore = this.course()?.presentationScore;
+        if (presentationScore != undefined && presentationScore > MAX_PRESENTATION_SCORE) {
+            return invalidReason('valueTooHigh', { max: MAX_PRESENTATION_SCORE });
+        }
+        if (presentationsNumber != undefined && presentationsNumber > MAX_PRESENTATION_COUNT) {
+            return invalidReason('valueTooHigh', { max: MAX_PRESENTATION_COUNT });
+        }
+        if (presentationType === PresentationType.BASIC && (presentationScore === undefined || !Number.isInteger(presentationScore) || presentationScore <= 0)) {
+            return invalidReason('invalidPresentationsNumber');
+        }
+        if (presentationType === PresentationType.GRADED) {
+            if (presentationsNumber === undefined || !Number.isInteger(presentationsNumber) || presentationsNumber < 1) {
+                return invalidReason('invalidPresentationsNumber');
+            }
+            if (presentationsWeight === undefined || presentationsWeight < 0 || presentationsWeight > 99) {
+                return invalidReason('invalidPresentationsWeight');
+            }
+            if ((presentationScore ?? 0) > 0) {
+                return invalidReason('invalidBasicPresentationIsEnabled');
+            }
         }
         return undefined;
     });
+
+    /** What keeps the grading key from being saved, for the footer. */
+    protected readonly invalidReasons = computed<ValidationReason[]>(() =>
+        [this.maxPointsReason(), this.presentationsReason(), this.gradeStepsReason()].filter((reason) => reason !== undefined),
+    );
+
+    /** The sections the footer names for a reason that belongs to no single field. */
+    protected readonly sections = computed<FormSectionStatus[]>(() => [
+        { title: 'artemisApp.gradingSystem.sections.presentations', valid: !this.presentationsReason() },
+        { title: 'artemisApp.gradingSystem.sections.gradeSteps', valid: !this.gradeStepsReason() },
+    ]);
 
     /**
      * Recombines the editable {@link gradeStepsModel} with {@link gradingScaleMeta} into a full {@link GradingScale}.
@@ -287,33 +341,14 @@ export class GradingComponent implements OnInit {
     gradeEditMode = GradeEditMode.PERCENTAGE;
 
     /**
-     * Mode picker options for switching between percentage and points in the interval view.
-     */
-    readonly intervalModePickerOptions: ModePickerOption<GradeEditMode>[] = [
-        {
-            value: GradeEditMode.PERCENTAGE,
-            labelKey: 'artemisApp.gradingSystem.intervalTab.percentageMode',
-        },
-        {
-            value: GradeEditMode.POINTS,
-            labelKey: 'artemisApp.gradingSystem.intervalTab.pointsMode',
-        },
-    ];
-
-    /**
      * Configuration for presentation settings in the grading system.
      */
     readonly presentationsConfig = signal<PresentationsConfig>({ presentationType: PresentationType.NONE });
 
     // Icons
-    readonly faSave = faSave;
     readonly faPlus = faPlus;
-    readonly faTimes = faTimes;
     readonly faExclamationTriangle = faExclamationTriangle;
     readonly faInfo = faInfo;
-    readonly faDownload = faDownload;
-    readonly faFileImport = faFileImport;
-    readonly faMagic = faMagic;
     readonly faTrash = faTrash;
 
     // =========================================================================
@@ -364,7 +399,7 @@ export class GradingComponent implements OnInit {
     // Data Loading
     // =========================================================================
 
-    private handleFindObservable(findObservable: Observable<GradingScaleResponse>) {
+    private handleFindObservable(findObservable: Observable<GradingScaleResponse | null>) {
         findObservable
             .pipe(
                 finalize(() => {
@@ -416,7 +451,7 @@ export class GradingComponent implements OnInit {
      * and passing grade properties, and saves the grading scale via the service
      */
     save(): void {
-        if (this.maxPointsErrorMessage() !== undefined) {
+        if (this.maxPointsReason()) {
             return;
         }
         this.isLoading.set(true);
@@ -470,6 +505,11 @@ export class GradingComponent implements OnInit {
             });
     }
 
+    /** Goes back to the exam or the course without saving. */
+    protected cancel(): void {
+        void this.router.navigate(['/course-management', this.courseId, ...(this.isExam() ? ['exams', this.examId] : [])]);
+    }
+
     // =========================================================================
     // Delete
     // =========================================================================
@@ -515,18 +555,18 @@ export class GradingComponent implements OnInit {
      * Per-grade-step validator (registered via {@link applyEach}). Checks a single step's bounds/points fields.
      * The empty grade name is covered separately by the {@link required} rule on `gradeName`.
      */
-    private gradeStepFieldErrors(gradeStep: GradeStep): { kind: string; message: string } | undefined {
+    private gradeStepFieldErrors(gradeStep: GradeStep): { kind: string } | undefined {
         if (gradeStep.lowerBoundPercentage == undefined || gradeStep.upperBoundPercentage == undefined) {
-            return { kind: 'emptyFields', message: this.translateService.instant('artemisApp.gradingSystem.error.emptyFields') };
+            return { kind: 'emptyFields' };
         }
         if (this.maxPointsValid() && (gradeStep.lowerBoundPoints == undefined || gradeStep.upperBoundPoints == undefined)) {
-            return { kind: 'emptyFields', message: this.translateService.instant('artemisApp.gradingSystem.error.emptyFields') };
+            return { kind: 'emptyFields' };
         }
         if (gradeStep.lowerBoundPercentage < 0 || gradeStep.lowerBoundPercentage >= gradeStep.upperBoundPercentage) {
-            return { kind: 'invalidMinMaxPercentages', message: this.translateService.instant('artemisApp.gradingSystem.error.invalidMinMaxPercentages') };
+            return { kind: 'invalidMinMaxPercentages' };
         }
         if (this.maxPointsValid() && (gradeStep.lowerBoundPoints! < 0 || gradeStep.lowerBoundPoints! >= gradeStep.upperBoundPoints!)) {
-            return { kind: 'invalidMinMaxPoints', message: this.translateService.instant('artemisApp.gradingSystem.error.invalidMinMaxPoints') };
+            return { kind: 'invalidMinMaxPoints' };
         }
         return undefined;
     }
@@ -536,31 +576,31 @@ export class GradingComponent implements OnInit {
      * uniqueness, the first passing grade, bonus point ordering, adjacency, and full 0–100 coverage.
      * Reads {@link maxPoints} / {@link firstPassingGrade} (signals) so it re-runs reactively when they change.
      */
-    private gradeStepStructureErrors(gradeSteps: GradeStep[], gradeType: GradeType): { kind: string; message: string } | undefined {
+    private gradeStepStructureErrors(gradeSteps: GradeStep[], gradeType: GradeType): { kind: string } | undefined {
         if (gradeSteps.length === 0) {
-            return { kind: 'empty', message: this.translateService.instant('artemisApp.gradingSystem.error.empty') };
+            return { kind: 'empty' };
         }
         const maxPoints = this.maxPoints();
         if (maxPoints != undefined && maxPoints < 0) {
-            return { kind: 'negativeMaxPoints', message: this.translateService.instant('artemisApp.gradingSystem.error.negativeMaxPoints') };
+            return { kind: 'negativeMaxPoints' };
         }
         if (!this.maxPointsValid()) {
             // ensures that all point updates have taken place before the grading key can be saved
             for (const gradeStep of gradeSteps) {
                 if (gradeStep.lowerBoundPoints != undefined || gradeStep.upperBoundPoints != undefined) {
-                    return { kind: 'pendingPoints', message: this.translateService.instant('artemisApp.gradingSystem.error.emptyFields') };
+                    return { kind: 'emptyFields' };
                 }
             }
         }
         if (gradeType === GradeType.GRADE) {
             // check if all grade names are unique
             if (!gradeSteps.map((gradeStep) => gradeStep.gradeName).every((gradeName, index, gradeNames) => gradeNames.indexOf(gradeName) === index)) {
-                return { kind: 'nonUniqueGradeNames', message: this.translateService.instant('artemisApp.gradingSystem.error.nonUniqueGradeNames') };
+                return { kind: 'nonUniqueGradeNames' };
             }
             // check if the first passing grade is set
             const firstPassingGrade = this.firstPassingGrade();
             if (firstPassingGrade === undefined || firstPassingGrade === '') {
-                return { kind: 'unsetFirstPassingGrade', message: this.translateService.instant('artemisApp.gradingSystem.error.unsetFirstPassingGrade') };
+                return { kind: 'unsetFirstPassingGrade' };
             }
         }
         // copy the grade steps in a separate array, so they don't get dynamically updated when sorting
@@ -569,7 +609,7 @@ export class GradingComponent implements OnInit {
             // check if when the grade type is BONUS, the bonus points are at least 0
             for (const gradeStep of sortedGradeSteps) {
                 if (isNaN(Number(gradeStep.gradeName)) || Number(gradeStep.gradeName) < 0) {
-                    return { kind: 'invalidBonusPoints', message: this.translateService.instant('artemisApp.gradingSystem.error.invalidBonusPoints') };
+                    return { kind: 'invalidBonusPoints' };
                 }
             }
             // check if when the grade type is BONUS, the bonus points have strictly ascending values
@@ -578,103 +618,20 @@ export class GradingComponent implements OnInit {
                     .map((gradeStep) => Number(gradeStep.gradeName))
                     .every((bonusPoints, index, bonusPointsArray) => index === 0 || bonusPoints > bonusPointsArray[index - 1])
             ) {
-                return { kind: 'nonStrictlyIncreasingBonusPoints', message: this.translateService.instant('artemisApp.gradingSystem.error.nonStrictlyIncreasingBonusPoints') };
+                return { kind: 'nonStrictlyIncreasingBonusPoints' };
             }
         }
         // check if grade steps have valid adjacency
         for (let i = 0; i < sortedGradeSteps.length - 1; i++) {
             if (sortedGradeSteps[i].upperBoundPercentage !== sortedGradeSteps[i + 1].lowerBoundPercentage) {
-                return { kind: 'invalidAdjacency', message: this.translateService.instant('artemisApp.gradingSystem.error.invalidAdjacency') };
+                return { kind: 'invalidAdjacency' };
             }
         }
         // check if the first and last grade steps are valid
         if (sortedGradeSteps[0].lowerBoundPercentage !== 0 || sortedGradeSteps.last()!.upperBoundPercentage < 100) {
-            return { kind: 'invalidFirstAndLastStep', message: this.translateService.instant('artemisApp.gradingSystem.error.invalidFirstAndLastStep') };
+            return { kind: 'invalidFirstAndLastStep' };
         }
         return undefined;
-    }
-
-    /**
-     * Pure derivation of the presentations-config error message for the warning banner (replaces the
-     * previous side-effecting writes inside validPresentationsConfig, which would throw NG0600 under
-     * zoneless when invoked from template bindings). Re-evaluated on every change-detection pass.
-     */
-    presentationsConfigErrorMessage(): string | undefined {
-        const presentationsConfig = this.presentationsConfig();
-        const coursePresentationScore = this.course()?.presentationScore;
-        if (coursePresentationScore != undefined && coursePresentationScore > MAX_PRESENTATION_SCORE) {
-            return this.translateService.instant('artemisApp.gradingSystem.error.valueTooHigh', { max: MAX_PRESENTATION_SCORE });
-        }
-        if (presentationsConfig.presentationsNumber != undefined && presentationsConfig.presentationsNumber > MAX_PRESENTATION_COUNT) {
-            return this.translateService.instant('artemisApp.gradingSystem.error.valueTooHigh', { max: MAX_PRESENTATION_COUNT });
-        }
-        if (presentationsConfig.presentationType === PresentationType.BASIC) {
-            const basicPresentationScore = this.course()?.presentationScore;
-            if (basicPresentationScore === undefined || !Number.isInteger(basicPresentationScore) || basicPresentationScore <= 0) {
-                return this.translateService.instant('artemisApp.gradingSystem.error.invalidPresentationsNumber');
-            }
-        }
-        if (presentationsConfig.presentationType === PresentationType.GRADED) {
-            const presentationsNumber = presentationsConfig.presentationsNumber;
-            if (presentationsNumber === undefined || !Number.isInteger(presentationsNumber) || presentationsNumber < 1) {
-                return this.translateService.instant('artemisApp.gradingSystem.error.invalidPresentationsNumber');
-            }
-            const presentationsWeight = presentationsConfig.presentationsWeight;
-            if (presentationsWeight === undefined || presentationsWeight < 0 || presentationsWeight > 99) {
-                return this.translateService.instant('artemisApp.gradingSystem.error.invalidPresentationsWeight');
-            }
-            if ((this.course()?.presentationScore ?? 0) > 0) {
-                return this.translateService.instant('artemisApp.gradingSystem.error.invalidBasicPresentationIsEnabled');
-            }
-        }
-        return undefined;
-    }
-
-    /**
-     * Checks if the currently entered presentation settings are valid
-     */
-    validPresentationsConfig(): boolean {
-        const presentationsConfig = this.presentationsConfig();
-        const coursePresentationScore = this.course()?.presentationScore;
-        if (coursePresentationScore != undefined && coursePresentationScore > MAX_PRESENTATION_SCORE) {
-            return false;
-        }
-        if (presentationsConfig.presentationsNumber != undefined && presentationsConfig.presentationsNumber > MAX_PRESENTATION_COUNT) {
-            return false;
-        }
-        if (presentationsConfig.presentationType === PresentationType.NONE) {
-            if (presentationsConfig.presentationsNumber !== undefined || presentationsConfig.presentationsWeight !== undefined) {
-                return false;
-            }
-            if (presentationsConfig.presentationScore !== undefined) {
-                return false;
-            }
-        }
-        if (presentationsConfig.presentationType === PresentationType.BASIC) {
-            if (presentationsConfig.presentationsNumber !== undefined || presentationsConfig.presentationsWeight !== undefined) {
-                return false;
-            }
-            const basicPresentationScore = this.course()?.presentationScore;
-            if (basicPresentationScore === undefined || !Number.isInteger(basicPresentationScore) || basicPresentationScore <= 0) {
-                return false;
-            }
-        }
-        if (presentationsConfig.presentationType === PresentationType.GRADED) {
-            if (
-                presentationsConfig.presentationsNumber === undefined ||
-                !Number.isInteger(presentationsConfig.presentationsNumber) ||
-                presentationsConfig.presentationsNumber < 1
-            ) {
-                return false;
-            }
-            if (presentationsConfig.presentationsWeight === undefined || presentationsConfig.presentationsWeight < 0 || presentationsConfig.presentationsWeight > 99) {
-                return false;
-            }
-            if ((this.course()?.presentationScore ?? 0) > 0) {
-                return false;
-            }
-        }
-        return true;
     }
 
     maxPointsValid(): boolean {

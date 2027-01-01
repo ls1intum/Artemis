@@ -11,12 +11,12 @@ import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
@@ -126,8 +126,6 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         programmingExerciseIntegrationTestService.testExportSubmissionsByStudentLogins();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testProgrammingExerciseDelete() throws Exception {
@@ -159,8 +157,6 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         asyncDeletionTestUtilService.awaitExerciseDeletion(programmingExercise.getId());
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testProgrammingExerciseDelete_buildPlanFailsInJenkins() throws Exception {
@@ -180,8 +176,6 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         asyncDeletionTestUtilService.awaitExerciseDeletionFailure(programmingExercise.getId());
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testProgrammingExerciseDelete_buildPlanDoesntExist() throws Exception {
@@ -328,8 +322,6 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         programmingExerciseIntegrationTestService.updateProgrammingExercise_instructorNotInCourse_forbidden();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void updateProgrammingExercise_invalidTemplateVcs_badRequest() throws Exception {
@@ -338,16 +330,14 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void updateProgrammingExercise_invalidSolutionBuildPlan_badRequest() throws Exception {
-        programmingExerciseIntegrationTestService.updateProgrammingExercise_invalidSolutionBuildPlan_badRequest();
+    void updateProgrammingExercise_invalidSolutionVcs_badRequest() throws Exception {
+        programmingExerciseIntegrationTestService.updateProgrammingExercise_invalidSolutionVcs_badRequest();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void updateProgrammingExercise_invalidSolutionRepository_badRequest() throws Exception {
-        programmingExerciseIntegrationTestService.updateProgrammingExercise_invalidSolutionRepository_badRequest();
+    void updateProgrammingExercise_invalidSolutionBuildPlan_badRequest() throws Exception {
+        programmingExerciseIntegrationTestService.updateProgrammingExercise_invalidSolutionBuildPlan_badRequest();
     }
 
     @Test
@@ -574,16 +564,12 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         programmingExerciseIntegrationTestService.createProgrammingExercise_maxStaticCodePenaltyNegative_badRequest();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void createProgrammingExercise_vcsProjectWithSameKeyAlreadyExists_badRequest() throws Exception {
         programmingExerciseIntegrationTestService.createProgrammingExercise_vcsProjectWithSameKeyAlreadyExists_badRequest();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void createProgrammingExercise_vcsProjectWithSameTitleAlreadyExists_badRequest() throws Exception {
@@ -700,8 +686,6 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         programmingExerciseIntegrationTestService.importProgrammingExercise_staticCodeAnalysisMustBeSet_badRequest();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importProgrammingExercise_scaChanged_badRequest() throws Exception {
@@ -726,8 +710,6 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         programmingExerciseIntegrationTestService.importProgrammingExercise_vcsProjectWithSameTitleAlreadyExists_badRequest();
     }
 
-    // TODO: enable or remove the test
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importProgrammingExercise_updatesTestCaseIds() throws Exception {
@@ -921,6 +903,12 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
     }
 
     @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        programmingExerciseIntegrationTestService.shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin();
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void unsupportedProgrammingLanguageIsRejectedByBothPlagiarismActions() throws Exception {
         var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
@@ -930,11 +918,10 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         exercise.setProgrammingLanguage(unsupported);
         programmingExerciseRepository.saveAndFlush(exercise);
         long results = resultRepository.count();
-        for (String action : java.util.List.of("check-plagiarism", "check-plagiarism-jplag-report")) {
-            request.performMvcRequest(
-                    org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/programming/programming-exercises/{id}/" + action, exercise.getId())
-                            .param("similarityThreshold", "50").param("minimumScore", "0").param("minimumSize", "1"))
-                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+        for (var action : java.util.Map.of("check-plagiarism", HttpMethod.POST, "check-plagiarism-jplag-report", HttpMethod.GET).entrySet()) {
+            request.performMvcRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .request(action.getValue(), "/api/programming/programming-exercises/{id}/" + action.getKey(), exercise.getId()).param("similarityThreshold", "50")
+                    .param("minimumScore", "0").param("minimumSize", "1")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
                     .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value("programmingLanguageNotSupported"));
         }
         org.assertj.core.api.Assertions.assertThat(resultRepository.count()).isEqualTo(results);
@@ -947,11 +934,11 @@ class ProgrammingExerciseIntegrationJenkinsLocalVCTest extends AbstractProgrammi
         var exercise = course.getExercises().iterator().next();
         var invalidParameters = java.util.List.of(new String[] { "150", "0", "0", "invalidSimilarityThreshold" }, new String[] { "50", "-1", "0", "invalidMinimumScore" },
                 new String[] { "50", "0", "-1", "invalidMinimumSize" });
-        for (String action : java.util.List.of("check-plagiarism", "check-plagiarism-jplag-report")) {
+        for (var action : java.util.Map.of("check-plagiarism", HttpMethod.POST, "check-plagiarism-jplag-report", HttpMethod.GET).entrySet()) {
             for (String[] parameters : invalidParameters) {
-                request.performMvcRequest(
-                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/programming/programming-exercises/{id}/" + action, exercise.getId())
-                                .param("similarityThreshold", parameters[0]).param("minimumScore", parameters[1]).param("minimumSize", parameters[2]))
+                request.performMvcRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .request(action.getValue(), "/api/programming/programming-exercises/{id}/" + action.getKey(), exercise.getId()).param("similarityThreshold", parameters[0])
+                        .param("minimumScore", parameters[1]).param("minimumSize", parameters[2]))
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value(parameters[3]));
             }

@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 import jakarta.validation.constraints.Max;
@@ -48,6 +47,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackPageableDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultWithPointsPerGradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.service.ExerciseScoresExportService;
 import de.tum.cit.aet.artemis.assessment.service.ExternalSubmissionEligibilityService;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
@@ -74,13 +74,11 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -104,8 +102,6 @@ public class ResultResource {
 
     private final ResultRepository resultRepository;
 
-    private final ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
-
     private final ParticipationService participationService;
 
     private final ResultService resultService;
@@ -122,15 +118,14 @@ public class ResultResource {
 
     private final ParticipationRepository participationRepository;
 
-    private final StudentParticipationRepository studentParticipationRepository;
-
     private final ProgrammingExerciseRepository programmingExerciseRepository;
+
+    private final ExerciseScoresExportService exerciseScoresExportService;
 
     public ResultResource(ResultRepository resultRepository, ParticipationService participationService, ResultService resultService,
             ExternalSubmissionEligibilityService externalSubmissionEligibilityService, ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService,
             ParticipationAuthorizationCheckService participationAuthCheckService, UserRepository userRepository, ParticipationRepository participationRepository,
-            StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            ProgrammingExerciseRepository programmingExerciseRepository, ExerciseScoresExportService exerciseScoresExportService) {
         this.resultRepository = resultRepository;
         this.participationService = participationService;
         this.resultService = resultService;
@@ -140,9 +135,8 @@ public class ResultResource {
         this.participationAuthCheckService = participationAuthCheckService;
         this.userRepository = userRepository;
         this.participationRepository = participationRepository;
-        this.studentParticipationRepository = studentParticipationRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
-        this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
+        this.exerciseScoresExportService = exerciseScoresExportService;
     }
 
     /**
@@ -160,14 +154,8 @@ public class ResultResource {
             @RequestParam(defaultValue = "true") boolean withSubmissions) {
         final Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
 
-        final Set<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndTestRunWithEagerSubmissionsResultsAndParticipant(exerciseId, false);
-
         final Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
-        final List<Result> results = resultService.resultsForExercise(participations, withSubmissions);
-        final List<ResultWithPointsPerGradingCriterionDTO> resultsWithPoints = results.stream().map(result -> resultService.calculatePointsPerGradingCriterion(result, course))
-                .toList();
-
-        return ResponseEntity.ok().body(resultsWithPoints);
+        return ResponseEntity.ok().body(exerciseScoresExportService.getResultsWithPointsPerGradingCriterion(exercise, withSubmissions, course));
     }
 
     /**
@@ -201,10 +189,7 @@ public class ResultResource {
             throw new AccessForbiddenException("The results of this exam exercise are not available yet.");
         }
 
-        // attach the automatic test-case and SCA feedback (stored in compact typed tables) as legacy views
-        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result);
-
-        return new ResponseEntity<>(resultService.filterFeedbackForClient(result).stream().map(FeedbackDTO::of).toList(), HttpStatus.OK);
+        return new ResponseEntity<>(resultService.loadFeedbackForClient(result).stream().map(FeedbackDTO::of).toList(), HttpStatus.OK);
     }
 
     /**

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceConsentUpdateDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentSettingsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceEventDTO;
 import de.tum.cit.aet.artemis.atlas.service.ScienceCourseService;
 import de.tum.cit.aet.artemis.atlas.service.ScienceEventService;
@@ -30,6 +31,9 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller providing the science related endpoints.
@@ -41,6 +45,10 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 @RestController
 @RequestMapping("api/atlas/")
 public class ScienceResource {
+
+    private static final String TOGGLE_DISABLED = "The Science feature toggle is disabled.";
+
+    private static final String COURSE_NOT_FOUND = "The course does not exist.";
 
     private static final Logger log = LoggerFactory.getLogger(ScienceResource.class);
 
@@ -61,6 +69,12 @@ public class ScienceResource {
      */
     @PutMapping(value = "science")
     @EnforceAtLeastStudent
+    @Operation(summary = "Log a science event", description = """
+            Stores the event only if the course collects science data and the caller has agreed to it. An event without a \
+            type or a course, and an event type that records a consent decision or a deletion, is ignored.""")
+    @ApiResponse(responseCode = "200", description = "The event was stored or ignored. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The event type is unknown.", content = @Content)
+    @ApiResponse(responseCode = "403", description = TOGGLE_DISABLED, content = @Content)
     public ResponseEntity<Void> science(@RequestBody ScienceEventDTO event) {
         log.debug("REST request to log science event of type {}", event);
         scienceEventService.logEvent(event);
@@ -72,12 +86,18 @@ public class ScienceResource {
      *
      * @param courseId      the id of the course
      * @param consentUpdate the updated consent state
-     * @return the ResponseEntity with status 200 (OK) and the stored consent state
+     * @return the ResponseEntity with status 204 (No Content)
      */
     @PutMapping("science/courses/{courseId}/consent")
     @EnforceAtLeastStudent
-    public ResponseEntity<ScienceCourseConsentDTO> saveConsentForCurrentUser(@PathVariable long courseId, @RequestBody @Valid ScienceConsentUpdateDTO consentUpdate) {
-        return ResponseEntity.ok(scienceCourseService.saveConsentForCurrentUser(courseId, consentUpdate.active()));
+    @Operation(summary = "Store your science consent for a course", description = "A stored consent can be withdrawn even after the course stopped collecting data or the caller left it.")
+    @ApiResponse(responseCode = "204", description = "The decision was stored. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "active is missing, or the course does not collect science data.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a student in the course, or the Science feature toggle is disabled.", content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
+    public ResponseEntity<Void> saveConsentForCurrentUser(@PathVariable long courseId, @RequestBody @Valid ScienceConsentUpdateDTO consentUpdate) {
+        scienceCourseService.saveConsentForCurrentUser(courseId, consentUpdate.active());
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -87,7 +107,10 @@ public class ScienceResource {
      */
     @GetMapping("science/consents")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<ScienceCourseConsentDTO>> getConsentsForCurrentUser() {
+    @Operation(summary = "List your science consents", description = "Lists the courses that collect or collected science data and that the caller can access or has decided for.")
+    @ApiResponse(responseCode = "200", description = "The consents. active is omitted while the caller has not decided.")
+    @ApiResponse(responseCode = "403", description = TOGGLE_DISABLED, content = @Content)
+    public ResponseEntity<List<ScienceCourseConsentSettingsDTO>> getConsentsForCurrentUser() {
         return ResponseEntity.ok(scienceCourseService.getConsentsForCurrentUser());
     }
 
@@ -103,6 +126,9 @@ public class ScienceResource {
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("science/courses/{courseId}/consent")
     @EnforceAtLeastStudent
+    @Operation(summary = "Get your science consent for a course")
+    @ApiResponse(responseCode = "200", description = "The consent. active is omitted while the caller has not decided.")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a student in the course and never decided for it, or the Science feature toggle is disabled.", content = @Content)
     public ResponseEntity<ScienceCourseConsentDTO> getConsentForCurrentUser(@PathVariable long courseId) {
         return ResponseEntity.ok(scienceCourseService.getConsentForCurrentUser(courseId));
     }
@@ -115,6 +141,10 @@ public class ScienceResource {
      */
     @DeleteMapping("science/courses/{courseId}/data")
     @EnforceAtLeastStudent
+    @Operation(summary = "Delete your science data of a course", description = "Deletes the logged interactions. The consent and its history are kept.")
+    @ApiResponse(responseCode = "200", description = "The data was deleted. The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a student in the course and never decided for it, or the Science feature toggle is disabled.", content = @Content)
+    @ApiResponse(responseCode = "404", description = COURSE_NOT_FOUND, content = @Content)
     public ResponseEntity<Void> deleteScienceDataForCurrentUser(@PathVariable long courseId) {
         scienceCourseService.deleteScienceDataForCurrentUser(courseId);
         return ResponseEntity.ok().build();

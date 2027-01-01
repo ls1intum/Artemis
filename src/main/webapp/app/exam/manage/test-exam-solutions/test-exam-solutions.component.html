@@ -9,45 +9,47 @@
         @for (group of groups.value(); track group.id) {
             <section>
                 <h3 class="mb-2 text-lg font-semibold">{{ group.title }}</h3>
-                <ul class="m-0 list-none p-0">
+                <tumaet-ui-accordion>
                     @for (exercise of group.exercises; track exercise.id) {
-                        <li class="border-b border-border py-2">
-                            <details #solution name="test-exam-solutions" (toggle)="onSolutionToggle(exercise, solution.open)">
-                                <summary class="cursor-pointer font-medium" data-testid="test-exam-exercise-solution">{{ exercise.title }}</summary>
-                                @if (selectedExercise()?.id === exercise.id) {
-                                    <div class="mt-2">
-                                        @switch (exercise.type) {
-                                            @case (ExerciseType.PROGRAMMING) {
-                                                <jhi-programming-exercise-example-solution-repo-download
-                                                    [exerciseId]="exercise.id"
-                                                    [title]="'artemisApp.programmingExercise.export.downloadExampleSolution'"
-                                                    [displayedOnExamSummary]="true"
-                                                    [forStaff]="true"
-                                                />
-                                            }
-                                            @case (ExerciseType.QUIZ) {
-                                                @if (quiz.isLoading()) {
-                                                    <p role="status" jhiTranslate="loading"></p>
-                                                } @else if (quiz.hasValue()) {
-                                                    @if (quiz.value().quizQuestions.length) {
-                                                        <jhi-quiz-exam-summary [quizParticipation]="quiz.value()" [resultsPublished]="true" [showExampleSolution]="true" />
-                                                    } @else {
-                                                        <p jhiTranslate="artemisApp.exercise.emptyExampleSolution"></p>
-                                                    }
-                                                }
-                                            }
-                                            @default {
-                                                <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                        @let expanded = selectedExercise()?.id === exercise.id;
+                        <tumaet-ui-accordion-panel
+                            data-testid="test-exam-exercise-solution"
+                            [header]="exercise.title ?? ''"
+                            [headingLevel]="4"
+                            [expanded]="expanded"
+                            (expandedChange)="selectedExercise.set($event ? exercise : undefined)"
+                        >
+                            @if (expanded) {
+                                @switch (exercise.type) {
+                                    @case (ExerciseType.PROGRAMMING) {
+                                        <jhi-programming-exercise-example-solution-repo-download
+                                            [exerciseId]="exercise.id"
+                                            [title]="'artemisApp.programmingExercise.export.downloadExampleSolution'"
+                                            [displayedOnExamSummary]="true"
+                                            [forStaff]="true"
+                                        />
+                                    }
+                                    @case (ExerciseType.QUIZ) {
+                                        @if (quiz.isLoading()) {
+                                            <p role="status" jhiTranslate="loading"></p>
+                                        } @else if (quiz.hasValue()) {
+                                            @if (quiz.value().quizQuestions.length) {
+                                                <jhi-quiz-exam-summary [quizParticipation]="quiz.value()" [resultsPublished]="true" [showExampleSolution]="true" />
+                                            } @else {
+                                                <p jhiTranslate="artemisApp.exercise.emptyExampleSolution"></p>
                                             }
                                         }
-                                    </div>
+                                    }
+                                    @default {
+                                        <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                                    }
                                 }
-                            </details>
-                        </li>
+                            }
+                        </tumaet-ui-accordion-panel>
                     } @empty {
-                        <li class="text-muted-color" jhiTranslate="artemisApp.examManagement.exerciseGroup.noExercises"></li>
+                        <p class="text-muted-color" jhiTranslate="artemisApp.examManagement.exerciseGroup.noExercises"></p>
                     }
-                </ul>
+                </tumaet-ui-accordion>
             </section>
         } @empty {
             <p class="text-muted-color" jhiTranslate="artemisApp.examManagement.exerciseGroup.noExerciseGroups"></p>

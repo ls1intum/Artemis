@@ -28,8 +28,8 @@ describe('Password Component Tests', () => {
         let fixture: ComponentFixture<PasswordComponent>;
         let service: PasswordService;
 
-        beforeEach(() => {
-            TestBed.configureTestingModule({
+        beforeEach(async () => {
+            await TestBed.configureTestingModule({
                 imports: [PasswordComponent],
                 providers: [
                     { provide: CredentialRevocationConfirmationService, useValue: { confirm: () => Promise.resolve(true) } },

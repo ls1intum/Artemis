@@ -20,21 +20,24 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ExerciseSnapshotDTO(
         // fields of BaseExercise class
-        long id, String title, String shortName,
-        // channelName is transient on Exercise and is included here so metadata sync can detect and apply channel updates across editors.
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String title, String shortName,
+        // channelName is not a column of the exercise and is included here so metadata sync can detect and apply channel updates across editors.
         String channelName, Double maxPoints, Double bonusPoints, AssessmentType assessmentType, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
         ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, DifficultyLevel difficulty, ExerciseMode mode,
 
@@ -52,70 +55,87 @@ public record ExerciseSnapshotDTO(
      * Creates a snapshot of the given exercise.
      *
      * @param exercise                {@link Exercise}
+     * @param buildConfig             the build configuration of a programming exercise, or {@code null}
+     * @param submissionPolicy        the submission policy of a programming exercise, or {@code null}
+     * @param settings                the stored team assignment and plagiarism detection configuration and the channel name of the exercise
      * @param programmingCommitHashes the pre-resolved git commit hashes for a programming exercise's repositories, or
      *                                    {@code null} for non-programming exercises
      * @return {@link ExerciseSnapshotDTO}
      */
-    public static ExerciseSnapshotDTO of(Exercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
-            ProgrammingExerciseSnapshotDTO.@Nullable CommitHashesDTO programmingCommitHashes) {
+    public static ExerciseSnapshotDTO of(Exercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy,
+            ExerciseSettingsDTO settings, ProgrammingExerciseSnapshotDTO.@Nullable CommitHashesDTO programmingCommitHashes) {
 
         var competencyLinks = CollectionUtil.nullIfEmpty(exercise.getCompetencyLinks().stream().map(CompetencyExerciseLinkSnapshotDTO::of).collect(Collectors.toSet()));
         var gradingCriteria = CollectionUtil.nullIfEmpty(GradingCriterionDTO.ofAll(exercise.getGradingCriteria()));
         var categories = CollectionUtil.nullIfEmpty(exercise.getCategories());
-        var plagiarismDetectionConfig = PlagiarismDetectionConfigSnapshotDTO.of(exercise.getPlagiarismDetectionConfig());
+        var plagiarismDetectionConfig = PlagiarismDetectionConfigSnapshotDTO.of(settings.plagiarismDetectionConfig());
 
         var programmingData = exercise instanceof ProgrammingExercise programmingExercise
-                ? ProgrammingExerciseSnapshotDTO.of(programmingExercise, buildConfig, programmingCommitHashes)
+                ? ProgrammingExerciseSnapshotDTO.of(programmingExercise, buildConfig, submissionPolicy, programmingCommitHashes)
                 : null;
         var textData = exercise instanceof TextExercise ? TextExerciseSnapshotDTO.of((TextExercise) exercise) : null;
         var modelingData = exercise instanceof ModelingExercise ? ModelingExerciseSnapshotDTO.of((ModelingExercise) exercise) : null;
         var quizData = exercise instanceof QuizExercise ? QuizExerciseSnapshotDTO.of((QuizExercise) exercise) : null;
         var fileUploadData = exercise instanceof FileUploadExercise ? FileUploadExerciseSnapshotDTO.of((FileUploadExercise) exercise) : null;
-        return new ExerciseSnapshotDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getChannelName(), exercise.getMaxPoints(),
-                exercise.getBonusPoints(), exercise.getAssessmentType(), toUtc(exercise.getReleaseDate()), toUtc(exercise.getStartDate()), toUtc(exercise.getDueDate()),
+        return new ExerciseSnapshotDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), settings.channelName(), exercise.getMaxPoints(), exercise.getBonusPoints(),
+                exercise.getAssessmentType(), toUtc(exercise.getReleaseDate()), toUtc(exercise.getStartDate()), toUtc(exercise.getDueDate()),
                 toUtc(exercise.getAssessmentDueDate()), toUtc(exercise.getExampleSolutionPublicationDate()), exercise.getDifficulty(), exercise.getMode(), competencyLinks,
                 exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getIncludedInOverallScore(), exercise.getProblemStatement(), exercise.getGradingInstructions(),
-                categories, TeamAssignmentConfigSnapshotDTO.of(exercise.getTeamAssignmentConfig()), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
+                categories, TeamAssignmentConfigSnapshotDTO.of(settings.teamAssignmentConfig()), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
                 gradingCriteria, plagiarismDetectionConfig, programmingData, textData, modelingData, quizData, fileUploadData,
                 exercise.getExerciseVariantGroup() == null ? null : exercise.getExerciseVariantGroup().getId());
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record CompetencyExerciseLinkSnapshotDTO(CompetencyExerciseLink.CompetencyExerciseId competencyId, double weight) implements Serializable {
+    public record CompetencyExerciseLinkSnapshotDTO(CompetencyIdSnapshotDTO competencyId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double weight)
+            implements Serializable {
 
         private static CompetencyExerciseLinkSnapshotDTO of(@Nullable CompetencyExerciseLink link) {
             if (link == null) {
                 return null;
             }
-            return new CompetencyExerciseLinkSnapshotDTO(link.getId(), link.getWeight());
+            return new CompetencyExerciseLinkSnapshotDTO(new CompetencyIdSnapshotDTO(link.getCompetency().getId()), link.getWeight());
+        }
+    }
+
+    /**
+     * The competency of a link. The id has its own object, because the stored versions already have this shape.
+     *
+     * @param competencyId the id of the competency, or {@code null} in versions stored before Artemis 10.11, which contain an empty object
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CompetencyIdSnapshotDTO(@Nullable Long competencyId) implements Serializable {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TeamAssignmentConfigSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minTeamSize, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int maxTeamSize) implements Serializable {
+
+        private static TeamAssignmentConfigSnapshotDTO of(@Nullable TeamAssignmentConfigDTO config) {
+            if (config == null) {
+                return null;
+            }
+            return new TeamAssignmentConfigSnapshotDTO(config.id(), config.minTeamSize(), config.maxTeamSize());
         }
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record TeamAssignmentConfigSnapshotDTO(long id, int minTeamSize, int maxTeamSize) implements Serializable {
+    public record PlagiarismDetectionConfigSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean continuousPlagiarismControlEnabled,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean continuousPlagiarismControlPostDueDateChecksEnabled,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int similarityThreshold, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minimumScore,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minimumSize) implements Serializable {
 
-        private static TeamAssignmentConfigSnapshotDTO of(@Nullable TeamAssignmentConfig config) {
+        private static PlagiarismDetectionConfigSnapshotDTO of(@Nullable PlagiarismDetectionConfigDTO config) {
             if (config == null) {
                 return null;
             }
-            return new TeamAssignmentConfigSnapshotDTO(config.getId(), config.getMinTeamSize(), config.getMaxTeamSize());
-        }
-    }
-
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record PlagiarismDetectionConfigSnapshotDTO(boolean continuousPlagiarismControlEnabled, boolean continuousPlagiarismControlPostDueDateChecksEnabled,
-            int continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod, int similarityThreshold, int minimumScore, int minimumSize) implements Serializable {
-
-        private static PlagiarismDetectionConfigSnapshotDTO of(@Nullable PlagiarismDetectionConfig config) {
-            if (config == null) {
-                return null;
-            }
-            return new PlagiarismDetectionConfigSnapshotDTO(config.isContinuousPlagiarismControlEnabled(), config.isContinuousPlagiarismControlPostDueDateChecksEnabled(),
-                    config.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(), config.getSimilarityThreshold(), config.getMinimumScore(), config.getMinimumSize());
-
+            return new PlagiarismDetectionConfigSnapshotDTO(config.continuousPlagiarismControlEnabled(), config.continuousPlagiarismControlPostDueDateChecksEnabled(),
+                    config.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(), config.similarityThreshold(), config.minimumScore(), config.minimumSize());
         }
     }
 

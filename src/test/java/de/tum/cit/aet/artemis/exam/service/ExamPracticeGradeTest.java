@@ -49,8 +49,10 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAssignmentDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -138,9 +140,9 @@ class ExamPracticeGradeTest {
         participation.setId(1L);
         participation.setExercise(quiz);
         org.mockito.Mockito.lenient().when(examRepository.findByIdElseThrow(1L)).thenReturn(exam);
-        org.mockito.Mockito.lenient().when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(participation));
+        org.mockito.Mockito.lenient().when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(participation));
         org.mockito.Mockito.lenient().when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L)))
-                .thenReturn(List.of(ExamService.practiceSubmission(attempt, participation)));
+                .thenReturn(List.of(ExamService.practiceSubmission(attempt.getId(), participation)));
         org.mockito.Mockito.lenient().when(gradingScaleRepository.findByExamIdWithBonusFrom(1L)).thenReturn(Optional.empty());
     }
 
@@ -165,7 +167,7 @@ class ExamPracticeGradeTest {
         StudentParticipation quizParticipation = new StudentParticipation();
         quizParticipation.setId(1L);
         quizParticipation.setExercise(quiz);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(quizParticipation, manualParticipation));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(quizParticipation, manualParticipation));
         var manualGrade = new ExamGradeScoreDTO(2L, 1L, text.getId(), 100.0, text.getMaxPoints(), IncludedInOverallScore.INCLUDED_COMPLETELY);
         var result = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of(grade(1L, 100.0), manualGrade));
 
@@ -213,7 +215,7 @@ class ExamPracticeGradeTest {
         exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
         exam.setNumberOfCorrectionRoundsInExam(1);
         when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
-        when(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(1L)).thenReturn(Set.of(attempt));
+        stubAssignments(attempt);
         when(studentParticipationRepository.findGradesByExamId(1L)).thenReturn(
                 Set.of(grade(1L, 60.0), grade(99L, 100.0), new ExamGradeScoreDTO(2L, 1L, text.getId(), 100.0, text.getMaxPoints(), IncludedInOverallScore.INCLUDED_COMPLETELY)));
 
@@ -232,7 +234,7 @@ class ExamPracticeGradeTest {
         submission.setSubmitted(true);
         submission.setSubmissionDate(ZonedDateTime.now());
         programming.addSubmission(submission);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(programming));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(programming));
 
         var result = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of());
 
@@ -245,7 +247,7 @@ class ExamPracticeGradeTest {
     @Test
     void programmingWithoutASubmissionIsZeroRatherThanPending() {
         var programming = programmingParticipation();
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(programming));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(programming));
         var result = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of());
         assertThat(result.pendingExerciseIds()).isEmpty();
         assertThat(result.studentResult().overallPointsAchieved()).isZero();
@@ -260,7 +262,7 @@ class ExamPracticeGradeTest {
         submission.setSubmissionDate(ZonedDateTime.now());
         submission.setBuildFailed(true);
         programming.addSubmission(submission);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(programming));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(programming));
         var result = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of());
         assertThat(result.pendingExerciseIds()).isEmpty();
         assertThat(result.studentResult().overallPointsAchieved()).isZero();
@@ -279,7 +281,7 @@ class ExamPracticeGradeTest {
         completedResult.setRated(true);
         completedResult.setScore(80.0);
         submission.addResult(completedResult);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(programming));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(programming));
         var grade = new ExamGradeScoreDTO(programming.getId(), 1L, 2L, 80.0, 20.0, IncludedInOverallScore.INCLUDED_COMPLETELY);
         var result = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of(grade));
         assertThat(result.pendingExerciseIds()).isEmpty();
@@ -313,12 +315,12 @@ class ExamPracticeGradeTest {
         if (instructorView) {
             when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L))).thenAnswer(invocation -> {
                 submission.addResult(completedResult);
-                return List.of(ExamService.practiceSubmission(attempt, quizParticipation), ExamService.practiceSubmission(attempt, programming));
+                return List.of(ExamService.practiceSubmission(attempt.getId(), quizParticipation), ExamService.practiceSubmission(attempt.getId(), programming));
             });
             exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
             exam.setNumberOfCorrectionRoundsInExam(1);
             when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
-            when(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(1L)).thenReturn(Set.of(attempt));
+            stubAssignments(attempt);
             when(studentParticipationRepository.findGradesByExamId(1L)).thenReturn(earlierGrades);
             var result = examService.calculateExamScores(1L).studentResults().getFirst();
             assertThat(result.overallPointsAchieved()).isEqualTo(21.0);
@@ -326,7 +328,7 @@ class ExamPracticeGradeTest {
             assertThat(result.maxPoints()).isEqualTo(30.0);
         }
         else {
-            when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenAnswer(invocation -> {
+            when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenAnswer(invocation -> {
                 submission.addResult(completedResult);
                 return List.of(quizParticipation, programming);
             });
@@ -353,7 +355,7 @@ class ExamPracticeGradeTest {
         completedResult.setRated(rated);
         completedResult.setScore(score);
         submission.addResult(completedResult);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(programming));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(programming));
         var olderGrade = new ExamGradeScoreDTO(programming.getId(), 1L, 2L, 80.0, 20.0, IncludedInOverallScore.INCLUDED_COMPLETELY);
 
         var result = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of(olderGrade));
@@ -395,16 +397,16 @@ class ExamPracticeGradeTest {
         }
         de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO.StudentResultDTO result;
         if (instructorView) {
-            when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L))).thenReturn(List.of(ExamService.practiceSubmission(attempt, participation)));
+            when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(1L))).thenReturn(List.of(ExamService.practiceSubmission(attempt.getId(), participation)));
             exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
             exam.setNumberOfCorrectionRoundsInExam(1);
             when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
-            when(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(1L)).thenReturn(Set.of(attempt));
+            stubAssignments(attempt);
             when(studentParticipationRepository.findGradesByExamId(1L)).thenReturn(Set.of());
             result = examService.calculateExamScores(1L).studentResults().getFirst();
         }
         else {
-            when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false)).thenReturn(List.of(participation));
+            when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt)).thenReturn(List.of(participation));
             var summary = examService.calculateStudentResultWithGradeAndPoints(attempt, Set.of());
             assertThat(summary.achievedPointsPerExercise()).isEmpty();
             result = summary.studentResult();
@@ -530,7 +532,7 @@ class ExamPracticeGradeTest {
             submission.addResult(completedResult);
         }
         when(examRepository.findByIdElseThrow(2L)).thenReturn(sourceExam);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(latest, false)).thenReturn(List.of(sourceParticipation));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(latest)).thenReturn(List.of(sourceParticipation));
         var sourceGrade = examService.calculateStudentResultWithGradeAndPoints(latest,
                 pending ? Set.of() : Set.of(new ExamGradeScoreDTO(11L, 1L, 2L, 80.0, 20.0, IncludedInOverallScore.INCLUDED_COMPLETELY)));
         var sourceScale = new GradingScale();
@@ -542,7 +544,7 @@ class ExamPracticeGradeTest {
         org.mockito.Mockito.lenient().when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(latest));
         assertThat(sourceGrade.studentResult().overallPointsAchieved()).isEqualTo(pending ? null : 16.0);
         when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(11L), false, StudentParticipationTestRepository.NON_BLANK))
-                .thenReturn(List.of(ExamService.practiceSubmission(latest, sourceParticipation)));
+                .thenReturn(List.of(ExamService.practiceSubmission(latest.getId(), sourceParticipation)));
         if (!pending) {
             org.mockito.Mockito.lenient().when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), eq(16.0), eq(20.0)))
                     .thenReturn(new BonusExampleDTO(90.0, 16.0, "1.0", 1.0, 100.0, "1.0", false));
@@ -570,12 +572,12 @@ class ExamPracticeGradeTest {
         var firstParticipation = new StudentParticipation();
         firstParticipation.setId(1L);
         firstParticipation.setExercise(quiz);
-        var targetRows = List.of(ExamService.practiceSubmission(attempt, firstParticipation), ExamService.practiceSubmission(secondTarget, secondParticipation));
+        var targetRows = List.of(ExamService.practiceSubmission(attempt.getId(), firstParticipation), ExamService.practiceSubmission(secondTarget.getId(), secondParticipation));
         var sourceRows = new ArrayList<PracticeExamSubmissionDTO>();
         exam.setExerciseGroups(List.of(quiz.getExerciseGroup()));
         exam.setNumberOfCorrectionRoundsInExam(1);
         when(examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(1L)).thenReturn(exam);
-        when(studentExamRepository.findAllWithoutTestRunsWithExercisesByExamId(1L)).thenReturn(Set.of(attempt, secondTarget));
+        stubAssignments(attempt, secondTarget);
         when(studentParticipationRepository.findGradesByExamId(1L))
                 .thenReturn(Set.of(grade(1L, 60.0), new ExamGradeScoreDTO(2L, 2L, 1L, 60.0, 10.0, IncludedInOverallScore.INCLUDED_COMPLETELY)));
         var sourceQuiz = new QuizExercise();
@@ -592,7 +594,7 @@ class ExamPracticeGradeTest {
             var participation = new StudentParticipation();
             participation.setId(id);
             participation.setExercise(sourceQuiz);
-            sourceRows.add(ExamService.practiceSubmission(source, participation));
+            sourceRows.add(ExamService.practiceSubmission(source.getId(), participation));
             sourceGrades.add(new ExamGradeScoreDTO(id, source.getUser().getId(), 2L, id == 11 ? 60.0 : id == 21 ? 80.0 : 100.0, 20.0, IncludedInOverallScore.INCLUDED_COMPLETELY));
         }
         when(studentExamRepository.findAttemptsForScores(2L, false, Set.of(1L, 2L))).thenReturn(sourceAttempts);
@@ -674,7 +676,7 @@ class ExamPracticeGradeTest {
         participation.setId(11L);
         participation.setExercise(sourceQuiz);
         when(examRepository.findByIdElseThrow(2L)).thenReturn(sourceExam);
-        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(sourceAttempt, false)).thenReturn(List.of(participation));
+        when(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(sourceAttempt)).thenReturn(List.of(participation));
         var sourceGrade = examService.calculateStudentResultWithGradeAndPoints(sourceAttempt,
                 Set.of(new ExamGradeScoreDTO(11L, 1L, 2L, 20.0 / 30.5 * 100, 30.5, IncludedInOverallScore.INCLUDED_COMPLETELY)));
         assertThat(sourceGrade.maxPoints()).isEqualTo(manualOnly ? 0.0 : 30.5);
@@ -701,7 +703,7 @@ class ExamPracticeGradeTest {
         when(studentExamRepository.findSubmittedAttemptsForBonus(1L, 2L)).thenReturn(List.of(sourceAttempt));
         when(studentExamRepository.findWithExercisesById(11L)).thenReturn(Optional.of(sourceAttempt));
         when(studentParticipationRepository.findPracticeExamSubmissionScores(List.of(11L), false, StudentParticipationTestRepository.NON_BLANK))
-                .thenReturn(List.of(ExamService.practiceSubmission(sourceAttempt, participation)));
+                .thenReturn(List.of(ExamService.practiceSubmission(sourceAttempt.getId(), participation)));
         when(studentParticipationRepository.findGradesByExamIdAndStudentIds(2L, Set.of(1L)))
                 .thenReturn(Set.of(new ExamGradeScoreDTO(11L, 1L, 2L, 20.0 / 30.5 * 100, 30.5, IncludedInOverallScore.INCLUDED_COMPLETELY)));
         when(bonusService.calculateGradeWithBonus(eq(bonus), anyDouble(), anyDouble(), anyDouble())).thenAnswer(invocation -> new BonusService(null, gradingScaleRepository)
@@ -784,4 +786,20 @@ class ExamPracticeGradeTest {
     private ExamGradeScoreDTO grade(long participationId, double score) {
         return new ExamGradeScoreDTO(participationId, 1L, quiz.getId(), score, quiz.getMaxPoints(), IncludedInOverallScore.INCLUDED_COMPLETELY);
     }
+
+    private void stubAssignments(StudentExam... attempts) {
+        var rows = new ArrayList<ExamScoreAssignmentDTO>();
+        var exercises = new HashSet<Exercise>();
+        for (var studentExam : attempts) {
+            var user = studentExam.getUser();
+            for (var exercise : studentExam.getExercises()) {
+                exercises.add(exercise);
+                rows.add(new ExamScoreAssignmentDTO(studentExam.getId(), studentExam.getExamMode(), studentExam.isSubmitted(), user.getId(), user.getFirstName(),
+                        user.getLastName(), user.getLogin(), user.getEmail(), user.getRegistrationNumber(), exercise.getId()));
+            }
+        }
+        quiz.getExerciseGroup().setExercises(exercises);
+        when(studentExamRepository.findScoreAssignments(1L)).thenReturn(rows);
+    }
+
 }

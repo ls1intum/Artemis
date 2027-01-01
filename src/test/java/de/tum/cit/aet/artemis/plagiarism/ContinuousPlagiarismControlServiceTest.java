@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,10 +21,14 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +40,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.FeatureKind;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
@@ -51,24 +56,33 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.ContinuousPlagiarismControlService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismDetectionService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismPostService;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 class ContinuousPlagiarismControlServiceTest {
+
+    private static final int SIMILARITY_THRESHOLD = 71;
+
+    private static final int MINIMUM_SCORE = 12;
+
+    private static final int MINIMUM_SIZE = 34;
+
+    /** The settings of every exercise unless a test says otherwise: the control is on, the checks after the due date are off. */
+    private static final PlagiarismDetectionConfigDTO CONFIG = new PlagiarismDetectionConfigDTO(null, true, false, 7, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE);
 
     private final ExerciseTestRepository exerciseRepository = mock();
 
@@ -78,7 +92,7 @@ class ContinuousPlagiarismControlServiceTest {
 
     private final PlagiarismCaseService plagiarismCaseService = mock();
 
-    private final PlagiarismCaseRepository plagiarismCaseRepository = mock();
+    private final PlagiarismCaseTestRepository plagiarismCaseRepository = mock();
 
     private final PlagiarismPostService plagiarismPostService = mock();
 
@@ -99,6 +113,8 @@ class ContinuousPlagiarismControlServiceTest {
     @BeforeEach
     void setUp() {
         when(userRepository.getInstructors(any())).thenReturn(Set.of(createUser(7L)));
+        when(plagiarismDetectionConfigRepository.loadAllFor(any()))
+                .thenAnswer(invocation -> invocation.<Collection<Long>>getArgument(0).stream().collect(Collectors.toMap(Function.identity(), exerciseId -> CONFIG)));
     }
 
     @Test
@@ -114,14 +130,17 @@ class ContinuousPlagiarismControlServiceTest {
         modelingExercise.setCourse(new Course());
         modelingExercise.setId(102L);
         modelingExercise.setDueDate(ZonedDateTime.now().minusDays(1));
-        modelingExercise.setPlagiarismDetectionConfig(PlagiarismDetectionConfig.createDefault());
-        modelingExercise.getPlagiarismDetectionConfig().setContinuousPlagiarismControlPostDueDateChecksEnabled(true);
+        var modelingConfig = new PlagiarismDetectionConfigDTO(null, true, true, 7, 90, 0, 50);
 
         // and: programing exercise with cpc enabled
         var programmingExercise = new ProgrammingExercise();
         programmingExercise.setCourse(new Course());
         programmingExercise.setId(103L);
         programmingExercise.setDueDate(ZonedDateTime.now().plusDays(1));
+        var programmingConfig = new PlagiarismDetectionConfigDTO(null, true, false, 7, 81, 22, 44);
+
+        // and: every exercise with its own settings
+        doReturn(Map.of(101L, CONFIG, 102L, modelingConfig, 103L, programmingConfig)).when(plagiarismDetectionConfigRepository).loadAllFor(any());
 
         // and: all exercises returned by query
         var exercises = Set.of(textExercise, modelingExercise, programmingExercise);
@@ -130,9 +149,9 @@ class ContinuousPlagiarismControlServiceTest {
         // and: results of plagiarism checks
         var textPlagiarismResult = new PlagiarismResult();
         textPlagiarismResult.setComparisons(Set.of(createPlagiarismComparison(11, 1, 2)));
-        when(plagiarismChecksService.checkTextExercise(textExercise)).thenReturn(textPlagiarismResult);
+        when(plagiarismChecksService.checkTextExercise(textExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenReturn(textPlagiarismResult);
         var programmingPlagiarismResult = new PlagiarismResult();
-        when(plagiarismChecksService.checkProgrammingExercise(programmingExercise)).thenReturn(programmingPlagiarismResult);
+        when(plagiarismChecksService.checkProgrammingExercise(programmingExercise, 81, 22, 44)).thenReturn(programmingPlagiarismResult);
 
         // and: mocked behavior for plagiarism cases logic
         when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(any(), any(), anyBoolean())).thenReturn(new PlagiarismCase(), new PlagiarismCase());
@@ -141,8 +160,8 @@ class ContinuousPlagiarismControlServiceTest {
         service.executeChecks();
 
         // then
-        verify(plagiarismChecksService).checkTextExercise(textExercise);
-        verify(plagiarismChecksService).checkProgrammingExercise(programmingExercise);
+        verify(plagiarismChecksService).checkTextExercise(textExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE);
+        verify(plagiarismChecksService).checkProgrammingExercise(programmingExercise, 81, 22, 44);
     }
 
     @Test
@@ -169,7 +188,7 @@ class ContinuousPlagiarismControlServiceTest {
         var textPlagiarismResult = new PlagiarismResult();
         var plagiarismComparison = createPlagiarismComparison(12, 1, 2);
         textPlagiarismResult.setComparisons(Set.of(plagiarismComparison));
-        when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(textPlagiarismResult);
+        when(plagiarismChecksService.checkTextExercise(exercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenReturn(textPlagiarismResult);
 
         // and: plagiarism cases created implicitly
         var plagiarismCaseA = createPlagiarismCase(exercise);
@@ -189,7 +208,6 @@ class ContinuousPlagiarismControlServiceTest {
         verify(plagiarismPostService, times(2)).createContinuousPlagiarismControlPlagiarismCasePost(posts.capture());
         assertThat(posts.getAllValues()).hasSize(2).allSatisfy(post -> {
             assertThat(post.getAuthor()).as("the post has an author").isEqualTo(instructor);
-            assertThat(post.getAuthorRole()).as("the author is shown as an instructor").isEqualTo(UserRole.INSTRUCTOR);
             // the code of conduct is served from public/documents, a link to /content/documents answers 404, and the e-mail only keeps absolute links
             assertThat(post.getContent()).as("the post links the served code of conduct")
                     .contains("href=\"https://artemis.example.org/public/documents/student-code-of-conduct.pdf\"");
@@ -240,7 +258,7 @@ class ContinuousPlagiarismControlServiceTest {
         // and: results of plagiarism checks
         var textPlagiarismResult = new PlagiarismResult();
         textPlagiarismResult.setComparisons(Set.of());
-        when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(textPlagiarismResult);
+        when(plagiarismChecksService.checkTextExercise(exercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenReturn(textPlagiarismResult);
 
         // and: stale plagiarism cases, one of them with a verdict
         var plagiarismCase = createPlagiarismCase(exercise);
@@ -268,8 +286,8 @@ class ContinuousPlagiarismControlServiceTest {
         // given: exercise with cpc enabled and post due data checks disabled
         var exercise = new TextExercise();
         exercise.setDueDate(ZonedDateTime.now().minusDays(1));
-        exercise.setPlagiarismDetectionConfig(PlagiarismDetectionConfig.createDefault());
-        exercise.getPlagiarismDetectionConfig().setContinuousPlagiarismControlPostDueDateChecksEnabled(false);
+        exercise.setId(99L);
+        doReturn(Map.of(99L, new PlagiarismDetectionConfigDTO(null, true, false, 7, 90, 0, 50))).when(plagiarismDetectionConfigRepository).loadAllFor(any());
 
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(exercise));
 
@@ -307,12 +325,13 @@ class ContinuousPlagiarismControlServiceTest {
         nextExercise.setId(124L);
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue())
                 .thenReturn(new LinkedHashSet<>(List.of(failedExercise, nextExercise)));
-        when(plagiarismChecksService.checkTextExercise(failedExercise)).thenThrow(new InternalServerErrorException("JPlag is unavailable"));
-        when(plagiarismChecksService.checkTextExercise(nextExercise)).thenReturn(new PlagiarismResult());
+        when(plagiarismChecksService.checkTextExercise(failedExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE))
+                .thenThrow(new InternalServerErrorException("JPlag is unavailable"));
+        when(plagiarismChecksService.checkTextExercise(nextExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenReturn(new PlagiarismResult());
 
         service.executeChecks();
 
-        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+        verify(plagiarismChecksService).checkTextExercise(nextExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE);
         verify(plagiarismCaseRepository).findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(124L);
         verifyNoMoreInteractions(plagiarismCaseRepository);
         verifyNoInteractions(plagiarismCaseService, plagiarismComparisonRepository, plagiarismPostService);
@@ -325,7 +344,7 @@ class ContinuousPlagiarismControlServiceTest {
         textExercise.setCourse(new Course());
         textExercise.setId(101L);
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(textExercise));
-        when(plagiarismChecksService.checkTextExercise(textExercise)).thenThrow(new IllegalStateException());
+        when(plagiarismChecksService.checkTextExercise(textExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenThrow(new IllegalStateException());
 
         // then
         assertThatNoException().isThrownBy(service::executeChecks);
@@ -343,7 +362,8 @@ class ContinuousPlagiarismControlServiceTest {
         textExercise.setCourse(new Course());
         textExercise.setId(123L);
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(textExercise));
-        when(plagiarismChecksService.checkTextExercise(textExercise)).thenThrow(new IllegalStateException("JPlag is misconfigured"));
+        when(plagiarismChecksService.checkTextExercise(textExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE))
+                .thenThrow(new IllegalStateException("JPlag is misconfigured"));
 
         service.executeChecks();
 
@@ -398,8 +418,8 @@ class ContinuousPlagiarismControlServiceTest {
 
         assertThatNoException().isThrownBy(service::executeChecks);
 
-        verify(plagiarismChecksService).checkTextExercise(failingExercise);
-        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+        verify(plagiarismChecksService).checkTextExercise(failingExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE);
+        verify(plagiarismChecksService).checkTextExercise(nextExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE);
         verify(plagiarismComparisonRepository).updatePlagiarismComparisonStatus(32L, PlagiarismStatus.CONFIRMED);
         // the failed case update is reported as a failed run, the next exercise as a successful one
         verify(featureUsageCollector).recordUsage(eq(FeatureKind.BACKGROUND), eq("plagiarism"), eq("continuous-plagiarism-control/text"),
@@ -423,7 +443,7 @@ class ContinuousPlagiarismControlServiceTest {
         var result = new PlagiarismResult();
         // ordered, so that the failing comparison is handled first
         result.setComparisons(new LinkedHashSet<>(List.of(failingComparison, nextComparison)));
-        when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(result);
+        when(plagiarismChecksService.checkTextExercise(exercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenReturn(result);
         when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(eq(failingComparison), any(), anyBoolean())).thenThrow(new IllegalStateException("no such user"));
         when(plagiarismCaseService.createOrAddToPlagiarismCaseForStudent(eq(nextComparison), any(), anyBoolean())).thenReturn(createPlagiarismCase(exercise),
                 createPlagiarismCase(exercise));
@@ -528,8 +548,8 @@ class ContinuousPlagiarismControlServiceTest {
 
         assertThatNoException().isThrownBy(service::executeChecks);
 
-        verify(plagiarismChecksService, times(0)).checkTextExercise(failingExercise);
-        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+        verify(plagiarismChecksService, times(0)).checkTextExercise(eq(failingExercise), anyInt(), anyInt(), anyInt());
+        verify(plagiarismChecksService).checkTextExercise(nextExercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE);
     }
 
     @Test
@@ -579,7 +599,7 @@ class ContinuousPlagiarismControlServiceTest {
         exercise.setCourse(course);
         var result = new PlagiarismResult();
         result.setComparisons(Set.of(createPlagiarismComparison(comparisonId, 1, 2)));
-        when(plagiarismChecksService.checkTextExercise(exercise)).thenReturn(result);
+        when(plagiarismChecksService.checkTextExercise(exercise, SIMILARITY_THRESHOLD, MINIMUM_SCORE, MINIMUM_SIZE)).thenReturn(result);
         return exercise;
     }
 

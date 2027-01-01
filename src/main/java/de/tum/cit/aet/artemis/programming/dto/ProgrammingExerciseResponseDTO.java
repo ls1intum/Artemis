@@ -4,7 +4,6 @@ import java.io.Serializable;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
@@ -12,15 +11,14 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
@@ -28,9 +26,9 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.programming.domain.BuildTimeWindow;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 
 /**
  * The single response record for a programming exercise.
@@ -101,8 +99,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProjectType;
  *                                                       {@code type}, so both stay on the wire
  * @param visibleToStudents                          whether the exercise is already visible to students; computed
  *                                                       from the release date, {@code false} for exam exercises
- * @param studentAssignedTeamIdComputed              whether the transient team assignment was computed for the
- *                                                       requesting user
  * @param defaultTestCaseVisibility                  the visibility new test cases get; derived from course vs. exam
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -118,7 +114,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
         SubmissionPolicyDTO submissionPolicy, ProgrammingExerciseCourseDTO course, ProgrammingExerciseExamGroupDTO exerciseGroup,
         TemplateSolutionParticipationDTO templateParticipation, TemplateSolutionParticipationDTO solutionParticipation, ExerciseVariantGroupReferenceDTO exerciseVariantGroup,
         List<ProgrammingExerciseStudentParticipationDTO> studentParticipations, List<AuxiliaryRepositoryDTO> auxiliaryRepositories, ExerciseType exerciseType,
-        boolean visibleToStudents, boolean studentAssignedTeamIdComputed, Visibility defaultTestCaseVisibility) implements Serializable, CourseManagementExerciseDTO {
+        boolean visibleToStudents, Visibility defaultTestCaseVisibility) implements Serializable, CourseManagementExerciseDTO {
 
     /**
      * The constant Jackson subtype id of {@link ProgrammingExercise}.
@@ -146,14 +142,90 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      * @return the corresponding DTO, or {@code null} if the input was {@code null}
      */
     public static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig) {
-        // The entity always put the transient flag on the wire, so the default false is carried rather than dropped.
-        return of(exercise, buildConfig, exercise == null ? null : exercise.isGradingInstructionFeedbackUsed());
+        return of(exercise, buildConfig, null);
+    }
+
+    /**
+     * Creates a {@link ProgrammingExerciseResponseDTO} from the given exercise, its build configuration and its submission
+     * policy. Like the build configuration, the policy is a row of its own that names the exercise, so the endpoints whose
+     * clients read it pass it in.
+     *
+     * @param exercise         the exercise to convert (may be {@code null})
+     * @param buildConfig      its build configuration, or {@code null} when the response does not carry one
+     * @param submissionPolicy its submission policy, or {@code null} when it has none or the response does not carry it
+     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     */
+    public static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy) {
+        return of(exercise, buildConfig, submissionPolicy, ExerciseSettingsDTO.NONE);
+    }
+
+    /**
+     * Creates a {@link ProgrammingExerciseResponseDTO} from the given exercise and everything that is stored outside it.
+     *
+     * @param exercise         the exercise to convert (may be {@code null})
+     * @param buildConfig      its build configuration, or {@code null} when the response does not carry one
+     * @param submissionPolicy its submission policy, or {@code null} when it has none or the response does not carry it
+     * @param settings         its team assignment, plagiarism detection and channel settings
+     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     */
+    public static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy,
+            ExerciseSettingsDTO settings) {
+        return ofForManagement(exercise, buildConfig, submissionPolicy, settings, false);
+    }
+
+    /**
+     * Creates the response for the pages on which the exercise is managed, which also warn about changes of grading instructions that are already in use.
+     *
+     * @param exercise                       the exercise to convert (may be {@code null})
+     * @param buildConfig                    its build configuration, or {@code null} when the response does not carry one
+     * @param submissionPolicy               its submission policy, or {@code null} when it has none or the response does not carry it
+     * @param settings                       its team assignment, plagiarism detection and channel settings
+     * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
+     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     */
+    public static ProgrammingExerciseResponseDTO ofForManagement(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig,
+            @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings, boolean gradingInstructionFeedbackUsed) {
+        return exercise == null ? null
+                : ofForManagement(ProgrammingExerciseDetailsDTO.of(exercise), ProgrammingExerciseRelationsDTO.of(exercise), buildConfig, submissionPolicy, settings,
+                        gradingInstructionFeedbackUsed);
+    }
+
+    /**
+     * Creates the response like {@link #ofForManagement(ProgrammingExercise, ProgrammingExerciseBuildConfig, SubmissionPolicy, ExerciseSettingsDTO, boolean)} from selected
+     * values.
+     *
+     * @param exercise                       the selected exercise
+     * @param relations                      its collections and participations
+     * @param buildConfig                    its build configuration, or {@code null} when the response does not carry one
+     * @param submissionPolicy               its submission policy, or {@code null} when it has none or the response does not carry it
+     * @param settings                       its team assignment, plagiarism detection and channel settings
+     * @param gradingInstructionFeedbackUsed whether feedback already refers to one of its grading instructions
+     * @return the corresponding DTO
+     */
+    public static ProgrammingExerciseResponseDTO ofForManagement(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,
+            @Nullable ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings,
+            boolean gradingInstructionFeedbackUsed) {
+        return of(exercise, relations, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig), SubmissionPolicyDTO.of(submissionPolicy), settings, gradingInstructionFeedbackUsed);
+    }
+
+    /**
+     * Creates the response from selected values, without the settings, the submission policy and the channel.
+     *
+     * @param exercise    the selected exercise
+     * @param relations   its collections and participations
+     * @param buildConfig its build configuration, or {@code null} when the response does not carry one
+     * @return the corresponding DTO
+     */
+    public static ProgrammingExerciseResponseDTO of(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,
+            @Nullable ProgrammingExerciseBuildConfig buildConfig) {
+        return ofForManagement(exercise, relations, buildConfig, null, ExerciseSettingsDTO.NONE, false);
     }
 
     /**
      * Creates the record written into the exercise details file of an export or an archive. It is the response record
      * without the ids of everything nested in it: the plagiarism detection configuration, the team assignment
-     * configuration, the submission policy, the build configuration, the grading criteria with their instructions, the
+     * configuration, the build configuration, the submission policy, the grading criteria with their instructions, the
      * auxiliary repositories and the template and solution participations. The file is read back by another instance,
      * which creates a new exercise from it, and every one of those records is bound by a {@code toEntity()} that
      * copies the id through. An importer of any version would otherwise reach persistence with the identity of the
@@ -167,130 +239,50 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
      * the file is handed to another instance, the import reads none of it, and student work has no business in an
      * exercise export.
      *
-     * @param exercise    the exercise to export (may be {@code null})
-     * @param buildConfig its build configuration, which is stored separately and read by the caller
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     * @param exercise         the selected exercise
+     * @param relations        its collections and participations
+     * @param buildConfig      its build configuration, which is stored separately and read by the caller
+     * @param submissionPolicy its submission policy, which is stored separately and read by the caller, or {@code null} if it has none
+     * @param settings         its team assignment and plagiarism detection settings, which are stored separately and read by the caller
+     * @return the corresponding DTO
      */
-    public static ProgrammingExerciseResponseDTO forExport(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfig) {
-        return of(exercise, buildConfig, exercise == null ? null : exercise.isGradingInstructionFeedbackUsed(), true);
+    public static ProgrammingExerciseResponseDTO forExport(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,
+            @Nullable ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy, ExerciseSettingsDTO settings) {
+        // Every id left out here is the identity of a row of this instance. The importer reading the file creates a new
+        // exercise, and each of these records is mapped by a toEntity() that copies the id onto what it creates.
+        var buildConfigDto = UpdateProgrammingExerciseBuildConfigDTO.of(buildConfig);
+        var submissionPolicyDto = SubmissionPolicyDTO.of(submissionPolicy);
+        return of(exercise, relations.forExport(), buildConfigDto == null ? null : buildConfigDto.withoutId(), submissionPolicyDto == null ? null : submissionPolicyDto.withoutId(),
+                settings.withoutIds(), false);
     }
 
     /**
-     * Creates a {@link ProgrammingExerciseResponseDTO} from the given exercise, carrying the transient
-     * {@code gradingInstructionFeedbackUsed} flag. That flag is computed by the retrieval resource before
-     * serialization and the grading-instruction editor branches on it, so it is passed in explicitly rather than read
-     * off the entity's transient default.
+     * Creates the response for a student: the exercise without its collections, and with its build time window as the only part of the build configuration, because the
+     * students' pages tell them why a push is not built.
      *
-     * @param exercise                       the exercise to convert (may be {@code null})
-     * @param buildConfig                    its build configuration, or {@code null} when the response does not carry one
-     * @param gradingInstructionFeedbackUsed whether structured grading instructions were used in feedback, or
-     *                                           {@code null} when the endpoint does not compute it
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
-     */
-    public static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfigEntity,
-            Boolean gradingInstructionFeedbackUsed) {
-        return of(exercise, buildConfigEntity, gradingInstructionFeedbackUsed, false);
-    }
-
-    /**
-     * Creates the response for a student: like {@link #of(ProgrammingExercise)}, but with the build time window of the exercise as the only part of the build
-     * configuration, because the students' pages tell them why a push is not built.
-     *
-     * @param exercise        the exercise to convert (may be {@code null})
+     * @param exercise        the selected exercise
      * @param buildTimeWindow the build time window of the exercise, {@code null} if pushes are always built
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     * @return the corresponding DTO
      */
-    public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExercise exercise, @Nullable BuildTimeWindow buildTimeWindow) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), exercise == null ? null : exercise.isGradingInstructionFeedbackUsed(),
+    public static ProgrammingExerciseResponseDTO ofForStudent(ProgrammingExerciseDetailsDTO exercise, @Nullable BuildTimeWindow buildTimeWindow) {
+        return of(exercise, ProgrammingExerciseRelationsDTO.NONE, UpdateProgrammingExerciseBuildConfigDTO.ofBuildTimeWindow(buildTimeWindow), null, ExerciseSettingsDTO.NONE,
                 false);
     }
 
-    private static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable ProgrammingExerciseBuildConfig buildConfigEntity,
-            Boolean gradingInstructionFeedbackUsed, boolean forExport) {
-        return of(exercise, UpdateProgrammingExerciseBuildConfigDTO.of(buildConfigEntity), gradingInstructionFeedbackUsed, forExport);
-    }
-
-    private static ProgrammingExerciseResponseDTO of(ProgrammingExercise exercise, @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfigDto,
-            Boolean gradingInstructionFeedbackUsed, boolean forExport) {
-        if (exercise == null) {
-            return null;
-        }
-        UpdateProgrammingExerciseBuildConfigDTO buildConfig = buildConfigDto;
-
-        ProgrammingExerciseCourseDTO course = ProgrammingExerciseCourseDTO.ofCourseExercise(exercise);
-        ProgrammingExerciseExamGroupDTO exerciseGroup = ProgrammingExerciseExamGroupDTO.ofExamExercise(exercise);
-        Set<String> categories = copyCategories(exercise);
-
-        // A list, not a set: the export projection nulls the criterion and instruction ids, and GradingCriterionDTO is
-        // a record with value equality, so a set would merge two stored criteria that only differ by id and silently
-        // drop a rubric row.
-        List<GradingCriterionDTO> gradingCriteria = null;
-        Set<GradingCriterion> criteria = exercise.getGradingCriteria();
-        if (criteria != null && Hibernate.isInitialized(criteria)) {
-            gradingCriteria = GradingCriterionDTO.ofAll(criteria);
-        }
-
-        Set<CompetencyLinkDTO> competencyLinks = null;
-        Set<CompetencyExerciseLink> links = exercise.getCompetencyLinks();
-        if (links != null && Hibernate.isInitialized(links)) {
-            competencyLinks = links.isEmpty() ? Set.of() : links.stream().map(CompetencyLinkDTO::of).collect(Collectors.toSet());
-        }
-
-        List<AuxiliaryRepositoryDTO> auxiliaryRepositories = null;
-        if (exercise.getAuxiliaryRepositories() != null && Hibernate.isInitialized(exercise.getAuxiliaryRepositories())) {
-            auxiliaryRepositories = exercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepositoryDTO::of).toList();
-        }
-
-        List<ProgrammingExerciseStudentParticipationDTO> studentParticipations = null;
-        if (exercise.getStudentParticipations() != null && Hibernate.isInitialized(exercise.getStudentParticipations())) {
-            // The nested exercise is left null on purpose: it is this very exercise (cycle break).
-            studentParticipations = exercise.getStudentParticipations().stream().filter(ProgrammingExerciseStudentParticipation.class::isInstance)
-                    .map(ProgrammingExerciseStudentParticipation.class::cast).map(ProgrammingExerciseStudentParticipationDTO::of).toList();
-        }
-
-        // Hibernate.isInitialized(null) is true, so every guard below needs its own null check.
-        var teamAssignmentConfigEntity = exercise.getTeamAssignmentConfig();
-        TeamAssignmentConfigDTO teamAssignmentConfig = teamAssignmentConfigEntity != null && Hibernate.isInitialized(teamAssignmentConfigEntity)
-                ? TeamAssignmentConfigDTO.of(teamAssignmentConfigEntity)
-                : null;
-        var plagiarismDetectionConfigEntity = exercise.getPlagiarismDetectionConfig();
-        PlagiarismDetectionConfigDTO plagiarismDetectionConfig = plagiarismDetectionConfigEntity != null && Hibernate.isInitialized(plagiarismDetectionConfigEntity)
-                ? PlagiarismDetectionConfigDTO.of(plagiarismDetectionConfigEntity)
-                : null;
-        var submissionPolicyEntity = exercise.getSubmissionPolicy();
-        SubmissionPolicyDTO submissionPolicy = submissionPolicyEntity != null && Hibernate.isInitialized(submissionPolicyEntity) ? SubmissionPolicyDTO.of(submissionPolicyEntity)
-                : null;
-        TemplateSolutionParticipationDTO templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(exercise.getTemplateParticipation());
-        TemplateSolutionParticipationDTO solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(exercise.getSolutionParticipation());
-
-        if (forExport) {
-            // Every id below is the identity of a row of this instance. The importer reading the file creates a new
-            // exercise, and each of these records is mapped by a toEntity() that copies the id onto what it creates.
-            teamAssignmentConfig = teamAssignmentConfig == null ? null : teamAssignmentConfig.withoutId();
-            plagiarismDetectionConfig = plagiarismDetectionConfig == null ? null : plagiarismDetectionConfig.withoutId();
-            submissionPolicy = submissionPolicy == null ? null : submissionPolicy.withoutId();
-            buildConfig = buildConfig == null ? null : buildConfig.withoutId();
-            gradingCriteria = gradingCriteria == null ? null : gradingCriteria.stream().map(GradingCriterionDTO::withoutIds).toList();
-            auxiliaryRepositories = auxiliaryRepositories == null ? null : auxiliaryRepositories.stream().map(AuxiliaryRepositoryDTO::withoutId).toList();
-            templateParticipation = templateParticipation == null ? null : templateParticipation.forExport();
-            solutionParticipation = solutionParticipation == null ? null : solutionParticipation.forExport();
-            // No export query loads them today, so this only keeps a later caller with a wider graph from writing
-            // student logins, submissions and results into a file that is handed to another instance.
-            studentParticipations = null;
-        }
-
-        return new ProgrammingExerciseResponseDTO(exercise.getId(), TYPE, exercise.getTitle(), exercise.getShortName(), exercise.getChannelName(), exercise.getProblemStatement(),
-                categories, exercise.getDifficulty(), exercise.getMode(), exercise.isTeamMode(), teamAssignmentConfig, exercise.getMaxPoints(), exercise.getBonusPoints(),
-                exercise.getIncludedInOverallScore(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(),
-                exercise.getExampleSolutionPublicationDate(), exercise.getBuildAndTestStudentSubmissionsAfterDueDate(), exercise.getAssessmentType(),
-                exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
-                exercise.getGradingInstructions(), gradingCriteria, competencyLinks, plagiarismDetectionConfig, exercise.getProgrammingLanguage(), exercise.getPackageName(),
-                exercise.getProjectType(), exercise.getProjectKey(), exercise.getTestRepositoryUri(), exercise.isStaticCodeAnalysisEnabled(),
-                exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getShowTestNamesToStudents(), exercise.isReleaseTestsWithExampleSolution(), exercise.getTestCasesChanged(),
-                exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(), exercise.isAllowOnlineIde(), gradingInstructionFeedbackUsed, buildConfig, submissionPolicy, course,
-                exerciseGroup, templateParticipation, solutionParticipation, ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()), studentParticipations,
-                auxiliaryRepositories, exercise.getExerciseType(), exercise.isVisibleToStudents(), exercise.isStudentAssignedTeamIdComputed(),
-                exercise.getDefaultTestCaseVisibility());
+    private static ProgrammingExerciseResponseDTO of(ProgrammingExerciseDetailsDTO exercise, ProgrammingExerciseRelationsDTO relations,
+            @Nullable UpdateProgrammingExerciseBuildConfigDTO buildConfig, @Nullable SubmissionPolicyDTO submissionPolicy, ExerciseSettingsDTO settings,
+            boolean gradingInstructionFeedbackUsed) {
+        return new ProgrammingExerciseResponseDTO(exercise.id(), TYPE, exercise.title(), exercise.shortName(), settings.channelName(), exercise.problemStatement(),
+                relations.categories(), exercise.difficulty(), exercise.mode(), exercise.teamMode(), settings.teamAssignmentConfig(), exercise.maxPoints(), exercise.bonusPoints(),
+                exercise.includedInOverallScore(), exercise.releaseDate(), exercise.startDate(), exercise.dueDate(), exercise.assessmentDueDate(),
+                exercise.exampleSolutionPublicationDate(), exercise.buildAndTestStudentSubmissionsAfterDueDate(), exercise.assessmentType(),
+                exercise.allowComplaintsForAutomaticAssessments(), exercise.presentationScoreEnabled(), exercise.secondCorrectionEnabled(), exercise.gradingInstructions(),
+                relations.gradingCriteria(), relations.competencyLinks(), settings.plagiarismDetectionConfig(), exercise.programmingLanguage(), exercise.packageName(),
+                exercise.projectType(), exercise.projectKey(), exercise.testRepositoryUri(), exercise.staticCodeAnalysisEnabled(), exercise.maxStaticCodeAnalysisPenalty(),
+                exercise.showTestNamesToStudents(), exercise.releaseTestsWithExampleSolution(), exercise.testCasesChanged(), exercise.allowOnlineEditor(),
+                exercise.allowOfflineIde(), exercise.allowOnlineIde(), gradingInstructionFeedbackUsed, buildConfig, submissionPolicy, exercise.course(), exercise.exerciseGroup(),
+                relations.templateParticipation(), relations.solutionParticipation(), exercise.exerciseVariantGroup(), relations.studentParticipations(),
+                relations.auxiliaryRepositories(), ExerciseType.PROGRAMMING, exercise.visibleToStudents(), exercise.defaultTestCaseVisibility());
     }
 
     /**
@@ -308,21 +300,7 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
                 showTestNamesToStudents, releaseTestsWithExampleSolution, testCasesChanged, allowOnlineEditor, allowOfflineIde, allowOnlineIde, gradingInstructionFeedbackUsed,
                 buildConfig, submissionPolicy, course, exerciseGroup, templateParticipation == null ? null : templateParticipation.withoutRepository(),
                 solutionParticipation == null ? null : solutionParticipation.withoutRepository(), exerciseVariantGroup, studentParticipations, null, exerciseType,
-                visibleToStudents, studentAssignedTeamIdComputed, defaultTestCaseVisibility);
+                visibleToStudents, defaultTestCaseVisibility);
     }
 
-    /**
-     * Copies the exercise categories into a detached set. {@code categories} is a LAZY {@code @ElementCollection}:
-     * the live Hibernate collection must never be stored in a record, because a {@code toString()} after the session
-     * closed would throw.
-     *
-     * @param exercise the exercise being mapped
-     * @return a copy of the categories, or {@code null} when they are not loaded
-     */
-    static Set<String> copyCategories(ProgrammingExercise exercise) {
-        if (exercise.getCategories() == null || !Hibernate.isInitialized(exercise.getCategories())) {
-            return null;
-        }
-        return Set.copyOf(exercise.getCategories());
-    }
 }

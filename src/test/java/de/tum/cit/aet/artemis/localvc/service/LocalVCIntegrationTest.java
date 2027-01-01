@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static de.tum.cit.aet.artemis.account.util.UserFactory.USER_PASSWORD;
 import static de.tum.cit.aet.artemis.core.config.Constants.PASSWORD_MIN_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
@@ -200,7 +201,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitRequestWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId());
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -218,7 +219,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitPushWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId());
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-receive-pack");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -251,8 +252,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testFetchPush_usingVcsAccessToken() {
         var programmingParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var studentGitToken = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
-        var token = studentGitToken.getToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
         programmingExerciseRepository.save(programmingExercise);
 
         // Fetch from and push to the remote repository with participation VCS access token
@@ -329,11 +329,10 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         for (RepositoryActionType action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
             assertThatExceptionOfType(LocalVCForbiddenException.class)
-                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri, true));
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri));
         }
         // Teaching assistants and higher can still use git.
-        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri, true))
-                .isPresent();
+        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri)).isPresent();
     }
 
     @Test
@@ -810,27 +809,27 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     // Covers checkAccessToStaffRepository: TA + READ → succeeds, TA + WRITE → throws
 
     @Test
-    void testFetch_tutorAccessesSolutionRepo_succeeds() throws Exception {
+    void testFetch_tutorAccessesSolutionRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", tutor1Login,
                 localVCLocalCITestService.credentialsOf(tutor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
     }
 
     @Test
-    void testFetch_tutorAccessesTemplateRepo_succeeds() throws Exception {
+    void testFetch_tutorAccessesTemplateRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", tutor1Login,
                 localVCLocalCITestService.credentialsOf(tutor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
     }
 
     @Test
-    void testFetch_tutorAccessesTestsRepo_succeeds() throws Exception {
+    void testFetch_tutorAccessesTestsRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-upload-pack", tutor1Login,
                 localVCLocalCITestService.credentialsOf(tutor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
     }
 
     @Test
@@ -864,51 +863,51 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     // Covers checkAccessToStaffRepository: editor+ → succeeds for both READ and WRITE
 
     @Test
-    void testFetch_instructorAccessesSolutionRepo_succeeds() throws Exception {
+    void testFetch_instructorAccessesSolutionRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-upload-pack", instructor1Login,
                 localVCLocalCITestService.credentialsOf(instructor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
     }
 
     @Test
-    void testPush_instructorAccessesSolutionRepo_succeeds() throws Exception {
+    void testPush_instructorAccessesSolutionRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + solutionRepositorySlug + ".git/git-receive-pack", instructor1Login,
                 localVCLocalCITestService.credentialsOf(instructor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE)).doesNotThrowAnyException();
     }
 
     @Test
-    void testFetch_instructorAccessesTemplateRepo_succeeds() throws Exception {
+    void testFetch_instructorAccessesTemplateRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-upload-pack", instructor1Login,
                 localVCLocalCITestService.credentialsOf(instructor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
     }
 
     @Test
-    void testPush_instructorAccessesTemplateRepo_succeeds() throws Exception {
+    void testPush_instructorAccessesTemplateRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", instructor1Login,
                 localVCLocalCITestService.credentialsOf(instructor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE)).doesNotThrowAnyException();
     }
 
     @Test
-    void testFetch_instructorAccessesTestsRepo_succeeds() throws Exception {
+    void testFetch_instructorAccessesTestsRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/info/refs", instructor1Login,
                 localVCLocalCITestService.credentialsOf(instructor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ)).doesNotThrowAnyException();
     }
 
     @Test
-    void testPush_instructorAccessesTestsRepo_succeeds() throws Exception {
+    void testPush_instructorAccessesTestsRepo_succeeds() {
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", instructor1Login,
                 localVCLocalCITestService.credentialsOf(instructor1Login));
 
-        localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
+        assertThatCode(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE)).doesNotThrowAnyException();
     }
 
     // == Consistency: all URL patterns are authenticated the same way ==

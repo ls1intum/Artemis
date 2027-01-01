@@ -14,9 +14,6 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Size;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -31,7 +28,6 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
  */
 @Entity
 @Table(name = "tutorial_group_schedule")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TutorialGroupSchedule extends DomainObject {
 
     @OneToOne
@@ -111,7 +107,6 @@ public class TutorialGroupSchedule extends DomainObject {
      * Do NOT use orphanRemoval = true, as it will delete the sessions when they are disconnected from the schedule.
      */
     @OneToMany(mappedBy = "tutorialGroupSchedule", cascade = CascadeType.REMOVE, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "tutorialGroupSchedule", allowSetters = true)
     private List<TutorialGroupSession> tutorialGroupSessions = new ArrayList<>();
 
     public boolean sameSchedule(TutorialGroupSchedule other) {

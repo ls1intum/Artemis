@@ -27,6 +27,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,14 +38,15 @@ import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
 import de.tum.cit.aet.artemis.calendar.service.CalendarSubscriptionService;
 import de.tum.cit.aet.artemis.calendar.util.CalendarSubscriptionFilterOption;
 import de.tum.cit.aet.artemis.calendar.util.CalendarUtil;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.CalendarSubscriptionTokenStoreRepository;
-import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
@@ -104,16 +106,17 @@ public class CalendarResource {
     }
 
     /**
-     * GET api/calendar/subscription-token : retrieves the subscription token associated to the logged-in user or creates one if not already present.
+     * PUT api/calendar/subscription-token : retrieves the subscription token associated to the logged-in user or creates one if not already present.
      * The token is a unique, shared secret between the user and the server and is embedded into the URLs of the iCalendar subscriptions to enable
      * authentication and authorization.
      *
      * @return {@code 200 (OK)} with the token.
      * @throws AccessForbiddenException {@code 403 (Forbidden)} if the user is not at least a student
      */
-    @GetMapping(value = "subscription-token", produces = "text/plain")
+    @UsageInteraction(FeatureInteraction.VIEW)
+    @PutMapping(value = "subscription-token", produces = "text/plain")
     @EnforceAtLeastStudent
-    public ResponseEntity<String> getCalendarEventSubscriptionToken() {
+    public ResponseEntity<String> getOrCreateCalendarEventSubscriptionToken() {
         String userLogin = userRepository.getCurrentUserLogin();
         Optional<String> token = calendarSubscriptionTokenStoreRepository.findTokenByUserLogin(userLogin);
         return token.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.ok(calendarSubscriptionService.createSubscriptionTokenForUser(userLogin)));
@@ -148,20 +151,16 @@ public class CalendarResource {
     @GetMapping(value = "courses/{courseId}/calendar-events-ics", produces = "text/calendar")
     public ResponseEntity<String> getCalendarEventSubscriptionFile(@PathVariable long courseId, @RequestParam("token") String token,
             @RequestParam("filterOptions") Set<CalendarSubscriptionFilterOption> filterOptions, @RequestParam("language") Language language) {
-        User user = userRepository.findOneWithAuthoritiesByCalendarSubscriptionToken(token).orElseThrow(() -> new AccessForbiddenException("Invalid token!"));
+        var subscriber = userRepository.findCalendarSubscriberByToken(token).orElseThrow(() -> new AccessForbiddenException("Invalid token!"));
         Course course = courseRepository.findByIdElseThrow(courseId);
-        boolean userIsStudent = authorizationCheckService.isOnlyStudentInCourse(course, user);
-        boolean userIsCourseStaff = authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user);
-        if (!userIsStudent && !userIsCourseStaff) {
-            throw new AccessForbiddenException("You are not allowed to access this course's resources!");
-        }
+        boolean userIsStudent = authorizationCheckService.checkCourseAccessAndIsOnlyStudent(courseId, subscriber);
 
         boolean includeTutorialEvents = filterOptions.contains(CalendarSubscriptionFilterOption.TUTORIALS);
         boolean includeExamEvents = filterOptions.contains(CalendarSubscriptionFilterOption.EXAMS);
         boolean includeLectureEvents = filterOptions.contains(CalendarSubscriptionFilterOption.LECTURES);
         boolean includeExerciseEvents = filterOptions.contains(CalendarSubscriptionFilterOption.EXERCISES);
 
-        Function<TutorialGroupApi, Set<CalendarEventDTO>> tutorialEventSupplier = api -> api.getCalendarEventDTOsFromTutorialsGroups(user.getId(), courseId);
+        Function<TutorialGroupApi, Set<CalendarEventDTO>> tutorialEventSupplier = api -> api.getCalendarEventDTOsFromTutorialsGroups(subscriber.id(), courseId);
         Function<ExamApi, Set<CalendarEventDTO>> examEventSupplier = api -> api.getCalendarEventDTOsFromExams(courseId, userIsStudent, language);
         Function<LectureApi, Set<CalendarEventDTO>> lectureEventSupplier = api -> api.getCalendarEventDTOsFromLectures(courseId, userIsStudent, language);
         Supplier<Set<CalendarEventDTO>> quizExerciseEventSupplier = () -> quizExerciseService.getCalendarEventDTOsFromQuizExercises(courseId, userIsStudent, language);
@@ -228,11 +227,11 @@ public class CalendarResource {
             @RequestParam String timeZone, @RequestParam Language language) {
         log.debug("REST request to get calendar events falling into: {}", monthKeys);
 
-        Course course = courseRepository.findByIdElseThrow(courseId);
+        if (!courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
         User user = userRepository.getUserWithAuthorities();
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-
-        boolean userIsStudent = authorizationCheckService.isOnlyStudentInCourse(course, user);
+        boolean userIsStudent = authorizationCheckService.checkCourseAccessAndIsOnlyStudent(courseId, user);
         Set<YearMonth> months = CalendarUtil.deserializeMonthKeysOrElseThrow(monthKeys);
         ZoneId clientTimeZone = CalendarUtil.deserializeZoneIdOrElseThrow(timeZone);
         Long userId = user.getId();

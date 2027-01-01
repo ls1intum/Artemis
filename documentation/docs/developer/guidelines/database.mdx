@@ -3,7 +3,7 @@ id: database
 title: Database and Persistence
 sidebar_label: Database
 toc_max_heading_level: 2
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-31
 ---
 
 Start with one row. Find what owns it, how the server reads it and what should happen when the owner is deleted.
@@ -51,7 +51,6 @@ the migrated schema. An optional reference such as `Result.assessor` has a diffe
 ```java
 @ManyToOne(optional = false)
 @JoinColumn(name = "result_id", nullable = false)
-@JsonIgnoreProperties("feedbacks")
 @Parent
 private Result result;
 ```
@@ -63,12 +62,11 @@ operations to the children even though the foreign key is on the other side.
 
 ```java
 @OneToMany(mappedBy = "result", cascade = CascadeType.ALL, orphanRemoval = true)
-@JsonIgnoreProperties(value = "result", allowSetters = true)
 private Set<Feedback> feedbacks = new HashSet<>();
 ```
 
-Keep the safeguards against cycles on bidirectional associations. Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos)
-for REST inputs and outputs. A serialization annotation does not control which rows Hibernate fetches.
+Use [DTOs](/developer/guidelines/rest-api#data-transfer-objects-dtos) for everything that becomes JSON. An entity has no
+Jackson annotations.
 
 ### One dependent row per parent {/* #onetoone */}
 
@@ -135,6 +133,49 @@ If the association only cascades `REMOVE`, set the parent on the child and save 
 Keep any loaded parent collection consistent with the saved child. Test creation, import and copying because
 each path must supply the parent before the first insert.
 
+### Insert rows with an assigned ID {/* #inserting-rows-with-an-assigned-id */}
+
+An ID that consists of other IDs, such as a user and a course, is set before the first save. `save` and `saveAll`
+cannot tell that such a row is new and load it before they insert it. Save the row together with its new parent, as
+`CourseNotificationService` does with the parameters of a notification, or write an `INSERT INTO` query, as
+`UserCourseNotificationStatusRepository.insertUnseenForUsers` does for all recipients in one statement. Do not add a
+flag to the entity for this.
+
+### Delete with a query {/* #delete-with-a-query */}
+
+```java
+@Transactional // ok because of modifying query
+@Modifying
+@Query("""
+        DELETE FROM UserSshPublicKey key
+        WHERE key.id = :keyId
+            AND key.userId = :userId
+        """)
+int deleteByIdAndUserId(long keyId, long userId);
+```
+
+These methods look like one statement, but they load entities first:
+
+* `deleteById` and `deleteAllById` load each row and then delete it.
+* `delete` and `deleteAll` read each detached entity again and then delete it.
+* `deleteAllByCourseId` without `@Query` loads all matching rows and deletes them one by one. `@Modifying` changes nothing without `@Query`.
+
+For a list of IDs, `deleteAllByIdInBatch` sends one `DELETE`.
+
+A `DELETE` query does not run the cascades of the entity. Check the children first:
+
+1. Look for `CascadeType.ALL`, `CascadeType.REMOVE`, `orphanRemoval` and `@PreRemove` in the entity. Without them, the query removes the same rows.
+2. Look up the foreign key of each child in the changelog. With `ON DELETE CASCADE` the database removes the child. Check the children of the child too.
+3. Otherwise, delete the children first with their own query, or keep the method of Spring Data.
+4. Hibernate also removes the rows of join tables and element collections for a JPQL query, but not for native SQL.
+5. Read file paths before you delete the rows, and delete the files afterwards.
+6. Test that the children are gone.
+
+`RepositoryWriteArchitectureTest` rejects a delete method without `@Query`, and a method of Spring Data that loads an entity
+without cascades to delete it. The lists of older cases are `deletes-without-query.txt` and `inherited-deletes.txt` in
+`src/test/resources/architecture`. They may only become shorter. Write `key -> repository.delete(key)` instead of
+`repository::delete` for an entity with cascades, because the test cannot see the entity of a reference.
+
 ### Delete children that need separate cleanup {/* #deleting-parent-entities-after-explicit-child-deletion */}
 
 Some children have files, build logs or scores that a foreign key cannot clean up. Follow the deletion service
@@ -168,7 +209,6 @@ For an ordered one-to-many relationship, keep the foreign key on the child and u
 @OneToMany(mappedBy = "exam", cascade = CascadeType.ALL, orphanRemoval = true,
         fetch = FetchType.LAZY)
 @OrderBy("sortOrder ASC, id ASC")
-@JsonIgnoreProperties(value = "exam", allowSetters = true)
 private Set<ExerciseGroup> exerciseGroups = new LinkedHashSet<>();
 ```
 
@@ -197,6 +237,64 @@ public int hashCode() {
 ```
 
 ## Load entities and settings {/* #retrieving-and-building-objects */}
+
+### Load entities only to change them {/* #entities-only-for-writes */}
+
+Decide what the code does with the data before you write the query. This also applies to requests that write.
+
+| The code | Use |
+|---|---|
+| Only reads values | A DTO projection |
+| Checks access, existence or a condition | An ID, `EXISTS` or a small projection |
+| Needs a row only as the target of a foreign key | `getReferenceById` |
+| Changes a few columns | [One `@Modifying` query](/developer/guidelines/performance#prefer-a-modifying-query-to-saving-a-detached-entity) |
+| Changes many fields or children, or needs the logic of the entity | Load, change, save |
+| Deletes rows | [A `DELETE` query](#delete-with-a-query) |
+
+A projection reads only the columns it names, and nothing in it can trigger another query.
+
+`EntityReadArchitectureTest` follows the calls from each repository query to its callers. It fails when a query returns
+an entity and no caller can write, and also when a single method loads an entity and neither this method nor its callers
+can write. The second check has a list of methods from before the rule,
+`src/test/resources/architecture/entity-reads-by-caller.txt`. Remove the line of a method that you fix. Do not add new code.
+
+The test counts a method as writing if any of its paths can write anything. A passing test does not prove that the entity
+is needed. In a review, ask for each loaded entity which of its fields the code changes.
+
+A projection of several tables can need many joins. PostgreSQL reorders at most eight of them
+([`join_collapse_limit`](https://www.postgresql.org/docs/current/runtime-config-query.html#GUC-JOIN-COLLAPSE-LIMIT)) and
+otherwise keeps the order of the query. Filter by a column of the first table, if necessary with a subquery such as
+`p.id = (SELECT s.participation.id FROM Submission s WHERE s.id = :submissionId)`. A filter on a table that is joined
+last reads all rows of the first table.
+
+### Check access and input without entities {/* #checks-without-entities */}
+
+For an access check, pass the course ID or `null` for the current user to `AuthorizationCheckService`. It answers
+from the course roles and does not need the `User` or `Course` entity. If the path does not contain the course ID, use the
+check for the ID of the exercise or lecture.
+
+* Put the relationship into the query, as `existsByIdAndUserId` does. Read several values of one row in one projection.
+* Before you replace a check, compare the exact rule. An owner may pass one check and fail another one.
+* Keep the status codes. `findByIdElseThrow` also answers 404. An administrator passes the role check for a course that
+  does not exist, so this case may need an `EXISTS` query.
+
+### Set a foreign key with a reference {/* #foreign-key-with-reference */}
+
+A new child needs only the ID of its parent. `getReferenceById` creates a proxy and sends no query.
+
+```java
+message.setSession(irisSessionRepository.getReferenceById(sessionId));
+```
+
+* The proxy does not check that the row exists. Without a check, a wrong ID from the client ends as a server error.
+* Read only the ID of the proxy. Do not put the proxy into a response or an event.
+* The proxy of a base class such as `Exercise` or `Participation` is not an instance of the subclass. `instanceof` and casts fail.
+
+### Do not name classes in expressions {/* #no-types-in-expressions */}
+
+Do not use `T(...)` in an expression such as `:#{T(...)}`. Authorization checks also run on threads of the common pool, and
+these threads do not find our classes in the packaged server. Use a literal, a parameter, or the constant in JPQL.
+Constructor expressions and enum constants in JPQL are fine. `RepositoryWriteArchitectureTest` checks this.
 
 ### Keep associations lazy {/* #eager-fetching-is-not-allowed */}
 
@@ -231,7 +329,6 @@ field. Such a field can cost a query per exercise just to determine whether the 
 ```java
 @OneToOne(fetch = FetchType.LAZY, optional = false)
 @JoinColumn(name = "exercise_id", nullable = false, unique = true)
-@JsonIgnore
 @Parent
 private ProgrammingExercise programmingExercise;
 ```
@@ -241,11 +338,14 @@ Pass them to the DTO mapper only for responses that need them. When querying fro
 to its owner, fetch the owner in that query if the caller needs it. For example, tutorial group and online
 course settings are read through their repositories via `TutorialGroupApi` and `LtiApi`.
 
-Some existing parents have `@Transient` fields for callers that expect attached settings. Hibernate leaves
-them empty. Use `attachTo` on the relevant repository and prefer the collection overload for a list,
-as in `CourseConfigurationRepository.attachTo(Collection)` and `TeamAssignmentConfigRepository.attachTo(Collection)`.
-A second save can return a merged instance without those fields. Reattach the settings or use
-`ExerciseConfigurationService.carryOver` when passing them to that instance.
+Do not add a `@Transient` field for the settings to the parent; `DomainModelArchitectureTest` forbids
+transient fields in the whole domain model. Read them from their repository and pass them to the methods that
+need them, as the grading, creation and import of a programming exercise do with its `SubmissionPolicy`. The team, plagiarism and channel
+settings of an exercise travel next to it in one `ExerciseSettingsDTO`: a request returns it, the create and
+import services take it, and `ExerciseConfigurationService.loadConfigurations` reads the stored values for a
+response. For a list of parents, use one query that returns the settings by parent ID, such as
+`CourseConfigurationRepository.findConfigurationsByCourseIds` or
+`TeamAssignmentConfigRepository.loadAllFor`.
 
 #### Permanent configuration rows
 
@@ -259,7 +359,7 @@ Online course settings apply while `Course.onlineCourse` is true. Tutorial group
 
 **Exercises.** After the first save, call `ExerciseConfigurationService.initialize` on creation, copy and import.
 Every exercise owns team and plagiarism settings. The repositories insert missing defaults and apply the requested
-values in place. `getTeamAssignmentConfig` exposes team settings only in team mode. When an update applies
+values in place. `TeamAssignmentConfigRepository.loadFor` returns team settings only for a team exercise. When an update applies
 settings, `ensureExistsFor` repairs a missing row. Saving the exercise alone does not save those settings.
 
 **Programming exercises.** Save build settings with `ProgrammingExerciseBuildConfigRepository.saveForExercise`.
@@ -330,18 +430,12 @@ The method name describes this query's fetch plan. The entity mapping stays lazy
 Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") long resultId);
 ```
 
-### DynamicSpecificationRepository
-
-When callers need different combinations, use the repository's typed `FetchOptions`. For example,
-`ProgrammingExerciseService` passes its choices to `findByIdWithDynamicFetchElseThrow`.
-`DynamicSpecificationRepository.getDynamicSpecification` builds the fetch plan from those options.
-
 ### Reading an exercise reads its course
 
 `Exercise.course` is an eager `@ManyToOne`. For a directly assigned exercise, omitting the course from a
 wide query can trigger a second statement. Include `course` in the graph or use `LEFT JOIN FETCH exercise.course`.
 An exam exercise reaches its course through the exercise group and exam. For just a few values, use a
-projection such as `findSubmissionPolicyValuesByExerciseId`.
+projection such as `findExerciseAndCourseTitlesById`.
 
 Fetching independent collections in one join multiplies rows. Compare two methods in `ProgrammingExerciseRepository`
 that share a persistence context through a read-only repository transaction.

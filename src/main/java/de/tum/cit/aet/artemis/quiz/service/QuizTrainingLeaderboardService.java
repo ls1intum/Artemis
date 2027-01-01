@@ -5,9 +5,12 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.quiz.api.QuizQuestionApi;
@@ -22,6 +26,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizQuestionProgressData;
 import de.tum.cit.aet.artemis.quiz.domain.QuizTrainingLeaderboard;
 import de.tum.cit.aet.artemis.quiz.dto.LeaderboardEntryDTO;
 import de.tum.cit.aet.artemis.quiz.dto.LeaderboardWithCurrentUserEntryDTO;
+import de.tum.cit.aet.artemis.quiz.dto.QuizTrainingLeaderboardRowDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionProgressRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizTrainingLeaderboardRepository;
 
@@ -29,6 +34,8 @@ import de.tum.cit.aet.artemis.quiz.repository.QuizTrainingLeaderboardRepository;
 @Lazy
 @Service
 public class QuizTrainingLeaderboardService {
+
+    private static final Logger log = LoggerFactory.getLogger(QuizTrainingLeaderboardService.class);
 
     private final QuizTrainingLeaderboardRepository quizTrainingLeaderboardRepository;
 
@@ -54,66 +61,54 @@ public class QuizTrainingLeaderboardService {
     }
 
     /**
-     * Retrieves the leaderboard entries for a given user and course.
+     * Retrieves the leaderboard entries for a given user and course. A user without an entry in this course sees the default values. The entry
+     * itself is only created by the first rated answer or by choosing the visibility.
      *
-     * @param userId   the id of the user
+     * @param user     the user
      * @param courseId the id of the course
      * @return a list of leaderboard entry DTOs
      */
-    public LeaderboardWithCurrentUserEntryDTO getLeaderboard(long userId, long courseId) {
+    public LeaderboardWithCurrentUserEntryDTO getLeaderboard(User user, long courseId) {
         long totalQuestions = quizQuestionApi.countAllQuizQuestionsByCourseIdAvailableForPractice(courseId);
-        int league;
-        league = quizTrainingLeaderboardRepository.findByUserIdAndCourseId(userId, courseId).map(QuizTrainingLeaderboard::getLeague).orElse(BRONZE_LEAGUE);
-
-        var userLeaderboardEntryForCurrentCourse = quizTrainingLeaderboardRepository.findByUserIdAndCourseId(userId, courseId);
-        boolean hasUserSetSettings = quizTrainingLeaderboardRepository.existsQuizTrainingLeaderboardByUser_Id(userId);
-
-        userLeaderboardEntryForCurrentCourse = initializeLeaderboardEntry(userId, courseId, userLeaderboardEntryForCurrentCourse, hasUserSetSettings);
-
-        QuizTrainingLeaderboard currentUserEntry = userLeaderboardEntryForCurrentCourse.orElseThrow();
+        Optional<QuizTrainingLeaderboardRowDTO> storedRow = quizTrainingLeaderboardRepository.findRowByUserIdAndCourseId(user.getId(), courseId);
+        if (storedRow.isEmpty() && !courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
+        Optional<Boolean> visibility = storedRow.map(QuizTrainingLeaderboardRowDTO::showInLeaderboard).or(() -> findVisibility(user.getId()));
         ZonedDateTime currentTime = ZonedDateTime.now();
 
-        List<QuizTrainingLeaderboard> leaderboardEntries = quizTrainingLeaderboardRepository.findByLeagueAndCourseIdAndShowInLeaderboardTrueOrderByScoreDescUserAscId(league,
-                courseId);
-        List<LeaderboardEntryDTO> leaderboardEntryDTOs = getLeaderboardEntryDTOS(leaderboardEntries, league, totalQuestions);
-        return new LeaderboardWithCurrentUserEntryDTO(leaderboardEntryDTOs, hasUserSetSettings, LeaderboardEntryDTO.of(currentUserEntry, DEFAULT_LEAGUE, league, totalQuestions),
-                currentTime);
+        // All questions are still new and can be answered now. The due date must be in the past, because the iOS app otherwise does not allow a start.
+        QuizTrainingLeaderboardRowDTO currentUserRow = storedRow.orElseGet(() -> new QuizTrainingLeaderboardRowDTO(user.getId(), user.getLogin(), user.getFirstName(),
+                user.getLastName(), user.getImageUrl(), BRONZE_LEAGUE, 0, 0, 0, currentTime.minusDays(1), 0, visibility.orElse(false)));
+        int league = currentUserRow.league();
+
+        List<QuizTrainingLeaderboardRowDTO> rows = new ArrayList<>(quizTrainingLeaderboardRepository.findVisibleRowsByLeagueAndCourseId(league, courseId));
+        if (storedRow.isEmpty() && currentUserRow.showInLeaderboard()) {
+            rows.add(currentUserRow);
+            rows.sort(Comparator.comparingInt(QuizTrainingLeaderboardRowDTO::score).reversed().thenComparing(QuizTrainingLeaderboardRowDTO::userId));
+        }
+        return new LeaderboardWithCurrentUserEntryDTO(getLeaderboardEntryDTOS(rows, league, totalQuestions), visibility.isPresent(),
+                LeaderboardEntryDTO.of(currentUserRow, DEFAULT_LEAGUE, league, totalQuestions), currentTime);
     }
 
-    private Optional<QuizTrainingLeaderboard> initializeLeaderboardEntry(long userId, long courseId, Optional<QuizTrainingLeaderboard> userLeaderboardEntryForCurrentCourse,
-            boolean hasUserSetSettings) {
-        try {
-            if (userLeaderboardEntryForCurrentCourse.isEmpty()) {
-                if (hasUserSetSettings) {
-                    boolean showInLeaderboard = quizTrainingLeaderboardRepository.findFirstByUser_Id(userId)
-                            .orElseThrow(() -> new IllegalStateException("Entry should exist but was not found")).isShowInLeaderboard();
-                    setInitialLeaderboardEntry(userId, courseId, showInLeaderboard);
-                }
-                else {
-                    setInitialLeaderboardEntry(userId, courseId, false);
-                }
-                userLeaderboardEntryForCurrentCourse = quizTrainingLeaderboardRepository.findByUserIdAndCourseId(userId, courseId);
-            }
-        }
-        catch (DataIntegrityViolationException e) {
-            userLeaderboardEntryForCurrentCourse = quizTrainingLeaderboardRepository.findByUserIdAndCourseId(userId, courseId);
-        }
-        return userLeaderboardEntryForCurrentCourse;
+    /** The visibility the user chose, which is the same in all entries of the user, or empty if the user has no entry yet. */
+    private Optional<Boolean> findVisibility(long userId) {
+        return quizTrainingLeaderboardRepository.findFirstByUser_Id(userId).map(QuizTrainingLeaderboard::isShowInLeaderboard);
     }
 
     /**
-     * Converts a list of leaderboard entities to DTOs, including rank and league information.
+     * Converts the rows of a leaderboard to DTOs, including rank and league information.
      *
-     * @param leaderboardEntries the list of leaderboard entities
-     * @param league             the league ID to use for the entries
-     * @param totalQuestions     the number of total questions available for practice
+     * @param rows           the rows of the leaderboard
+     * @param league         the league ID to use for the entries
+     * @param totalQuestions the number of total questions available for practice
      * @return a list of leaderboard entry DTOs
      */
-    private static List<LeaderboardEntryDTO> getLeaderboardEntryDTOS(List<QuizTrainingLeaderboard> leaderboardEntries, int league, long totalQuestions) {
+    private static List<LeaderboardEntryDTO> getLeaderboardEntryDTOS(List<QuizTrainingLeaderboardRowDTO> rows, int league, long totalQuestions) {
         List<LeaderboardEntryDTO> leaderboard = new ArrayList<>();
         int rank = 1;
-        for (QuizTrainingLeaderboard leaderboardEntry : leaderboardEntries) {
-            leaderboard.add(LeaderboardEntryDTO.of(leaderboardEntry, rank++, league, totalQuestions));
+        for (QuizTrainingLeaderboardRowDTO row : rows) {
+            leaderboard.add(LeaderboardEntryDTO.of(row, rank++, league, totalQuestions));
         }
         return leaderboard;
     }
@@ -146,8 +141,19 @@ public class QuizTrainingLeaderboardService {
         quizTrainingLeaderboardRepository.save(leaderboardEntry);
     }
 
+    /** Creates the entry of the user in the course if another request has not created it in the meantime. */
+    private void createEntryIfMissing(long userId, long courseId, boolean showInLeaderboard) {
+        try {
+            setInitialLeaderboardEntry(userId, courseId, showInLeaderboard);
+        }
+        catch (DataIntegrityViolationException e) {
+            log.debug("The leaderboard entry of user {} in course {} exists already", userId, courseId);
+        }
+    }
+
     /**
-     * Updates the leaderboard score for a user in a course based on answered questions.
+     * Updates the leaderboard score for a user in a course based on answered questions. The first answer in a course creates the entry of the
+     * user, with the visibility the user chose in another course, or hidden.
      *
      * @param userId           the id of the user
      * @param courseId         the id of the course
@@ -161,7 +167,11 @@ public class QuizTrainingLeaderboardService {
 
         ZonedDateTime dueDate = findEarliestDueDate(userId, courseId);
 
-        quizTrainingLeaderboardRepository.updateLeaderboardEntry(userId, courseId, scoreDelta, correctAnswers, wrongAnswers, dueDate);
+        int updatedEntries = quizTrainingLeaderboardRepository.updateLeaderboardEntry(userId, courseId, scoreDelta, correctAnswers, wrongAnswers, dueDate);
+        if (updatedEntries == 0) {
+            createEntryIfMissing(userId, courseId, findVisibility(userId).orElse(false));
+            quizTrainingLeaderboardRepository.updateLeaderboardEntry(userId, courseId, scoreDelta, correctAnswers, wrongAnswers, dueDate);
+        }
     }
 
     /**
@@ -222,7 +232,30 @@ public class QuizTrainingLeaderboardService {
         return hadFailedAttemptToday;
     }
 
+    /**
+     * Stores whether the user is shown in the leaderboards. A user who has no entry yet gets one in the given course.
+     *
+     * @param userId            the id of the user
+     * @param courseId          the id of the course in which the user chose the visibility
+     * @param showInLeaderboard whether the user is shown in the leaderboards
+     */
+    public void initializeOrUpdateLeaderboardEntry(long userId, long courseId, boolean showInLeaderboard) {
+        if (quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard) == 0) {
+            createEntryIfMissing(userId, courseId, showInLeaderboard);
+        }
+    }
+
+    /**
+     * Stores whether the user is shown in the leaderboards. The setting is part of the leaderboard entries, so a user who has none yet gets one in
+     * every own course with quiz training; otherwise the first choice would be lost.
+     *
+     * @param userId            the id of the user
+     * @param showInLeaderboard whether the user is shown in the leaderboards
+     */
     public void updateShowInLeaderboard(long userId, boolean showInLeaderboard) {
-        quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard);
+        if (quizTrainingLeaderboardRepository.updateShowInLeaderboard(userId, showInLeaderboard) == 0) {
+            quizTrainingLeaderboardRepository.findCourseIdsWithQuizTrainingByUserId(userId, ZonedDateTime.now())
+                    .forEach(courseId -> createEntryIfMissing(userId, courseId, showInLeaderboard));
+        }
     }
 }

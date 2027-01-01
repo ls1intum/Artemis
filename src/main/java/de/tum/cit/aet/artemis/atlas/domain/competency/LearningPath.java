@@ -1,18 +1,11 @@
 package de.tum.cit.aet.artemis.atlas.domain.competency;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
-
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -42,12 +35,8 @@ public class LearningPath extends DomainObject {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
-    @JsonIgnoreProperties({ "competencies", "prerequisites", "exercises" })
     @Parent
     private Course course;
-
-    @Transient
-    private Set<CourseCompetency> competencies = new HashSet<>();
 
     public int getProgress() {
         return progress;
@@ -71,26 +60,6 @@ public class LearningPath extends DomainObject {
 
     public void setCourse(Course course) {
         this.course = course;
-    }
-
-    public Set<CourseCompetency> getCompetencies() {
-        return competencies;
-    }
-
-    public void setCompetencies(Set<CourseCompetency> competencies) {
-        this.competencies = competencies;
-    }
-
-    public void addCompetency(CourseCompetency competency) {
-        this.competencies.add(competency);
-    }
-
-    public void addCompetencies(Collection<? extends CourseCompetency> competencies) {
-        this.competencies.addAll(competencies);
-    }
-
-    public void removeCompetency(CourseCompetency competency) {
-        this.competencies.remove(competency);
     }
 
     public boolean isStartedByStudent() {

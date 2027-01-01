@@ -93,7 +93,7 @@ describe('RequestFeedbackButtonComponent', () => {
     }
 
     function mockExerciseDetails(exercise: Exercise) {
-        vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of(new HttpResponse({ body: { exercise: exercise } })));
+        vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of({ exercise: exercise }));
     }
 
     async function initAndTick() {
@@ -252,7 +252,7 @@ describe('RequestFeedbackButtonComponent', () => {
             vi.spyOn(component, 'hasAthenaResultForLatestSubmission').mockReturnValue(true);
             vi.spyOn(alertService, 'warning');
 
-            component.requestAIFeedback();
+            await component.requestAIFeedback();
             await vi.advanceTimersByTimeAsync(0);
 
             expect(alertService.warning).toHaveBeenCalled();
@@ -323,7 +323,7 @@ describe('RequestFeedbackButtonComponent', () => {
             const modalSpy = vi.spyOn(llmModalService, 'open');
             const processFeedbackSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
-            component.requestAIFeedback();
+            await component.requestAIFeedback();
             await vi.advanceTimersByTimeAsync(0);
 
             expect(modalSpy).not.toHaveBeenCalled();
@@ -502,7 +502,7 @@ describe('RequestFeedbackButtonComponent', () => {
 
         await initAndTick();
 
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
 
         expect(modalSpy).toHaveBeenCalled();
@@ -569,7 +569,7 @@ describe('RequestFeedbackButtonComponent', () => {
         setupComponentInputs(exercise, true);
         await initAndTick();
 
-        const pendingDetails = new Subject<HttpResponse<any>>();
+        const pendingDetails = new Subject<any>();
         vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(pendingDetails.asObservable());
         const requestFeedbackSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
@@ -579,7 +579,7 @@ describe('RequestFeedbackButtonComponent', () => {
         setupComponentInputs(otherExercise, true);
         fixture.detectChanges();
 
-        pendingDetails.next(new HttpResponse({ body: { exercise } }));
+        pendingDetails.next({ exercise });
         pendingDetails.complete();
         await vi.advanceTimersByTimeAsync(0);
 
@@ -684,7 +684,7 @@ describe('RequestFeedbackButtonComponent', () => {
         vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of(participation));
 
         await initAndTick();
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
 
         const pendingAthenaResult = {
@@ -847,7 +847,7 @@ describe('RequestFeedbackButtonComponent', () => {
         expect(component.participation).toBe(gradedParticipation);
         expect(participationWebsocketService.subscribeForLatestResultOfParticipation).toHaveBeenCalledWith(gradedParticipation.id, true);
 
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
 
         expect(requestFeedbackSpy).toHaveBeenCalledWith(exercise.id, gradedParticipation.id);
@@ -1125,7 +1125,7 @@ describe('RequestFeedbackButtonComponent', () => {
 
             // The initial participation load never completes, simulating the popover wrapper destroying this
             // component (canceling this subscription via ngOnDestroy()) before it resolves.
-            const pendingExerciseDetails = new Subject<HttpResponse<{ exercise: Exercise }>>();
+            const pendingExerciseDetails = new Subject<{ exercise: Exercise }>();
             vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValueOnce(pendingExerciseDetails);
 
             component.ngOnInit();
@@ -1136,7 +1136,7 @@ describe('RequestFeedbackButtonComponent', () => {
 
             // The modal continuation still runs on the (logically destroyed) component instance; requestFeedback()
             // re-fetches the participation independently of the canceled subscription above.
-            vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of(new HttpResponse({ body: { exercise } })));
+            vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of({ exercise }));
             vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
@@ -1156,7 +1156,7 @@ describe('RequestFeedbackButtonComponent', () => {
 
             // Same canceled-initial-load setup as above: the popover destroys this component before its participation
             // load resolves, leaving currentFeedbackRequestCount()/isFeedbackLimitReached() at their reset defaults.
-            const pendingExerciseDetails = new Subject<HttpResponse<{ exercise: Exercise }>>();
+            const pendingExerciseDetails = new Subject<{ exercise: Exercise }>();
             vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValueOnce(pendingExerciseDetails);
 
             component.ngOnInit();
@@ -1182,9 +1182,7 @@ describe('RequestFeedbackButtonComponent', () => {
                 ],
                 testRun: false,
             } as StudentParticipation;
-            vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(
-                of(new HttpResponse({ body: { exercise: { ...exercise, studentParticipations: [limitReachedParticipation] } } })),
-            );
+            vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of({ exercise: { ...exercise, studentParticipations: [limitReachedParticipation] } }));
             vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback');
 
@@ -1296,7 +1294,7 @@ describe('RequestFeedbackButtonComponent', () => {
         const button = debugElement.query(By.css('button'));
         expect(button.nativeElement.disabled).toBe(false);
 
-        component.requestAIFeedback();
+        await component.requestAIFeedback();
         await vi.advanceTimersByTimeAsync(0);
         fixture.detectChanges();
 
@@ -1448,16 +1446,12 @@ describe('RequestFeedbackButtonComponent', () => {
         const exercise = createBaseExercise(ExerciseType.TEXT, false, participation);
 
         vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: {
-                        exercise: {
-                            ...exercise,
-                            studentParticipations: [{ ...participation, id: undefined }],
-                        },
-                    },
-                }),
-            ),
+            of({
+                exercise: {
+                    ...exercise,
+                    studentParticipations: [{ ...participation, id: undefined }],
+                },
+            }),
         );
         fixture.componentRef.setInput('exercise', exercise);
 
@@ -1502,7 +1496,7 @@ describe('RequestFeedbackButtonComponent accepted HTTP participation', () => {
         exercise = { id: 1, type: ExerciseType.TEXT, course: { athenaFormativeFeedbackEnabled: true }, studentParticipations: [initial] } as Exercise;
         TestBed.inject(AccountService).userIdentity.set({ id: 42, selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as any);
         vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ activeModuleFeatures: [MODULE_FEATURE_ATHENA] } as ProfileInfo);
-        vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails').mockReturnValue(of(new HttpResponse({ body: { exercise } })));
+        vi.spyOn(TestBed.inject(ExerciseService), 'getExerciseDetails').mockReturnValue(of({ exercise }));
         response = new Subject<StudentParticipation>();
         vi.spyOn(TestBed.inject(CourseExerciseService), 'requestFeedback').mockReturnValue(response);
         updates = TestBed.inject(ParticipationWebsocketService);

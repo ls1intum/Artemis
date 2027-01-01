@@ -117,14 +117,18 @@ export class TextAssessmentService {
     }
 
     /**
+     * Opens a submission for assessment: loads the given result, or locks the submission for the current assessor if none is given
      * @param submissionId id of the submission for which the feedback items should be retrieved of type {number}
      * @param correctionRound
      * @param resultId id of the searched result (if instructors search for a specific result)
      */
     public getFeedbackDataForExerciseSubmission(submissionId: number, correctionRound = 0, resultId?: number): Observable<StudentParticipation> {
         // in case resultId is set, we do not need the correction round
-        const sentResultId = resultId && resultId > 0 ? resultId : undefined;
-        return this.textAssessmentApi.retrieveParticipationForSubmission(submissionId, sentResultId ? undefined : correctionRound, sentResultId).pipe(
+        const request =
+            resultId && resultId > 0
+                ? this.textAssessmentApi.retrieveParticipationForSubmission(submissionId, resultId)
+                : this.textAssessmentApi.lockTextSubmission(submissionId, correctionRound);
+        return request.pipe(
             map((response) => {
                 const participation = toStudentParticipation(response);
                 if (participation.exercise) {
@@ -150,12 +154,12 @@ export class TextAssessmentService {
      * @param submissionId id of the submission for which the example result should be retrieved of type {number}
      * @returns the result, or undefined while the example has no assessment: the server then answers with an empty body
      */
-    public getExampleResult(exerciseId: number, submissionId: number, purpose: 'training' | 'instructor' = 'training'): Observable<Result | undefined> {
+    public getExampleResult(exerciseId: number, submissionId: number, purpose: 'training' | 'editor' = 'training'): Observable<Result | undefined> {
         const request =
-            purpose === 'instructor'
-                ? this.textAssessmentApi.getExampleResultForInstructor(exerciseId, submissionId)
+            purpose === 'editor'
+                ? this.textAssessmentApi.getExampleResultForEditor(exerciseId, submissionId)
                 : this.textAssessmentApi.getExampleResultForTutor(exerciseId, submissionId);
-        return request.pipe(map((response?: TextExampleResult | null) => (response ? toResult(response) : undefined)));
+        return request.pipe(map((response) => (response ? toResult(response) : undefined)));
     }
 
     /**

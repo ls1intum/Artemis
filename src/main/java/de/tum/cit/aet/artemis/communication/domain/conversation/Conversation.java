@@ -21,12 +21,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.ConcreteProxy;
 import org.springframework.data.annotation.CreatedDate;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -40,37 +34,19 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue("X")
 @ConcreteProxy
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = OneToOneChat.class, name = "oneToOneChat"),
-    @JsonSubTypes.Type(value = GroupChat.class, name = "groupChat"),
-    @JsonSubTypes.Type(value = Channel.class, name = "channel"),
-})
-// @formatter:on
 public abstract class Conversation extends DomainObject {
 
     @ManyToOne
     @JoinColumn(name = "creator_id")
-    // NOTE: Using @JsonIgnoreProperties instead of @JsonIncludeProperties to avoid Jackson deserialization issues
-    // with "No _valueDeserializer assigned" errors in nested entity hierarchies
-    // We basically want: @JsonIncludeProperties({ "id", "name" })
-    @JsonIgnoreProperties(value = { "password", "registrationNumber", "activationKey", "resetKey", "vcsAccessToken", "vcsAccessTokenExpiryDate", "groups", "authorities",
-            "organizations", "tutorialGroupRegistrations", "completedLectureUnits", "competencyProgresses", "learningPaths", "examUsers", "pushNotificationDeviceConfigurations",
-            "savedPosts", "learnerProfile" }, allowSetters = true)
     private User creator;
 
-    @JsonIgnoreProperties(value = "conversation", allowSetters = true)
     @OneToMany(mappedBy = "conversation", cascade = CascadeType.REMOVE, fetch = FetchType.LAZY)
     private Set<ConversationParticipant> conversationParticipants = new HashSet<>();
 
-    @JsonIgnoreProperties(value = "conversation", allowSetters = true)
     @OneToMany(mappedBy = "conversation", cascade = CascadeType.REMOVE, fetch = FetchType.LAZY)
     private Set<Post> posts = new HashSet<>();
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(nullable = false)
     @Parent
     private Course course;
@@ -79,7 +55,9 @@ public abstract class Conversation extends DomainObject {
     @Column(name = "creation_date", updatable = false)
     private ZonedDateTime creationDate = ZonedDateTime.now();
 
-    @Column(name = "last_message_date")
+    // Not updatable through the entity: a save of a loaded conversation must not reset the date of a message that was posted meanwhile. Only
+    // ConversationRepository.updateLastMessageDateAsync changes it on an existing row.
+    @Column(name = "last_message_date", updatable = false)
     private ZonedDateTime lastMessageDate;
 
     public Conversation(Long id, User creator, Set<ConversationParticipant> conversationParticipants, Set<Post> posts, Course course, ZonedDateTime creationDate,

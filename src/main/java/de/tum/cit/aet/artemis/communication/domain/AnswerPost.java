@@ -12,12 +12,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonIncludeProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
@@ -29,26 +23,20 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 @Entity
 @Table(name = "answer_post")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class AnswerPost extends Posting {
 
-    @Column(name = "resolves_post", columnDefinition = "boolean default false")
-    private Boolean resolvesPost = false;
+    @Column(name = "resolves_post", nullable = false)
+    private boolean resolvesPost = false;
 
     @OneToMany(mappedBy = "answerPost", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.EAGER)
     private Set<Reaction> reactions = new HashSet<>();
 
     @ManyToOne
-    @JsonIncludeProperties({ "id", "exercise", "lecture", "course", "courseWideContext", "conversation", "author" })
     @JoinColumn(nullable = false)
     @Parent
     private Post post;
 
-    @Transient
-    private boolean isSaved = false;
-
-    @JsonProperty("resolvesPost")
-    public Boolean doesResolvePost() {
+    public boolean doesResolvePost() {
         return resolvesPost;
     }
 
@@ -76,7 +64,7 @@ public class AnswerPost extends Posting {
         this.hasForwardedMessages = hasForwardedMessages;
     }
 
-    public void setResolvesPost(Boolean resolvesPost) {
+    public void setResolvesPost(boolean resolvesPost) {
         this.resolvesPost = resolvesPost;
     }
 
@@ -98,16 +86,6 @@ public class AnswerPost extends Posting {
         this.post = post;
     }
 
-    @JsonProperty("isSaved")
-    public boolean getIsSaved() {
-        return isSaved;
-    }
-
-    public void setIsSaved(boolean isSaved) {
-        this.isSaved = isSaved;
-    }
-
-    @JsonIgnore
     public Conversation getConversation() {
         return getPost().getConversation();
     }
@@ -149,7 +127,6 @@ public class AnswerPost extends Posting {
      *         threshold and which has not yet been approved by a tutor. Such replies must not be
      *         shown to students.
      */
-    @JsonIgnore
     public boolean isUnverifiedIrisReply() {
         return !verified && getAuthor() != null && getAuthor().isBot();
     }

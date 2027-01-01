@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
@@ -18,6 +19,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -29,16 +31,19 @@ import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamContentScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForQuestionPoolDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamScoreAccessDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
@@ -152,7 +157,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             FROM Exam exam
             WHERE exam.id = :examId
             """)
-    Optional<TestExamSolutionAccessDTO> findTestExamSolutionAccessById(@Param("examId") long examId);
+    Optional<TestExamSolutionAccessDTO> findTestExamSolutionAccessById(long examId);
 
     /**
      * Loads the solution index for an authorized exam in one query, retaining empty groups and their configured order.
@@ -177,7 +182,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE exam.id = :examId
             ORDER BY exerciseGroup.sortOrder, exerciseGroup.id, exercise.id
             """)
-    List<TestExamSolutionGroupDTO.TestExamSolutionRowDTO> findTestExamSolutionGroupRows(@Param("examId") long examId);
+    List<TestExamSolutionGroupDTO.TestExamSolutionRowDTO> findTestExamSolutionGroupRows(long examId);
 
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO(
@@ -215,42 +220,29 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * <p>
      * Deliberately a projection rather than the entity: everything an exam contains — exercise groups, exercises,
      * registered users, grading — belongs to the exam itself and is loaded when a student opens it, not when the
-     * sidebar lists it. Mirrors the visibility predicate of {@link #findByCourseIdForUser}.
+     * sidebar lists it. Visible exams are those the user is registered for, practice exams, and for the staff of the course all exams whose visible date has passed.
      *
      * @param courseId the course whose exams should be loaded
-     * @param userId   the id of the user requesting them
+     * @param login    the login of the user requesting them
      * @param now      the current date, typically ZonedDateTime.now()
      * @return the exams visible to the user, projected for the sidebar
      */
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO(
-                e.id, e.title, e.moduleNumber, e.visibleDate, e.startDate, e.endDate, e.workingTime, e.examMaxPoints, e.examMode
+                e.id, e.title, e.moduleNumber, e.visibleDate, e.startDate, e.endDate, e.workingTime, se.workingTime, e.examMaxPoints, e.examMode
             )
             FROM Exam e
+                JOIN User viewer ON viewer.login = :login
+                LEFT JOIN e.studentExams se ON se.user = viewer AND se.testRun IS NOT TRUE AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
             WHERE e.course.id = :courseId
                 AND e.visibleDate <= :now
                 AND (
                     e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                    OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = :userId)
-                    OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
+                    OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user = viewer)
+                    OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user = viewer AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
                 )
             """)
-    Set<ExamForOverviewDTO> findAllForOverviewByCourseIdForUser(@Param("courseId") long courseId, @Param("userId") long userId, @Param("now") ZonedDateTime now);
-
-    @Query("""
-            SELECT DISTINCT e
-            FROM Exam e
-                LEFT JOIN e.examUsers eu
-                LEFT JOIN e.course c
-            WHERE c.id = :courseId
-                AND e.visibleDate <= :now
-                AND (
-                    eu.user.id = :userId
-                    OR EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = c.id AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
-                    OR e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                )
-            """)
-    Set<Exam> findByCourseIdForUser(@Param("courseId") Long courseId, @Param("userId") long userId, @Param("now") ZonedDateTime now);
+    Set<ExamForOverviewDTO> findAllForOverviewByCourseIdForUser(@Param("courseId") long courseId, @Param("login") String login, @Param("now") ZonedDateTime now);
 
     @Query("""
             SELECT exam.id, exam.title, exam.examMode, course.id, course.title, exam.visibleDate, exam.startDate, exam.endDate
@@ -600,16 +592,15 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     }
 
     /**
-     * Sets the transient attribute numberOfRegisteredUsers for all given exams
+     * Counts the registered students of each given exam
      *
-     * @param exams Exams for which to compute and set the number of registered users
+     * @param exams the exams, which may have been deleted since they were loaded
+     * @return the number of registered students by the id of the exam, with an entry for each given exam
      */
-    default void setNumberOfExamUsersForExams(List<Exam> exams) {
+    default Map<Long, Long> countExamUsersByExam(List<Exam> exams) {
         List<Long> examIds = exams.stream().map(Exam::getId).toList();
-        List<long[]> examIdAndRegisteredUsersCountPairs = countExamUsersByExamIds(examIds);
-        Map<Long, Integer> registeredUsersCountMap = convertListOfCountsIntoMap(examIdAndRegisteredUsersCountPairs);
-        // An exam may be deleted after it was listed but before the aggregate query returns its count.
-        exams.forEach(exam -> exam.setNumberOfExamUsers(registeredUsersCountMap.getOrDefault(exam.getId(), 0).longValue()));
+        Map<Long, Integer> registeredUsersCountMap = convertListOfCountsIntoMap(countExamUsersByExamIds(examIds));
+        return examIds.stream().collect(Collectors.toMap(Function.identity(), examId -> registeredUsersCountMap.getOrDefault(examId, 0).longValue()));
     }
 
     /**
@@ -625,16 +616,34 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     }
 
     @Query("""
-            SELECT e
+            SELECT new de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO(e.id, e.title, e.startDate, e.endDate, e.examMode, COALESCE(e.examMaxPoints, 0),
+                new de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO$ActiveExamCourseReferenceDTO(course.id, course.title))
             FROM Exam e
+                JOIN e.course course
                 LEFT JOIN e.examUsers registeredUsers
-            WHERE e.course.id IN :courseIds
+            WHERE course.id IN :courseIds
                 AND e.visibleDate <= :visible
                 AND e.endDate >= :end
                 AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND registeredUsers.user.id = :userId
             """)
-    Set<Exam> findActiveExams(@Param("courseIds") Set<Long> courseIds, @Param("userId") long userId, @Param("visible") ZonedDateTime visible, @Param("end") ZonedDateTime end);
+    Set<ActiveExamForCourseDashboardDTO> findActiveExams(@Param("courseIds") Set<Long> courseIds, @Param("userId") long userId, @Param("visible") ZonedDateTime visible,
+            @Param("end") ZonedDateTime end);
+
+    /**
+     * Reads the settings that decide whether a student may read the content of an exam exercise.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the settings of the exam of the exercise, or empty if the exercise does not belong to an exam
+     */
+    @Query("""
+            SELECT exam.id, exam.course.id, exam.examMode, exam.startDate, exam.gracePeriod, exam.examSummaryPublicationDate, exam.publishResultsDate
+            FROM Exercise exercise
+                JOIN exercise.exerciseGroup exerciseGroup
+                JOIN exerciseGroup.exam exam
+            WHERE exercise.id = :exerciseId
+            """)
+    Optional<ExamContentScheduleDTO> findContentScheduleByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.calendar.dto.ExamCalendarEventDTO(
@@ -821,6 +830,17 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             """)
     Optional<Long> findCourseIdById(@Param("examId") long examId);
 
+    @Query("""
+            SELECT u.id, COUNT(r.role) > 0, c.accuracyOfScores, e.course.id
+            FROM Course c
+                JOIN User u ON u.login = :login
+                LEFT JOIN UserCourseRole r ON r.user = u AND r.course = c AND r.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                LEFT JOIN Exam e ON e.id = :examId
+            WHERE c.id = :courseId
+            GROUP BY u.id, c.accuracyOfScores, e.course.id
+            """)
+    Optional<ExamScoreAccessDTO> findScoreAccess(long courseId, long examId, String login);
+
     /**
      * @param ids items to label
      * @return exam labels for the requested ids
@@ -857,4 +877,53 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
         loadDetails.accept(exam);
         return exam;
     }
+
+    /**
+     * Stores the file name of a completed archive without saving the exam that was loaded before the export started.
+     *
+     * @param examId      the id of the archived exam
+     * @param archivePath the file name of the completed archive
+     * @return the number of updated rows, zero if the exam was deleted during the export
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE Exam e
+            SET e.examArchivePath = :archivePath
+            WHERE e.id = :examId
+            """)
+    int updateExamArchivePath(@Param("examId") long examId, @Param("archivePath") String archivePath);
+
+    /**
+     * Changes the end date and the working time of an exam and no other column, unless another request changed them since the exam was loaded.
+     * The change is also refused if a student has more working time than the longest one that was checked, because the checks of the publication dates do not cover it.
+     *
+     * @param examId                    the id of the exam
+     * @param endDate                   the new end date
+     * @param workingTime               the new working time in seconds
+     * @param originalEndDate           the end date that was loaded
+     * @param originalWorkingTime       the working time that was loaded
+     * @param longestStudentWorkingTime the longest working time of a student exam that was loaded, in seconds, without test runs
+     * @return the number of updated rows, zero if the end date or a working time changed in the meantime or the exam no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE Exam e
+            SET e.endDate = :endDate,
+                e.workingTime = :workingTime
+            WHERE e.id = :examId
+                AND e.endDate = :originalEndDate
+                AND e.workingTime = :originalWorkingTime
+                AND NOT EXISTS (
+                    SELECT s.id
+                    FROM StudentExam s
+                    WHERE s.exam.id = :examId
+                        AND s.testRun IS NOT TRUE
+                        AND s.workingTime > :longestStudentWorkingTime
+                )
+            """)
+    int updateEndDateAndWorkingTime(@Param("examId") long examId, @Param("endDate") ZonedDateTime endDate, @Param("workingTime") int workingTime,
+            @Param("originalEndDate") ZonedDateTime originalEndDate, @Param("originalWorkingTime") int originalWorkingTime,
+            @Param("longestStudentWorkingTime") int longestStudentWorkingTime);
 }

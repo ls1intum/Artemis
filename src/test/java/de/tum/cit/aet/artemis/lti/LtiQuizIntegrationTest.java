@@ -10,7 +10,6 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -22,27 +21,21 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
-import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseCreateDTO;
-import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
+import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submission.QuizSubmissionBeforeEvaluationDTO;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 
 @Isolated
 class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
@@ -78,9 +71,9 @@ class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
 
         quizSubmission.submitted(isSubmitted);
 
-        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentParticipation.class, HttpStatus.OK);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=" + isSubmitted, quizSubmission, QuizSubmission.class,
-                HttpStatus.OK);
+        request.postWithResponseBody("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/start-participation", null, StudentQuizParticipationDTO.class, HttpStatus.OK);
+        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/live?submit=" + isSubmitted, QuizSubmissionRequests.of(quizSubmission),
+                QuizSubmissionBeforeEvaluationDTO.class, HttpStatus.OK);
 
         if (isSubmitted) {
             assertThat(submissionRepository.countByExerciseIdSubmitted(quizExercise.getId())).isOne();
@@ -132,7 +125,7 @@ class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
         verifyNoInteractions(lti13Service);
         assertThat(participation.getId()).isNotNull();
         long participationId = participation.getId();
-        quizExercise = quizExerciseService.reEvaluate(QuizExerciseReEvaluateDTO.of(quizExercise), quizExercise, List.of());
+        quizExercise = quizExerciseService.reEvaluate(QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise), quizExercise, List.of());
 
         List<Result> reEvaluatedResults = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId());
         assertThat(reEvaluatedResults).hasSize(2).allSatisfy(result -> assertThat(result.getScore()).isEqualTo(11.1));
@@ -140,7 +133,7 @@ class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
                 .untilAsserted(() -> verify(lti13Service, times(1)).onNewResult(argThat(actualParticipation -> actualParticipation.getId().equals(participationId))));
 
         clearInvocations(lti13Service);
-        quizExerciseService.reEvaluate(QuizExerciseReEvaluateDTO.of(quizExercise), quizExercise, List.of());
+        quizExerciseService.reEvaluate(QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise), quizExercise, List.of());
         verifyNoInteractions(lti13Service);
     }
 
@@ -152,50 +145,5 @@ class LtiQuizIntegrationTest extends AbstractLtiIntegrationTest {
         QuizExercise quizExercise = QuizExerciseFactory.createQuiz(course, releaseDate, null, QuizMode.SYNCHRONIZED);
         quizExercise.duration(duration);
         return quizExercise;
-    }
-
-    private QuizExercise createQuizExercise(ZonedDateTime releaseDate) throws Exception {
-        QuizExercise quizExercise = createSimpleQuizExercise(releaseDate, 3600);
-
-        QuizExercise quizExerciseServer = createQuizExerciseWithFiles(quizExercise);
-        assertThat(quizExerciseServer).isNotNull();
-        QuizExercise quizExerciseDatabase = quizExerciseTestRepository.findOneWithQuestionsAndCategoriesAndBatches(quizExerciseServer.getId());
-        assertThat(quizExerciseServer).isNotNull();
-        assertThat(quizExerciseDatabase).isNotNull();
-
-        return quizExerciseDatabase;
-    }
-
-    private QuizExercise createQuizExerciseWithFiles(QuizExercise quizExercise) throws Exception {
-        var builder = MockMvcRequestBuilders.multipart(HttpMethod.POST, "/api/quiz/courses/" + quizExercise.getCourseViaExerciseGroupOrCourseMember().getId() + "/quiz-exercises");
-        addFilesToBuilderAndModifyExercise(builder, quizExercise);
-        QuizExerciseCreateDTO dto = QuizExerciseCreateDTO.of(quizExercise);
-        builder.file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(dto))).contentType(MediaType.MULTIPART_FORM_DATA);
-        MvcResult result = request.performMvcRequest(builder).andExpect(status().is(HttpStatus.CREATED.value())).andReturn();
-        request.restoreSecurityContext();
-        if (HttpStatus.valueOf(result.getResponse().getStatus()).is2xxSuccessful()) {
-            assertThat(result.getResponse().getContentAsString()).isNotBlank();
-            return objectMapper.readValue(result.getResponse().getContentAsString(), QuizExercise.class);
-        }
-        return null;
-    }
-
-    private void addFilesToBuilderAndModifyExercise(MockMultipartHttpServletRequestBuilder builder, QuizExercise quizExercise) {
-        int index = 0;
-        for (var question : quizExercise.getQuizQuestions()) {
-            if (question instanceof DragAndDropQuestion dragAndDropQuestion) {
-                String backgroundFileName = "backgroundImage" + index++ + ".jpg";
-                dragAndDropQuestion.setBackgroundFilePath(backgroundFileName);
-                builder.file(new MockMultipartFile("files", backgroundFileName, MediaType.IMAGE_JPEG_VALUE, "backgroundImage".getBytes()));
-
-                for (var dragItem : dragAndDropQuestion.getDragItems()) {
-                    if (dragItem.getPictureFilePath() != null) {
-                        String filename = "dragItemImage" + index++ + ".png";
-                        dragItem.setPictureFilePath(filename);
-                        builder.file(new MockMultipartFile("files", filename, MediaType.IMAGE_PNG_VALUE, "dragItemImage".getBytes()));
-                    }
-                }
-            }
-        }
     }
 }

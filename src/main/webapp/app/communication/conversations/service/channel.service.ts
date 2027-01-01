@@ -1,135 +1,79 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { ChannelDTO, ChannelIdAndNameDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { map } from 'rxjs/operators';
+import { toChannelDTO, toChannelRequest } from 'app/communication/conversations/service/conversation-dto-mapper';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { ChannelApi } from 'app/openapi/api/channel-api';
 
+/**
+ * Reads and writes the channels of a course through the generated client. Calls that need no conversion use {@link ChannelApi} directly.
+ */
 @Service()
 export class ChannelService {
-    private http = inject(HttpClient);
-    private accountService = inject(AccountService);
+    private readonly channelApi = inject(ChannelApi);
+    private readonly accountService = inject(AccountService);
 
-    public resourceUrl = '/api/communication/courses/';
-
-    getChannelsOfCourse(courseId: number): Observable<HttpResponse<ChannelDTO[]>> {
-        return this.http.get<ChannelDTO[]>(`${this.resourceUrl}${courseId}/channels/overview`, {
-            observe: 'response',
-        });
+    getChannelsOfCourse(courseId: number): Observable<ChannelDTO[]> {
+        return this.channelApi.getCourseChannelsOverview(courseId).pipe(map((channels) => channels.map(toChannelDTO)));
     }
 
-    getChannelsOfCourseForStaff(courseId: number): Observable<HttpResponse<ChannelDTO[]>> {
-        return this.http.get<ChannelDTO[]>(`${this.resourceUrl}${courseId}/channels/overview/for-staff`, { observe: 'response' });
+    getChannelsOfCourseForStaff(courseId: number): Observable<ChannelDTO[]> {
+        return this.channelApi.getCourseChannelsOverviewForStaff(courseId).pipe(map((channels) => channels.map(toChannelDTO)));
     }
 
-    getChannelsOfCourseForInstructor(courseId: number): Observable<HttpResponse<ChannelDTO[]>> {
-        return this.http.get<ChannelDTO[]>(`${this.resourceUrl}${courseId}/channels/overview/for-instructor`, { observe: 'response' });
+    getChannelsOfCourseForInstructor(courseId: number): Observable<ChannelDTO[]> {
+        return this.channelApi.getCourseChannelsOverviewForInstructor(courseId).pipe(map((channels) => channels.map(toChannelDTO)));
     }
 
-    getPublicChannelsOfCourse(courseId: number): Observable<HttpResponse<ChannelIdAndNameDTO[]>> {
-        return this.http.get<ChannelIdAndNameDTO[]>(`${this.resourceUrl}${courseId}/channels/public-overview`, {
-            observe: 'response',
-        });
+    /** Emits null if the exercise has no channel. */
+    getChannelOfExercise(courseId: number, exerciseId: number): Observable<ChannelDTO | null> {
+        return this.channelApi.getExerciseChannel(courseId, exerciseId).pipe(map((channel) => channel && toChannelDTO(channel)));
     }
 
-    getChannelOfExercise(courseId: number, exerciseId: number): Observable<HttpResponse<ChannelDTO>> {
-        return this.http.get<ChannelDTO>(`${this.resourceUrl}${courseId}/exercises/${exerciseId}/channel`, {
-            observe: 'response',
-        });
+    /** Emits null if the lecture has no channel. */
+    getChannelOfLecture(courseId: number, lectureId: number): Observable<ChannelDTO | null> {
+        return this.channelApi.getLectureChannel(courseId, lectureId).pipe(map((channel) => channel && toChannelDTO(channel)));
     }
 
-    getChannelOfLecture(courseId: number, lectureId: number): Observable<HttpResponse<ChannelDTO>> {
-        return this.http.get<ChannelDTO>(`${this.resourceUrl}${courseId}/lectures/${lectureId}/channel`, {
-            observe: 'response',
-        });
+    create(courseId: number, channelDTO: ChannelDTO): Observable<ChannelDTO> {
+        return this.channelApi.createChannel(courseId, toChannelRequest(channelDTO)).pipe(map(toChannelDTO));
     }
 
-    delete(courseId: number, channelId: number): Observable<HttpResponse<void>> {
-        return this.http.delete<void>(`${this.resourceUrl}${courseId}/channels/${channelId}`, { observe: 'response' });
+    update(courseId: number, channelId: number, channelDTO: ChannelDTO): Observable<ChannelDTO> {
+        return this.channelApi.updateChannel(courseId, channelId, toChannelRequest(channelDTO)).pipe(map(toChannelDTO));
     }
 
-    archive(courseId: number, channelId: number): Observable<HttpResponse<void>> {
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/channels/${channelId}/archive`, null, { observe: 'response' });
+    deregisterUsersFromChannel(courseId: number, channelId: number, logins?: string[]): Observable<void> {
+        // if no explicit login is given we assume self deregistration
+        return this.channelApi.deregisterUsers(courseId, channelId, logins ?? this.ownLogin());
     }
 
-    unarchive(courseId: number, channelId: number): Observable<HttpResponse<void>> {
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/channels/${channelId}/unarchive`, null, { observe: 'response' });
-    }
-
-    create(courseId: number, channelDTO: ChannelDTO): Observable<HttpResponse<ChannelDTO>> {
-        return this.http.post<ChannelDTO>(`${this.resourceUrl}${courseId}/channels`, channelDTO, { observe: 'response' }).pipe(map(this.convertDateFromServer));
-    }
-
-    update(courseId: number, channelId: number, channelDTO: ChannelDTO): Observable<HttpResponse<ChannelDTO>> {
-        return this.http.put<ChannelDTO>(`${this.resourceUrl}${courseId}/channels/${channelId}`, channelDTO, { observe: 'response' }).pipe(map(this.convertDateFromServer));
-    }
-    deregisterUsersFromChannel(courseId: number, channelId: number, logins?: string[]): Observable<HttpResponse<void>> {
-        // if no explicit login is give we assume self deregistration
-        const userLogins = logins ? logins : [this.accountService.userIdentity()?.login];
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/channels/${channelId}/deregister`, userLogins, { observe: 'response' });
-    }
-
-    registerUsersToChannel(
-        courseId: number,
-        channelId: number,
-        addAllStudents = false,
-        addAllTutors = false,
-        addAllInstructors = false,
-        logins?: string[],
-    ): Observable<HttpResponse<void>> {
-        // if no explicit login is give we assume self registration (will be ignored on the server if any of the addAll booleans is true)
-        const userLogins = logins ? logins : [this.accountService.userIdentity()?.login];
-
-        let params = new HttpParams();
-        if (addAllStudents) {
-            params = params.set('addAllStudents', 'true');
-        }
-        if (addAllTutors) {
-            params = params.set('addAllTutors', 'true');
-        }
-        if (addAllInstructors) {
-            params = params.set('addAllInstructors', 'true');
-        }
-
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/channels/${channelId}/register`, userLogins, { observe: 'response', params });
-    }
-
-    grantChannelModeratorRole(courseId: number, channelId: number, logins?: string[]): Observable<HttpResponse<void>> {
-        // if no explicit login is give we assume trying to grant channel moderator role to self
-        const userLogins = logins ? logins : [this.accountService.userIdentity()?.login];
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/channels/${channelId}/grant-channel-moderator`, userLogins, { observe: 'response' });
-    }
-
-    revokeChannelModeratorRole(courseId: number, channelId: number, logins?: string[]): Observable<HttpResponse<void>> {
-        // if no explicit login is give we assume trying to revoke channel moderator role from self
-        const userLogins = logins ? logins : [this.accountService.userIdentity()?.login];
-        return this.http.post<void>(`${this.resourceUrl}${courseId}/channels/${channelId}/revoke-channel-moderator`, userLogins, { observe: 'response' });
+    registerUsersToChannel(courseId: number, channelId: number, addAllStudents = false, addAllTutors = false, addAllInstructors = false, logins?: string[]): Observable<void> {
+        // if no explicit login is given we assume self registration (will be ignored on the server if any of the addAll booleans is true)
+        return this.channelApi.registerUsersToChannel(
+            courseId,
+            channelId,
+            // only flags that are set become query parameters
+            addAllStudents || undefined,
+            addAllTutors || undefined,
+            addAllInstructors || undefined,
+            logins ?? this.ownLogin(),
+        );
     }
 
     /**
-     * Toggles the privacy status of a channel (if public, it becomes private; if private, it becomes public).
+     * Toggles the privacy status of a specified channel within a course.
      *
-     * @param courseId The ID of the course the channel belongs to.
+     * @param courseId The ID of the course to which the channel belongs.
      * @param channelId The ID of the channel whose privacy status will be changed.
      */
-    toggleChannelPrivacy(courseId: number, channelId: number): Observable<HttpResponse<ChannelDTO>> {
-        return this.http
-            .post<ChannelDTO>(`${this.resourceUrl}${courseId}/channels/${channelId}/toggle-privacy`, null, { observe: 'response' })
-            .pipe(map(this.convertDateFromServer));
+    toggleChannelPrivacy(courseId: number, channelId: number): Observable<ChannelDTO> {
+        return this.channelApi.toggleChannelPrivacy(courseId, channelId).pipe(map(toChannelDTO));
     }
 
-    public convertDateFromServer = (res: HttpResponse<ChannelDTO>): HttpResponse<ChannelDTO> => {
-        if (res.body) {
-            this.convertServerDates(res.body);
-        }
-        return res;
-    };
-
-    public convertServerDates(conversation: ChannelDTO) {
-        conversation.creationDate = convertDateFromServer(conversation.creationDate);
-        conversation.lastMessageDate = convertDateFromServer(conversation.lastMessageDate);
-        conversation.lastReadDate = convertDateFromServer(conversation.lastReadDate);
-        return conversation;
+    private ownLogin(): string[] {
+        const login = this.accountService.userIdentity()?.login;
+        return login ? [login] : [];
     }
 }

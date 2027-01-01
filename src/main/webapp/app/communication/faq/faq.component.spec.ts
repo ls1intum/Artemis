@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, HttpErrorResponse, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
@@ -8,9 +9,12 @@ import { NEVER, Subject, of, throwError } from 'rxjs';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FaqService } from 'app/communication/faq/faq.service';
-import { Faq, FaqState } from 'app/communication/shared/entities/faq.model';
+import { Faq } from 'app/communication/shared/entities/faq.model';
+import { FaqApi } from 'app/openapi/api/faq-api';
+import { FaqState } from 'app/openapi/model/faq-state';
 
 import { FaqComponent } from 'app/communication/faq/faq.component';
+import { NotificationInterceptor } from 'app/core/interceptor/notification.interceptor';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SortService } from 'app/foundation/service/sort.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -19,6 +23,8 @@ import { CustomExerciseCategoryBadgeComponent } from 'app/exercise/exercise-cate
 import { FaqCategory } from 'app/communication/shared/entities/faq-category.model';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
+import enFaq from '../../../i18n/en/faq.json';
+import deFaq from '../../../i18n/de/faq.json';
 
 function createFaq(id: number, category: string, color: string): Faq {
     const faq = new Faq();
@@ -26,7 +32,7 @@ function createFaq(id: number, category: string, color: string): Faq {
     faq.questionTitle = 'questionTitle';
     faq.questionAnswer = 'questionAnswer';
     faq.categories = [new FaqCategory(category, color)];
-    faq.faqState = FaqState.PROPOSED;
+    faq.faqState = FaqState.Proposed;
     return faq;
 }
 
@@ -35,6 +41,7 @@ describe('FaqComponent', () => {
     let faqComponent: FaqComponent;
 
     let faqService: FaqService;
+    let faqApi: FaqApi;
     let alertServiceStub: ReturnType<typeof vi.spyOn>;
     let alertService: AlertService;
     let sortService: SortService;
@@ -76,34 +83,19 @@ describe('FaqComponent', () => {
                 },
 
                 MockProvider(FaqService, {
-                    findAllForManagement: vi.fn(() => of(new HttpResponse({ body: [faq1, faq2, faq3] }))),
-                    findAllByCourseId: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [faq1, faq2, faq3],
-                                status: 200,
-                            }),
-                        );
-                    },
-                    delete: () => {
-                        return of(new HttpResponse<void>({ status: 200 }));
-                    },
-                    findAllCategoriesByCourseId: () => of(new HttpResponse({ body: [] })),
-                    findAllCategoriesForManagement: () => {
-                        return of(
-                            new HttpResponse({
-                                body: [],
-                                status: 200,
-                            }),
-                        );
-                    },
-                    convertFaqCategoriesAsStringFromServer: () => [],
+                    findAllForManagement: vi.fn(() => of([faq1, faq2, faq3])),
+                    findAllByCourseId: () => of([faq1, faq2, faq3]),
                     applyFilters: () => {
                         return [faq2, faq3];
                     },
                     hasSearchTokens: () => {
                         return true;
                     },
+                }),
+                MockProvider(FaqApi, {
+                    deleteFaq: () => of(undefined),
+                    getFaqCategoriesForCourse: () => of([]),
+                    getFaqCategoriesForManagement: () => of([]),
                 }),
                 provideHttpClient(),
             ],
@@ -113,6 +105,7 @@ describe('FaqComponent', () => {
         faqComponent = faqComponentFixture.componentInstance;
 
         faqService = TestBed.inject(FaqService);
+        faqApi = TestBed.inject(FaqApi);
         alertService = TestBed.inject(AlertService);
         sortService = TestBed.inject(SortService);
     });
@@ -120,7 +113,7 @@ describe('FaqComponent', () => {
     it.each([true, false])('chooses the FAQ audience from known course membership: staff=%s', (staff) => {
         vi.spyOn(TestBed.inject(AccountService), 'isAtLeastTutorInCourse').mockReturnValue(staff);
         const student = vi.spyOn(faqService, 'findAllByCourseId');
-        const management = vi.spyOn(faqService, 'findAllForManagement').mockReturnValue(of(new HttpResponse({ body: [faq1] })));
+        const management = vi.spyOn(faqService, 'findAllForManagement').mockReturnValue(of([faq1]));
         faqComponent.ngOnInit();
         expect(staff ? management : student).toHaveBeenCalledExactlyOnceWith(courseId);
         expect(staff ? student : management).not.toHaveBeenCalled();
@@ -144,7 +137,7 @@ describe('FaqComponent', () => {
     });
 
     it('should delete faq', () => {
-        const deleteSpy = vi.spyOn(faqService, 'delete');
+        const deleteSpy = vi.spyOn(faqApi, 'deleteFaq');
         faqComponentFixture.detectChanges();
         faqComponent.deleteFaq(courseId, faq1.id!);
         expect(deleteSpy).toHaveBeenCalledExactlyOnceWith(courseId, faq1.id!);
@@ -155,7 +148,7 @@ describe('FaqComponent', () => {
 
     it('should not delete faq on error', () => {
         const error = { status: 404 };
-        const deleteSpy = vi.spyOn(faqService, 'delete').mockReturnValue(throwError(() => new HttpErrorResponse(error)));
+        const deleteSpy = vi.spyOn(faqApi, 'deleteFaq').mockReturnValue(throwError(() => new HttpErrorResponse(error)));
         faqComponentFixture.detectChanges();
         faqComponent.deleteFaq(courseId, faq1.id!);
         expect(deleteSpy).toHaveBeenCalledExactlyOnceWith(courseId, faq1.id!);
@@ -174,7 +167,7 @@ describe('FaqComponent', () => {
     });
 
     it('should refresh the filtered faqs immediately after deletion', () => {
-        vi.spyOn(faqService, 'findAllCategoriesForManagement').mockReturnValue(NEVER);
+        vi.spyOn(faqApi, 'getFaqCategoriesForManagement').mockReturnValue(NEVER);
         faqComponentFixture.detectChanges();
         faqComponent.filteredFaqs.set([faq1, faq2, faq3]);
 
@@ -186,7 +179,7 @@ describe('FaqComponent', () => {
     it('should catch error if no categories are found', () => {
         alertServiceStub = vi.spyOn(alertService, 'error');
         const error = { status: 404 };
-        vi.spyOn(faqService, 'findAllCategoriesForManagement').mockReturnValue(throwError(() => new HttpErrorResponse(error)));
+        vi.spyOn(faqApi, 'getFaqCategoriesForManagement').mockReturnValue(throwError(() => new HttpErrorResponse(error)));
         faqComponentFixture.detectChanges();
         expect(alertServiceStub).toHaveBeenCalledOnce();
     });
@@ -228,20 +221,20 @@ describe('FaqComponent', () => {
     });
 
     it('should reject faq properly', () => {
-        vi.spyOn(faqService, 'update').mockReturnValue(of(new HttpResponse({ body: faq1 })));
+        vi.spyOn(faqService, 'update').mockReturnValue(of(faq1));
         faqComponentFixture.detectChanges();
         faqComponent.rejectFaq(courseId, faq1);
         expect(faqService.update).toHaveBeenCalledExactlyOnceWith(
             courseId,
             expect.objectContaining({
                 id: faq1.id,
-                faqState: FaqState.REJECTED,
+                faqState: FaqState.Rejected,
                 questionTitle: faq1.questionTitle,
                 questionAnswer: faq1.questionAnswer,
                 categories: faq1.categories,
             }),
         );
-        expect(faq1.faqState).toEqual(FaqState.REJECTED);
+        expect(faq1.faqState).toEqual(FaqState.Rejected);
     });
 
     it('should not change status if rejection fails', () => {
@@ -251,26 +244,26 @@ describe('FaqComponent', () => {
         faqComponent.rejectFaq(courseId, faq1);
         expect(faqService.update).toHaveBeenCalledExactlyOnceWith(
             courseId,
-            expect.objectContaining({ id: faq1.id, faqState: FaqState.REJECTED, questionTitle: faq1.questionTitle }),
+            expect.objectContaining({ id: faq1.id, faqState: FaqState.Rejected, questionTitle: faq1.questionTitle }),
         );
-        expect(faq1.faqState).toEqual(FaqState.PROPOSED);
+        expect(faq1.faqState).toEqual(FaqState.Proposed);
     });
 
     it('should accepts proposed faq properly', () => {
-        vi.spyOn(faqService, 'update').mockReturnValue(of(new HttpResponse({ body: faq1 })));
+        vi.spyOn(faqService, 'update').mockReturnValue(of(faq1));
         faqComponentFixture.detectChanges();
         faqComponent.acceptProposedFaq(courseId, faq1);
         expect(faqService.update).toHaveBeenCalledExactlyOnceWith(
             courseId,
             expect.objectContaining({
                 id: faq1.id,
-                faqState: FaqState.ACCEPTED,
+                faqState: FaqState.Accepted,
                 questionTitle: faq1.questionTitle,
                 questionAnswer: faq1.questionAnswer,
                 categories: faq1.categories,
             }),
         );
-        expect(faq1.faqState).toEqual(FaqState.ACCEPTED);
+        expect(faq1.faqState).toEqual(FaqState.Accepted);
     });
 
     it('should not change status if acceptance fails', () => {
@@ -280,15 +273,55 @@ describe('FaqComponent', () => {
         faqComponent.acceptProposedFaq(courseId, faq1);
         expect(faqService.update).toHaveBeenCalledExactlyOnceWith(
             courseId,
-            expect.objectContaining({ id: faq1.id, faqState: FaqState.ACCEPTED, questionTitle: faq1.questionTitle }),
+            expect.objectContaining({ id: faq1.id, faqState: FaqState.Accepted, questionTitle: faq1.questionTitle }),
         );
-        expect(faq1.faqState).toEqual(FaqState.PROPOSED);
+        expect(faq1.faqState).toEqual(FaqState.Proposed);
+    });
+
+    it('offers the FAQ for acceptance again when the server refuses the change', async () => {
+        const response = new Subject<Faq>();
+        vi.spyOn(faqService, 'update').mockReturnValue(response);
+        const dialogError = vi.fn();
+        faqComponent.dialogError$.subscribe(dialogError);
+        faqComponentFixture.detectChanges();
+        faqComponent.isAtLeastInstructor.set(true);
+        await faqComponentFixture.whenStable();
+        const acceptButton = () => faqComponentFixture.nativeElement.querySelector('#faq-2 [aria-label="artemisApp.faq.home.accept"]') as HTMLButtonElement | null;
+
+        acceptButton()!.click();
+        await faqComponentFixture.whenStable();
+        expect(acceptButton()).toBeNull();
+
+        response.error(new HttpErrorResponse({ status: 400, error: { fieldErrors: [{ objectName: 'updateFaq', field: 'questionAnswer', message: 'NotBlank' }] } }));
+        await faqComponentFixture.whenStable();
+        expect(acceptButton()).not.toBeNull();
+        // The technical HTTP text belongs neither into the page nor into the delete dialog.
+        expect(dialogError).not.toHaveBeenCalled();
+    });
+
+    it('reports a refused change that the global error alert leaves out', () => {
+        vi.spyOn(faqService, 'update').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+        alertServiceStub = vi.spyOn(alertService, 'error');
+        faqComponentFixture.detectChanges();
+        faqComponent.acceptProposedFaq(courseId, faq1);
+        expect(alertServiceStub).toHaveBeenCalledExactlyOnceWith('error.http.404');
+    });
+
+    // The alert for a refused request looks up the field as artemisApp.<DTO name without its suffix>.<field>.
+    it.each([
+        { language: 'en', translations: enFaq.artemisApp },
+        { language: 'de', translations: deFaq.artemisApp },
+    ])('has a name for each text field the server can refuse in $language', ({ translations }) => {
+        for (const fields of [translations.createFaq, translations.updateFaq]) {
+            expect(fields.questionTitle).toBeTruthy();
+            expect(fields.questionAnswer).toBeTruthy();
+        }
     });
 
     it('reloads FAQs and categories after import', () => {
         faqComponentFixture.detectChanges();
         const faqsSpy = vi.spyOn(faqService, 'findAllForManagement').mockClear();
-        const categoriesSpy = vi.spyOn(faqService, 'findAllCategoriesForManagement');
+        const categoriesSpy = vi.spyOn(faqApi, 'getFaqCategoriesForManagement');
         faqComponent.onFaqsImported(2);
         expect(faqsSpy).toHaveBeenCalledExactlyOnceWith(1);
         expect(categoriesSpy).toHaveBeenCalledExactlyOnceWith(1, undefined);
@@ -303,14 +336,14 @@ describe('FaqComponent', () => {
         faqComponent.setSearchValue('matching');
         faqComponent.refreshFaqList('matching');
         expect(faqComponent.filteredFaqs()).toEqual([faq2]);
-        const faqsResponse = new Subject<HttpResponse<Faq[]>>();
-        const categoriesResponse = new Subject<HttpResponse<string[]>>();
+        const faqsResponse = new Subject<Faq[]>();
+        const categoriesResponse = new Subject<string[]>();
         vi.spyOn(faqService, 'findAllForManagement').mockReturnValue(faqsResponse);
-        vi.spyOn(faqService, 'findAllCategoriesForManagement').mockReturnValue(categoriesResponse);
+        vi.spyOn(faqApi, 'getFaqCategoriesForManagement').mockReturnValue(categoriesResponse);
 
         faqComponent.onFaqsImported(1);
-        const reloadFaqs = () => faqsResponse.next(new HttpResponse({ body: [faq1, faq2, faq3] }));
-        const reloadCategories = () => categoriesResponse.next(new HttpResponse({ body: [] }));
+        const reloadFaqs = () => faqsResponse.next([faq1, faq2, faq3]);
+        const reloadCategories = () => categoriesResponse.next([]);
         (faqsFirst ? reloadFaqs : reloadCategories)();
         expect(faqComponent.filteredFaqs()).toEqual([faq2]);
         (faqsFirst ? reloadCategories : reloadFaqs)();
@@ -343,7 +376,7 @@ describe('FaqComponent', () => {
         faqComponentFixture.detectChanges();
         faqComponent.isAtLeastInstructor.set(false);
         const accepted = createFaq(4, 'category4', '#0ab84f');
-        accepted.faqState = FaqState.ACCEPTED;
+        accepted.faqState = FaqState.Accepted;
         faqComponent['allFaqs'].set([accepted]);
         faqComponent.filteredFaqs.set([accepted]);
         faqComponentFixture.detectChanges();
@@ -369,7 +402,7 @@ describe('FaqComponent', () => {
         faqComponentFixture.detectChanges();
         faqComponent.isAtLeastInstructor.set(false);
         const accepted = createFaq(4, 'category4', '#0ab84f');
-        accepted.faqState = FaqState.ACCEPTED;
+        accepted.faqState = FaqState.Accepted;
         faqComponent['allFaqs'].set([accepted, faq1]);
         faqComponent.filteredFaqs.set([accepted]);
         faqComponentFixture.detectChanges();
@@ -418,5 +451,33 @@ describe('FaqComponent', () => {
         view.detectChanges();
         expect(actions.querySelector('[data-testid="import-faqs"]')).toBeNull();
         view.destroy();
+    });
+});
+
+describe('FaqComponent with the generated client', () => {
+    it('deletes the FAQ of the course and shows the deletion alert of the server', () => {
+        TestBed.configureTestingModule({
+            imports: [FaqComponent],
+            providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: ActivatedRoute, useValue: { data: NEVER, snapshot: { paramMap: convertToParamMap({ courseId: '1' }) } } },
+                MockProvider(AlertService),
+                provideHttpClient(withInterceptorsFromDi()),
+                provideHttpClientTesting(),
+                { provide: HTTP_INTERCEPTORS, useClass: NotificationInterceptor, multi: true },
+            ],
+        });
+        const component = TestBed.createComponent(FaqComponent).componentInstance;
+        const httpMock = TestBed.inject(HttpTestingController);
+        const success = vi.spyOn(TestBed.inject(AlertService), 'success');
+
+        component.deleteFaq(1, 7);
+        httpMock
+            .expectOne({ method: 'DELETE', url: '/api/communication/courses/1/faqs/7' })
+            .flush(null, { headers: { 'X-artemisApp-alert': 'artemisApp.faq.deleted', 'X-artemisApp-params': '7' } });
+
+        expect(success).toHaveBeenCalledExactlyOnceWith('artemisApp.faq.deleted', { param: '7' });
+        httpMock.verify();
     });
 });

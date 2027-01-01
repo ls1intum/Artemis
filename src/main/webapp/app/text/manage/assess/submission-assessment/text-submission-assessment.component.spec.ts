@@ -699,10 +699,10 @@ describe('TextSubmissionAssessmentComponent', () => {
         const importStub = vi.spyOn(exampleSubmissionService, 'importExampleSubmission');
         importStub.mockReturnValue(of({}));
 
-        component.useStudentSubmissionAsExampleSubmission();
+        component.useStudentSubmissionAsExampleSubmission({ title: 'Missing association', usedForTutorial: true });
 
         expect(importStub).toHaveBeenCalledOnce();
-        expect(importStub).toHaveBeenCalledWith(exercise.id, submission.id);
+        expect(importStub).toHaveBeenCalledWith(exercise.id, submission.id, { title: 'Missing association', usedForTutorial: true });
     });
 
     it('should cancel assessment', async () => {
@@ -760,7 +760,7 @@ describe('TextSubmissionAssessmentComponent', () => {
         ];
         const queryParams = { queryParams: { 'correction-round': 0 }, queryParamsHandling: 'merge' };
 
-        component.nextSubmission();
+        await component.nextSubmission();
         expect(routerSpy).toHaveBeenCalledOnce();
         expect(routerSpy).toHaveBeenCalledWith(url, queryParams);
     });

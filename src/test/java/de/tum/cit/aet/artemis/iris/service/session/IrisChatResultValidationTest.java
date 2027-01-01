@@ -46,7 +46,7 @@ class IrisChatResultValidationTest {
 
     private IrisChatWebsocketService websocket;
 
-    private de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository messageRepository;
+    private de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository messageRepository;
 
     private de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService jobs;
 
@@ -64,7 +64,7 @@ class IrisChatResultValidationTest {
         sessions = mock(IrisSessionRepository.class);
         messages = mock(IrisMessageService.class);
         websocket = mock(IrisChatWebsocketService.class);
-        messageRepository = mock(de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository.class);
+        messageRepository = mock(de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository.class);
         jobs = mock(de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService.class);
         usage = mock(de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService.class);
         service = mock(AbstractIrisChatSessionService.class,
@@ -171,7 +171,7 @@ class IrisChatResultValidationTest {
         var trace = new de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace();
         trace.setId(9L);
         when(usage.findLLMTokenUsageTraceById(9L)).thenReturn(Optional.of(trace));
-        var tokens = List.of(new de.tum.cit.aet.artemis.admin.domain.LLMRequest("model", 10, 5, "pipeline"));
+        var tokens = List.of(new de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO("model", 10, 5, "pipeline"));
         var tracedJob = job.withTraceId(9L);
         var status = new PyrisChatStatusUpdateDTO(null, PyrisRunState.RUNNING, null, null, List.of("Try again"), tokens);
         assertThat(service.handleStatusUpdate(tracedJob, status)).isEqualTo(tracedJob);

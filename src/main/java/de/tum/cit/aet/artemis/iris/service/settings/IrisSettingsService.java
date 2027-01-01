@@ -23,8 +23,11 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettingsEntity;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisRateLimitConfiguration;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsWithRateLimitDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisRateLimitConfigurationDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisCourseSettingsRepository;
+import de.tum.cit.aet.artemis.iris.repository.IrisCourseSettingsRepository.CourseSettingsRow;
 
 /**
  * Service entry point for interacting with the new single layer Iris settings model.
@@ -93,10 +96,7 @@ public class IrisSettingsService {
      * @return DTO containing the payload with effective rate limits
      */
     public IrisCourseSettingsWithRateLimitDTO getCourseSettingsWithRateLimit(long courseId) {
-        var settings = getSettingsForCourse(courseId);
-        var defaults = getApplicationRateLimitDefaults();
-        var effective = resolveEffectiveRateLimit(settings, defaults);
-        return new IrisCourseSettingsWithRateLimitDTO(courseId, settings, effective, defaults);
+        return toRestSettings(courseId, getSettingsForCourse(courseId));
     }
 
     /**
@@ -130,9 +130,22 @@ public class IrisSettingsService {
             // Nothing was stored, so answering with the requested values would claim a change that did not happen
             throw new EntityNotFoundException("IrisCourseSettings", courseId);
         }
+        return toRestSettings(courseId, sanitizedRequest);
+    }
+
+    private IrisCourseSettingsWithRateLimitDTO toRestSettings(long courseId, IrisCourseSettings settings) {
         var defaults = getApplicationRateLimitDefaults();
-        var effective = resolveEffectiveRateLimit(sanitizedRequest, defaults);
-        return new IrisCourseSettingsWithRateLimitDTO(courseId, sanitizedRequest, effective, defaults);
+        var effective = resolveEffectiveRateLimit(settings, defaults);
+        return new IrisCourseSettingsWithRateLimitDTO(courseId, IrisCourseSettingsDTO.of(settings), IrisRateLimitConfigurationDTO.of(effective),
+                IrisRateLimitConfigurationDTO.of(defaults));
+    }
+
+    /**
+     * @param courseId the course ID
+     * @return the rate limit configuration used for enforcement in this course
+     */
+    public IrisRateLimitConfiguration getEffectiveRateLimit(long courseId) {
+        return resolveEffectiveRateLimit(getSettingsForCourse(courseId), getApplicationRateLimitDefaults());
     }
 
     // Resolves one nullable flag of an incoming payload against what is stored.
@@ -186,8 +199,8 @@ public class IrisSettingsService {
         if (courseIds.isEmpty()) {
             return List.of();
         }
-        var disabledCourseIds = irisCourseSettingsRepository.findAllByCourseIdIn(courseIds).stream().filter(entity -> !entity.getSettings().enabled())
-                .map(IrisCourseSettingsEntity::getCourseId).collect(Collectors.toSet());
+        var disabledCourseIds = irisCourseSettingsRepository.findAllByCourseIdIn(courseIds).stream().filter(row -> !row.settings().enabled()).map(CourseSettingsRow::courseId)
+                .collect(Collectors.toSet());
         return courseIds.stream().filter(courseId -> !disabledCourseIds.contains(courseId)).toList();
     }
 
@@ -199,7 +212,7 @@ public class IrisSettingsService {
      * @return the IDs of the courses with Iris disabled
      */
     public List<Long> findCourseIdsWithIrisDisabled() {
-        return irisCourseSettingsRepository.findAll().stream().filter(entity -> !entity.getSettings().enabled()).map(IrisCourseSettingsEntity::getCourseId).toList();
+        return irisCourseSettingsRepository.findAllBy().stream().filter(row -> !row.settings().enabled()).map(CourseSettingsRow::courseId).toList();
     }
 
     /**

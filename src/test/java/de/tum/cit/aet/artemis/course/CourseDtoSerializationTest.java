@@ -17,16 +17,16 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardExerciseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.DashboardTutorDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.StudentScoresDTO;
+import de.tum.cit.aet.artemis.core.dto.DueDateStat;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAssessmentDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
-import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementExerciseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseScoresDTO;
@@ -38,7 +38,8 @@ import de.tum.cit.aet.artemis.course.dto.LockedCourseSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -47,7 +48,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
-import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 
 /**
@@ -62,13 +62,8 @@ class CourseDtoSerializationTest {
     void shouldPreservePresentationAssessmentFlagInCourseManagementResponse() {
         Course course = new Course();
         course.setId(42L);
-        CourseConfiguration configuration = new CourseConfiguration();
-        configuration.setId(43L);
-        configuration.setCourse(course);
-        course.setCourseConfiguration(configuration);
         for (boolean enabled : new boolean[] { true, false }) {
-            configuration.setPresentationAssessmentsEnabled(enabled);
-            CourseManagementDTO dto = CourseManagementDTO.of(course);
+            CourseManagementDTO dto = CourseManagementDTO.of(course, null, null, null, null, enabled, null, null);
             assertThat(dto.presentationAssessmentsEnabled()).isEqualTo(enabled);
             JsonNode json = objectMapper.valueToTree(dto);
             assertThat(json.get("presentationAssessmentsEnabled").asBoolean()).isEqualTo(enabled);
@@ -91,10 +86,13 @@ class CourseDtoSerializationTest {
         exam.setExamMaxPoints(80);
         exam.setCourse(course);
 
-        ActiveExamForCourseDashboardDTO activeExamDTO = ActiveExamForCourseDashboardDTO.of(exam);
+        ActiveExamForCourseDashboardDTO activeExamDTO = new ActiveExamForCourseDashboardDTO(exam.getId(), exam.getTitle(), exam.getStartDate(), exam.getEndDate(),
+                exam.getExamMode(), exam.getExamMaxPoints(), new ActiveExamForCourseDashboardDTO.ActiveExamCourseReferenceDTO(course.getId(), course.getTitle()));
         StudentScoresDTO studentScores = new StudentScoresDTO(80.0, 80.0, 80.0, 80.0, 0.0);
         CourseScoresDTO courseScores = new CourseScoresDTO(100.0, 100.0, 0.0, studentScores);
-        CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(CourseDashboardDTO.of(course), courseScores, null, null, null, null, null, Set.of());
+        CourseDashboardDTO dashboardCourse = new CourseDashboardDTO(10L, "Active Exam Course", "aec", null, null, null, null, false, null, null, null, null, null, null, false,
+                null, null, null, null, false, null, null, null, null, 7, 7, 2000, 2000, null, null, null, false);
+        CourseForDashboardDTO courseForDashboardDTO = new CourseForDashboardDTO(dashboardCourse, courseScores, null, null, null, null, null, Set.of());
 
         CoursesForDashboardDTO multiCourseDTO = new CoursesForDashboardDTO(Set.of(courseForDashboardDTO), Set.of(activeExamDTO));
         String json = objectMapper.writeValueAsString(multiCourseDTO);
@@ -162,7 +160,7 @@ class CourseDtoSerializationTest {
         course.addExercises(programmingExercise);
         course.addExercises(textExercise);
 
-        CourseWithExercisesDTO dto = CourseWithExercisesDTO.of(course);
+        CourseWithExercisesDTO dto = CourseWithExercisesDTO.of(course, Map.of());
         String json = objectMapper.writeValueAsString(dto);
 
         assertThat(json).contains("\"type\":\"programming\"");
@@ -223,8 +221,8 @@ class CourseDtoSerializationTest {
         quizExercise.setShortName("quiz");
         course.addExercises(quizExercise);
 
-        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithExercisesDTO.of(course)).get("exercises"));
-        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithContentDTO.of(course)).get("exercises"));
+        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithExercisesDTO.of(course, Map.of())).get("exercises"));
+        assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(objectMapper.valueToTree(CourseWithContentDTO.of(course, Set.of())).get("exercises"));
     }
 
     private void assertNoCourseKeyOnAnyExerciseAndKeepsSubtypeFields(JsonNode exercises) {
@@ -256,42 +254,27 @@ class CourseDtoSerializationTest {
         teamExercise.setMode(ExerciseMode.TEAM);
         course.addExercises(teamExercise);
 
-        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course, Map.of(teamExercise.getId(), DashboardTutorDTO.of(1L, List.of(), List.of())));
+        var statistics = new DashboardExerciseDTO.StatisticsDTO(new DueDateStat(0, 0), null, List.of(), 0, 0, 0, 0, null, null);
+        var dashboard = new DashboardExerciseDTO(DashboardTutorDTO.of(1L, List.of(), List.of()), statistics);
+        CourseAssessmentDashboardDTO dto = CourseAssessmentDashboardDTO.of(course, Map.of(teamExercise.getId(), dashboard));
         JsonNode exercise = objectMapper.valueToTree(dto).get("exercises").get(0);
         assertThat(exercise.get("teamMode").asBoolean()).isTrue();
     }
 
     @Test
-    void shouldExcludeSensitiveContentAndBackReferencesWhenLockedCourseSubmissionDtoSerialized() {
-        Course course = new Course();
-        course.setId(80L);
-        course.setTitle("Locked Course");
-        course.setShortName("locked");
+    void shouldReportLatestAssessmentWhenLockedCourseSubmissionHasSeveral() {
+        var firstAssessment = new LockedSubmissionRowDTO(401L, null, 301L, 2, 201L, ExerciseType.TEXT, "Exam Essay", null, 501L, 10.0, null, 0);
+        var secondAssessment = new LockedSubmissionRowDTO(401L, null, 301L, 2, 201L, ExerciseType.TEXT, "Exam Essay", null, 502L, 20.0, null, 1);
 
-        TextExercise exercise = new TextExercise();
-        exercise.setId(201L);
-        exercise.setTitle("Exam Essay");
-        // The exercise carries a course back-reference in production; the DTO must not leak it regardless.
-        exercise.setCourse(course);
+        List<LockedCourseSubmissionDTO> submissions = LockedCourseSubmissionDTO.of(List.of(firstAssessment, secondAssessment));
+        assertThat(submissions).hasSize(1);
+        JsonNode json = objectMapper.valueToTree(submissions.getFirst());
 
-        StudentParticipation participation = new StudentParticipation();
-        participation.setId(301L);
-        participation.setExercise(exercise);
-
-        TextSubmission submission = new TextSubmission();
-        submission.setId(401L);
-        submission.setText("Private sensitive student text that must not leak");
-        submission.setParticipation(participation);
-
-        LockedCourseSubmissionDTO dto = LockedCourseSubmissionDTO.of(submission);
-        JsonNode json = objectMapper.valueToTree(dto);
-
-        assertThat(json.has("id")).isTrue();
-        assertThat(json.has("submissionExerciseType")).isTrue();
-        assertThat(json.has("participation")).isTrue();
-        assertThat(json.has("text")).isFalse();
-        assertThat(json.get("participation").has("exercise")).isTrue();
-        assertThat(json.get("participation").get("exercise").has("course")).isFalse();
+        assertThat(json.get("id").asLong()).isEqualTo(401L);
+        assertThat(json.get("submissionExerciseType").asString()).isEqualTo("text");
+        assertThat(json.get("latestResult").get("score").asDouble()).isEqualTo(20.0);
+        assertThat(json.get("participation").get("submissionCount").asInt()).isEqualTo(2);
+        assertThat(json.get("participation").get("exercise").get("id").asLong()).isEqualTo(201L);
     }
 
     @Test
@@ -316,13 +299,6 @@ class CourseDtoSerializationTest {
         course.setCompetencies(null);
         course.setPrerequisites(null);
 
-        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course);
-        assertThat(dashboardDTO.exercises()).isEmpty();
-        assertThat(dashboardDTO.lectures()).isEmpty();
-        assertThat(dashboardDTO.exams()).isEmpty();
-        assertThat(dashboardDTO.competencies()).isEmpty();
-        assertThat(dashboardDTO.prerequisites()).isEmpty();
-
         CourseManagementDTO managementDTO = CourseManagementDTO.of(course);
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
         assertThat(managementDTO.tutorialGroupsConfiguration()).isNull();
@@ -344,17 +320,9 @@ class CourseDtoSerializationTest {
 
         assertCourseCollectionsUninitialized(course);
 
-        CourseDashboardDTO dashboardDTO = CourseDashboardDTO.of(course);
-        assertThat(dashboardDTO.exercises()).isEmpty();
-        assertThat(dashboardDTO.lectures()).isEmpty();
-        assertThat(dashboardDTO.exams()).isEmpty();
-        assertThat(dashboardDTO.competencies()).isEmpty();
-        assertThat(dashboardDTO.prerequisites()).isEmpty();
-
         CourseManagementDTO managementDTO = CourseManagementDTO.of(course);
         assertThat(managementDTO.onlineCourseConfiguration()).isNull();
 
-        assertThat(CourseForEnrollmentDTO.of(course).prerequisites()).isEmpty();
         assertThat(CourseWithOrganizationsDTO.of(course).organizations()).isEmpty();
 
         assertCourseCollectionsUninitialized(course);

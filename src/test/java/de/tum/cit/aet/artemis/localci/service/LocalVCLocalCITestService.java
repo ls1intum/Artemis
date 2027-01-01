@@ -62,7 +62,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 import de.tum.cit.aet.artemis.programming.domain.UserVCSAccessToken;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
@@ -613,8 +612,8 @@ public class LocalVCLocalCITestService {
      *
      * @return the studentGitToken of the user for the given participationId
      */
-    public StudentGitToken getStudentGitToken(User user, Long programmingParticipationId) {
-        return studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, programmingParticipationId);
+    public String getStudentGitToken(User user, Long programmingParticipationId) {
+        return studentGitTokenService.findTokenByUserAndParticipationIdOrElseThrow(user, programmingParticipationId);
     }
 
     /**

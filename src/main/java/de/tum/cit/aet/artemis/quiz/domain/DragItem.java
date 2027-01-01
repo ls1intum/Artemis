@@ -22,8 +22,8 @@ import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
  * reference back to that question. The owning question supplies its id at the projection boundary instead, in {@code DragItemDTO#of}, which every client-facing shape of a drag
  * item goes through.
  * <p>
- * <b>The served path must not become a Jackson property of this class</b>, the way {@code DragAndDropQuestion} exposes one for its background image. A background image is a
- * column, so its Jackson form is client-facing only; a drag item <i>is</i> the persisted form, because Hibernate writes {@code quiz_question.content} with Jackson. A derived
+ * <b>The served path must not become a Jackson property of this class.</b> A drag item <i>is</i> the persisted form, because Hibernate writes {@code quiz_question.content} with
+ * Jackson. A derived
  * property here would therefore be written into the column, and it would also make the value depend on state the load-time snapshot Hibernate dirty-checks against does not carry,
  * which is how a mere read of a question turns into a rewrite of its row (see {@link QuizQuestionContent#haveEqualPersistedForm}).
  * <p>

@@ -155,10 +155,12 @@ public class HyperionProgrammingExerciseContextRendererService {
         }
         String problemStatement = Objects.requireNonNullElse(exercise.getProblemStatement(), "");
         ProgrammingLanguage language = exercise.getProgrammingLanguage();
-        Map<String, String> templateRepoFiles = fetchRepoContents(exercise.getTemplateParticipation() == null ? null : exercise.getTemplateParticipation().getVcsRepositoryUri(),
-                "template", exercise.getId(), language);
-        Map<String, String> solutionRepoFiles = fetchRepoContents(exercise.getSolutionParticipation() == null ? null : exercise.getSolutionParticipation().getVcsRepositoryUri(),
-                "solution", exercise.getId(), language);
+        var templateParticipation = exercise.getTemplateParticipation();
+        var solutionParticipation = exercise.getSolutionParticipation();
+        Map<String, String> templateRepoFiles = fetchRepoContents(templateParticipation == null ? null : templateParticipation.getVcsRepositoryUri(), "template", exercise.getId(),
+                language);
+        Map<String, String> solutionRepoFiles = fetchRepoContents(solutionParticipation == null ? null : solutionParticipation.getVcsRepositoryUri(), "solution", exercise.getId(),
+                language);
 
         templateRepoFiles = languageFilter.filter(templateRepoFiles, language);
         solutionRepoFiles = languageFilter.filter(solutionRepoFiles, language);

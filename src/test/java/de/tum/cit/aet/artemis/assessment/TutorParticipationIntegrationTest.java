@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.assessment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
@@ -19,7 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.dto.TutorParticipationDTO;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingInstructionRepository
 import de.tum.cit.aet.artemis.assessment.service.ExampleSubmissionService;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.TutorParticipationTestRepository;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -54,6 +56,9 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Autowired
     private ExampleSubmissionService exampleSubmissionService;
+
+    @Autowired
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private TutorParticipationService tutorParticipationService;
@@ -86,7 +91,7 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @BeforeEach
     void initTestCase() throws Exception {
-        userUtilService.addUsers(TEST_PREFIX, 0, 1, 0, 0);
+        userUtilService.addUsers(TEST_PREFIX, 0, 1, 0, 1);
         Course course = courseUtilService.addEnrolledCourseWithModelingAndTextExercise(TEST_PREFIX);
         for (Exercise exercise : course.getExercises()) {
             if (exercise instanceof ModelingExercise) {
@@ -112,8 +117,9 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     void testTutorParticipateInModelingExerciseWithExampleSubmission(boolean usedForTutorial) throws Exception {
         var tutorId = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId();
 
-        ExampleSubmission exampleSubmission = prepareModelingExampleSubmission(usedForTutorial);
-        var tutorParticipationDTO = request.postWithResponseBody(path, exampleSubmission, TutorParticipationDTO.class, HttpStatus.OK);
+        ExampleParticipation exampleSubmission = prepareModelingExampleSubmission(usedForTutorial);
+        var tutorParticipationDTO = request.postWithResponseBody(path, ParticipationFactory.toExampleSubmissionRequest(exampleSubmission), TutorParticipationDTO.class,
+                HttpStatus.OK);
         assertThat(tutorParticipationDTO.trainedExampleSubmissions()).as("Tutor participation has example submission").hasSize(1);
         assertThat(tutorParticipationDTO.tutorId()).as("Tutor participation belongs to correct tutor").isEqualTo(tutorId);
         assertThat(tutorParticipationDTO.exerciseId()).as("Tutor participation belongs to correct exercise").isEqualTo(modelingExercise.getId());
@@ -123,27 +129,29 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testModelingAssessmentMatchesSameElementAcrossReferenceTypeVersions() throws Exception {
-        ExampleSubmission exampleSubmission = prepareModelingExampleSubmission(true);
+        ExampleParticipation exampleSubmission = prepareModelingExampleSubmission(true);
         var result = exampleSubmission.getSubmission().getLatestResult();
         var feedback = ParticipationFactory.createManualTextFeedback(1D, "Class:element-id");
         resultService.addFeedbackToResult(result, List.of(feedback), true);
 
         feedback.setReference("class:element-id");
 
-        request.postWithResponseBody(path, exampleSubmission, TutorParticipationDTO.class, HttpStatus.OK);
+        request.postWithResponseBody(path, ParticipationFactory.toExampleSubmissionRequest(exampleSubmission), TutorParticipationDTO.class, HttpStatus.OK);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testModelingAssessmentRejectsFeedbackOnDifferentElement() throws Exception {
-        ExampleSubmission exampleSubmission = prepareModelingExampleSubmission(true);
+        ExampleParticipation exampleSubmission = prepareModelingExampleSubmission(true);
         var result = exampleSubmission.getSubmission().getLatestResult();
         var feedback = ParticipationFactory.createManualTextFeedback(1D, "Class:expected-id");
         resultService.addFeedbackToResult(result, List.of(feedback), true);
 
         feedback.setReference("class:different-id");
 
-        var response = request.performMvcRequest(post(path).contentType(MediaType.APPLICATION_JSON).content(request.getObjectMapper().writeValueAsString(exampleSubmission)))
+        var response = request
+                .performMvcRequest(post(path).contentType(MediaType.APPLICATION_JSON)
+                        .content(request.getObjectMapper().writeValueAsString(ParticipationFactory.toExampleSubmissionRequest(exampleSubmission))))
                 .andExpect(status().isBadRequest()).andReturn().getResponse();
         Map<String, Object> problem = request.getObjectMapper().readValue(response.getContentAsString(), Map.class);
         assertThat(problem).containsEntry("errorKey", "invalid_assessment").containsEntry("skipAlert", true);
@@ -157,19 +165,16 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTutorParticipateInTextExerciseWithExampleSubmissionAddingUnnecessaryFeedbackBadRequest() throws Exception {
-        ExampleSubmission exampleSubmission = prepareTextExampleSubmission(true);
-
-        // Tutor reviewed the instructions.
-        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
-        var existing = tutorParticipationRepository.findWithEagerExampleSubmissionAndResultsByAssessedExerciseAndTutor(textExercise, tutor);
-        exampleSubmission.addTutorParticipations(existing);
-        exampleSubmission = exampleSubmissionService.save(exampleSubmission);
+        ExampleParticipation exampleSubmission = prepareTextExampleSubmission(true);
 
         Submission submissionWithResults = submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(exampleSubmission.getSubmission().getId());
         submissionWithResults.getLatestResult().addFeedback(ParticipationFactory.createManualTextFeedback(1D, textBlockIds.get(1)));
+        exampleSubmission.setSubmission(submissionWithResults);
 
         var path = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
-        request.post(path, exampleSubmission, HttpStatus.BAD_REQUEST);
+        request.performMvcRequest(post(path).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsBytes(ParticipationFactory.toExampleSubmissionRequest(exampleSubmission)))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].type").value("UNNECESSARY_FEEDBACK"));
     }
 
     /**
@@ -178,19 +183,16 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTutorParticipateInTextExerciseWithExampleSubmissionAddingUnnecessaryUnreferencedFeedbackBadRequest() throws Exception {
-        ExampleSubmission exampleSubmission = prepareTextExampleSubmission(true);
-
-        // Tutor reviewed the instructions.
-        var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
-        var existing = tutorParticipationRepository.findWithEagerExampleSubmissionAndResultsByAssessedExerciseAndTutor(textExercise, tutor);
-        exampleSubmission.addTutorParticipations(existing);
-        exampleSubmission = exampleSubmissionService.save(exampleSubmission);
+        ExampleParticipation exampleSubmission = prepareTextExampleSubmission(true);
 
         Submission submissionWithResults = submissionRepository.findOneWithEagerResultAndFeedbackAndAssessmentNote(exampleSubmission.getSubmission().getId());
         submissionWithResults.getLatestResult().addFeedback(ParticipationFactory.createPositiveFeedback(FeedbackType.MANUAL_UNREFERENCED));
+        exampleSubmission.setSubmission(submissionWithResults);
 
         var path = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
-        request.post(path, exampleSubmission, HttpStatus.BAD_REQUEST);
+        request.performMvcRequest(post(path).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsBytes(ParticipationFactory.toExampleSubmissionRequest(exampleSubmission)))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].type").value("UNNECESSARY_FEEDBACK"));
     }
 
     /**
@@ -200,7 +202,7 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTutorParticipateInModelingExerciseWithExampleSubmissionAddingUnnecessaryFeedbackBadRequest() throws Exception {
-        ExampleSubmission exampleSubmission = prepareModelingExampleSubmission(true);
+        ExampleParticipation exampleSubmission = prepareModelingExampleSubmission(true);
 
         // Tutor reviewed the instructions.
         var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
@@ -211,7 +213,7 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
         exampleSubmission.getSubmission().getLatestResult().addFeedback(ParticipationFactory.createManualTextFeedback(1D, "6aba5764-d102-4740-9675-b2bd0a4f2680"));
         var path = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
-        request.post(path, exampleSubmission, HttpStatus.BAD_REQUEST);
+        request.post(path, ParticipationFactory.toExampleSubmissionRequest(exampleSubmission), HttpStatus.BAD_REQUEST);
     }
 
     /**
@@ -220,7 +222,7 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testTutorParticipateInModelingExerciseWithExampleSubmissionAddingUnnecessaryUnreferencedFeedbackBadRequest() throws Exception {
-        ExampleSubmission exampleSubmission = prepareModelingExampleSubmission(true);
+        ExampleParticipation exampleSubmission = prepareModelingExampleSubmission(true);
 
         // Tutor reviewed the instructions.
         var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
@@ -231,32 +233,45 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
 
         exampleSubmission.getSubmission().getLatestResult().addFeedback(ParticipationFactory.createPositiveFeedback(FeedbackType.MANUAL_UNREFERENCED));
         var path = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
-        request.post(path, exampleSubmission, HttpStatus.BAD_REQUEST);
+        request.post(path, ParticipationFactory.toExampleSubmissionRequest(exampleSubmission), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void resettingAnExerciseDeletesOnlyItsTutorParticipations() throws Exception {
+        ExampleParticipation exampleSubmission = prepareTextExampleSubmission(true);
+        String assessExample = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
+        var trained = request.postWithResponseBody(assessExample, ParticipationFactory.toExampleSubmissionRequest(exampleSubmission), TutorParticipationDTO.class, HttpStatus.OK);
+        assertThat(trained.trainedExampleSubmissions()).as("The tutor trained with the example submission").hasSize(1);
+        request.post("/api/assessment/exercises/" + modelingExercise.getId() + "/tutor-participations", null, HttpStatus.CREATED);
+
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.delete("/api/exercise/exercises/" + textExercise.getId() + "/reset", HttpStatus.OK);
+
+        assertThat(tutorParticipationRepository.findByAssessedExercise(textExercise)).as("Tutors start again after the reset").isEmpty();
+        assertThat(exampleParticipationRepository.existsById(exampleSubmission.getId())).as("The example submissions belong to the exercise and stay").isTrue();
+        assertThat(tutorParticipationRepository.findByAssessedExercise(modelingExercise)).as("Other exercises are not affected").hasSize(1);
     }
 
     @NonNull
-    private ExampleSubmission prepareTextExampleSubmission(boolean usedForTutorial) throws Exception {
+    private ExampleParticipation prepareTextExampleSubmission(boolean usedForTutorial) throws Exception {
         var exampleSubmissionText = "This is first sentence:This is second sentence.";
-        ExampleSubmission exampleSubmission = participationUtilService.generateExampleSubmission(exampleSubmissionText, textExercise, false, usedForTutorial);
+        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(exampleSubmissionText, textExercise, usedForTutorial);
+        exampleSubmission = exampleSubmissionService.save(exampleSubmission);
         TextSubmission textSubmission = (TextSubmission) exampleSubmission.getSubmission();
 
         for (var sentence : exampleSubmissionText.split(":")) {
-            var block = new TextBlock();
             var startIndex = exampleSubmissionText.indexOf(sentence);
 
             var textBlock = new TextBlock().text(sentence).startIndex(startIndex).endIndex(startIndex + sentence.length()).submission(textSubmission).manual();
             textBlock.computeId();
-            textSubmission.addBlock(block);
 
             // Store the id in textBlockIds for later access.
             textBlockIds.add(textBlock.getId());
         }
 
-        exampleSubmission = exampleSubmissionService.save(exampleSubmission);
-
         if (usedForTutorial) {
             var result = submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), textExercise.getId());
-            result.setExampleResult(true);
             result.setExerciseId(textExercise.getId());
 
             var feedback = ParticipationFactory.createManualTextFeedback(1D, textBlockIds.getFirst());
@@ -276,14 +291,12 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @NonNull
-    private ExampleSubmission prepareModelingExampleSubmission(boolean usedForTutorial) throws Exception {
+    private ExampleParticipation prepareModelingExampleSubmission(boolean usedForTutorial) throws Exception {
         String validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
-        ExampleSubmission exampleSubmission = participationUtilService.generateExampleSubmission(validModel, modelingExercise, false, usedForTutorial);
+        ExampleParticipation exampleSubmission = participationUtilService.generateExampleSubmission(validModel, modelingExercise, usedForTutorial);
         exampleSubmissionService.save(exampleSubmission);
         if (usedForTutorial) {
-            var result = submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), modelingExercise.getId());
-            result.setExampleResult(true);
-            resultRepository.save(result);
+            submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), modelingExercise.getId());
         }
         request.post("/api/assessment/exercises/" + modelingExercise.getId() + "/tutor-participations", null, HttpStatus.CREATED);
         return exampleSubmission;
@@ -318,15 +331,17 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
             }
             default -> throw new IllegalArgumentException(error);
         }
-        var response = request.performMvcRequest(post("/api/assessment/exercises/{id}/assess-example-submission", textExercise.getId()).contentType(MediaType.APPLICATION_JSON)
-                .content(request.getObjectMapper().writeValueAsBytes(example))).andExpect(status().isBadRequest()).andReturn().getResponse();
+        var response = request
+                .performMvcRequest(post("/api/assessment/exercises/{id}/assess-example-submission", textExercise.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content(request.getObjectMapper().writeValueAsBytes(ParticipationFactory.toExampleSubmissionRequest(example))))
+                .andExpect(status().isBadRequest()).andReturn().getResponse();
         Map<String, Object> problem = request.getObjectMapper().readValue(response.getContentAsString(), Map.class);
         assertThat(problem).containsEntry("errorKey", "invalid_assessment");
         assertThat(problem.get("errors")).isEqualTo(List.of(Map.of("reference", feedback.getReference(), "type", error)));
         var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         var persisted = tutorParticipationRepository.findWithEagerExampleSubmissionAndResultsByAssessedExerciseAndTutor(textExercise, tutor);
         assertThat(persisted.getStatus()).isEqualTo(TutorParticipationStatus.REVIEWED_INSTRUCTIONS);
-        assertThat(persisted.getTrainedExampleSubmissions()).isEmpty();
+        assertThat(persisted.getTrainedExampleParticipations()).isEmpty();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -346,19 +361,18 @@ class TutorParticipationIntegrationTest extends AbstractSpringIntegrationIndepen
         }
         var url = "/api/assessment/exercises/" + textExercise.getId() + "/assess-example-submission";
         if (correct) {
-            var response = request.postWithResponseBody(url, example, TutorParticipationDTO.class, HttpStatus.OK);
+            var response = request.postWithResponseBody(url, ParticipationFactory.toExampleSubmissionRequest(example), TutorParticipationDTO.class, HttpStatus.OK);
             assertThat(response.status()).isEqualTo(TutorParticipationStatus.TRAINED);
-            var again = request.postWithResponseBody(url, example, TutorParticipationDTO.class, HttpStatus.OK);
+            var again = request.postWithResponseBody(url, ParticipationFactory.toExampleSubmissionRequest(example), TutorParticipationDTO.class, HttpStatus.OK);
             assertThat(again.id()).isEqualTo(response.id());
             var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
             var persisted = tutorParticipationRepository.findWithEagerExampleSubmissionAndResultsByAssessedExerciseAndTutor(textExercise, tutor);
-            assertThat(persisted.getTrainedExampleSubmissions()).extracting(ExampleSubmission::getId).containsExactly(example.getId());
+            assertThat(persisted.getTrainedExampleParticipations()).extracting(ExampleParticipation::getId).containsExactly(example.getId());
         }
         else {
-            request.performMvcRequest(post(url).contentType(MediaType.APPLICATION_JSON).content(request.getObjectMapper().writeValueAsBytes(example)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errorKey").value("invalid_assessment"))
-                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errors[0].type").value("INCORRECT_SCORE"));
+            request.performMvcRequest(post(url).contentType(MediaType.APPLICATION_JSON)
+                    .content(request.getObjectMapper().writeValueAsBytes(ParticipationFactory.toExampleSubmissionRequest(example)))).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorKey").value("invalid_assessment")).andExpect(jsonPath("$.errors[0].type").value("INCORRECT_SCORE"));
         }
     }
 

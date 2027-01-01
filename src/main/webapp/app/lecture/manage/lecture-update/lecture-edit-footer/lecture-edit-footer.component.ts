@@ -62,10 +62,12 @@ export class LectureEditFooterComponent {
     readonly savedAt = input<dayjs.Dayjs>();
     /** Translation keys of the sections that hold unsaved changes. */
     readonly changedSections = input<string[]>([]);
-    /** Content that could not be saved; the content saves itself, so Save does not cover it, but leaving would lose it. */
+    /** Content that could not be saved, or a new item that was not added yet; Save does not cover it, but leaving would lose it. */
     readonly hasUnsavedContent = input(false);
     /** Content that is still being saved; the content saves itself, so Save does not cover it, and leaving asks first. */
     readonly isSavingContent = input(false);
+    /** Whether the form of a new content item is open, which has its own button to save it. */
+    readonly isAddingContent = input(false);
     /** Whether the lecture already exists, so its content can be edited on the page. */
     readonly isEditMode = input(false);
 
@@ -83,9 +85,16 @@ export class LectureEditFooterComponent {
         const invalidReasons = this.invalidReasons();
         // A new lecture has no saved state to compare with, so what is missing explains more there.
         if (!this.hasChanges() && (this.isEditMode() || !invalidReasons.length)) {
-            return [this.translateService.instant('artemisApp.lecture.editFooter.nothingToSave')];
+            return [this.translateService.instant(this.isAddingContent() ? 'artemisApp.lecture.editFooter.newItemHint' : 'artemisApp.lecture.editFooter.nothingToSave')];
         }
         return translateValidationReasons(invalidReasons, this.translateService);
+    });
+
+    protected readonly hintKey = computed(() => {
+        if (!this.isEditMode()) {
+            return 'artemisApp.lecture.editFooter.createHint';
+        }
+        return this.isAddingContent() ? 'artemisApp.lecture.editFooter.newItemHint' : 'artemisApp.lecture.editFooter.contentHint';
     });
 
     /** Whether leaving would drop something, which makes the button a Cancel. */

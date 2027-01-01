@@ -9,6 +9,7 @@ export class MockProfileService {
             activeModuleFeatures: [],
             gocastEnabled: false,
             testServer: false,
+            packageNamePrefix: 'de.tum.cit.aet',
             git: {
                 branch: 'develop',
                 commit: {

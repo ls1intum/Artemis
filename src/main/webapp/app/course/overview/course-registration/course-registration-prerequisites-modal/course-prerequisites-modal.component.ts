@@ -1,5 +1,7 @@
 import { Component, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { onError } from 'app/foundation/util/global.utils';
 import { finalize } from 'rxjs/operators';
 import { PrerequisiteService } from 'app/atlas/manage/services/prerequisite.service';
 import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
@@ -46,11 +48,9 @@ export class CoursePrerequisitesModalComponent {
             )
             .subscribe({
                 next: (prerequisites) => {
-                    this.prerequisites.set(prerequisites.body ?? []);
+                    this.prerequisites.set(prerequisites);
                 },
-                error: (error: string) => {
-                    this.alertService.error(error);
-                },
+                error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
     }
 

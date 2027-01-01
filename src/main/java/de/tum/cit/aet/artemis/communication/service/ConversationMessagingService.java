@@ -6,6 +6,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -36,6 +37,9 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
@@ -109,7 +113,7 @@ public class ConversationMessagingService extends PostingService {
      * @return the created message and associated data
      */
     public CreatedConversationMessage createMessage(Long courseId, CreatePostDTO message) {
-        // Pre-load course roles: preCheckUserAndCourseForMessaging + setAuthorRoleForPosting perform several
+        // Pre-load course roles: preCheckUserAndCourseForMessaging + determineAuthorRole perform several
         // course-role checks below for the same author/course; without this, each falls back to its own query.
         var author = this.userRepository.getUserWithCourseRolesAndAuthorities();
 
@@ -154,11 +158,11 @@ public class ConversationMessagingService extends PostingService {
         log.debug("      conversationMessageRepository.save DONE");
 
         createdMessage.setAuthor(author);
-        setAuthorRoleForPosting(createdMessage, course);
 
         syncPostWithWeaviate(createdMessage, conversation);
 
-        return new CreatedConversationMessage(createdMessage, conversation, mentionedUsers, mentionsAllMembers(conversation, createdMessage.getContent()));
+        return new CreatedConversationMessage(createdMessage, conversation, mentionedUsers, mentionsAllMembers(conversation, createdMessage.getContent()),
+                determineAuthorRole(author, course));
     }
 
     /**
@@ -175,12 +179,13 @@ public class ConversationMessagingService extends PostingService {
 
         // Websocket notification 1: this notifies everyone including the author that there is a new message
         Set<ConversationNotificationRecipientSummary> recipientSummaries;
-        preparePostForBroadcast(createdMessage);
+        // Nobody can have bookmarked the new message yet
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of(createdMessage.getAuthor().getId(), createdConversationMessage.authorRole()));
         // The details of the conversation are only hidden further below: whether students may see the channel depends on its exercise and exam
         if (createdConversationMessage.completeConversation() instanceof Channel channel && channel.getIsCourseWide()) {
             // We don't need the list of participants for course-wide channels. We can delay the db query and send the WS messages first.
             // A channel students cannot see yet is only delivered to staff, see broadcastForPost.
-            broadcastForPost(createdMessage, CommunicationCrudAction.CREATE, course.getId(), null);
+            broadcastForPost(createdMessage, CommunicationCrudAction.CREATE, course.getId(), null, details);
             log.debug("      broadcastForPost DONE");
 
             recipientSummaries = getNotificationRecipients(conversation).collect(Collectors.toSet());
@@ -199,7 +204,7 @@ public class ConversationMessagingService extends PostingService {
                 }
             }
 
-            broadcastForPost(createdMessage, CommunicationCrudAction.CREATE, course.getId(), recipientSummaries);
+            broadcastForPost(createdMessage, CommunicationCrudAction.CREATE, course.getId(), recipientSummaries, details);
 
             log.debug("      broadcastForPost DONE");
         }
@@ -275,9 +280,10 @@ public class ConversationMessagingService extends PostingService {
      * @param pageable          requested page and page size
      * @param postContextFilter request object to fetch posts
      * @param viewer            authenticated user and verified staff status for this course
+     * @param markAsRead        whether loading a single conversation without a search text marks it as read
      * @return page of posts that match the given context
      */
-    public Page<Post> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer) {
+    public Page<PostResponseDTO> getMessages(Pageable pageable, @Valid PostContextFilterDTO postContextFilter, CourseViewerDTO viewer, boolean markAsRead) {
         long courseId = postContextFilter.courseId();
         List<Long> conversationIds = Arrays.stream(postContextFilter.conversationIds()).boxed().collect(Collectors.toCollection(ArrayList::new));
         boolean requesterIsAtLeastTutor = viewer.staff();
@@ -286,25 +292,20 @@ public class ConversationMessagingService extends PostingService {
             throw new AccessForbiddenException("Only tutors and above may filter for unverified Iris replies");
         }
 
-        Page<Post> conversationPosts = conversationMessageRepository.findMessages(postContextFilter, pageable, viewer.userId(), requesterIsAtLeastTutor);
-        setAuthorRoleOfPostings(conversationPosts.getContent(), courseId);
+        var rows = conversationMessageRepository.findMessages(postContextFilter, pageable, viewer.userId(), requesterIsAtLeastTutor);
+        var conversationPosts = rows.stream().map(ConversationMessageRepository.MessageRow::post).toList();
+        var authorRoles = findAuthorRoles(conversationPosts, courseId);
 
         // students must never see unverified Iris replies, even if a previous fetch included them in the in-memory answers
-        hidePendingIrisRepliesFromStudents(conversationPosts.getContent(), requesterIsAtLeastTutor);
+        hidePendingIrisRepliesFromStudents(conversationPosts, requesterIsAtLeastTutor);
 
         // This check is needed to avoid resetting the unread count when searching
-        if (postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
-            Long conversationId = conversationIds.getFirst();
-            var now = ZonedDateTime.now();
-            if (conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now) == 0
-                    && !conversationParticipantRepository.createIfAbsent(conversationId, viewer.userId(), false, now, 0L)) {
-                // A concurrent first visit inserted the participant while we waited for the conversation lock.
-                conversationParticipantRepository.updateLastRead(viewer.userId(), conversationId, now);
-            }
-            conversationService.sendConversationsRead(courseId, viewer.userId(), userRepository.getCurrentUserLogin(), List.of(conversationId));
+        if (markAsRead && postContextFilter.searchText() == null && postContextFilter.conversationIds().length == 1) {
+            conversationService.markAsRead(courseId, conversationIds.getFirst(), viewer.userId(), userRepository.getCurrentUserLogin());
         }
 
-        return conversationPosts;
+        var details = findDetails(conversationPosts, viewer.userId(), authorRoles);
+        return rows.map(row -> PostResponseDTO.from(row.post(), row.reactions(), details));
     }
 
     /**
@@ -317,7 +318,7 @@ public class ConversationMessagingService extends PostingService {
      * @param messagePost post to update
      * @return updated post that was persisted
      */
-    public Post updateMessage(Long courseId, Long postId, UpdatePostingDTO messagePost) {
+    public PostResponseDTO updateMessage(Long courseId, Long postId, UpdatePostingDTO messagePost) {
         final User user = userRepository.getUserWithAuthorities();
         // check
         if (!Objects.equals(messagePost.id(), postId)) {
@@ -342,10 +343,9 @@ public class ConversationMessagingService extends PostingService {
         syncPostWithWeaviate(updatedPost, conversation);
 
         // emit a post update via websocket
-        preparePostForBroadcast(updatedPost);
-        broadcastForPost(updatedPost, CommunicationCrudAction.UPDATE, course.getId(), null);
+        var details = broadcastPostUpdate(updatedPost, course.getId(), user.getId());
 
-        return updatedPost;
+        return PostResponseDTO.from(updatedPost, details);
     }
 
     /**
@@ -379,8 +379,7 @@ public class ConversationMessagingService extends PostingService {
         savedPostRepository.deleteAll(savedPosts);
 
         conversationService.notifyAllConversationMembersAboutUpdate(conversation);
-        preparePostForBroadcast(post);
-        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null);
+        broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, PostingDetailsDTO.withoutBookmarks(Map.of()));
     }
 
     /**
@@ -391,7 +390,7 @@ public class ConversationMessagingService extends PostingService {
      * @param displayPriority new displayPriority
      * @return updated post that was persisted
      */
-    public Post changeDisplayPriority(Long courseId, Long postId, DisplayPriority displayPriority) {
+    public PostResponseDTO changeDisplayPriority(Long courseId, Long postId, DisplayPriority displayPriority) {
         final User user = userRepository.getUserWithAuthorities();
         final Course course = courseRepository.findByIdElseThrow(courseId);
         preCheckUserAndCourseForCommunicationOrMessaging(user, course);
@@ -411,19 +410,17 @@ public class ConversationMessagingService extends PostingService {
         message.setDisplayPriority(displayPriority);
 
         Post updatedMessage = conversationMessageRepository.save(message);
-        preparePostForBroadcast(message);
-        preparePostForBroadcast(updatedMessage);
         // broadcast before hiding the details of the conversation: whether students may see the channel depends on its exercise and exam
-        broadcastForPost(message, CommunicationCrudAction.UPDATE, course.getId(), null);
+        var details = broadcastPostUpdate(message, course.getId(), user.getId());
         message.getConversation().hideDetails();
-        return updatedMessage;
+        return PostResponseDTO.from(updatedMessage, details);
     }
 
-    public List<Post> getMessageByIds(List<Long> sourcePostIds) {
+    public List<PostRowDTO> getMessageByIds(List<Long> sourcePostIds) {
         if (sourcePostIds == null || sourcePostIds.isEmpty()) {
             throw new BadRequestAlertException("Source post IDs cannot be null or empty", POST_ENTITY_NAME, "sourcepostidsinvalid");
         }
-        return postRepository.findByIdIn(sourcePostIds);
+        return postRepository.findRowsByIdIn(sourcePostIds);
     }
 
     private Conversation mayUpdateOrDeleteMessageElseThrow(Post existingMessagePost, User user) {

@@ -93,10 +93,10 @@ describe('Plagiarism Cases Instructor View Component', () => {
         post: { id: 3 },
     } as PlagiarismCase;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         route = { snapshot: { paramMap: convertToParamMap({ courseId: 1 }) } } as any as ActivatedRoute;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [
                 ArtemisDatePipe,
                 RouterModule.forRoot([
@@ -214,9 +214,9 @@ describe('Plagiarism Cases Instructor View Component', () => {
         const downloadSpy = vi.spyOn(DownloadUtil, 'downloadFile');
         component.plagiarismCases.set([plagiarismCase1, plagiarismCase4]);
         const expectedBlob = [
-            'Student Login; Matr. Nr.; Exercise;Verdict; Verdict Date\n',
-            `Student 1; -; Test Exercise 1; PLAGIARISM; ${date}; Test Instructor 1\n`,
-            'Student 2; -; Test Exercise 2; No verdict yet; -; -\n',
+            'Student Login; Exercise;Verdict; Verdict Date\n',
+            `Student 1; Test Exercise 1; PLAGIARISM; ${date}; Test Instructor 1\n`,
+            'Student 2; Test Exercise 2; No verdict yet; -; -\n',
         ];
         component.exportPlagiarismCases();
         expect(downloadSpy).toHaveBeenCalledOnce();
@@ -295,7 +295,7 @@ describe('Plagiarism Cases Instructor View Component', () => {
 
         it('should export one row per case with the verdict details or placeholders', async () => {
             component.plagiarismCases.set([
-                { ...plagiarismCase1, student: { id: 1, login: 'Student 1', visibleRegistrationNumber: '0815' } } as PlagiarismCase,
+                { ...plagiarismCase1, student: { id: 1, login: 'Student 1' } } as PlagiarismCase,
                 plagiarismCase4,
                 { id: 6, verdict: PlagiarismVerdict.WARNING } as PlagiarismCase,
             ]);
@@ -303,17 +303,17 @@ describe('Plagiarism Cases Instructor View Component', () => {
             component.exportPlagiarismCases();
 
             expect(await exportedCsv()).toBe(
-                'Student Login;Matr. Nr.;Exercise;Verdict;Verdict Date;Verdict By\n' +
-                    `Student 1;0815;Test Exercise 1;PLAGIARISM;${String(date)};Test Instructor 1\n` +
-                    'Student 2;-;Test Exercise 2;No verdict yet;-;-\n' +
-                    '-;-;-;WARNING;-;-\n',
+                'Student Login;Exercise;Verdict;Verdict Date;Verdict By\n' +
+                    `Student 1;Test Exercise 1;PLAGIARISM;${String(date)};Test Instructor 1\n` +
+                    'Student 2;Test Exercise 2;No verdict yet;-;-\n' +
+                    '-;-;WARNING;-;-\n',
             );
         });
 
         it('should export only the header before any case is loaded', async () => {
             component.exportPlagiarismCases();
 
-            expect(await exportedCsv()).toBe('Student Login;Matr. Nr.;Exercise;Verdict;Verdict Date;Verdict By\n');
+            expect(await exportedCsv()).toBe('Student Login;Exercise;Verdict;Verdict Date;Verdict By\n');
         });
 
         it('should show an error when the export fails', () => {

@@ -121,7 +121,7 @@ public abstract class AbstractContinuousIntegrationResultService implements Cont
 
     private void addStaticCodeAnalysisFeedbackToResult(Result result, BuildResultNotification buildResult, ProgrammingExercise programmingExercise) {
         final var staticCodeAnalysisReports = buildResult.staticCodeAnalysisReports();
-        if (Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled()) && staticCodeAnalysisReports != null && !staticCodeAnalysisReports.isEmpty()) {
+        if (programmingExercise.isStaticCodeAnalysisEnabled() && staticCodeAnalysisReports != null && !staticCodeAnalysisReports.isEmpty()) {
             List<ScaFeedback> scaFeedbackList = feedbackCreationService.createFeedbackFromStaticCodeAnalysisReports(staticCodeAnalysisReports);
             scaFeedbackList.forEach(result::addScaFeedback);
             result.setCodeIssueCount(scaFeedbackList.size());

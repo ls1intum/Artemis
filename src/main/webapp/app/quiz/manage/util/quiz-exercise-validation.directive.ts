@@ -1,6 +1,7 @@
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
-import { Directive, computed, inject, signal } from '@angular/core';
+import { Directive, HostListener, computed, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
+import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { TITLE_FIELD, translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -16,7 +17,7 @@ import { ShortAnswerQuestionUtil } from 'app/quiz/shared/service/short-answer-qu
 const DURATION_FIELD: ValidationField = { labelKey: 'artemisApp.quizExercise.duration', elementId: 'quiz-duration-hours' };
 
 @Directive()
-export abstract class QuizExerciseValidationDirective {
+export abstract class QuizExerciseValidationDirective implements ComponentCanDeactivate {
     protected dragAndDropQuestionUtil = inject(DragAndDropQuestionUtil);
     protected shortAnswerQuestionUtil = inject(ShortAnswerQuestionUtil);
     protected readonly translateService = inject(TranslateService);
@@ -28,7 +29,6 @@ export abstract class QuizExerciseValidationDirective {
     readonly QuizMode = QuizMode;
     readonly ButtonType = ButtonType;
 
-    readonly hasWarnings = computed(() => this.invalidWarnings().length > 0);
     readonly quizIsValid = computed(() => this.isValidQuiz());
     readonly quizState = new ExerciseFormState<QuizExercise>();
     readonly quizExercise = this.quizState.exercise;
@@ -197,6 +197,27 @@ export abstract class QuizExerciseValidationDirective {
         }
         return JSON.stringify(this.quizExercise()) !== JSON.stringify(this.savedEntity);
     });
+
+    /**
+     * Returns whether the page can be left without losing changes.
+     */
+    canDeactivate(): boolean {
+        return !this.pendingChanges();
+    }
+
+    /**
+     * Displays the alert for confirming refreshing or closing the page if there are unsaved changes
+     * NOTE: while the beforeunload event might be deprecated in the future, it is currently the only way to display a confirmation dialog when the user tries to leave the page
+     * @param event the beforeunload event
+     */
+    @HostListener('window:beforeunload', ['$event'])
+    unloadNotification(event: BeforeUnloadEvent) {
+        if (!this.canDeactivate()) {
+            event.preventDefault();
+            return this.translateService.instant('pendingChanges');
+        }
+        return true;
+    }
 
     /**
      * check if Dictionary is empty

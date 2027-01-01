@@ -77,6 +77,21 @@ class AuditEventRoutingIntegrationTest extends AbstractSpringIntegrationIndepend
     }
 
     @Test
+    void eventsKeepAllTheirDataAndEventsWithoutDataAreRead() {
+        String principal = TEST_PREFIX + "-data";
+        Instant start = Instant.now().minusSeconds(60);
+        auditEventRepository.add(new AuditEvent(start.plusSeconds(20), principal, AuditEventConstants.AUTHENTICATION_SUCCESS, Map.of()));
+        auditEventRepository.add(new AuditEvent(start.plusSeconds(10), principal, AuditEventConstants.AUTHENTICATION_SUCCESS, Map.of("first", "1", "second", "2")));
+
+        var page = auditEventService.findAll(AuditLogType.GENERAL, principal, NEWEST_FIRST);
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).extracting(AuditEvent::getData).containsExactly(Map.of(), Map.of("first", "1", "second", "2"));
+        assertThat(auditEventRepository.find(principal, start, null)).extracting(AuditEvent::getData).containsExactly(Map.of("first", "1", "second", "2"), Map.of());
+        assertThat(auditEventRepository.find(principal, start, AuditEventConstants.AUTHENTICATION_SUCCESS)).hasSize(2);
+        assertThat(auditEventService.find(AuditLogType.GENERAL, -1L)).isEmpty();
+    }
+
+    @Test
     void authenticationEventGoesToTheGeneralLogOnly() {
         addEvent(AuditEventConstants.AUTHENTICATION_SUCCESS);
 

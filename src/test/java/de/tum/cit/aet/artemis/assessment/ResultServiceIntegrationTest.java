@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.assessment;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -12,7 +11,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -49,6 +47,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ExternalSubmissionResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackAnalysisResponseDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDetailDTO;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultWithPointsPerGradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
@@ -262,8 +261,8 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void resultDetailsKeepEveryTopLevelKeyOfTheEntityWire() throws Exception {
-        // the route is also read by the SCORPIO VS Code extension, so the DTO must be a superset of the former entity payload
+    void resultDetailsKeepEveryTopLevelKey() throws Exception {
+        // the route is also read by the SCORPIO VS Code extension, so the response keeps every property
         Submission submission = participationUtilService.addSubmission(programmingExerciseStudentParticipation, new ProgrammingSubmission());
         Result result = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, null, submission);
         ProgrammingExerciseTestCase testCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "goldenTest");
@@ -273,31 +272,16 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
                 .visibility(Visibility.ALWAYS);
         participationUtilService.addFeedbackToResult(manualFeedback, result);
 
-        Result entityResult = resultRepository.findByIdWithEagerFeedbacksElseThrow(result.getId());
-        programmingFeedbackSynthesizerService.attachSynthesizedFeedback(entityResult);
-        Map<Long, Set<String>> entityKeysById = new HashMap<>();
-        Map<Long, Set<String>> entityTestCaseKeysById = new HashMap<>();
-        for (Feedback feedback : entityResult.getFeedbacks()) {
-            JsonNode entityJson = request.getObjectMapper().valueToTree(feedback.result(null));
-            entityKeysById.put(feedback.getId(), keysOf(entityJson));
-            if (entityJson.has("testCase")) {
-                entityTestCaseKeysById.put(feedback.getId(), keysOf(entityJson.get("testCase")));
-            }
-        }
-        assertThat(entityKeysById).hasSize(3);
-        // the nested test case was serialized with all its scalars, only "tasks" and "exercise" were ignored on the entity
-        assertThat(entityTestCaseKeysById).hasSize(1);
-
         String url = "/api/assessment/participations/" + programmingExerciseStudentParticipation.getId() + "/results/" + result.getId() + "/details";
         JsonNode dtoJson = request.getObjectMapper().readTree(request.get(url, HttpStatus.OK, String.class));
         assertThat(dtoJson).hasSize(3);
+        Map<String, Set<String>> keysByText = new HashMap<>();
         for (JsonNode feedbackJson : dtoJson) {
-            long id = feedbackJson.get("id").asLong();
-            assertThat(keysOf(feedbackJson)).as("keys of feedback %d", id).containsAll(entityKeysById.get(id));
-            if (entityTestCaseKeysById.containsKey(id)) {
-                assertThat(keysOf(feedbackJson.get("testCase"))).as("test case keys of feedback %d", id).containsAll(entityTestCaseKeysById.get(id));
-            }
+            keysByText.put(feedbackJson.path("text").asString("none"), keysOf(feedbackJson));
         }
+        assertThat(keysByText).isEqualTo(Map.of("manual text", Set.of("id", "text", "detailText", "hasLongFeedbackText", "reference", "credits", "positive", "type", "visibility"),
+                "SCAFeedbackIdentifier:Bad Practice", Set.of("id", "text", "detailText", "hasLongFeedbackText", "reference", "credits", "positive", "type"), "none",
+                Set.of("id", "detailText", "hasLongFeedbackText", "credits", "positive", "type", "visibility", "testCase")));
         JsonNode testCaseJson = dtoJson.findValue("testCase");
         assertThat(testCaseJson).isNotNull();
         assertThat(testCaseJson.get("id").asLong()).isEqualTo(testCase.getId());
@@ -324,9 +308,36 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
 
         // Callers that do not need the feedback load the result without it (e.g. the non-locking variant of the
         // submission-without-assessment endpoint, which the assessment dashboard polls). The collection is an
-        // uninitialized proxy on the detached result, so attaching the synthesized views must not try to add to it.
+        // uninitialized proxy on the detached result, so there is no feedback to return and nothing must try to read it.
         Result resultWithoutFeedback = resultRepository.findByIdElseThrow(result.getId());
-        assertThatCode(() -> programmingFeedbackSynthesizerService.attachSynthesizedFeedback(resultWithoutFeedback, programmingExercise, false)).doesNotThrowAnyException();
+        assertThat(programmingFeedbackSynthesizerService.loadFeedbackItems(resultWithoutFeedback, programmingExercise, false)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void tutorsGetAllTestsWithTheirNamesAfterTheSameFeedbackWasFilteredForTheStudent() {
+        programmingExerciseStudentParticipation.getProgrammingExercise().setDueDate(ZonedDateTime.now().plusDays(1));
+        programmingExerciseStudentParticipation.getProgrammingExercise().setShowTestNamesToStudents(false);
+        Submission submission = participationUtilService.addSubmission(programmingExerciseStudentParticipation, new ProgrammingSubmission());
+        Result result = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission);
+        for (ProgrammingExerciseTestCase testCase : programmingExerciseUtilService.addTestCasesToProgrammingExercise(programmingExercise)) {
+            participationUtilService.addTestCaseFeedbackToResult(result, testCase, true, null);
+        }
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
+        Map<Long, List<FeedbackItemDTO>> feedback = Map.of(result.getId(), programmingFeedbackSynthesizerService.loadFeedbackItems(result, programmingExercise, false));
+
+        List<FeedbackItemDTO> feedbackForStudent = resultService.filterSensitiveInformation(programmingExerciseStudentParticipation, List.of(result), feedback, student)
+                .forResult(result);
+
+        // test3 is only visible after the due date
+        assertThat(feedbackForStudent).hasSize(2).allMatch(item -> item.testCase().testName() == null);
+        assertThat(result.getTestCaseCount()).isEqualTo(2);
+
+        List<FeedbackItemDTO> feedbackForTutor = resultService.filterSensitiveInformation(programmingExerciseStudentParticipation, List.of(result), feedback, tutor)
+                .forResult(result);
+
+        assertThat(feedbackForTutor).extracting(item -> item.testCase().testName()).containsExactlyInAnyOrder("test1", "test2", "test3");
     }
 
     @Test
@@ -475,11 +486,16 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         Submission submission = new ModelingSubmission();
         submission.setParticipation(participation);
         Result result = new Result().submission(submission);
+        result.setId(1L);
         result.setAssessmentType(AssessmentType.MANUAL);
         result.setFeedbacks(new ArrayList<>(
                 List.of(new Feedback().type(FeedbackType.MANUAL).detailText("manual"), new Feedback().type(FeedbackType.MANUAL_UNREFERENCED).detailText("manual unreferenced"),
                         new Feedback().type(FeedbackType.AUTOMATIC).detailText("automatic"), new Feedback().detailText("untyped"))));
         return result;
+    }
+
+    private List<FeedbackItemDTO> visibleFeedback(StudentParticipation participation, Result result, User viewer) {
+        return resultService.filterSensitiveInformation(participation, List.of(result), Map.of(result.getId(), FeedbackItemDTO.ofStored(result)), viewer).forResult(result);
     }
 
     @Test
@@ -489,9 +505,9 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         StudentParticipation participation = examParticipationInMemory(student, false);
         Result result = examResultWithFeedbackOfEveryType(participation);
 
-        resultService.filterSensitiveInformationIfNecessary(participation, List.of(result), Optional.of(student));
+        List<FeedbackItemDTO> visibleFeedback = visibleFeedback(participation, result, student);
 
-        assertThat(result.getFeedbacks()).extracting(Feedback::getDetailText).containsExactlyInAnyOrder("automatic", "untyped");
+        assertThat(visibleFeedback).extracting(FeedbackItemDTO::detailText).containsExactlyInAnyOrder("automatic", "untyped");
     }
 
     @Test
@@ -501,9 +517,9 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         StudentParticipation participation = examParticipationInMemory(student, false);
         Result result = examResultWithFeedbackOfEveryType(participation);
 
-        resultService.filterSensitiveInformationIfNecessary(participation, List.of(result), Optional.of(student));
+        List<FeedbackItemDTO> visibleFeedback = visibleFeedback(participation, result, student);
 
-        assertThat(result.getFeedbacks()).extracting(Feedback::getDetailText).containsExactlyInAnyOrder("manual", "manual unreferenced", "automatic", "untyped");
+        assertThat(visibleFeedback).extracting(FeedbackItemDTO::detailText).containsExactlyInAnyOrder("manual", "manual unreferenced", "automatic", "untyped");
     }
 
     /**
@@ -516,9 +532,9 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         StudentParticipation participation = examParticipationInMemory(instructor, true);
         Result result = examResultWithFeedbackOfEveryType(participation);
 
-        resultService.filterSensitiveInformationIfNecessary(participation, List.of(result), Optional.of(instructor));
+        List<FeedbackItemDTO> visibleFeedback = visibleFeedback(participation, result, instructor);
 
-        assertThat(result.getFeedbacks()).extracting(Feedback::getDetailText).containsExactlyInAnyOrder("manual", "manual unreferenced", "automatic", "untyped");
+        assertThat(visibleFeedback).extracting(FeedbackItemDTO::detailText).containsExactlyInAnyOrder("manual", "manual unreferenced", "automatic", "untyped");
     }
 
     @Test
@@ -529,9 +545,9 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         StudentParticipation participation = examParticipationInMemory(student, false);
         Result result = examResultWithFeedbackOfEveryType(participation);
 
-        resultService.filterSensitiveInformationIfNecessary(participation, List.of(result), Optional.of(tutor));
+        List<FeedbackItemDTO> visibleFeedback = visibleFeedback(participation, result, tutor);
 
-        assertThat(result.getFeedbacks()).extracting(Feedback::getDetailText).containsExactlyInAnyOrder("manual", "manual unreferenced", "automatic", "untyped");
+        assertThat(visibleFeedback).extracting(FeedbackItemDTO::detailText).containsExactlyInAnyOrder("manual", "manual unreferenced", "automatic", "untyped");
     }
 
     @Test
@@ -918,7 +934,8 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetResultsWithPointsForExamExercise_asTutor() throws Exception {
         setupExamModelingExerciseWithResults();
-        request.getList("/api/assessment/exercises/" + this.examModelingExercise.getId() + "/results-with-points-per-criterion", HttpStatus.FORBIDDEN, Result.class);
+        request.getList("/api/assessment/exercises/" + this.examModelingExercise.getId() + "/results-with-points-per-criterion", HttpStatus.FORBIDDEN,
+                ResultWithPointsPerGradingCriterionDTO.class);
     }
 
     private List<Result> setupExamModelingExerciseWithResults() {
@@ -1536,6 +1553,14 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         long maxCount = request.get("/api/assessment/exercises/" + programmingExercise.getId() + "/feedback-details-max-count", HttpStatus.OK, Long.class);
 
         assertThat(maxCount).isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetMaxCountForExerciseWithoutFeedback() throws Exception {
+        long maxCount = request.get("/api/assessment/exercises/" + programmingExercise.getId() + "/feedback-details-max-count", HttpStatus.OK, Long.class);
+
+        assertThat(maxCount).isZero();
     }
 
     @Test

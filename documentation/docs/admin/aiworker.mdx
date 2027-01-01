@@ -2,7 +2,7 @@
 id: aiworker
 title: AI Worker Operations
 sidebar_label: AI Worker Setup
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-27
 ---
 
 AI Worker runs bounded, explicitly installed workloads outside the Artemis server.
@@ -113,13 +113,19 @@ Disable the universal image's HTTP health check for this profile. Verify worker 
 from core using the advertised capability and available slots. The packaged worker rejects
 a combined core, LocalVC, LocalCI or build-agent profile. Keep the core container away from the worker's Docker socket.
 Like the build agents' default build images, the sandbox has its own toolchain version.
-The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
+The shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-9`.
 The worker reuses the local image if present and pulls it only when missing. Before accepting jobs,
 it resolves the reference to an immutable local image ID. Registry access is not needed to reuse a cached image.
 Gradle and Maven run offline with the dependencies included in the sandbox image.
 If Artemis uses `artemis.programming.maven-central-mirror-url`, the standard exercise templates work without
 configuring the mirror on the worker. Custom build harnesses may need an image with additional cached dependencies.
 An Artemis upgrade can keep using the same sandbox version; no image is selected from the Artemis commit.
+
+Before switching workers to `java25-9`, check the Gradle wrapper and test dependencies of drafts you plan to adapt.
+Hyperion uses each draft's existing build files. The new image lacks Gradle 9.9.2 and Ares 2.2.1, so a draft that
+requires either can fail offline even when the worker is ready. Keep a compatible image for those drafts or update
+their build files and policies in a copy. Run the solution and check the test results before switching.
+
 Configuration files containing secrets must be readable only by the deployment account
 and worker UID, and mounted read-only.
 
@@ -140,7 +146,8 @@ artemis:
         id: worker-1
         # Optional: override the shipped toolchain version for a private registry or custom image.
         # image: registry.example/hyperion-sandbox@sha256:<digest>
-        max-concurrent-executions: 1
+        # Optional on smaller machines. The default allows four concurrent sandboxes.
+        # max-concurrent-executions: 1
         runtime: runc
         memory-bytes: 2147483648
         cpu-quota: 200000
@@ -150,21 +157,19 @@ artemis:
         shutdown-timeout: PT2M
 ```
 
-Leave `image` unset for normal deployments, including local and pull-request Artemis builds.
+Leave `image` unset for the default Java profile, including local and pull-request Artemis builds.
 An override can be a versioned tag, a registry digest or a local SHA-256 image ID.
 Use a new version when changing the toolchain; do not overwrite published version tags.
 The environment-based entry point also accepts `AI_WORKER_ID` and `AI_WORKER_SANDBOX_IMAGE`.
-The workload defaults to `hyperion-generation`, schema `1`, profile `java-gradle`; set
-`artemis.aiworker.workload` and `artemis.aiworker.profile` only for another installed workload. Configure provider access through
+The workload defaults to `hyperion-generation`, schema `1`, profile `java-gradle`.
+The same process also checks the [Python and C generation images](/admin/hyperion-workers#add-python-generation)
+and offers each language automatically when its check passes. Configure provider access through
 Spring properties or a protected, read-only configuration mount.
-A mounted Spring configuration can supply the corresponding properties directly.
 
-Each process selects **one installed workload capability** and one image. Scale different
-workloads/profiles with separate worker identities. An identifier does not install an
-implementation: unsupported combinations advertise no usable capacity. This keeps image,
-resource policy and credentials operator-controlled, not selectable by models or jobs.
+One worker ID represents one process with a shared pool of slots. Each job runs in its own
+container using the image qualified for its profile. Only installed workloads can register
+profiles. Neither a model nor a job can select an arbitrary image or change resource limits.
 
-The shipped workload is `hyperion-generation`, schema `1`, profile `java-gradle`.
 Give the worker the same `artemis.llm` block as core, as described in
 [LLM configuration](/admin/llm-configuration#ai-worker-nodes). Core sends the name of the preset with each run.
 Hyperion generation sends model requests from the worker process directly to the
@@ -205,12 +210,12 @@ page. The cancel action opens a confirmation dialog. Cancellation applies to the
 run and requires an audit reason.
 
 Worker monitoring remains available without Hyperion; a worker-status outage does
-not disable generation cancellation. Transport identifiers, capability schema versions,
-and image digests remain available through `GET /api/aiworker/admin/workers` for incident
-investigation, rather than occupying the everyday overview.
+not disable generation cancellation. The admin endpoint reports transport identifiers, the primary profile
+and its image digest at `GET /api/aiworker/admin/workers` for incident
+investigation. The shared slot counts include jobs on every qualified profile.
 
 Budget memory and CPU for the worker JVM **plus every concurrent sandbox**. The slot
-range is 1–16, default 1. Increasing slots does not relax per-execution resource limits,
+range is 1–16, default 4. At 2 GiB per sandbox, four sessions can use up to 8 GiB for sandboxes alone. Increasing slots does not relax per-execution resource limits,
 feature budgets or provider rate limits. Keep the worker grace interval above heartbeat
 spacing and core's reservation lifetime longer than presence lifetime.
 

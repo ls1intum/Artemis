@@ -69,9 +69,9 @@ import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadScheduleService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -81,10 +81,12 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Slide;
+import de.tum.cit.aet.artemis.lecture.dto.AttachmentDTO;
+import de.tum.cit.aet.artemis.lecture.dto.AttachmentVideoUnitDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
-import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureUnitCompletionTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
@@ -114,7 +116,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     private AttachmentVideoUnitTestRepository attachmentVideoUnitRepo;
 
     @Autowired
-    private LectureUnitCompletionRepository lectureUnitCompletionRepository;
+    private LectureUnitCompletionTestRepository lectureUnitCompletionRepository;
 
     @Autowired
     private LectureTestRepository lectureRepo;
@@ -130,6 +132,9 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private ExamUserRepository examUserRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -183,9 +188,9 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var user = new ExamUserDTO(TEST_PREFIX + "student1", null, null, null, null, null, "", "", true, true, true, true, null, null, null, null, null, null, null, null);
         var file = new MockMultipartFile("file", "file.png", "application/json", "some data".getBytes());
 
-        ExamUser updateExamUserResponse = request.postWithMultipartFile("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-users", user, "examUserDTO", file,
-                ExamUser.class, HttpStatus.OK);
-        String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, updateExamUserResponse.getSigningImagePath());
+        ExamUserDTO updateExamUserResponse = request.postWithMultipartFile("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-users", user, "examUserDTO",
+                file, ExamUserDTO.class, HttpStatus.OK);
+        String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, updateExamUserResponse.signingImagePath());
         byte[] getUserSignatureResponse = request.get(requestUrl, HttpStatus.OK, byte[].class);
 
         assertThat(getUserSignatureResponse).isEqualTo(file.getBytes());
@@ -198,13 +203,24 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course, 1);
         var user = new ExamUserDTO(TEST_PREFIX + "student1", null, null, null, null, null, "", "", true, true, true, true, null, null, null, null, null, null, null, null);
         var file = new MockMultipartFile("file", "file.png", "application/json", "some data".getBytes());
-        ExamUser examUser = request.postWithMultipartFile("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-users", user, "examUserDTO", file,
-                ExamUser.class, HttpStatus.OK);
+        ExamUserDTO examUser = request.postWithMultipartFile("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-users", user, "examUserDTO", file,
+                ExamUserDTO.class, HttpStatus.OK);
 
         // the registered student only is a student of the course of the exam, so neither the signature nor the image of any exam user is theirs to read
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        request.get("%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getSigningImagePath()), HttpStatus.FORBIDDEN, byte[].class);
-        request.get("/api/core/files/exam-users/" + examUser.getId() + "/image.png", HttpStatus.FORBIDDEN, byte[].class);
+        request.get("%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.signingImagePath()), HttpStatus.FORBIDDEN, byte[].class);
+        request.get("/api/core/files/exam-users/" + examUser.id() + "/image.png", HttpStatus.FORBIDDEN, byte[].class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamUserFilesNotFoundWithoutSignatureAndImage() throws Exception {
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course, 1);
+        long examUserId = examUserRepository.findAllByExamId(exam.getId()).getFirst().getId();
+
+        request.get("/api/core/files/exam-users/" + examUserId + "/signatures/signature.png", HttpStatus.NOT_FOUND, byte[].class);
+        request.get("/api/core/files/exam-users/" + examUserId + "/image.png", HttpStatus.NOT_FOUND, byte[].class);
     }
 
     @Test
@@ -604,7 +620,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var result = mockMvc.perform(multipart(url).file(file).param("keepFileName", Boolean.toString(keepFileName)).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated()).andExpect(content().contentType(MediaType.APPLICATION_JSON)).andReturn();
         var body = objectMapper.readTree(result.getResponse().getContentAsString());
-        assertThat(body.size()).isEqualTo(1);
+        assertThat(body).hasSize(1);
         var path = body.get("path").asString();
         assertThat(path).startsWith("/api/core/files/markdown/Markdown_").endsWith(".png").doesNotContain("<", ">", "\"", "..", "unsafe.png/");
         assertThat(path.substring("/api/core/files/markdown/".length())).matches("[A-Za-z0-9_.-]+\\.png");
@@ -650,6 +666,36 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testGetLecturePdfAttachmentsMerged_InvalidLectureId() throws Exception {
         request.get("/api/core/files/attachments/lectures/" + 999999999 + "/merge-pdf", HttpStatus.NOT_FOUND, byte[].class);
+        request.put("/api/core/files/attachments/lectures/" + 999999999 + "/merge-pdf/completion", null, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCompleteMergedLecturePdfUnits() throws Exception {
+        Lecture lecture = createLectureWithLectureUnits();
+        var externalUnit = (AttachmentVideoUnit) lecture.getLectureUnits().get(2);
+        externalUnit.getAttachment().setLink("https://example.com/external.pdf");
+        attachmentRepo.save(externalUnit.getAttachment());
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+
+        request.get("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf?markAsCompleted=false", HttpStatus.OK, byte[].class);
+        assertLectureUnitsNotCompleted(lecture);
+
+        request.put("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf/completion", null, HttpStatus.OK);
+
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        assertThat(lecture.getLectureUnits()).filteredOn(unit -> lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit.getId(), student.getId()).isPresent())
+                .extracting(LectureUnit::getId).containsExactly(lecture.getLectureUnits().getFirst().getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCompleteMergedLecturePdfUnits_NotInCourse_forbidden() throws Exception {
+        Lecture lecture = createLectureWithLectureUnits();
+        userUtilService.createAndSaveUser(TEST_PREFIX + "outsider");
+        userUtilService.changeUser(TEST_PREFIX + "outsider");
+
+        request.put("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf/completion", null, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -688,7 +734,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         slide.setSlideImagePath("attachments/attachment-unit/" + unit.getId() + "/slide/1.png");
         slide.setHidden(ZonedDateTime.now().plusDays(1));
         slideRepository.save(slide);
-        clearStoredStudentVersion(unit.getAttachment());
+        assertNoStoredStudentVersion(unit.getAttachment());
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
 
@@ -856,12 +902,12 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
             doc1.addPage(new PDPage());
             doc1.save(outputStream);
             MockMultipartFile file1 = new MockMultipartFile("file", "file.pdf", "application/json", outputStream.toByteArray());
-            lecture.addLectureUnit(uploadAttachmentVideoUnit(lecture, file1, expectedStatus));
+            uploadAttachmentVideoUnit(lecture, file1, expectedStatus);
         }
 
         // create image file
         MockMultipartFile file2 = new MockMultipartFile("file", "filename2.png", "application/json", "some text".getBytes());
-        lecture.addLectureUnit(uploadAttachmentVideoUnit(lecture, file2, expectedStatus));
+        uploadAttachmentVideoUnit(lecture, file2, expectedStatus);
 
         // create pdf file 3
         try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream(); PDDocument doc2 = new PDDocument()) {
@@ -872,7 +918,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
             doc2.addPage(new PDPage());
             doc2.save(outputStream);
             MockMultipartFile file3 = new MockMultipartFile("file", "filename3.pdf", "application/json", outputStream.toByteArray());
-            lecture.addLectureUnit(uploadAttachmentVideoUnit(lecture, file3, expectedStatus));
+            uploadAttachmentVideoUnit(lecture, file3, expectedStatus);
         }
 
         // Collect units freshly from the database to prevent issues when persisting the lecture again
@@ -891,15 +937,15 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         return lecture;
     }
 
-    private AttachmentVideoUnit uploadAttachmentVideoUnit(Lecture lecture, MockMultipartFile file, HttpStatus expectedStatus) throws Exception {
+    private void uploadAttachmentVideoUnit(Lecture lecture, MockMultipartFile file, HttpStatus expectedStatus) throws Exception {
         AttachmentVideoUnit attachmentVideoUnit = LectureFactory.generateAttachmentVideoUnit();
         Attachment attachment = attachmentVideoUnit.getAttachment();
         attachmentVideoUnit.setAttachment(null);
         attachment.setAttachmentVideoUnit(null);
-        MockMultipartFile attachmentFile = new MockMultipartFile("attachment", "", "application/json", objectMapper.writeValueAsBytes(attachment));
+        MockMultipartFile attachmentFile = new MockMultipartFile("attachment", "", "application/json", objectMapper.writeValueAsBytes(AttachmentDTO.of(attachment)));
 
-        return request.postWithMultipartFiles("/api/lecture/lectures/" + lecture.getId() + "/attachment-video-units", attachmentVideoUnit, "attachmentVideoUnit",
-                List.of(attachmentFile, file), AttachmentVideoUnit.class, expectedStatus);
+        request.postWithMultipartFiles("/api/lecture/lectures/" + lecture.getId() + "/attachment-video-units", AttachmentVideoUnitDTO.of(attachmentVideoUnit),
+                "attachmentVideoUnit", List.of(attachmentFile, file), AttachmentVideoUnitDTO.class, expectedStatus);
     }
 
     @Test
@@ -1020,8 +1066,8 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 .andExpect(status().isCreated()).andReturn().getResponse();
         String publicPath = objectMapper.readTree(upload.getContentAsString()).get("path").asString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
         var tracked = fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath)).orElseThrow();
-        assertThat(tracked.getFilename()).isEqualTo("notes.pdf");
-        assertThat(tracked.getEntityId()).isEqualTo(conversation.getId());
+        assertThat(tracked.filename()).isEqualTo("notes.pdf");
+        assertThat(tracked.entityId()).isEqualTo(conversation.getId());
         Path storedFile = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId()).resolve(Path.of(publicPath).getFileName());
         assertThat(storedFile).hasBinaryContent(file.getBytes());
 
@@ -1193,19 +1239,12 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private AttachmentVideoUnit createAttachmentVideoUnitWithoutStudentVersion(byte[] content) throws IOException {
         AttachmentVideoUnit attachmentVideoUnit = createAttachmentVideoUnitWithStoredFile(content);
-        clearStoredStudentVersion(attachmentVideoUnit.getAttachment());
+        assertNoStoredStudentVersion(attachmentVideoUnit.getAttachment());
         return attachmentVideoUnit;
     }
 
-    /**
-     * Removes the stored student version. The reference is not updatable through the entity, so it is cleared with the conditional statement the application uses.
-     */
-    private void clearStoredStudentVersion(Attachment attachment) {
-        String stored = attachmentRepo.findStudentVersionStateById(attachment.getId()).orElseThrow().studentVersion();
-        if (stored != null) {
-            assertThat(attachmentRepo.clearStudentVersionIfUnchanged(attachment.getId(), stored)).isEqualTo(1);
-        }
-        attachment.setStudentVersion(null);
+    private void assertNoStoredStudentVersion(Attachment attachment) {
+        assertThat(attachmentRepo.findStudentVersionStateById(attachment.getId()).orElseThrow().studentVersion()).isNull();
     }
 
     private void saveSlide(AttachmentVideoUnit attachmentVideoUnit, int slideNumber, ZonedDateTime hidden, boolean superseded) {
@@ -1278,9 +1317,9 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var user = new ExamUserDTO(TEST_PREFIX + "student1", null, null, null, null, null, "", "", true, true, true, true, null, null, null, null, null, null, null, null);
         var file = new MockMultipartFile("file", "signature.png", "image/png", "signature data".getBytes());
 
-        ExamUser examUser = request.postWithMultipartFile("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-users", user, "examUserDTO", file,
-                ExamUser.class, HttpStatus.OK);
-        String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getSigningImagePath());
+        ExamUserDTO examUser = request.postWithMultipartFile("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/exam-users", user, "examUserDTO", file,
+                ExamUserDTO.class, HttpStatus.OK);
+        String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.signingImagePath());
 
         // Verify cache headers (30 days = 2592000 seconds)
         mockMvc.perform(get(requestUrl)).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "max-age=2592000, public"));
@@ -1465,6 +1504,8 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         attachment = attachmentRepo.save(attachment);
         attachmentVideoUnit.setAttachment(attachment);
         attachmentVideoUnitRepo.save(attachmentVideoUnit);
+        // An earlier local run can have stored a file for a unit with the same id, and the server would prefer it.
+        Files.deleteIfExists(storedAttachmentVideoUnitFile(attachmentVideoUnit.getId()));
         FileUtils.writeByteArrayToFile(new FileSystemLocation.LectureAttachment(lecture.getId(), STORED_ATTACHMENT_FILENAME).path().toFile(), content);
         if (studentVersionContent != null) {
             FileUtils.writeByteArrayToFile(new FileSystemLocation.StudentVersionSlides(attachmentVideoUnit.getId(), STORED_STUDENT_VERSION_FILENAME).path().toFile(),
@@ -1622,7 +1663,16 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var dndQuestion = quiz.getQuizQuestions().stream().filter(DragAndDropQuestion.class::isInstance).map(DragAndDropQuestion.class::cast).findFirst().orElseThrow();
         assertThat(dndQuestion.getBackgroundFilePath()).isNull();
 
-        request.get("/api/core/files/drag-and-drop/questions/" + dndQuestion.getId() + "/backgrounds/background.png", HttpStatus.NOT_FOUND, byte[].class);
+        String filename = "course-background.jpg";
+        var image = ResourceUtils.getFile("classpath:test-data/attachment/placeholder.jpg");
+        FileUtils.copyFile(image, FilePathConverter.getDragAndDropBackgroundFilePath().resolve(filename).toFile());
+        String url = "/api/core/files/drag-and-drop/questions/" + dndQuestion.getId() + "/backgrounds/" + filename;
+        request.get(url, HttpStatus.NOT_FOUND, byte[].class);
+        dndQuestion.setBackgroundFilePath(filename);
+        quizExerciseTestRepository.save(quiz);
+        queryInterceptor.startQueryCount();
+        assertThat(request.get(url, HttpStatus.OK, byte[].class)).isEqualTo(FileUtils.readFileToByteArray(image));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.startsWith("select ") && !sql.contains(" from lti_platform_configuration ")).hasSize(2);
     }
 
     @Test

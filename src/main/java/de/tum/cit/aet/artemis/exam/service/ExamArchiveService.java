@@ -76,8 +76,12 @@ public class ExamArchiveService {
 
             // Attach the path to the archive to the exam and save it in the database
             if (archivedExamPath.isPresent()) {
-                exam.setExamArchivePath(archivedExamPath.get().getFileName().toString());
-                courseExamExportService.publishArchive(EXAM_ARCHIVE.at(exam.getId()), () -> examRepository.saveAndFlush(exam), exportErrors);
+                String archiveName = archivedExamPath.get().getFileName().toString();
+                courseExamExportService.publishArchive(EXAM_ARCHIVE.at(exam.getId()), () -> {
+                    if (examRepository.updateExamArchivePath(exam.getId(), archiveName) == 0) {
+                        throw new IllegalStateException("Exam " + exam.getId() + " was deleted during archive creation");
+                    }
+                }, exportErrors);
             }
         }
         catch (IOException e) {

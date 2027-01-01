@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingTimeDTO;
@@ -68,6 +69,10 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseReposito
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for starting or resuming participations, as well as requesting feedback for one.
@@ -143,6 +148,12 @@ public class ParticipationResource {
      * @return the ResponseEntity with status 201 (Created) and the participation within the body, or with status 404 (Not Found)
      * @throws URISyntaxException If the URI for the created participation could not be created
      */
+    @Operation(summary = "Start an exercise", description = "Creates the participation of the caller, or of the team of the caller. Returns the existing participation if there is one.")
+    @ApiResponse(responseCode = "201", description = "The participation with its submissions")
+    @ApiResponse(responseCode = "400", description = "The caller has no team in a team exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not in the course, the exercise has not started, its due date is over, the exam of the caller does not contain it or is not open, or programming exercises are switched off.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The participation could not be created, for example because the repository is not accessible.", content = @Content)
     @PostMapping("exercises/{exerciseId}/participations")
     @EnforceAtLeastStudentInExercise
     @AllowedTools(ToolTokenType.SCORPIO)
@@ -193,11 +204,19 @@ public class ParticipationResource {
      * @return the ResponseEntity with status 201 (Created) and the participation within the body, or with status 404 (Not Found)
      * @throws URISyntaxException If the URI for the created participation could not be created
      */
+    @Operation(summary = "Start the practice mode of an exercise", description = "A team exercise is practiced individually.")
+    @ApiResponse(responseCode = "201", description = "The practice participation with its submissions")
+    @ApiResponse(responseCode = "400", description = "The exercise belongs to an exam, or the caller has no graded participation to start from.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not in the course, the due date is not over, or practicing the programming exercise ended with the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
+    @ApiResponse(responseCode = "501", description = "The exercise is a file upload exercise.", content = @Content)
+    @ApiResponse(responseCode = "503", description = "Programming exercises are switched off, or Athena is not available for a text or modeling exercise.", content = @Content)
     @PostMapping("exercises/{exerciseId}/participations/practice")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<StudentParticipationDTO> startPracticeParticipation(@PathVariable Long exerciseId,
-            @RequestParam(value = "useGradedParticipation", defaultValue = "false") boolean useGradedParticipation) throws URISyntaxException {
+            @Parameter(description = "Start from the repository of the graded participation instead of the template") @RequestParam(value = "useGradedParticipation", defaultValue = "false") boolean useGradedParticipation)
+            throws URISyntaxException {
         log.debug("REST request to practice Exercise : {}", exerciseId);
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
@@ -248,6 +267,11 @@ public class ParticipationResource {
      * @param participationId of the participation that should be resumed
      * @return ResponseEntity with status 200 (OK) and with updated participation as a body, or with status 500 (Internal Server Error)
      */
+    @Operation(summary = "Resume a programming participation", description = "Sets up the repository and the build plan of an inactive participation again.")
+    @ApiResponse(responseCode = "200", description = "The resumed participation")
+    @ApiResponse(responseCode = "400", description = "The participation belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller has no access to the participation, cannot take part in the exercise at this time, or programming exercises are switched off.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise or the participation does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/participations/{participationId}/resume-programming-participation")
     @EnforceAtLeastStudent
     @FeatureToggle(Feature.ProgrammingExercises)
@@ -297,6 +321,12 @@ public class ParticipationResource {
      * @param participationId of the participation for which feedback is requested
      * @return ResponseEntity with status 200 (OK) and the updated participation as body
      */
+    @Operation(summary = "Request AI feedback for a participation")
+    @ApiResponse(responseCode = "200", description = "The participation with its submissions and results")
+    @ApiResponse(responseCode = "400", description = "The participation belongs to another exercise, nothing was submitted yet, feedback was already requested, the due date is over, or the exercise or its course does not offer AI feedback.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller has no access to the participation.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise or the participation does not exist.", content = @Content)
+    @ApiResponse(responseCode = "503", description = "Athena is not available, or programming exercises are switched off.", content = @Content)
     @FeatureUsage(UserFeature.AI_FEEDBACK_REQUEST)
     @PutMapping("exercises/{exerciseId}/participations/{participationId}/request-feedback")
     @EnforceAtLeastStudent
@@ -332,8 +362,8 @@ public class ParticipationResource {
                     "feedbackRequest.athenaNotEnabled");
         }
 
-        courseAthenaConfigRepository.attachToCourseOf(exercise);
-        if (!exercise.getAllowFeedbackRequests()) {
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        if (!athenaConfig.formativeFeedbackEnabled()) {
             throw new BadRequestAlertException("Feedback requests are not enabled for this course", ENTITY_NAME, "feedbackRequest.notEnabled");
         }
 
@@ -358,7 +388,7 @@ public class ParticipationResource {
             throw new BadRequestAlertException("Request has already been sent", "participation", "feedbackRequestAlreadySent", true);
         }
 
-        StudentParticipation updatedParticipation = feedbackRequestService.processFeedbackRequest(exercise, participation);
+        StudentParticipation updatedParticipation = feedbackRequestService.processFeedbackRequest(exercise, athenaConfig, participation);
         return ResponseEntity.ok().body(StudentParticipationDTO.ofWithLatestResult(updatedParticipation));
     }
 

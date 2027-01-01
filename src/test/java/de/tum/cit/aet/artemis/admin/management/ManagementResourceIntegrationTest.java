@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -165,7 +166,7 @@ class ManagementResourceIntegrationTest extends AbstractSpringIntegrationLocalCI
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAllAuditEvents() throws Exception {
-        var auditEvents = request.getList("/api/admin/audits", HttpStatus.OK, PersistentAuditEvent.class);
+        var auditEvents = request.getList("/api/admin/audits", HttpStatus.OK, AuditEventResponse.class);
         assertThat(auditEvents).hasSize(2);
     }
 
@@ -174,61 +175,61 @@ class ManagementResourceIntegrationTest extends AbstractSpringIntegrationLocalCI
     void getAllAuditEventsByDate() throws Exception {
         String pastDate = LocalDate.now().minusDays(1).toString();
         String currentDate = LocalDate.now().toString();
-        var auditEvents = request.getList("/api/admin/audits?fromDate=" + pastDate + "&toDate=" + currentDate, HttpStatus.OK, PersistentAuditEvent.class);
+        var auditEvents = request.getList("/api/admin/audits?fromDate=" + pastDate + "&toDate=" + currentDate, HttpStatus.OK, AuditEventResponse.class);
         assertThat(auditEvents).hasSize(1);
         var auditEvent = auditEvents.getFirst();
         var auditEventsInDb = persistenceAuditEventRepository.findAllWithDataByAuditEventDateBetween(Instant.now().minus(2, ChronoUnit.DAYS), Instant.now(), Pageable.unpaged());
         assertThat(auditEventsInDb.getTotalElements()).isEqualTo(1);
-        assertThat(auditEvent.getPrincipal()).isEqualTo(auditEventsInDb.get().findFirst().orElseThrow().getPrincipal());
+        assertThat(auditEvent.principal()).isEqualTo(auditEventsInDb.get().findFirst().orElseThrow().principal());
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAuditEventsOfOnePrincipal() throws Exception {
         // the search bar of the admin UI sends the typed login as principal
-        var ofStudent1 = request.getList("/api/admin/audits?logType=GENERAL&principal=" + TEST_PREFIX + "student1", HttpStatus.OK, PersistentAuditEvent.class);
-        assertThat(ofStudent1).extracting(PersistentAuditEvent::getPrincipal).containsExactly(TEST_PREFIX + "student1");
+        var ofStudent1 = request.getList("/api/admin/audits?logType=GENERAL&principal=" + TEST_PREFIX + "student1", HttpStatus.OK, AuditEventResponse.class);
+        assertThat(ofStudent1).extracting(AuditEventResponse::principal).containsExactly(TEST_PREFIX + "student1");
 
         // together with the date range: student2 only has an event from five days ago
         String from = LocalDate.now().minusDays(7).toString();
         String to = LocalDate.now().toString();
         var student2InRange = request.getList("/api/admin/audits?logType=GENERAL&principal=" + TEST_PREFIX + "student2&fromDate=" + from + "&toDate=" + to, HttpStatus.OK,
-                PersistentAuditEvent.class);
-        assertThat(student2InRange).extracting(PersistentAuditEvent::getPrincipal).containsExactly(TEST_PREFIX + "student2");
+                AuditEventResponse.class);
+        assertThat(student2InRange).extracting(AuditEventResponse::principal).containsExactly(TEST_PREFIX + "student2");
         String yesterday = LocalDate.now().minusDays(1).toString();
         var student2Recently = request.getList("/api/admin/audits?logType=GENERAL&principal=" + TEST_PREFIX + "student2&fromDate=" + yesterday + "&toDate=" + to, HttpStatus.OK,
-                PersistentAuditEvent.class);
+                AuditEventResponse.class);
         assertThat(student2Recently).isEmpty();
 
         // a principal of another log finds nothing in this one, and an unknown principal finds nothing at all
-        assertThat(request.getList("/api/admin/audits?logType=GENERAL&principal=" + TEST_PREFIX + "securityprincipal", HttpStatus.OK, PersistentAuditEvent.class)).isEmpty();
-        assertThat(request.getList("/api/admin/audits?logType=GENERAL&principal=nobody", HttpStatus.OK, PersistentAuditEvent.class)).isEmpty();
-        assertThat(request.getList("/api/admin/audits?logType=SECURITY&principal=" + TEST_PREFIX + "securityprincipal", HttpStatus.OK, PersistentAuditEvent.class))
-                .extracting(PersistentAuditEvent::getPrincipal).containsExactly(TEST_PREFIX + "securityprincipal");
+        assertThat(request.getList("/api/admin/audits?logType=GENERAL&principal=" + TEST_PREFIX + "securityprincipal", HttpStatus.OK, AuditEventResponse.class)).isEmpty();
+        assertThat(request.getList("/api/admin/audits?logType=GENERAL&principal=nobody", HttpStatus.OK, AuditEventResponse.class)).isEmpty();
+        assertThat(request.getList("/api/admin/audits?logType=SECURITY&principal=" + TEST_PREFIX + "securityprincipal", HttpStatus.OK, AuditEventResponse.class))
+                .extracting(AuditEventResponse::principal).containsExactly(TEST_PREFIX + "securityprincipal");
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAllAuditEventsScopedToEachLogType() throws Exception {
         // each tab in the admin UI queries one log; a query must never return another log's rows
-        var generalEvents = request.getList("/api/admin/audits?logType=GENERAL", HttpStatus.OK, PersistentAuditEvent.class);
-        assertThat(generalEvents).extracting(PersistentAuditEvent::getPrincipal).containsExactlyInAnyOrder(TEST_PREFIX + "student1", TEST_PREFIX + "student2");
+        var generalEvents = request.getList("/api/admin/audits?logType=GENERAL", HttpStatus.OK, AuditEventResponse.class);
+        assertThat(generalEvents).extracting(AuditEventResponse::principal).containsExactlyInAnyOrder(TEST_PREFIX + "student1", TEST_PREFIX + "student2");
 
-        var securityEvents = request.getList("/api/admin/audits?logType=SECURITY", HttpStatus.OK, PersistentAuditEvent.class);
-        assertThat(securityEvents).extracting(PersistentAuditEvent::getPrincipal).containsExactly(TEST_PREFIX + "securityprincipal");
+        var securityEvents = request.getList("/api/admin/audits?logType=SECURITY", HttpStatus.OK, AuditEventResponse.class);
+        assertThat(securityEvents).extracting(AuditEventResponse::principal).containsExactly(TEST_PREFIX + "securityprincipal");
 
-        var applicationEvents = request.getList("/api/admin/audits?logType=APPLICATION", HttpStatus.OK, PersistentAuditEvent.class);
-        assertThat(applicationEvents).extracting(PersistentAuditEvent::getPrincipal).containsExactly(TEST_PREFIX + "applicationprincipal");
+        var applicationEvents = request.getList("/api/admin/audits?logType=APPLICATION", HttpStatus.OK, AuditEventResponse.class);
+        assertThat(applicationEvents).extracting(AuditEventResponse::principal).containsExactly(TEST_PREFIX + "applicationprincipal");
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAuditEventByIdIsScopedToTheRequestedLogType() throws Exception {
-        var securityEvent = request.get("/api/admin/audits/" + securityAuditEvent.getId() + "?logType=SECURITY", HttpStatus.OK, PersistentAuditEvent.class);
-        assertThat(securityEvent.getPrincipal()).isEqualTo(TEST_PREFIX + "securityprincipal");
+        var securityEvent = request.get("/api/admin/audits/" + securityAuditEvent.getId() + "?logType=SECURITY", HttpStatus.OK, AuditEventResponse.class);
+        assertThat(securityEvent.principal()).isEqualTo(TEST_PREFIX + "securityprincipal");
 
-        var applicationEvent = request.get("/api/admin/audits/" + applicationAuditEvent.getId() + "?logType=APPLICATION", HttpStatus.OK, PersistentAuditEvent.class);
-        assertThat(applicationEvent.getPrincipal()).isEqualTo(TEST_PREFIX + "applicationprincipal");
+        var applicationEvent = request.get("/api/admin/audits/" + applicationAuditEvent.getId() + "?logType=APPLICATION", HttpStatus.OK, AuditEventResponse.class);
+        assertThat(applicationEvent.principal()).isEqualTo(TEST_PREFIX + "applicationprincipal");
     }
 
     @Test
@@ -241,26 +242,30 @@ class ManagementResourceIntegrationTest extends AbstractSpringIntegrationLocalCI
         boolean idAlsoExistsInApplicationLog = applicationAuditEventRepository.findById(securityEventId).isPresent();
 
         if (idAlsoExistsInApplicationLog) {
-            var event = request.get("/api/admin/audits/" + securityEventId + "?logType=APPLICATION", HttpStatus.OK, PersistentAuditEvent.class);
-            assertThat(event.getPrincipal()).isNotEqualTo(TEST_PREFIX + "securityprincipal");
+            var event = request.get("/api/admin/audits/" + securityEventId + "?logType=APPLICATION", HttpStatus.OK, AuditEventResponse.class);
+            assertThat(event.principal()).isNotEqualTo(TEST_PREFIX + "securityprincipal");
         }
         else {
-            request.get("/api/admin/audits/" + securityEventId + "?logType=APPLICATION", HttpStatus.NOT_FOUND, PersistentAuditEvent.class);
+            request.get("/api/admin/audits/" + securityEventId + "?logType=APPLICATION", HttpStatus.NOT_FOUND, AuditEventResponse.class);
         }
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAllAuditEventsWithUnknownLogTypeIsRejected() throws Exception {
-        request.getList("/api/admin/audits?logType=DOES_NOT_EXIST", HttpStatus.BAD_REQUEST, PersistentAuditEvent.class);
+        request.getList("/api/admin/audits?logType=DOES_NOT_EXIST", HttpStatus.BAD_REQUEST, AuditEventResponse.class);
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAuditEvent() throws Exception {
-        var auditEvent = request.get("/api/admin/audits/" + persAuditEvent.getId(), HttpStatus.OK, PersistentAuditEvent.class);
+        var auditEvent = request.get("/api/admin/audits/" + persAuditEvent.getId(), HttpStatus.OK, AuditEventResponse.class);
         assertThat(auditEvent).isNotNull();
         var auditEventInDb = persistenceAuditEventRepository.findById(persAuditEvent.getId()).orElseThrow();
-        assertThat(auditEventInDb.getPrincipal()).isEqualTo(auditEvent.getPrincipal());
+        assertThat(auditEventInDb.getPrincipal()).isEqualTo(auditEvent.principal());
+    }
+
+    /** Spring Boot's {@code AuditEvent}, which the endpoints return, has no constructor that Jackson can use. */
+    private record AuditEventResponse(Instant timestamp, String principal, String type, Map<String, Object> data) {
     }
 }

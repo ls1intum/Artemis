@@ -1,0 +1,137 @@
+@let prefix = 'artemisApp.sandbox.editor.policy.';
+<div class="flex flex-col gap-4 rounded-lg border border-(--tumaet-ui-border-color) p-4" data-testid="sandbox-policy-panel">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        @if (renaming()) {
+            <form class="flex min-w-0 flex-1 flex-wrap items-center gap-2" (ngSubmit)="applyName()">
+                <label [for]="nameId">{{ prefix + 'name' | artemisTranslate }}</label>
+                <jhi-sandbox-help [text]="prefix + 'nameHelp' | artemisTranslate" />
+                <input
+                    [id]="nameId"
+                    [tumAetUiInputId]="nameId"
+                    tumAetUiInput
+                    name="name"
+                    class="min-w-40 flex-1"
+                    [placeholder]="prefix + 'namePlaceholder' | artemisTranslate"
+                    [(ngModel)]="nameDraft"
+                    [disabled]="disabled()"
+                    data-testid="sandbox-policy-name"
+                />
+                <button type="submit" tumAetUiButton [disabled]="disabled() || !nameDraft().trim()" data-testid="sandbox-policy-name-apply">
+                    <span [jhiTranslate]="prefix + 'rename'"></span>
+                </button>
+                <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="renaming.set(false)" jhiTranslate="entity.action.cancel"></button>
+            </form>
+        } @else {
+            <div class="flex min-w-0 flex-col gap-1">
+                <span class="inline-flex flex-wrap items-center gap-2">
+                    <h2 class="m-0 text-lg font-semibold wrap-anywhere">{{ policy().name || (prefix + 'unnamed' | artemisTranslate) }}</h2>
+                    <span class="text-muted-color font-mono" data-testid="sandbox-policy-file">{{ fileName() }}</span>
+                    @if (summary().isNew) {
+                        <tumaet-ui-tag severity="warn" size="sm" [tumAetUiTooltip]="prefix + 'newHelp' | artemisTranslate" tabindex="0" data-testid="sandbox-policy-new">
+                            <span [jhiTranslate]="prefix + 'new'"></span>
+                        </tumaet-ui-tag>
+                    }
+                    @if (readOnly()) {
+                        <tumaet-ui-tag severity="secondary" size="sm" [value]="prefix + 'readOnly' | artemisTranslate" data-testid="sandbox-policy-read-only" />
+                    }
+                </span>
+                @if (working(); as document) {
+                    <span class="text-muted-color inline-flex flex-wrap items-center gap-x-1" data-testid="sandbox-policy-supervised">
+                        <span [jhiTranslate]="prefix + 'supervised'"></span>
+                        <span class="font-mono">{{ document.supervisedPackage ?? '–' }}</span>
+                        @if (document.mainClass) {
+                            <span>· {{ prefix + 'mainClass' | artemisTranslate }}</span>
+                            <span class="font-mono">{{ document.mainClass }}</span>
+                        }
+                        <jhi-sandbox-help [text]="prefix + 'supervisedHelp' | artemisTranslate" />
+                    </span>
+                }
+            </div>
+            <span class="inline-flex flex-wrap items-center gap-2">
+                @if (!readOnly()) {
+                    <button type="button" tumAetUiButton severity="warn" [disabled]="disabled()" (click)="startRenaming()" data-testid="sandbox-policy-rename">
+                        <fa-icon [icon]="faPen" />
+                        <span [jhiTranslate]="prefix + 'rename'"></span>
+                    </button>
+                }
+                <button
+                    type="button"
+                    tumAetUiButton
+                    severity="danger"
+                    variant="outlined"
+                    [disabled]="disabled()"
+                    (click)="deleteRequested.emit()"
+                    data-testid="sandbox-policy-delete"
+                >
+                    <fa-icon [icon]="faTrashCan" />
+                    <span jhiTranslate="entity.action.delete"></span>
+                </button>
+            </span>
+        }
+    </div>
+
+    @if (working(); as document) {
+        <tumaet-ui-tabs [value]="activeTab()" (valueChange)="onTabChange($event)">
+            <tumaet-ui-tab-list>
+                @for (tab of tabs(); track tab.value) {
+                    <tumaet-ui-tab [value]="tab.value" [attr.data-testid]="'sandbox-policy-tab-' + tab.value">
+                        <span class="inline-flex items-center gap-2">
+                            <span [jhiTranslate]="prefix + 'tab.' + tab.value"></span>
+                            @if (tab.changes) {
+                                <tumaet-ui-tag
+                                    severity="warn"
+                                    size="sm"
+                                    [value]="'artemisApp.sandbox.editor.uncommittedCount' | artemisTranslate: { count: tab.changes }"
+                                    data-testid="sandbox-policy-tab-changes"
+                                />
+                            }
+                        </span>
+                    </tumaet-ui-tab>
+                }
+            </tumaet-ui-tab-list>
+            <!-- The content of the selected tab lies in its tab panel, so assistive technology announces it as the content of that tab. -->
+            @for (tab of tabs(); track tab.value) {
+                <tumaet-ui-tab-panel [value]="tab.value">
+                    @if (tab.value === activeTab()) {
+                        <div class="pt-4">
+                            @switch (tab.value) {
+                                @case ('access') {
+                                    <jhi-sandbox-resource-access [document]="document" [base]="policy().base" [disabled]="disabled()" (documentChange)="onDocumentChange($event)" />
+                                }
+                                @case ('tests') {
+                                    <jhi-sandbox-test-cases
+                                        [policy]="policy()"
+                                        [policyFile]="fileName()"
+                                        [otherTests]="otherTests()"
+                                        [structure]="structure()"
+                                        [structureFailed]="structureFailed()"
+                                        [disabled]="disabled()"
+                                        (assignmentChange)="onAssignmentChange($event)"
+                                        (structureRequested)="structureRequested.emit()"
+                                    />
+                                }
+                                @case ('yaml') {
+                                    <ng-container [ngTemplateOutlet]="yaml" />
+                                }
+                                @default never;
+                            }
+                        </div>
+                    }
+                </tumaet-ui-tab-panel>
+            }
+        </tumaet-ui-tabs>
+    } @else {
+        <!-- The banner of the editor names the reason, so only the file is shown here. -->
+        <ng-container [ngTemplateOutlet]="yaml" />
+    }
+</div>
+
+<ng-template #yaml>
+    <jhi-sandbox-policy-yaml
+        [policy]="policy()"
+        [commitHash]="commitHash()"
+        [unsavedContent]="unsavedYaml()"
+        [unsavedFailed]="unsavedYamlFailed()"
+        (unsavedRequested)="unsavedYamlRequested.emit()"
+    />
+</ng-template>

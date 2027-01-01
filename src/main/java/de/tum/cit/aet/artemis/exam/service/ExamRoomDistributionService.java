@@ -47,6 +47,12 @@ public class ExamRoomDistributionService {
 
     private static final String ENTITY_NAME = "examRoomDistributionService";
 
+    /**
+     * The room and the seat that belong to the names stored in an exam user.
+     */
+    private record PlannedSeat(ExamRoom room, ExamSeatDTO seat) {
+    }
+
     private final ExamRepository examRepository;
 
     private final ExamRoomRepository examRoomRepository;
@@ -57,16 +63,13 @@ public class ExamRoomDistributionService {
 
     private final ExamUserRepository examUserRepository;
 
-    private final ExamUserService examUserService;
-
     public ExamRoomDistributionService(ExamRepository examRepository, ExamRoomRepository examRoomRepository, ExamRoomService examRoomService,
-            ExamRoomExamAssignmentRepository examRoomExamAssignmentRepository, ExamUserRepository examUserRepository, ExamUserService examUserService) {
+            ExamRoomExamAssignmentRepository examRoomExamAssignmentRepository, ExamUserRepository examUserRepository) {
         this.examRepository = examRepository;
         this.examRoomRepository = examRoomRepository;
         this.examRoomService = examRoomService;
         this.examRoomExamAssignmentRepository = examRoomExamAssignmentRepository;
         this.examUserRepository = examUserRepository;
-        this.examUserService = examUserService;
     }
 
     /**
@@ -280,13 +283,8 @@ public class ExamRoomDistributionService {
      * @return A DTO containing information about all seats of the room
      */
     public SeatsOfExamRoomDTO getSeatsOfExamRoom(long examRoomId) {
-        Optional<ExamRoom> room = examRoomRepository.findById(examRoomId);
-
-        if (room.isEmpty()) {
-            throw new BadRequestAlertException("Exam room does not exist", ENTITY_NAME, "room.notFound");
-        }
-
-        return SeatsOfExamRoomDTO.from(room.get());
+        return examRoomRepository.findSeatsById(examRoomId).map(room -> new SeatsOfExamRoomDTO(room.seats().stream().map(ExamSeatDTO::name).toList()))
+                .orElseThrow(() -> new BadRequestAlertException("Exam room does not exist", ENTITY_NAME, "room.notFound"));
     }
 
     /**
@@ -302,23 +300,22 @@ public class ExamRoomDistributionService {
         Set<ExamUser> examUsers = examUserRepository.findForSeatAssignmentByExamId(examId);
         ExamUser examUser = examUsers.stream().filter(registration -> registration.getId() == examUserId).findFirst()
                 .orElseThrow(() -> new BadRequestAlertException("Exam user does not exist", ENTITY_NAME, "examUsers.notFound"));
-        examUserService.setPlannedRoomAndSeatTransientForExamUsers(examUsers);
+        Map<Long, PlannedSeat> plannedSeats = findPlannedSeats(examId, examUsers);
 
         String oldRoomNumber = examUser.getPlannedRoom();
         String oldSeatName = examUser.getPlannedSeat();
-        ExamRoom oldPlannedRoom = examUser.getPlannedRoomTransient();
-        boolean isOldLocationPersisted = oldPlannedRoom != null;
-        ExamUser lastStudentInOldRoom = isOldLocationPersisted ? findLastStudentInRoom(examUser.getPlannedRoomTransient(), examUsers) : null;
+        PlannedSeat oldPlannedSeat = plannedSeats.get(examUserId);
+        ExamUser lastStudentInOldRoom = oldPlannedSeat != null ? findLastStudentInRoom(oldPlannedSeat.room(), examUsers, plannedSeats) : null;
 
         if (StringUtils.hasText(newSeatName)) {
             checkSeatNotAlreadyTakenOrElseThrow(examUsers, newRoomNumber, newSeatName);
             setRoomAndSeatAndSaveExamUser(examUser, newRoomNumber, newSeatName);
         }
         else {
-            seatStudentDynamicLocation(examUser, examUsers, newRoomNumber);
+            seatStudentDynamicLocation(examUser, examUsers, plannedSeats, newRoomNumber);
         }
 
-        if (isOldLocationPersisted && lastStudentInOldRoom != null) {
+        if (lastStudentInOldRoom != null) {
             boolean movedToDifferentRoom = !Objects.equals(oldRoomNumber, newRoomNumber);
             boolean lastStudentIsNotMovedStudent = !lastStudentInOldRoom.getId().equals(examUser.getId());
 
@@ -329,17 +326,45 @@ public class ExamRoomDistributionService {
     }
 
     /**
+     * Finds the persisted rooms and seats of the given exam users by the names stored in them.
+     *
+     * @param examId    the exam that the exam users belong to
+     * @param examUsers the exam users
+     * @return the room and seat by exam user id, without the exam users whose location is missing or not persisted
+     */
+    private Map<Long, PlannedSeat> findPlannedSeats(long examId, Set<ExamUser> examUsers) {
+        Set<ExamRoom> examRooms = examRoomRepository.findAllByExamId(examId);
+        Map<Long, PlannedSeat> plannedSeats = new HashMap<>();
+        for (ExamUser examUser : examUsers) {
+            // An exam can mix persisted rooms with legacy ones that only exist as a name, so one miss must not stop the lookup for the others.
+            findPlannedSeat(examUser, examRooms).ifPresent(plannedSeat -> plannedSeats.put(examUser.getId(), plannedSeat));
+        }
+        return plannedSeats;
+    }
+
+    private static Optional<PlannedSeat> findPlannedSeat(ExamUser examUser, Set<ExamRoom> examRooms) {
+        String roomNumber = examUser.getPlannedRoom();
+        String seatName = examUser.getPlannedSeat();
+        if (!StringUtils.hasText(roomNumber) || !StringUtils.hasText(seatName)) {
+            return Optional.empty();
+        }
+        return examRooms.stream().filter(room -> room.getRoomNumber().equalsIgnoreCase(roomNumber)).findFirst()
+                .flatMap(room -> room.getSeats().stream().filter(seat -> seat.name().equalsIgnoreCase(seatName)).findFirst().map(seat -> new PlannedSeat(room, seat)));
+    }
+
+    /**
      * Finds the last student in an exam room. A student is the last student in a room if they are last in the ascending
      * order of seats.
      *
-     * @param room      The exam room
-     * @param examUsers The exam users participating in the exam. Must contain at least all exam users that are in the
-     *                      given room
+     * @param room         The exam room
+     * @param examUsers    The exam users participating in the exam. Must contain at least all exam users that are in the
+     *                         given room
+     * @param plannedSeats The persisted rooms and seats by exam user id
      * @return The last student in the room
      */
-    private ExamUser findLastStudentInRoom(ExamRoom room, Set<ExamUser> examUsers) {
+    private ExamUser findLastStudentInRoom(ExamRoom room, Set<ExamUser> examUsers, Map<Long, PlannedSeat> plannedSeats) {
         List<List<ExamSeatDTO>> rowsOfSeats = ExamRoomService.getSortedRowsWithSortedSeats(room, true);
-        Map<ExamSeatDTO, ExamUser> seatToUser = getExamUserInRoomBySeat(examUsers, room);
+        Map<ExamSeatDTO, ExamUser> seatToUser = getExamUserInRoomBySeat(examUsers, plannedSeats, room);
 
         for (List<ExamSeatDTO> row : rowsOfSeats.reversed()) {
             for (ExamSeatDTO seat : row.reversed()) {
@@ -354,19 +379,22 @@ public class ExamRoomDistributionService {
         return null;
     }
 
-    private Map<ExamSeatDTO, ExamUser> getExamUserInRoomBySeat(Set<ExamUser> examUsers, ExamRoom examRoom) {
-        return examUsers.stream().filter(examUser -> examUser.getPlannedRoomTransient() != null && examUser.getPlannedRoomTransient().getId().equals(examRoom.getId()))
-                .collect(Collectors.toMap(ExamUser::getPlannedSeatTransient, Function.identity()));
+    private Map<ExamSeatDTO, ExamUser> getExamUserInRoomBySeat(Set<ExamUser> examUsers, Map<Long, PlannedSeat> plannedSeats, ExamRoom examRoom) {
+        return examUsers.stream().filter(examUser -> {
+            PlannedSeat plannedSeat = plannedSeats.get(examUser.getId());
+            return plannedSeat != null && plannedSeat.room().getId().equals(examRoom.getId());
+        }).collect(Collectors.toMap(examUser -> plannedSeats.get(examUser.getId()).seat(), Function.identity()));
     }
 
     /**
      * Seats a student to a new, persisted room. This function dynamically determines the next free seat.
      *
      * @param examUser      The exam user to move
-     * @param examUsers     The registrations with transient room and seat properties set
+     * @param examUsers     The registrations of the exam
+     * @param plannedSeats  The persisted rooms and seats by exam user id
      * @param newRoomNumber The room number of the new room
      */
-    private void seatStudentDynamicLocation(ExamUser examUser, Set<ExamUser> examUsers, String newRoomNumber) {
+    private void seatStudentDynamicLocation(ExamUser examUser, Set<ExamUser> examUsers, Map<Long, PlannedSeat> plannedSeats, String newRoomNumber) {
         if (Objects.equals(examUser.getPlannedRoom(), newRoomNumber)) {
             throw new BadRequestAlertException("The student already sits in this room", ENTITY_NAME, "room.alreadyInRoom");
         }
@@ -374,7 +402,7 @@ public class ExamRoomDistributionService {
         ExamRoom newRoom = examRoomRepository.findByExamIdAndRoomNumberWithLayoutStrategies(examUser.getExam().getId(), newRoomNumber)
                 .orElseThrow(() -> new BadRequestAlertException("New room could not be found", ENTITY_NAME, "room.notFound"));
 
-        Map<ExamSeatDTO, ExamUser> seatToUser = getExamUserInRoomBySeat(examUsers, newRoom);
+        Map<ExamSeatDTO, ExamUser> seatToUser = getExamUserInRoomBySeat(examUsers, plannedSeats, newRoom);
 
         List<ExamSeatDTO> seatsOfNewRoom = examRoomService.getDefaultUsableSeats(newRoom, 0.0);
         for (ExamSeatDTO seat : seatsOfNewRoom) {

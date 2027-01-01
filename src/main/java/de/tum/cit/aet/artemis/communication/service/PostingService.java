@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,7 +30,6 @@ import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
 import de.tum.cit.aet.artemis.communication.domain.ConversationParticipant;
 import de.tum.cit.aet.artemis.communication.domain.Post;
-import de.tum.cit.aet.artemis.communication.domain.Posting;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -39,6 +37,7 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository.SavedKey;
@@ -84,57 +83,60 @@ public abstract class PostingService {
     }
 
     /**
-     * Helper method to prepare the post included in the websocket message and initiate the broadcasting
+     * Finds the bookmarks of a user among the given posts and their answers with one query and combines them with the roles of the authors.
      *
-     * @param post post that should be broadcast
+     * @param posts       the posts with their answers
+     * @param viewerId    the user whose bookmarks are shown
+     * @param authorRoles the known roles of the authors by user id
+     * @return the details that the responses for the posts need
      */
-    public void preparePostForBroadcast(Post post) {
-        setSavedFlags(List.of(post), null);
+    public PostingDetailsDTO findDetails(Collection<Post> posts, long viewerId, Map<Long, UserRole> authorRoles) {
+        if (posts.isEmpty()) {
+            return PostingDetailsDTO.withoutBookmarks(authorRoles);
+        }
+        var postIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
+        var answerIds = posts.stream().flatMap(post -> post.getAnswers().stream()).map(AnswerPost::getId).collect(Collectors.toSet());
+        var saved = savedPostRepository.findSavedOnPage(viewerId, postIds, answerIds);
+        return new PostingDetailsDTO(authorRoles, savedIds(saved, PostingType.POST), savedIds(saved, PostingType.ANSWER));
+    }
+
+    private static Set<Long> savedIds(Set<SavedKey> saved, PostingType type) {
+        return saved.stream().filter(key -> key.type() == type).map(SavedKey::postId).collect(Collectors.toSet());
     }
 
     /**
-     * Resolve the user's saved posts and answers once per page. Broadcasts may have no authenticated user.
+     * Broadcasts an update of a post.
      *
-     * @param posts    the posts to annotate
-     * @param viewerId the page viewer id, or null to resolve the current user for a broadcast
+     * @param post     the updated post
+     * @param courseId the id of the course the post belongs to
+     * @param userId   the user who caused the update
+     * @return the details of the post for the user who caused the update, with their bookmarks
      */
-    public void setSavedFlags(List<Post> posts, @Nullable Long viewerId) {
-        if (posts.isEmpty()) {
-            return;
-        }
-        try {
-            long userId = viewerId != null ? viewerId : userRepository.getUserIdElseThrow();
-            var postIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
-            var answerIds = posts.stream().flatMap(post -> post.getAnswers().stream()).map(AnswerPost::getId).collect(Collectors.toSet());
-            var saved = savedPostRepository.findSavedOnPage(userId, postIds, answerIds);
-            for (var post : posts) {
-                post.setIsSaved(saved.contains(new SavedKey(post.getId(), PostingType.POST)));
-                post.getAnswers().forEach(answer -> answer.setIsSaved(saved.contains(new SavedKey(answer.getId(), PostingType.ANSWER))));
-            }
-        }
-        catch (Exception e) {
-            for (var post : posts) {
-                post.setIsSaved(false);
-                post.getAnswers().forEach(answer -> answer.setIsSaved(false));
-            }
-        }
+    public PostingDetailsDTO broadcastPostUpdate(Post post, long courseId, long userId) {
+        var details = findDetails(List.of(post), userId, Map.of());
+        broadcastForPost(post, CommunicationCrudAction.UPDATE, courseId, null, details);
+        return details;
     }
 
     /**
      * Helper method to prepare the post included in the websocket message and initiate the broadcasting
      *
      * @param updatedAnswerPost answer post that was updated
-     * @param course            course the answer post belongs to
+     * @param courseId          the id of the course the answer post belongs to
+     * @param userId            the user who caused the update
+     * @param authorRoles       the known roles of the authors by user id
+     * @return the details of the post for the user who caused the update, with their bookmarks
      */
-    public void preparePostAndBroadcast(AnswerPost updatedAnswerPost, Course course) {
+    public PostingDetailsDTO preparePostAndBroadcast(AnswerPost updatedAnswerPost, long courseId, long userId, Map<Long, UserRole> authorRoles) {
         // we need to explicitly (and newly) add the updated answer post to the answers of the broadcast post to share up-to-date information
         Post updatedPost = updatedAnswerPost.getPost();
         // remove and add operations on sets identify an AnswerPost by its id; to update a certain property of an existing answer post,
         // we need to remove the existing AnswerPost (based on unchanged id in updatedAnswerPost) and add the updatedAnswerPost afterwards
         updatedPost.removeAnswerPost(updatedAnswerPost);
         updatedPost.addAnswerPost(updatedAnswerPost);
-        preparePostForBroadcast(updatedPost);
-        broadcastForPost(updatedPost, CommunicationCrudAction.UPDATE, course.getId(), null);
+        var details = findDetails(List.of(updatedPost), userId, authorRoles);
+        broadcastForPost(updatedPost, CommunicationCrudAction.UPDATE, courseId, null, details);
+        return details;
     }
 
     /**
@@ -155,8 +157,10 @@ public abstract class PostingService {
      * @param recipients the recipients for this broadcast, can be null. Note: this set is ignored when the post carries a pending Iris reply
      *                       ({@link #hasPendingIrisReply}); in that case recipients are re-resolved via {@link #getNotificationRecipients}
      *                       because per-user delivery needs each recipient's course role to choose the tutor vs. student payload.
+     * @param details    the details of the post, of which only the author roles are sent
      */
-    public void broadcastForPost(Post post, CommunicationCrudAction action, Long courseId, Set<ConversationNotificationRecipientSummary> recipients) {
+    public void broadcastForPost(Post post, CommunicationCrudAction action, Long courseId, @Nullable Set<ConversationNotificationRecipientSummary> recipients,
+            PostingDetailsDTO details) {
         // A pending (unverified) Iris reply must never reach students. Clients replace their whole cached
         // post — including its answers — on every UPDATE frame, so a single shared payload cannot serve
         // students and tutors at once: re-broadcasting an unrelated change (a reaction, an edit, another
@@ -164,13 +168,13 @@ public abstract class PostingService {
         // When the post carries a pending Iris reply we therefore deliver per-user instead.
         Conversation postConversation = post.getConversation();
         if (postConversation != null && hasPendingIrisReply(post)) {
-            broadcastPostWithPendingIrisReply(post, action, postConversation);
+            broadcastPostWithPendingIrisReply(post, action, postConversation, details);
             return;
         }
 
         // Build the cycle-free wire payload before adjusting entity state — PostResponseDTO.from
         // walks the entity exactly once.
-        PostBroadcastDTO broadcastPayload = PostBroadcastDTO.from(post, action);
+        PostBroadcastDTO broadcastPayload = PostBroadcastDTO.from(post, action, details);
 
         if (postConversation != null) {
             if (postConversation instanceof Channel channel && channel.getIsCourseWide()) {
@@ -232,13 +236,14 @@ public abstract class PostingService {
      * @param post         the post to broadcast; its answers are mutated in place to build the student payload
      * @param action       the CRUD action this broadcast describes
      * @param conversation the conversation the post belongs to
+     * @param details      the details of the post, of which only the author roles are sent
      */
-    private void broadcastPostWithPendingIrisReply(Post post, CommunicationCrudAction action, Conversation conversation) {
+    private void broadcastPostWithPendingIrisReply(Post post, CommunicationCrudAction action, Conversation conversation, PostingDetailsDTO details) {
         // Tutor payload first, while the pending reply is still attached.
-        PostBroadcastDTO tutorPayload = PostBroadcastDTO.from(post, action);
+        PostBroadcastDTO tutorPayload = PostBroadcastDTO.from(post, action, details);
         // Then strip the pending replies and re-project for everyone else.
         post.getAnswers().removeIf(AnswerPost::isUnverifiedIrisReply);
-        PostBroadcastDTO studentPayload = PostBroadcastDTO.from(post, action);
+        PostBroadcastDTO studentPayload = PostBroadcastDTO.from(post, action, details);
 
         // Students must not see posts of a channel whose exercise or exam is not visible to them yet.
         boolean visibleToStudents = !(conversation instanceof Channel channel) || channel.isVisibleToStudents();
@@ -264,9 +269,9 @@ public abstract class PostingService {
         return notificationRecipients(conversation, conversationParticipantRepository.findConversationParticipantsWithUserCourseRolesByConversationId(conversation.getId()));
     }
 
-    protected Stream<ConversationNotificationRecipientSummary> getThreadRecipients(Conversation conversation, Set<Long> userIds) {
+    protected Stream<ConversationNotificationRecipientSummary> getThreadRecipients(Conversation conversation, Set<Long> userIds, long postAuthorId) {
         if (conversation instanceof Channel channel && channel.getIsCourseWide()) {
-            return userRepository.findThreadNotificationRecipients(channel.getId(), channel.getCourse().getId(), userIds).stream();
+            return userRepository.findThreadNotificationRecipients(channel.getId(), channel.getCourse().getId(), userIds, postAuthorId).stream();
         }
         return notificationRecipients(conversation, conversationParticipantRepository.findWithRolesByConversationIdAndUserIdIn(conversation.getId(), userIds));
     }
@@ -315,18 +320,13 @@ public abstract class PostingService {
     }
 
     /**
-     * Sets the author role of each post and its answers in a given list of posts.
+     * Finds the roles that the authors of the given posts and their answers have in the course, with one query.
      *
-     * <p>
-     * This method processes a list of posts to determine the roles of their authors within the context of a specified course.
-     * It collects a unique set of user IDs from the posts and their answers, fetches the corresponding user roles from the repository,
-     * and sets the author roles accordingly.
-     * </p>
-     *
-     * @param posts    the list of posts for which the author roles need to be set
+     * @param posts    the posts with their answers
      * @param courseId the ID of the course in which the posts exist
+     * @return the role by user id, without an entry for an author who has no role in the course
      */
-    protected void setAuthorRoleOfPostings(Collection<Post> posts, Long courseId) {
+    protected Map<Long, UserRole> findAuthorRoles(Collection<Post> posts, Long courseId) {
         // prepares a unique set of userIds that authored the current list of postings
         Set<Long> userIds = new HashSet<>();
         posts.forEach(post -> {
@@ -337,48 +337,42 @@ public abstract class PostingService {
             post.getAnswers().forEach(answerPost -> userIds.add(answerPost.getAuthor().getId()));
         });
 
+        return findAuthorRoles(userIds, courseId);
+    }
+
+    /**
+     * Finds the roles that the given authors have in the course, with one query.
+     *
+     * @param userIds  the ids of the authors
+     * @param courseId the ID of the course in which the postings exist
+     * @return the role by user id, without an entry for an author who has no role in the course
+     */
+    protected Map<Long, UserRole> findAuthorRoles(Set<Long> userIds, Long courseId) {
         if (userIds.isEmpty()) {
-            return;
+            return Map.of();
         }
         // we only fetch the minimal data needed for the mapping to avoid performance issues
         Set<UserRoleDTO> userRoles = userRepository.findUserRolesInCourse(userIds, courseId);
         log.debug("userRepository.findUserRolesInCourse done for {} authors ", userRoles.size());
-
-        Map<Long, UserRoleDTO> authorRoles = userRoles.stream().collect(Collectors.toMap(UserRoleDTO::userId, Function.identity()));
-
-        // sets respective author role to display user authority icon on posting headers
-        posts.stream().filter(post -> post.getAuthor() != null).forEach(post -> {
-            post.setAuthorRole(authorRoles.get(post.getAuthor().getId()).role());
-            post.getAnswers().forEach(answerPost -> answerPost.setAuthorRole(authorRoles.get(answerPost.getAuthor().getId()).role()));
-        });
+        // an author who has left the course has no role
+        return userRoles.stream().filter(userRole -> userRole.role() != null).collect(Collectors.toMap(UserRoleDTO::userId, UserRoleDTO::role));
     }
 
     /**
-     * Assigns the author role to a given posting based on the user's course roles and authorities.
+     * Determines the role (INSTRUCTOR, TUTOR, or USER) of the author of a new posting based on their authorities and their course roles.
      *
-     * <p>
-     * This helper method determines the appropriate author role (INSTRUCTOR, TUTOR, or USER) for the author of a posting
-     * based on their authorities and their course roles in the specified course.
-     * </p>
-     *
-     * <p>
-     * Note: The course to which the posting belongs must be explicitly fetched and provided to handle cases of new post creation.
-     * </p>
-     *
-     * @param posting       the posting to assign an author role to
-     * @param postingCourse the course that the posting belongs to, required to determine the author's role
+     * @param author the author of the posting
+     * @param course the course that the posting belongs to
+     * @return the role of the author in the course
      */
-    protected void setAuthorRoleForPosting(Posting posting, Course postingCourse) {
-        if (authorizationCheckService.isAtLeastInstructorInCourse(postingCourse, posting.getAuthor())) {
-            posting.setAuthorRole(UserRole.INSTRUCTOR);
+    protected UserRole determineAuthorRole(User author, Course course) {
+        if (authorizationCheckService.isAtLeastInstructorInCourse(course, author)) {
+            return UserRole.INSTRUCTOR;
         }
-        else if (authorizationCheckService.isTeachingAssistantInCourse(postingCourse, posting.getAuthor())
-                || authorizationCheckService.isEditorInCourse(postingCourse, posting.getAuthor())) {
-            posting.setAuthorRole(UserRole.TUTOR);
+        if (authorizationCheckService.isTeachingAssistantInCourse(course, author) || authorizationCheckService.isEditorInCourse(course, author)) {
+            return UserRole.TUTOR;
         }
-        else {
-            posting.setAuthorRole(UserRole.USER);
-        }
+        return UserRole.USER;
     }
 
     protected abstract String getEntityName();

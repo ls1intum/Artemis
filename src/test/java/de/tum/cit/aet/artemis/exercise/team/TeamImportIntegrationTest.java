@@ -1,7 +1,11 @@
 package de.tum.cit.aet.artemis.exercise.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -25,6 +29,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO.StudentIdentifierDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamMemberDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
@@ -120,7 +126,7 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         if (type == ImportType.FROM_LIST) {
             url = importFromListUrl(importStrategy);
         }
-        List<TeamResponseDTO> destinationTeamsAfter = request.putWithResponseBodyList(url, body, TeamResponseDTO.class, HttpStatus.OK);
+        List<TeamResponseDTO> destinationTeamsAfter = request.putWithResponseBodyList(url, body == null ? null : toRequest(body), TeamResponseDTO.class, HttpStatus.OK);
         assertCorrectnessOfImport(addedTeams, destinationTeamsAfter);
     }
 
@@ -130,6 +136,13 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     void testImportTeamsFromExerciseIntoEmptyExercise(TeamImportStrategyType importStrategyType) throws Exception {
         List<Team> sourceTeams = teamUtilService.addTeamsForExercise(sourceExercise, 3, tutor);
         testImportTeamsIntoExercise(ImportType.FROM_EXERCISE, importStrategyType, null, sourceTeams);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportTeamsFromExerciseWithoutRequestBody() throws Exception {
+        teamUtilService.addTeamsForExercise(sourceExercise, 2, tutor);
+        request.performMvcRequest(put(new URI(importFromSourceExerciseUrl()))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")
@@ -281,7 +294,7 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         // If the destination exercise is not a team exercise, the request should fail
         destinationExercise.setMode(ExerciseMode.INDIVIDUAL);
         exerciseRepository.save(destinationExercise);
-        request.put(importFromListUrl(), importedTeamsBody, HttpStatus.BAD_REQUEST);
+        request.put(importFromListUrl(), toRequest(importedTeamsBody), HttpStatus.BAD_REQUEST);
         destinationExercise.setMode(ExerciseMode.TEAM);
         exerciseRepository.save(destinationExercise);
 
@@ -290,17 +303,17 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         Team team = TeamFactory.generateTeamForExercise(destinationExercise, TEST_PREFIX + "failTeam", TEST_PREFIX + "fail", 1, null);
         // If students not added with user repo then they do not exist so it should fail
         teams.add(team);
-        request.put(importFromListUrl(), getTeamsIntoRegistrationNumberOnlyTeams(teams), HttpStatus.BAD_REQUEST);
+        request.put(importFromListUrl(), toRequest(getTeamsIntoRegistrationNumberOnlyTeams(teams)), HttpStatus.BAD_REQUEST);
 
         // If user with given login does not exist, the request should fail
-        request.put(importFromListUrl(), getTeamsIntoLoginOnlyTeams(teams), HttpStatus.BAD_REQUEST);
+        request.put(importFromListUrl(), toRequest(getTeamsIntoLoginOnlyTeams(teams)), HttpStatus.BAD_REQUEST);
 
         // If user does not have an identifier: registration number or login, the request should fail
         userTestRepository.saveAll(teams.stream().map(Team::getStudents).flatMap(Collection::stream).toList());
-        request.put(importFromListUrl(), getTeamsIntoOneIdentifierTeams(teams, null), HttpStatus.BAD_REQUEST);
+        request.put(importFromListUrl(), toRequest(getTeamsIntoOneIdentifierTeams(teams, null)), HttpStatus.BAD_REQUEST);
 
         // If user's registration number points to same user with a login in request, it should fail
-        request.put(importFromListUrl(), addLists(getTeamsIntoLoginOnlyTeams(teams), getTeamsIntoRegistrationNumberOnlyTeams(teams)), HttpStatus.BAD_REQUEST);
+        request.put(importFromListUrl(), toRequest(addLists(getTeamsIntoLoginOnlyTeams(teams), getTeamsIntoRegistrationNumberOnlyTeams(teams))), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -312,7 +325,7 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testImportTeamsFromListForbiddenAsTutor() throws Exception {
-        request.put(importFromListUrl(), importedTeamsBody, HttpStatus.FORBIDDEN);
+        request.put(importFromListUrl(), toRequest(importedTeamsBody), HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -328,7 +341,7 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     void testImportTeamsFromListForbiddenAsInstructorOfOtherCourse() throws Exception {
         User instructor1 = userTestRepository.findOneByLogin(TEST_PREFIX + "instructor1").orElseThrow();
         userUtilService.unenrollUserFromCourse(instructor1, course);
-        request.put(importFromListUrl(), importedTeamsBody, HttpStatus.FORBIDDEN);
+        request.put(importFromListUrl(), toRequest(importedTeamsBody), HttpStatus.FORBIDDEN);
     }
 
     /**
@@ -371,6 +384,13 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
                 team.getOwner() == null ? null : team.getOwner().getLogin());
     }
 
+    private static List<TeamImportDTO> toRequest(List<Team> teams) {
+        return teams.stream()
+                .map(team -> new TeamImportDTO(team.getName(), team.getShortName(), team.getImage(),
+                        team.getStudents().stream().map(student -> new StudentIdentifierDTO(student.getLogin(), student.getRegistrationNumber())).collect(Collectors.toSet())))
+                .toList();
+    }
+
     static <T> List<T> addLists(List<T> a, List<T> b) {
         return Stream.of(a, b).flatMap(Collection::stream).toList();
     }
@@ -409,7 +429,7 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
                     newStudent.setLogin(student.getLogin());
                 }
                 else if ((TEST_PREFIX + "registrationNumber").equals(identifier)) {
-                    newStudent.setVisibleRegistrationNumber(student.getRegistrationNumber());
+                    newStudent.setRegistrationNumber(student.getRegistrationNumber());
                 }
                 return newStudent;
             }).toList();

@@ -29,8 +29,8 @@ export interface LockedCourseSubmissionDTO {
 
 export interface CourseLockedParticipationDTO {
     id: number;
-    submissionCount?: number;
     exercise?: CourseLockedExerciseDTO;
+    submissionCount: number;
 }
 
 export interface CourseLockedExerciseDTO {
@@ -61,8 +61,8 @@ function lockedParticipationFromDTO(dto?: CourseLockedParticipationDTO): Student
     }
     return hydrate(new StudentParticipation(), {
         id: dto.id,
-        submissionCount: dto.submissionCount,
         exercise: dto.exercise ? lockedExerciseFromDTO(dto.exercise) : undefined,
+        submissionCount: dto.submissionCount,
     });
 }
 

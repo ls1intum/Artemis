@@ -30,7 +30,7 @@ public record ExamUpdateDTO(@Nullable Long id, @NotNull String title, @NotNull E
         @Nullable String channelName, @Nullable Boolean exampleSolutionsVisibleToTutors) implements ExamSettingsDTO {
 
     /**
-     * Creates an ExamUpdateDTO from the given Exam domain object.
+     * Creates an ExamUpdateDTO from the given Exam domain object, without the name of its channel.
      *
      * @param exam the exam to convert
      * @return the corresponding DTO
@@ -40,7 +40,7 @@ public record ExamUpdateDTO(@Nullable Long id, @NotNull String title, @NotNull E
                 exam.getPublishResultsDate(), exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getGracePeriod(), exam.getWorkingTime(), exam.getStartText(),
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
                 exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(),
-                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), exam.getChannelName(), exam.isExampleSolutionsVisibleToTutors());
+                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), null, exam.isExampleSolutionsVisibleToTutors());
     }
 
     /**

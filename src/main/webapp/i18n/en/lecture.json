@@ -65,7 +65,8 @@
                 "contentHint": "Content changes are saved automatically.",
                 "createHint": "Save the lecture to add content to it.",
                 "nothingToSave": "The lecture details have no changes to save. Content is saved automatically.",
-                "savingContent": "Saving content…"
+                "savingContent": "Saving content…",
+                "newItemHint": "The new content item is saved with its own button."
             },
             "newLectureUnit": "New content item",
             "dismissChangesModal": {
@@ -73,6 +74,11 @@
                 "message": "Unsaved changes in: {{ sections }}. Do you want to discard them?",
                 "keepEditing": "Keep editing",
                 "stillSaving": "Saving continues."
+            },
+            "discardNewItemModal": {
+                "title": "Discard the new content item?",
+                "message": "You have not added the new item to the lecture yet. If you continue, what you entered is lost.",
+                "discard": "Discard item"
             },
             "creationMode": {
                 "singleLectureLabel": "Single",

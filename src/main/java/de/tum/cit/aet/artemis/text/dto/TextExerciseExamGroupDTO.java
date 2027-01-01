@@ -3,14 +3,13 @@ package de.tum.cit.aet.artemis.text.dto;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
 
-import org.hibernate.Hibernate;
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
-import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exercise.dto.ExamGroupRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupContextDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -46,24 +45,30 @@ public record TextExerciseExamGroupDTO(@Schema(requiredMode = Schema.RequiredMod
     }
 
     /**
-     * Builds the reference from an {@link ExerciseGroup}; expects the group (and its exam) to be loaded. The exam's
-     * course is included only when it is already initialized (the detail endpoint resolves it during its access check);
-     * otherwise it is left {@code null} to avoid forcing a lazy load on list/other paths.
+     * Builds the reference from the exercise group of an exam exercise. The exam is missing where a student must not see it yet, its course where it was not loaded.
      *
-     * @param exerciseGroup the exercise group (may be {@code null})
-     * @return the reference, or {@code null} if the input was {@code null}
+     * @param exerciseGroup the exercise group
+     * @return the reference
      */
-    public static TextExerciseExamGroupDTO of(ExerciseGroup exerciseGroup) {
-        if (exerciseGroup == null) {
-            return null;
-        }
-        Exam exam = exerciseGroup.getExam();
-        if (exam == null) {
-            return new TextExerciseExamGroupDTO(exerciseGroup.getId(), null);
-        }
-        CourseForQuizExerciseDTO course = Hibernate.isInitialized(exam.getCourse()) && exam.getCourse() != null ? CourseForQuizExerciseDTO.of(exam.getCourse()) : null;
-        ExamReferenceDTO examRef = new ExamReferenceDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), exam.getPublishResultsDate(), exam.getExampleSolutionPublicationDate(),
-                exam.getNumberOfCorrectionRoundsInExam(), course);
-        return new TextExerciseExamGroupDTO(exerciseGroup.getId(), examRef);
+    public static TextExerciseExamGroupDTO of(ExerciseGroupContextDTO exerciseGroup) {
+        ExerciseGroupContextDTO.ExamContextDTO exam = exerciseGroup.exam();
+        ExamReferenceDTO examReference = exam == null ? null
+                : new ExamReferenceDTO(exam.id(), exam.title(), exam.examMode(), exam.publishResultsDate(), exam.exampleSolutionPublicationDate(),
+                        exam.numberOfCorrectionRoundsInExam(), CourseForQuizExerciseDTO.of(exam.course()));
+        return new TextExerciseExamGroupDTO(exerciseGroup.id(), examReference);
+    }
+
+    /**
+     * Maps the group of an exam exercise that was read as a projection.
+     *
+     * @param exercise the exam exercise
+     * @return the group, without the exam if the view leaves it out
+     */
+    static TextExerciseExamGroupDTO of(ExerciseContextDTO exercise) {
+        ExamGroupRowDTO group = exercise.examGroup();
+        ExamReferenceDTO examRef = group.examId() == null ? null
+                : new ExamReferenceDTO(group.examId(), group.examTitle(), group.schedule().examMode(), group.publishResultsDate(), group.exampleSolutionPublicationDate(),
+                        group.numberOfCorrectionRounds(), exercise.course());
+        return new TextExerciseExamGroupDTO(group.id(), examRef);
     }
 }

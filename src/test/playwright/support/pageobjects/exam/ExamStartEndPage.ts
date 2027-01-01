@@ -1,5 +1,5 @@
 import { Page, expect } from '@playwright/test';
-import { users } from '../../users';
+import { BASE_API } from '../../constants';
 import { RELOAD_RENDER_TIMEOUT } from '../../timeouts';
 
 export class ExamStartEndPage {
@@ -10,7 +10,7 @@ export class ExamStartEndPage {
     }
 
     async enterFirstnameLastname() {
-        const account = await users.getAccountInfo(this.page.request);
+        const account = await (await this.page.request.get(`${BASE_API}/core/public/account`)).json();
         await this.page.locator('#fullname').fill((account.firstName ?? '') + ' ' + (account.lastName ?? ''));
     }
 
@@ -20,12 +20,12 @@ export class ExamStartEndPage {
 
     async pressStartWithWait() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/student-exams/*/conduction`);
-        await this.page.locator('[data-testid="start-exam"]').click();
+        await this.page.getByTestId('start-exam').click();
         await responsePromise;
     }
 
     async pressStart() {
-        await this.page.locator('[data-testid="start-exam"]').click();
+        await this.page.getByTestId('start-exam').click();
     }
 
     async clickContinue() {
@@ -34,7 +34,7 @@ export class ExamStartEndPage {
 
     async pressFinish() {
         const responsePromise = this.page.waitForResponse(`api/exam/courses/*/exams/*/student-exams/submit`);
-        await this.page.locator('[data-testid="end-exam"]').click();
+        await this.page.getByTestId('end-exam').click();
         return await responsePromise;
     }
 

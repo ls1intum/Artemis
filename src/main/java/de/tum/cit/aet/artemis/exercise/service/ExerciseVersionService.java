@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
 import de.tum.cit.aet.artemis.exercise.domain.event.ExerciseVersionCreatedEvent;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.ReviewThreadSyncDTO;
 import de.tum.cit.aet.artemis.exercise.dto.synchronization.ExerciseEditorSyncTarget;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.text.api.TextRepositoryApi;
 
@@ -99,6 +101,8 @@ public class ExerciseVersionService {
 
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
+    private final SubmissionPolicyRepository submissionPolicyRepository;
+
     private final GitService gitService;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
@@ -137,7 +141,9 @@ public class ExerciseVersionService {
             UserRepository userRepository, ExerciseEditorSyncService exerciseEditorSyncService, ChannelRepository channelRepository,
             ExerciseReviewVersionChangeService exerciseReviewVersionChangeService, ApplicationEventPublisher eventPublisher, JsonMapper objectMapper,
             @Qualifier("exerciseVersionTaskExecutor") Executor exerciseVersionExecutor, TeamAssignmentConfigRepository teamAssignmentConfigRepository,
-            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi) {
+            PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi,
+            SubmissionPolicyRepository submissionPolicyRepository) {
+        this.submissionPolicyRepository = submissionPolicyRepository;
         this.liveSaveApi = liveSaveApi;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
@@ -350,7 +356,12 @@ public class ExerciseVersionService {
         var resolvedCommitHashes = ExerciseVersionCommitHashResolver.resolveForExercise(exercise, gitService);
         var programmingCommitHashes = overlayCommitHashes(resolvedCommitHashes, repositoryCommitIds);
         var buildConfig = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()) : null;
-        ExerciseSnapshotDTO rawSnapshot = ExerciseSnapshotDTO.of(exercise, buildConfig, programmingCommitHashes);
+        var submissionPolicy = exercise instanceof ProgrammingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exercise.getId()) : null;
+        // The snapshot records the team assignment and the plagiarism detection configuration and the channel name, which an exercise
+        // does not carry by itself; a missing one would be recorded as a change.
+        var settings = new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exercise), plagiarismDetectionConfigRepository.loadFor(exercise.getId()),
+                channelRepository.findChannelNameByExerciseId(exercise.getId()));
+        ExerciseSnapshotDTO rawSnapshot = ExerciseSnapshotDTO.of(exercise, buildConfig, submissionPolicy, settings, programmingCommitHashes);
         // Normalize through JSON round-trip to ensure consistent null/empty list handling
         // (@JsonInclude(NON_EMPTY) causes empty lists to become null after deserialization)
         ExerciseSnapshotDTO exerciseSnapshot = objectMapper.readValue(objectMapper.writeValueAsString(rawSnapshot), ExerciseSnapshotDTO.class);
@@ -421,24 +432,13 @@ public class ExerciseVersionService {
             return null;
         }
         ExerciseType exerciseType = exercise.getExerciseType();
-        Exercise fetched = switch (exerciseType) {
+        return switch (exerciseType) {
             case PROGRAMMING -> programmingExerciseRepository.findForVersioningById(exercise.getId()).orElse(null);
             case QUIZ -> quizExerciseRepository.findForVersioningById(exercise.getId()).orElse(null);
             case TEXT -> textRepositoryApi.flatMap(api -> api.findForVersioningById(exercise.getId())).orElse(null);
             case MODELING -> modelingRepositoryApi.flatMap(api -> api.findForVersioningById(exercise.getId())).orElse(null);
             case FILE_UPLOAD -> fileUploadApi.flatMap(api -> api.findForVersioningById(exercise.getId())).orElse(null);
         };
-        if (fetched != null) {
-            // The snapshot records the team assignment and the plagiarism detection configuration, which an exercise does not
-            // carry by itself; a missing one would be recorded as a change.
-            teamAssignmentConfigRepository.attachTo(fetched);
-            plagiarismDetectionConfigRepository.attachTo(fetched);
-            String channelName = channelRepository.findChannelNameByExerciseId(fetched.getId());
-            if (channelName != null) {
-                fetched.setChannelName(channelName);
-            }
-        }
-        return fetched;
     }
 
     /**
@@ -499,7 +499,7 @@ public class ExerciseVersionService {
                     triggeringAuxiliaryRepositoryId, triggeringCommitHash, change.target(), change.auxiliaryRepositoryId(), change.commitId()));
         }
         if (!changedFields.isEmpty()) {
-            exerciseEditorSyncService.broadcastNewExerciseVersionAlert(exerciseId, newExerciseVersionId, author, changedFields);
+            exerciseEditorSyncService.broadcastNewExerciseVersionAlert(exerciseId, newExerciseVersionId, author, changedFields, clientSessionId);
         }
     }
 

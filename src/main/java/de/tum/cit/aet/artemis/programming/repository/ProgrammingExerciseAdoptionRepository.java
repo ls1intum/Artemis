@@ -59,9 +59,8 @@ public interface ProgrammingExerciseAdoptionRepository extends ArtemisJpaReposit
     long countWithReleasedTests();
 
     @Query("""
-            SELECT COUNT(exercise)
-            FROM ProgrammingExercise exercise
-            WHERE exercise.submissionPolicy IS NOT NULL
+            SELECT COUNT(policy)
+            FROM SubmissionPolicy policy
             """)
     long countWithSubmissionPolicy();
 

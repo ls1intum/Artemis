@@ -3,34 +3,27 @@ package de.tum.cit.aet.artemis.quiz.domain;
 import java.util.Locale;
 import java.util.Objects;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import me.xdrop.fuzzywuzzy.FuzzySearch;
 
 /**
  * A ShortAnswerSubmittedText.
  * <p>
- * This is the in-memory / wire representation of a single submitted text; it is built on demand by {@link ShortAnswerSubmittedAnswer#getSubmittedTexts()} and serialized to the
- * client (its {@code spot} object, {@code text} and {@code isCorrect}). It is <b>not</b> persisted directly: a submission's texts are stored inside
+ * This is the in-memory representation of a single submitted text; it is built on demand by {@link ShortAnswerSubmittedAnswer#getSubmittedTexts()}. It is <b>not</b> persisted
+ * directly: a submission's texts are stored inside
  * {@link ShortAnswerSubmittedAnswerSelection} as normalized, id-based {@link ShortAnswerTextSelection} entries in the {@code submitted_answer.selection} JSON column.
  * <p>
  * Every instance is backed by a mutable {@link ShortAnswerTextSelection} entry: {@link #getText()}/{@link #setText} and {@link #isIsCorrect()}/{@link #setIsCorrect} delegate to
  * it. This preserves the pre-JSON behavior that the scoring pass ({@code ScoringStrategyShortAnswerUtil}) mutates {@code isCorrect} on a submitted text and the change persists —
- * because the wire object writes through to the stored selection entry. The {@code spot} (resolved object) and {@code submittedAnswer} back-reference are transient and never
+ * because this object writes through to the stored selection entry. The {@code spot} (resolved object) and {@code submittedAnswer} back-reference are never
  * stored in the entry; {@code submittedAnswer} lets {@link #isSubmittedTextCorrect} reach the owning question for its similarity settings.
  */
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
-public class ShortAnswerSubmittedText extends DomainObject {
+public class ShortAnswerSubmittedText {
 
-    @JsonIgnore
-    private final transient ShortAnswerTextSelection entry;
+    private final ShortAnswerTextSelection entry;
 
-    private transient ShortAnswerSpot spot;
+    private ShortAnswerSpot spot;
 
-    @JsonIgnore
-    private transient ShortAnswerSubmittedAnswer submittedAnswer;
+    private ShortAnswerSubmittedAnswer submittedAnswer;
 
     public ShortAnswerSubmittedText() {
         this.entry = new ShortAnswerTextSelection();
@@ -48,7 +41,6 @@ public class ShortAnswerSubmittedText extends DomainObject {
     /**
      * @return the backing selection entry (used by {@link ShortAnswerSubmittedAnswer} to store this submitted text)
      */
-    @JsonIgnore
     ShortAnswerTextSelection getEntry() {
         return entry;
     }
@@ -78,7 +70,6 @@ public class ShortAnswerSubmittedText extends DomainObject {
         entry.setSpotId(shortAnswerSpot != null ? shortAnswerSpot.getId() : null);
     }
 
-    @JsonIgnore
     public ShortAnswerSubmittedAnswer getSubmittedAnswer() {
         return submittedAnswer;
     }
@@ -105,7 +96,7 @@ public class ShortAnswerSubmittedText extends DomainObject {
         }
         ShortAnswerQuestion saQuestion = (ShortAnswerQuestion) submittedAnswer.getQuizQuestion();
         int similarityValue = Objects.requireNonNullElse(saQuestion.getSimilarityValue(), 85); // default value
-        if (Boolean.TRUE.equals(saQuestion.getMatchLetterCase())) {
+        if (saQuestion.getMatchLetterCase()) {
             // only trim whitespace left and right
             return FuzzySearch.ratio(submittedText.trim(), solution.trim()) >= similarityValue;
         }
@@ -115,7 +106,7 @@ public class ShortAnswerSubmittedText extends DomainObject {
 
     @Override
     public String toString() {
-        return "ShortAnswerSubmittedText{" + "id=" + getId() + ", text='" + getText() + "'" + ", isCorrect='" + isIsCorrect() + "'" + "}";
+        return "ShortAnswerSubmittedText{" + "text='" + getText() + "'" + ", isCorrect='" + isIsCorrect() + "'" + "}";
     }
 
 }

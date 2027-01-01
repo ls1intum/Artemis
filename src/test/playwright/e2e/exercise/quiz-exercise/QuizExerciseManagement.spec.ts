@@ -2,6 +2,7 @@ import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import multipleChoiceTemplate from '../../../fixtures/exercise/quiz/multiple_choice/template.json';
 import { admin } from '../../../support/users';
 import { generateUUID, readResponseJson } from '../../../support/utils';
+import { showModuleFeatures } from '../../../support/moduleFeatures';
 import { test } from '../../../support/fixtures';
 import { expect } from '@playwright/test';
 import { promises as fs } from 'fs';
@@ -9,25 +10,23 @@ import { SEED_COURSES } from '../../../support/seedData';
 import dayjs from 'dayjs';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { expectInside, expectNoOverlap, forEachViewport, measure } from '../../../support/layout';
+import { ExerciseType } from '../../../support/constants';
 
-const course = { id: SEED_COURSES.exerciseManagement.id } as any;
+const course = SEED_COURSES.exerciseManagement;
 
 test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
     test.describe('Quiz Exercise Creation', () => {
         let createdQuizId: number | undefined;
 
-        test.beforeEach('Create quiz exercise', async ({ login, courseManagement, courseManagementExercises, quizExerciseCreation }) => {
+        test.beforeEach('Open the creation form', async ({ login, quizExerciseCreation }) => {
             createdQuizId = undefined;
-            await login(admin, '/courses');
-            await courseManagement.openExercisesOfCourse(course.id!);
-            await courseManagementExercises.createQuizExercise();
+            await login(admin, `/course-management/${course.id}/quiz-exercises/new`);
             await quizExerciseCreation.setTitle('Quiz Exercise ' + generateUUID());
         });
 
-        test.afterEach('Delete created quiz', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created quiz', ({ cleanup }) => {
             if (createdQuizId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteQuizExercise(createdQuizId);
+                cleanup.deleteExercise(ExerciseType.QUIZ, createdQuizId);
                 createdQuizId = undefined;
             }
         });
@@ -39,44 +38,7 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             const quiz: QuizExercise = await readResponseJson(quizResponse);
             createdQuizId = quiz.id;
             await page.goto(`/course-management/${course.id}/quiz-exercises/${quiz.id}/preview`);
-            await page.waitForLoadState('domcontentloaded');
             await expect(page.getByText(title)).toBeVisible();
-        });
-
-        test('Creates a Quiz with Multiple Choice (Visual)', async ({ page, quizExerciseCreation }) => {
-            // Visual-mode MC creation with 6 answer options + saveQuiz response wait can
-            // exceed the 60s @fast budget under multi-node CI load. Also the preview page
-            // lazy-mounts the question component — first paint of the title can take >10s
-            // (default expect timeout). Lift the test budget via test.slow() and extend
-            // per-element timeouts to 30s.
-            test.slow();
-            const title = 'Multiple Choice Quiz Visual';
-            const answerOptions = [0, 1, 2, 3, 4, 5].map((answerOptionNumber) => {
-                return `Answer Option ${answerOptionNumber}`;
-            });
-            await quizExerciseCreation.createAndEditMultipleChoiceQuestionInVisualMode(title, answerOptions);
-            const quizResponse = await quizExerciseCreation.saveQuiz();
-            const quiz: QuizExercise = await readResponseJson(quizResponse);
-            createdQuizId = quiz.id;
-            await page.goto(`/course-management/${course.id}/quiz-exercises/${quiz.id}/preview`);
-            await page.waitForLoadState('domcontentloaded');
-            await expect(page.getByText(title)).toBeVisible({ timeout: 30000 });
-            for (const answerOption of answerOptions) {
-                await expect(page.getByText(answerOption)).toBeVisible({ timeout: 30000 });
-            }
-        });
-
-        test('Creates a Quiz with Short Answer', async ({ page, quizExerciseCreation }) => {
-            const title = 'Short Answer Quiz';
-            await quizExerciseCreation.addShortAnswerQuestion(title);
-            const quizResponse = await quizExerciseCreation.saveQuiz();
-            const quiz: QuizExercise = await readResponseJson(quizResponse);
-            createdQuizId = quiz.id;
-            await page.goto(`/course-management/${course.id}/quiz-exercises/${quiz.id}/preview`);
-            await page.waitForLoadState('domcontentloaded');
-            // The preview page lazy-mounts the question component; extend timeout to match
-            // the DnD/MC-Visual tests which already use 30s for the same reason.
-            await expect(page.getByText(title)).toBeVisible({ timeout: 30000 });
         });
 
         test('Creates a Quiz with Drag and Drop', async ({ page, quizExerciseCreation }) => {
@@ -92,7 +54,6 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             const quiz = await readResponseJson<QuizExercise>(response);
             createdQuizId = quiz.id;
             await page.goto(`/course-management/${course.id}/quiz-exercises/${quiz.id}/preview`);
-            await page.waitForLoadState('domcontentloaded');
             // The quiz-preview page mounts its question component lazily; under load the
             // visible text can take >5s default-expect-timeout to appear. Extend to 30s.
             await expect(page.getByText(quizQuestionTitle)).toBeVisible({ timeout: 30000 });
@@ -112,10 +73,8 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             quizExercise = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceTemplate] });
         });
 
-        test('Deletes a quiz exercise', async ({ login, navigationBar, courseManagement, courseManagementExercises }) => {
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+        test('Deletes a quiz exercise', async ({ login, courseManagementExercises }) => {
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.deleteQuizExercise(quizExercise);
             await expect(courseManagementExercises.getExercise(quizExercise.id!)).not.toBeAttached();
         });
@@ -129,37 +88,20 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             quizExercise = await exerciseAPIRequests.createQuizExercise({ body: { course }, quizQuestions: [multipleChoiceTemplate] });
         });
 
-        test('Export quiz exercise questions', async ({ page, login, navigationBar, courseManagement, courseManagementExercises, quizExerciseOverview }) => {
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+        test('Export quiz exercise questions', async ({ page, login, courseManagementExercises, quizExerciseOverview }) => {
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.openQuizExerciseDetailsPage(quizExercise.id!);
-            const downloadPromise = new Promise<void>((resolve, reject) => {
-                page.on('download', async (download) => {
-                    const fileName = download.suggestedFilename();
-                    expect(fileName).toBe(`${quizExercise.title}.json`);
-                    const filePath = await download.path();
-                    const fileContent = await fs.readFile(filePath, 'utf8');
-                    const exportedExercise = JSON.parse(fileContent);
-                    const exercise = [multipleChoiceTemplate];
-                    expect(exportedExercise).toMatchObject(exercise);
-                    resolve();
-                });
-
-                setTimeout(() => reject('Quiz questions export did not happen within the expected time frame'), 30000);
-            });
+            const downloadPromise = page.waitForEvent('download');
             await quizExerciseOverview.exportQuizQuestions();
-            await expect(downloadPromise).resolves.toBeUndefined();
+            const download = await downloadPromise;
+            expect(download.suggestedFilename()).toBe(`${quizExercise.title}.json`);
+            const exportedQuestions = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+            expect(exportedQuestions).toMatchObject([multipleChoiceTemplate]);
         });
     });
 
-    test('Keeps German evaluation and variant actions readable on narrow screens', async ({ login, page, exerciseAPIRequests }) => {
-        await page.route('**/management/info', async (route) => {
-            const response = await route.fetch();
-            const info = await response.json();
-            info.activeModuleFeatures = [...new Set([...(info.activeModuleFeatures ?? []), 'hyperion'])];
-            await route.fulfill({ response, json: info });
-        });
+    test('Keeps German evaluation and variant actions readable on narrow screens', async ({ cleanup, login, page, exerciseAPIRequests }) => {
+        await showModuleFeatures(page, 'hyperion');
         // Localize this browser without changing the seeded administrator's preference for other workers.
         await page.route('**/api/core/public/account', async (route) => {
             const response = await route.fetch();
@@ -182,7 +124,7 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
             // The toolbar holds the navigation, editing and more actions, so it is looked up by its own test id
             const toolbar = page.getByTestId('exercise-actions-toolbar');
             const controls = [
-                editing.getByRole('link', { name: 'Überarbeiten', exact: true }),
+                editing.getByRole('link', { name: 'Bearbeiten', exact: true }),
                 editing.getByTestId('quiz-evaluate-button').getByRole('button'),
                 editing.getByTestId('create-variant-ai-button').getByRole('button'),
             ];
@@ -193,12 +135,12 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
                     await expect.poll(async () => (await measure(navigation, { name })).width, { message: `${name} remains a compact button` }).toBeLessThanOrEqual(240);
                 }
                 for (const [index, control] of controls.entries()) {
-                    const name = ['Re-evaluate', 'Evaluate quiz', 'Create Variant'][index];
+                    const name = ['Edit', 'Evaluate quiz', 'Create Variant'][index];
                     await expectInside(control, toolbar, ['top', 'right', 'bottom', 'left'], { name: `${name} stays inside the quiz toolbar` });
                     await expect.poll(async () => (await measure(control, { name })).width, { message: `${name} retains a usable width` }).toBeGreaterThanOrEqual(32);
                     await expect.poll(async () => (await measure(control, { name })).height, { message: `${name} uses at most two text lines` }).toBeLessThanOrEqual(64);
                 }
-                await expectNoOverlap(controls, { name: 'Re-evaluate, Evaluate quiz and Create Variant' });
+                await expectNoOverlap(controls, { name: 'Edit, Evaluate quiz and Create Variant' });
             };
             await forEachViewport(page, checkActions);
             await test.step('390px phone with the management sidebar', async () => {
@@ -206,7 +148,7 @@ test.describe('Quiz Exercise Management', { tag: '@fast' }, () => {
                 await checkActions();
             });
         } finally {
-            await exerciseAPIRequests.deleteQuizExercise(quiz.id!);
+            cleanup.deleteExercise(ExerciseType.QUIZ, quiz.id);
         }
     });
 

@@ -12,12 +12,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -25,7 +20,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 
 @Entity
 @Table(name = "tutorial_groups_configuration")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class TutorialGroupsConfiguration extends DomainObject {
 
     /**
@@ -35,7 +29,6 @@ public class TutorialGroupsConfiguration extends DomainObject {
      */
     @OneToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "course_id", nullable = false, unique = true)
-    @JsonIgnore
     @Parent
     private Course course;
 
@@ -56,19 +49,16 @@ public class TutorialGroupsConfiguration extends DomainObject {
     /**
      * If true, tutorial groups channel will be created for each tutorial group. If false, they will not be created.
      */
-    @Column(name = "use_tutorial_group_channels")
-    @NonNull
-    private Boolean useTutorialGroupChannels;
+    @Column(name = "use_tutorial_group_channels", nullable = false)
+    private boolean useTutorialGroupChannels;
 
     /**
      * If true, the created tutorial group channels will be public. If false, they will be private.
      */
-    @Column(name = "use_public_tutorial_group_channels")
-    @NonNull
-    private Boolean usePublicTutorialGroupChannels;
+    @Column(name = "use_public_tutorial_group_channels", nullable = false)
+    private boolean usePublicTutorialGroupChannels;
 
     @OneToMany(mappedBy = "tutorialGroupsConfiguration", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE, orphanRemoval = true)
-    @JsonIgnoreProperties(value = "tutorialGroupsConfiguration", allowSetters = true)
     private Set<TutorialGroupFreePeriod> tutorialGroupFreePeriods = new HashSet<>();
 
     public Course getCourse() {
@@ -123,19 +113,19 @@ public class TutorialGroupsConfiguration extends DomainObject {
         this.tutorialGroupFreePeriods = tutorialGroupFreePeriods;
     }
 
-    public Boolean getUseTutorialGroupChannels() {
+    public boolean getUseTutorialGroupChannels() {
         return useTutorialGroupChannels;
     }
 
-    public void setUseTutorialGroupChannels(Boolean useTutorialGroupChannels) {
+    public void setUseTutorialGroupChannels(boolean useTutorialGroupChannels) {
         this.useTutorialGroupChannels = useTutorialGroupChannels;
     }
 
-    public Boolean getUsePublicTutorialGroupChannels() {
+    public boolean getUsePublicTutorialGroupChannels() {
         return usePublicTutorialGroupChannels;
     }
 
-    public void setUsePublicTutorialGroupChannels(Boolean tutorialGroupChannelsPublic) {
+    public void setUsePublicTutorialGroupChannels(boolean tutorialGroupChannelsPublic) {
         this.usePublicTutorialGroupChannels = tutorialGroupChannelsPublic;
     }
 }

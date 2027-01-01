@@ -39,8 +39,8 @@ import tools.jackson.core.JacksonException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
-import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.LtiAccountNotAcceptedException;
@@ -330,7 +330,7 @@ public class Lti13Service {
             return;
         }
 
-        // the result (and its synthesized feedback) is identical for all launches - load and synthesize it once
+        // the result and its feedback are identical for all launches - load them once
         Optional<Result> result = resultGradeRepository.findLatestGradeRelevantResultWithCompletionDate(participation.getId());
 
         if (result.isEmpty()) {
@@ -338,20 +338,18 @@ public class Lti13Service {
             return;
         }
 
-        if (participation.getExercise() instanceof ProgrammingExercise programmingExercise) {
-            // the automatic test-case and SCA feedback lives in typed tables - attach the synthesized
-            // legacy views so the LMS score comment keeps containing it (explicit exercise context, the
-            // loaded result graph is detached)
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), programmingExercise, false);
-        }
+        // The comment also contains the automatic feedback of a programming exercise. The exercise is passed explicitly, because the loaded result is detached.
+        List<FeedbackItemDTO> feedback = participation.getExercise() instanceof ProgrammingExercise programmingExercise
+                ? programmingFeedbackSynthesizerService.loadFeedbackItems(result.get(), programmingExercise, false)
+                : FeedbackItemDTO.ofStored(result.get());
 
         // The comment is shown to the learner, so it holds no feedback of tests that the learner cannot read in Artemis, decided by the rules of the views of a course
         // exercise: none of tests that are never shown, and none of tests that are shown after the due date while they are hidden. The comment of an exam exercise has no
         // feedback of tests that are shown after the due date. The feedback of assessors is sent with the score: the comment is sent only when a result is created or
         // assessed, so it would never reach the platform if it were held back until the assessment due date.
         boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isAfterDueDateFeedbackHidden(participation, result.get().getAssessmentType());
-        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !(hideAfterDueDateFeedback && feedback.isAfterDueDate()))
-                .map(Feedback::getDetailText).collect(Collectors.joining(". "));
+        String concatenatedFeedbacks = FeedbackItemDTO.filterForStudents(feedback, hideAfterDueDateFeedback, exercise).stream().map(FeedbackItemDTO::detailText)
+                .filter(Objects::nonNull).collect(Collectors.joining(". "));
         Double score = result.get().getScore();
 
         launches.forEach(launch -> {

@@ -58,10 +58,7 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
             """)
     List<TextExercise> findByCourseIdWithCategories(@Param("courseId") long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency", "categories" })
-    Optional<TextExercise> findWithEagerCompetenciesAndCategoriesById(long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency", "categories", "gradingCriteria", "exampleSubmissions" })
+    @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency", "categories", "gradingCriteria", "exampleParticipations.submissions" })
     Optional<TextExercise> findWithCompetenciesCategoriesAndGradingCriteriaById(long exerciseId);
 
     @NonNull
@@ -69,14 +66,11 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
         return getValueElseThrow(findWithCompetenciesCategoriesAndGradingCriteriaById(exerciseId), exerciseId);
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exerciseVariantGroup" })
-    Optional<TextExercise> findWithEagerCategoriesAndCompetenciesById(long exerciseId);
-
     @Query("""
             SELECT t
             FROM TextExercise t
-                LEFT JOIN FETCH t.exampleSubmissions e
-                LEFT JOIN FETCH e.submission s
+                LEFT JOIN FETCH t.exampleParticipations e
+                LEFT JOIN FETCH e.submissions s
                 LEFT JOIN FETCH s.results r
                 LEFT JOIN FETCH r.feedbacks
                 LEFT JOIN FETCH s.blocks
@@ -88,8 +82,8 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
     @Query("""
             SELECT textExercise
             FROM TextExercise textExercise
-                LEFT JOIN FETCH textExercise.exampleSubmissions exampleSubmissions
-                LEFT JOIN FETCH exampleSubmissions.submission submission
+                LEFT JOIN FETCH textExercise.exampleParticipations exampleParticipations
+                LEFT JOIN FETCH exampleParticipations.submissions submission
                 LEFT JOIN FETCH submission.results result
                 LEFT JOIN FETCH result.feedbacks
                 LEFT JOIN FETCH submission.blocks
@@ -150,11 +144,6 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
     }
 
     @NonNull
-    default TextExercise findWithEagerCompetenciesAndCategoriesByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithEagerCompetenciesAndCategoriesById(exerciseId), exerciseId);
-    }
-
-    @NonNull
     default TextExercise findByIdWithExampleSubmissionsAndResultsElseThrow(long exerciseId) {
         return getValueElseThrow(findWithExampleSubmissionsAndResultsById(exerciseId), exerciseId);
     }
@@ -168,7 +157,4 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
     default TextExercise findByIdWithStudentParticipationsAndSubmissionsElseThrow(long exerciseId) {
         return getValueElseThrow(findWithStudentParticipationsAndSubmissionsById(exerciseId), exerciseId);
     }
-
-    @EntityGraph(type = LOAD, attributePaths = { "categories" })
-    List<TextExercise> findAllWithCategoriesByCourseId(Long courseId);
 }

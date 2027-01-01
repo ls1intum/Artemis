@@ -31,7 +31,7 @@ import { LoginService } from 'app/core/login/login.service';
 import { ActivatedRoute, Event, NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { IS_AT_LEAST_ADMIN, IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { TranslateService } from '@ngx-translate/core';
@@ -45,7 +45,7 @@ import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faSignOutAlt } from '@fortawesome/free-solid-svg-icons/faSignOutAlt';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faUserShield } from '@fortawesome/free-solid-svg-icons/faUserShield';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { onError } from 'app/foundation/util/global.utils';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Title } from '@angular/platform-browser';
@@ -351,12 +351,11 @@ export class NavbarComponent implements OnInit, OnDestroy {
         prerequisite_management: 'artemisApp.prerequisite.manage.title',
         learning_path_management: 'artemisApp.learningPath.manageLearningPaths.title',
         assessment_locks: 'artemisApp.assessment.locks.home.title',
-        apollon_diagrams: 'artemisApp.apollonDiagram.home.title',
         communication: 'artemisApp.communication.label',
         scores: 'entity.action.scores',
         assessment: 'artemisApp.assessment.assessment',
         export: 'artemisApp.quizExercise.export.export',
-        re_evaluate: 'entity.action.re-evaluate',
+        re_evaluate: 'entity.action.edit',
         solution: 'artemisApp.quizExercise.solution',
         preview: 'artemisApp.quizExercise.preview',
         quiz_statistic: 'artemisApp.quizExercise.statistics',
@@ -392,7 +391,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
         grading_system: 'artemisApp.gradingSystem.title',
         grading_key: 'artemisApp.gradingSystem.title',
         exercise_statistics: 'exercise-statistics.title',
-        tutor_effort_statistics: 'artemisApp.textExercise.tutorEffortStatistics.title',
         user_settings: 'artemisApp.userSettings.title',
         detailed: 'artemisApp.gradingSystem.detailedTab.title',
         interval: 'artemisApp.gradingSystem.intervalTab.title',
@@ -408,6 +406,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         imprint: 'global.menu.admin.sidebar.imprint',
         edit_build_plan: 'artemisApp.programmingExercise.buildPlanEditor',
         version_history: 'artemisApp.exercise.versionHistory.title',
+        security_policies: 'artemisApp.sandbox.page.title',
         comprehension_check: 'artemisApp.metis.dashboard.title',
         review: 'artemisApp.metis.review.title',
         suspicious_behavior: 'artemisApp.examManagement.suspiciousBehavior.title',
@@ -526,9 +525,6 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'assessment-dashboard':
                 this.addResolvedTitleAsCrumb(EntityType.EXERCISE, [Number(segment)], currentPath, segment);
                 break;
-            case 'apollon-diagrams':
-                this.addResolvedTitleAsCrumb(EntityType.DIAGRAM, [Number(segment)], currentPath, segment);
-                break;
             case 'lectures':
                 this.addResolvedTitleAsCrumb(EntityType.LECTURE, [Number(segment)], currentPath, segment);
                 break;
@@ -602,16 +598,20 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'repository':
             case 'ide':
             case 'text-units':
-            case 'exercise-units':
             case 'attachment-video-units':
             case 'video-units':
-            case 'grading':
             case 'mc-question-statistic':
             case 'dnd-question-statistic':
             case 'sa-question-statistic':
             case 'practice-exam':
             case 'participate':
             case 'overview':
+                break;
+            case 'grading':
+                // The grading key of a course or an exam is a page of its own; the grading of a programming exercise is named by its tab.
+                if (['course-management', 'exams'].includes(this.lastRouteUrlSegment ?? '')) {
+                    this.addTranslationAsCrumb(currentPath, 'grading_key');
+                }
                 break;
             case 'example-submissions':
                 // Hide example submission dashboard for non editor users
@@ -730,13 +730,13 @@ export class NavbarComponent implements OnInit, OnDestroy {
                 : this.exerciseService.findForStaff(exerciseId)
             : this.exerciseService.find(exerciseId);
         exerciseSource.subscribe({
-            next: (response: HttpResponse<Exercise>) => {
+            next: (exercise) => {
                 // If the response doesn't contain the needed data, remove the breadcrumb as we can not successfully link to it
-                if (!response?.body?.title || !response?.body?.type) {
+                if (!exercise.title || !exercise.type) {
                     this.removeBreadcrumb(crumb);
                 } else {
                     // If all data is there, overwrite the breadcrumb with the correct link
-                    this.setBreadcrumb(currentPath.replace('/exercises/', `/${response.body.type}-exercises/`), response.body.title, false, this.breadcrumbs().indexOf(crumb));
+                    this.setBreadcrumb(currentPath.replace('/exercises/', `/${exercise.type}-exercises/`), exercise.title, false, this.breadcrumbs().indexOf(crumb));
                 }
             },
             // Same as if data isn't available

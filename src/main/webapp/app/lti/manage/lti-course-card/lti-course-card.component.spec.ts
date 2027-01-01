@@ -66,7 +66,6 @@ describe('LtiCourseCardComponent', () => {
             id: 123,
             shortName: 'test-course',
             title: 'Test Course',
-            numberOfStudents: 25,
             startDate: dayjs('2023-01-01'),
             endDate: dayjs('2023-12-31'),
             description: 'Test description',
@@ -79,27 +78,11 @@ describe('LtiCourseCardComponent', () => {
         expect(compiled.querySelector('[data-testid="lti-course-card-body"]').textContent).toContain('ID: 123');
     });
 
-    it('should display number of students', () => {
-        const testCourse = {
-            id: 1,
-            shortName: 'test',
-            title: 'Test',
-            numberOfStudents: 42,
-        };
-
-        fixture.componentRef.setInput('course', testCourse);
-        fixture.detectChanges();
-
-        const compiled = fixture.nativeElement;
-        expect(compiled.querySelector('[data-testid="lti-course-card-body"]').textContent).toContain('42');
-    });
-
     it('should only use translation keys that exist in the English and German course translations', () => {
         const testCourse = {
             id: 1,
             shortName: 'test',
             title: 'Test',
-            numberOfStudents: 42,
             startDate: dayjs('2023-01-01'),
             endDate: dayjs('2023-12-31'),
         };
@@ -108,7 +91,7 @@ describe('LtiCourseCardComponent', () => {
         fixture.detectChanges();
 
         const keys = Array.from(fixture.nativeElement.querySelectorAll('[jhiTranslate]'), (element) => (element as HTMLElement).getAttribute('jhiTranslate') as string);
-        expect(keys).toContain('artemisApp.course.delete.summary.numberOfStudents');
+        expect(keys).toContain('artemisApp.course.startDate');
 
         const resolve = (translations: object, key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], translations);
         for (const key of keys) {

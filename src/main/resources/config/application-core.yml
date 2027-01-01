@@ -8,7 +8,7 @@ artemis:
     deimos:
         enabled: false
     sandbox:
-        enabled: true
+        enabled: false
     hyperion:
         enabled: false
     iris:

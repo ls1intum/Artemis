@@ -40,7 +40,6 @@ import { ResultApi } from 'app/openapi/api/result-api';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/template-programming-exercise-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
-import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services/code-editor-file-sync.service';
@@ -53,7 +52,6 @@ import { MockCodeEditorRepositoryService } from 'test/helpers/mocks/service/mock
 import { MockCodeEditorBuildLogService } from 'test/helpers/mocks/service/mock-code-editor-build-log.service';
 import { MockCodeEditorRepositoryFileService } from 'test/helpers/mocks/service/mock-code-editor-repository-file.service';
 import { MockParticipationWebsocketService } from 'test/helpers/mocks/service/mock-participation-websocket.service';
-import { MockParticipationService } from 'test/helpers/mocks/service/mock-participation.service';
 import { MockProgrammingExerciseService } from 'test/helpers/mocks/service/mock-programming-exercise.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
@@ -152,7 +150,6 @@ describe('CodeEditorInstructorIntegration', () => {
                 { provide: CodeEditorBuildLogService, useClass: MockCodeEditorBuildLogService },
                 { provide: ParticipationWebsocketService, useClass: MockParticipationWebsocketService },
                 { provide: ResultService, useClass: MockResultService },
-                { provide: ParticipationService, useClass: MockParticipationService },
                 {
                     provide: ProgrammingExerciseParticipationService,
                     useClass: MockProgrammingExerciseParticipationService,
@@ -519,65 +516,65 @@ describe('CodeEditorInstructorIntegration', () => {
             comp.exercise.set(exercise);
         });
 
-        it('should navigate to template participation repository from auxiliary repository', () => {
+        it('should navigate to template participation repository from auxiliary repository', async () => {
             comp.selectedRepository = RepositoryType.AUXILIARY;
-            comp.selectTemplateParticipation();
+            await comp.selectTemplateParticipation();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.TEMPLATE, exercise.templateParticipation!.id], expect.any(Object));
         });
 
-        it('should navigate to template participation repository from test repository', () => {
+        it('should navigate to template participation repository from test repository', async () => {
             comp.selectedRepository = RepositoryType.TESTS;
-            comp.selectTemplateParticipation();
+            await comp.selectTemplateParticipation();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.TEMPLATE, exercise.templateParticipation!.id], expect.any(Object));
         });
 
-        it('should navigate to solution participation repository from auxiliary repository', () => {
+        it('should navigate to solution participation repository from auxiliary repository', async () => {
             comp.selectedRepository = RepositoryType.AUXILIARY;
-            comp.selectSolutionParticipation();
+            await comp.selectSolutionParticipation();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.SOLUTION, exercise.solutionParticipation!.id], expect.any(Object));
         });
 
-        it('should navigate to solution participation repository from test repository', () => {
+        it('should navigate to solution participation repository from test repository', async () => {
             comp.selectedRepository = RepositoryType.TESTS;
-            comp.selectSolutionParticipation();
+            await comp.selectSolutionParticipation();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.SOLUTION, exercise.solutionParticipation!.id], expect.any(Object));
         });
 
-        it('should navigate to assignment participation repository from auxiliary repository', () => {
+        it('should navigate to assignment participation repository from auxiliary repository', async () => {
             comp.selectedRepository = RepositoryType.AUXILIARY;
-            comp.selectAssignmentParticipation();
+            await comp.selectAssignmentParticipation();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.USER, exercise.studentParticipations![0].id], expect.any(Object));
         });
 
-        it('should navigate to assignment participation repository from test repository', () => {
+        it('should navigate to assignment participation repository from test repository', async () => {
             comp.selectedRepository = RepositoryType.TESTS;
-            comp.selectAssignmentParticipation();
+            await comp.selectAssignmentParticipation();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.USER, exercise.studentParticipations![0].id], expect.any(Object));
         });
 
-        it('should navigate to test repository from auxiliary repository', () => {
+        it('should navigate to test repository from auxiliary repository', async () => {
             comp.selectedRepository = RepositoryType.AUXILIARY;
-            comp.selectTestRepository();
+            await comp.selectTestRepository();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.TESTS, 'test'], expect.any(Object));
         });
 
-        it('should navigate to test repository from test repository', () => {
+        it('should navigate to test repository from test repository', async () => {
             comp.selectedRepository = RepositoryType.TESTS;
-            comp.selectTestRepository();
+            await comp.selectTestRepository();
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.TESTS, 'test'], expect.any(Object));
         });
 
-        it('should navigate to auxiliary repository with provided repositoryId', () => {
+        it('should navigate to auxiliary repository with provided repositoryId', async () => {
             const repositoryId = 4;
             comp.selectedRepository = RepositoryType.AUXILIARY;
-            comp.selectAuxiliaryRepository(repositoryId);
+            await comp.selectAuxiliaryRepository(repositoryId);
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.AUXILIARY, repositoryId], expect.any(Object));
         });
 
-        it('should navigate to auxiliary repository from test repository', () => {
+        it('should navigate to auxiliary repository from test repository', async () => {
             const repositoryId = 4;
             comp.selectedRepository = RepositoryType.TESTS;
-            comp.selectAuxiliaryRepository(repositoryId);
+            await comp.selectAuxiliaryRepository(repositoryId);
             expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.AUXILIARY, repositoryId], expect.any(Object));
         });
     });

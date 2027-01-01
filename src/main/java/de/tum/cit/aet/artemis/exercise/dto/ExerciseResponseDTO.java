@@ -12,28 +12,27 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
-import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService.ExamAssessmentDates;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
-import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The exercise as the management, assessment and example solution pages read it.
@@ -71,8 +70,6 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * @param allowComplaintsForAutomaticAssessments     whether complaints about automatic assessments are allowed
  * @param presentationScoreEnabled                   whether the presentation score is enabled
  * @param secondCorrectionEnabled                    whether the second correction round is enabled
- * @param studentAssignedTeamIdComputed              whether the requesting student's team id was computed; a transient flag the entity always serialized
- * @param gradingInstructionFeedbackUsed             whether grading instruction feedback was used; a transient flag the entity always serialized
  * @param categories                                 the serialized exercise categories the client parses into chips
  * @param teamAssignmentConfig                       the team size configuration, for team exercises
  * @param course                                     the course of a course exercise
@@ -101,8 +98,6 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * @param templateParticipation                      the template participation, on the assessment dashboard of a programming exercise
  * @param solutionParticipation                      the solution participation, on the assessment dashboard of a programming exercise
  * @param randomizeQuestionOrder                     whether the question order is randomized, for quiz exercises
- * @param allowedNumberOfAttempts                    the allowed number of attempts, for quiz exercises
- * @param remainingNumberOfAttempts                  the remaining number of attempts, for quiz exercises
  * @param quizMode                                   the quiz mode, for quiz exercises
  * @param duration                                   the quiz duration in seconds, for quiz exercises
  * @param quizStarted                                whether the quiz has started, for quiz exercises
@@ -114,12 +109,14 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * @param exampleSolutionExplanation                 the example solution explanation, for modeling exercises
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseType, @Nullable String title, @Nullable String shortName, @Nullable String problemStatement,
-        @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate,
-        @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable Double maxPoints, @Nullable Double bonusPoints,
-        @Nullable AssessmentType assessmentType, @Nullable DifficultyLevel difficulty, @Nullable ExerciseMode mode, boolean teamMode, boolean visibleToStudents,
-        @Nullable IncludedInOverallScore includedInOverallScore, boolean allowComplaintsForAutomaticAssessments, @Nullable Boolean presentationScoreEnabled,
-        boolean secondCorrectionEnabled, boolean studentAssignedTeamIdComputed, boolean gradingInstructionFeedbackUsed, @Nullable Set<String> categories,
+public record ExerciseResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "programming", "modeling", "quiz", "text", "file-upload" }) String type, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExerciseType exerciseType,
+        @Nullable String title, @Nullable String shortName, @Nullable String problemStatement, @Nullable String gradingInstructions, @Nullable ZonedDateTime releaseDate,
+        @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime exampleSolutionPublicationDate,
+        @Nullable Double maxPoints, @Nullable Double bonusPoints, @Nullable AssessmentType assessmentType, @Nullable DifficultyLevel difficulty, @Nullable ExerciseMode mode,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean teamMode, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean visibleToStudents,
+        @Nullable IncludedInOverallScore includedInOverallScore, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean allowComplaintsForAutomaticAssessments,
+        @Nullable Boolean presentationScoreEnabled, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean secondCorrectionEnabled, @Nullable Set<String> categories,
         @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable ExerciseCourseDTO course, @Nullable ExerciseGroupContextDTO exerciseGroup,
         @Nullable ExerciseVariantGroupReferenceDTO exerciseVariantGroup, @Nullable List<GradingCriterionDTO> gradingCriteria,
         @Nullable List<ExampleSubmissionDTO> exampleSubmissions, @Nullable List<ExerciseTutorParticipationDTO> tutorParticipations, @Nullable ZonedDateTime latestExamEndDate,
@@ -128,122 +125,86 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
         @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, @Nullable Boolean releaseTestsWithExampleSolution, @Nullable ProgrammingLanguage programmingLanguage,
         @Nullable ProjectType projectType, @Nullable String packageName, @Nullable String projectKey, @Nullable String testRepositoryUri, @Nullable Boolean testCasesChanged,
         @Nullable Visibility defaultTestCaseVisibility, @Nullable TemplateSolutionParticipationDTO templateParticipation,
-        @Nullable TemplateSolutionParticipationDTO solutionParticipation, @Nullable Boolean randomizeQuestionOrder, @Nullable Integer allowedNumberOfAttempts,
-        @Nullable Integer remainingNumberOfAttempts, @Nullable QuizMode quizMode, @Nullable Integer duration, @Nullable Boolean quizStarted, @Nullable Boolean quizEnded,
-        @Nullable String exampleSolution, @Nullable String filePattern, @Nullable DiagramType diagramType, @Nullable String exampleSolutionModel,
-        @Nullable String exampleSolutionExplanation) {
+        @Nullable TemplateSolutionParticipationDTO solutionParticipation, @Nullable Boolean randomizeQuestionOrder, @Nullable QuizMode quizMode, @Nullable Integer duration,
+        @Nullable Boolean quizStarted, @Nullable Boolean quizEnded, @Nullable String exampleSolution, @Nullable String filePattern, @Nullable DiagramType diagramType,
+        @Nullable String exampleSolutionModel, @Nullable String exampleSolutionExplanation){
 
     /**
-     * Maps an already authorized and filtered exercise, mapping each association only when it was loaded.
+     * Maps an already authorized and filtered exercise, mapping each association only when it was loaded. The response reports neither the team assignment configuration nor the
+     * Athena settings of the course.
      *
      * @param exercise the exercise to map
-     * @return the exercise as the management, assessment and example solution pages read it
+     * @return the exercise as the example solution and participation pages read it
      */
     public static ExerciseResponseDTO of(@NonNull Exercise exercise) {
-        Boolean allowOnlineEditor = null;
-        Boolean allowOfflineIde = null;
-        Boolean allowOnlineIde = null;
-        Boolean staticCodeAnalysisEnabled = null;
-        Integer maxStaticCodeAnalysisPenalty = null;
-        Boolean showTestNamesToStudents = null;
-        ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate = null;
-        Boolean releaseTestsWithExampleSolution = null;
-        ProgrammingLanguage programmingLanguage = null;
-        ProjectType projectType = null;
-        String packageName = null;
-        String projectKey = null;
-        String testRepositoryUri = null;
-        Boolean testCasesChanged = null;
-        Visibility defaultTestCaseVisibility = null;
-        TemplateSolutionParticipationDTO templateParticipation = null;
-        TemplateSolutionParticipationDTO solutionParticipation = null;
-        Boolean randomizeQuestionOrder = null;
-        Integer allowedNumberOfAttempts = null;
-        Integer remainingNumberOfAttempts = null;
-        QuizMode quizMode = null;
-        Integer duration = null;
-        Boolean quizStarted = null;
-        Boolean quizEnded = null;
-        String exampleSolution = null;
-        String filePattern = null;
-        DiagramType diagramType = null;
-        String exampleSolutionModel = null;
-        String exampleSolutionExplanation = null;
-
-        switch (exercise) {
-            case ProgrammingExercise programmingExercise -> {
-                allowOnlineEditor = programmingExercise.isAllowOnlineEditor();
-                allowOfflineIde = programmingExercise.isAllowOfflineIde();
-                allowOnlineIde = programmingExercise.isAllowOnlineIde();
-                staticCodeAnalysisEnabled = programmingExercise.isStaticCodeAnalysisEnabled();
-                maxStaticCodeAnalysisPenalty = programmingExercise.getMaxStaticCodeAnalysisPenalty();
-                showTestNamesToStudents = programmingExercise.getShowTestNamesToStudents();
-                buildAndTestStudentSubmissionsAfterDueDate = programmingExercise.getBuildAndTestStudentSubmissionsAfterDueDate();
-                releaseTestsWithExampleSolution = programmingExercise.isReleaseTestsWithExampleSolution();
-                programmingLanguage = programmingExercise.getProgrammingLanguage();
-                projectType = programmingExercise.getProjectType();
-                packageName = programmingExercise.getPackageName();
-                projectKey = programmingExercise.getProjectKey();
-                // read off the already filtered exercise: filterSensitiveInformation cleared the uri for students
-                testRepositoryUri = programmingExercise.getTestRepositoryUri();
-                testCasesChanged = programmingExercise.getTestCasesChanged();
-                defaultTestCaseVisibility = programmingExercise.getDefaultTestCaseVisibility();
-                templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(programmingExercise.getTemplateParticipation());
-                solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(programmingExercise.getSolutionParticipation());
-            }
-            case QuizExercise quizExercise -> {
-                randomizeQuestionOrder = quizExercise.isRandomizeQuestionOrder();
-                allowedNumberOfAttempts = quizExercise.getAllowedNumberOfAttempts();
-                remainingNumberOfAttempts = quizExercise.getRemainingNumberOfAttempts();
-                quizMode = quizExercise.getQuizMode();
-                duration = quizExercise.getDuration();
-                quizStarted = quizExercise.isQuizStarted();
-                quizEnded = quizExercise.isQuizEnded();
-            }
-            case TextExercise textExercise -> exampleSolution = textExercise.getExampleSolution();
-            case ModelingExercise modelingExercise -> {
-                diagramType = modelingExercise.getDiagramType();
-                exampleSolutionModel = modelingExercise.getExampleSolutionModel();
-                exampleSolutionExplanation = modelingExercise.getExampleSolutionExplanation();
-            }
-            case FileUploadExercise fileUploadExercise -> {
-                exampleSolution = fileUploadExercise.getExampleSolution();
-                filePattern = fileUploadExercise.getFilePattern();
-            }
-            // the cases above have to stay in sync with the @JsonSubTypes list on Exercise; a sixth subtype fails here instead of silently losing its fields
-            default -> throw new IllegalArgumentException("Unsupported exercise type: " + exercise.getClass().getName());
-        }
-
-        return new ExerciseResponseDTO(exercise.getId(), exercise.getType(), exercise.getExerciseType(), exercise.getTitle(), exercise.getShortName(),
-                exercise.getProblemStatement(), exercise.getGradingInstructions(), exercise.getReleaseDate(), exercise.getStartDate(), exercise.getDueDate(),
-                exercise.getAssessmentDueDate(), exercise.getExampleSolutionPublicationDate(), exercise.getMaxPoints(), exercise.getBonusPoints(), exercise.getAssessmentType(),
-                exercise.getDifficulty(), exercise.getMode(), exercise.isTeamMode(), exercise.isVisibleToStudents(), exercise.getIncludedInOverallScore(),
-                exercise.getAllowComplaintsForAutomaticAssessments(), exercise.getPresentationScoreEnabled(), exercise.getSecondCorrectionEnabled(),
-                exercise.isStudentAssignedTeamIdComputed(), exercise.isGradingInstructionFeedbackUsed(), categories(exercise),
-                TeamAssignmentConfigDTO.of(initialized(exercise.getTeamAssignmentConfig())), ExerciseCourseDTO.of(courseOfCourseExercise(exercise)),
-                ExerciseGroupContextDTO.of(initialized(exercise.getExerciseGroup())), ExerciseVariantGroupReferenceDTO.ofNullable(exercise.getExerciseVariantGroup()),
-                gradingCriteria(exercise), exampleSubmissions(exercise), tutorParticipations(exercise), exercise.getLatestExamEndDate(), exercise.getAssessmentPossibleFrom(),
-                allowOnlineEditor, allowOfflineIde, allowOnlineIde, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty, showTestNamesToStudents,
-                buildAndTestStudentSubmissionsAfterDueDate, releaseTestsWithExampleSolution, programmingLanguage, projectType, packageName, projectKey, testRepositoryUri,
-                testCasesChanged, defaultTestCaseVisibility, templateParticipation, solutionParticipation, randomizeQuestionOrder, allowedNumberOfAttempts,
-                remainingNumberOfAttempts, quizMode, duration, quizStarted, quizEnded, exampleSolution, filePattern, diagramType, exampleSolutionModel, exampleSolutionExplanation);
+        return of(exercise, null, null, null);
     }
 
     /**
-     * The course of a course exercise. An exam exercise reports its course through the exercise group's exam instead,
-     * which is what the client resolves as well, so it stays absent here.
+     * Maps an exercise for the assessment dashboard, which shows Athena features depending on the settings of the course and tells tutors from when on they can assess an exam
+     * exercise.
+     *
+     * @param exercise             the exercise to map
+     * @param teamAssignmentConfig its team assignment configuration, null for an individual exercise or if the response does not report it
+     * @param athenaConfig         the Athena settings of the course the exercise belongs to, null if the response does not report them
+     * @param examAssessmentDates  the dates that decide when an exam exercise can be assessed, null for other exercises
+     * @return the exercise response
      */
-    private static @Nullable Course courseOfCourseExercise(Exercise exercise) {
-        return exercise.isExamExercise() ? null : exercise.getCourseViaExerciseGroupOrCourseMember();
+    public static ExerciseResponseDTO of(@NonNull Exercise exercise, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable CourseAthenaConfigDTO athenaConfig,
+            @Nullable ExamAssessmentDates examAssessmentDates) {
+        TemplateSolutionParticipationDTO templateParticipation = null;
+        TemplateSolutionParticipationDTO solutionParticipation = null;
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
+            templateParticipation = TemplateSolutionParticipationDTO.ofTemplate(programmingExercise.getLoadedTemplateParticipation());
+            solutionParticipation = TemplateSolutionParticipationDTO.ofSolution(programmingExercise.getLoadedSolutionParticipation());
+        }
+        return of(ExerciseDataDTO.of(exercise, athenaConfig), teamAssignmentConfig, gradingCriteria(exercise), exampleSubmissions(exercise), tutorParticipations(exercise),
+                examAssessmentDates, templateParticipation, solutionParticipation);
+    }
+
+    /**
+     * Maps an already authorized and filtered exercise that was read by a query.
+     *
+     * @param exercise             the exercise to map
+     * @param teamAssignmentConfig its team assignment configuration, null for an individual exercise or if the response does not report it
+     * @param gradingCriteria      its grading criteria, null if the response does not report them
+     * @return the exercise response
+     */
+    public static ExerciseResponseDTO of(ExerciseDataDTO exercise, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable List<GradingCriterionDTO> gradingCriteria) {
+        return of(exercise, teamAssignmentConfig, gradingCriteria, null, null, null, null, null);
+    }
+
+    private static ExerciseResponseDTO of(ExerciseDataDTO exercise, @Nullable TeamAssignmentConfigDTO teamAssignmentConfig, @Nullable List<GradingCriterionDTO> gradingCriteria,
+            @Nullable List<ExampleSubmissionDTO> exampleSubmissions, @Nullable List<ExerciseTutorParticipationDTO> tutorParticipations,
+            @Nullable ExamAssessmentDates examAssessmentDates, @Nullable TemplateSolutionParticipationDTO templateParticipation,
+            @Nullable TemplateSolutionParticipationDTO solutionParticipation) {
+        ExerciseFieldsDTO fields = exercise.fields();
+        ExerciseFieldsDTO.ProgrammingFieldsDTO programming = fields.programming();
+        ExerciseFieldsDTO.QuizFieldsDTO quiz = fields.quiz();
+        boolean visibleToStudents = exercise.isVisibleToStudents();
+        Visibility defaultTestCaseVisibility = programming == null ? null : exercise.isExamExercise() ? Visibility.AFTER_DUE_DATE : Visibility.ALWAYS;
+
+        return new ExerciseResponseDTO(fields.id(), fields.type().getValue(), fields.type(), fields.title(), fields.shortName(), fields.problemStatement(),
+                fields.gradingInstructions(), fields.releaseDate(), fields.startDate(), fields.dueDate(), fields.assessmentDueDate(), fields.exampleSolutionPublicationDate(),
+                fields.maxPoints(), fields.bonusPoints(), fields.assessmentType(), fields.difficulty(), fields.mode(), fields.isTeamMode(), visibleToStudents,
+                fields.includedInOverallScore(), fields.allowComplaintsForAutomaticAssessments(), fields.presentationScoreEnabled(), fields.secondCorrectionEnabled(),
+                exercise.categories(), teamAssignmentConfig, exercise.course(), exercise.exerciseGroup(), exercise.exerciseVariantGroup(), gradingCriteria, exampleSubmissions,
+                tutorParticipations, examAssessmentDates == null ? null : examAssessmentDates.latestExamEndDate(),
+                examAssessmentDates == null ? null : examAssessmentDates.assessmentPossibleFrom(), programming == null ? null : programming.allowOnlineEditor(),
+                programming == null ? null : programming.allowOfflineIde(), programming == null ? null : programming.allowOnlineIde(),
+                programming == null ? null : programming.staticCodeAnalysisEnabled(), programming == null ? null : programming.maxStaticCodeAnalysisPenalty(),
+                programming == null ? null : programming.showTestNamesToStudents(), programming == null ? null : programming.buildAndTestStudentSubmissionsAfterDueDate(),
+                programming == null ? null : programming.releaseTestsWithExampleSolution(), programming == null ? null : programming.programmingLanguage(),
+                programming == null ? null : programming.projectType(), programming == null ? null : programming.packageName(),
+                programming == null ? null : programming.projectKey(), programming == null ? null : programming.testRepositoryUri(),
+                programming == null ? null : programming.testCasesChanged(), defaultTestCaseVisibility, templateParticipation, solutionParticipation,
+                quiz == null ? null : quiz.randomizeQuestionOrder(), quiz == null ? null : quiz.quizMode(), quiz == null ? null : quiz.duration(),
+                quiz == null ? null : visibleToStudents, quiz == null ? null : QuizExercise.isQuizEnded(fields.dueDate()), fields.exampleSolution(), fields.filePattern(),
+                fields.diagramType(), fields.exampleSolutionModel(), fields.exampleSolutionExplanation());
     }
 
     private static <T> @Nullable T initialized(@Nullable T association) {
         return Hibernate.isInitialized(association) ? association : null;
-    }
-
-    private static @Nullable Set<String> categories(Exercise exercise) {
-        Set<String> categories = initialized(exercise.getCategories());
-        return categories == null ? null : Set.copyOf(categories);
     }
 
     private static @Nullable List<GradingCriterionDTO> gradingCriteria(Exercise exercise) {
@@ -255,7 +216,7 @@ public record ExerciseResponseDTO(long id, String type, ExerciseType exerciseTyp
     }
 
     private static @Nullable List<ExampleSubmissionDTO> exampleSubmissions(Exercise exercise) {
-        Set<ExampleSubmission> submissions = initialized(exercise.getExampleSubmissions());
+        Set<ExampleParticipation> submissions = initialized(exercise.getExampleParticipations());
         if (submissions == null) {
             return null;
         }

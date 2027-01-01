@@ -64,17 +64,17 @@ jobs:
           TEST_MODULE_TAGS=$(echo "-DincludeModules=${CHANGED_MODULES[*]}")
 
           echo "Executing tests for modules: $CHANGED_MODULES"
-          ./gradlew --console=plain test jacocoTestReport -x webapp -x jacocoTestCoverageVerification "$TEST_MODULE_TAGS" -Dzonky.test.database.type=MYSQL | tee tests.log
+          ./gradlew --console=plain test jacocoTestReport -x webapp -x jacocoTestCoverageVerification "$TEST_MODULE_TAGS" -Dartemis.test.database.type=MYSQL | tee tests.log
           exit 0
         fi
 
         echo "Executing all tests"
-        ./gradlew --console=plain test jacocoTestReport -x webapp -x jacocoTestCoverageVerification -Dzonky.test.database.type=MYSQL | tee tests.log
+        ./gradlew --console=plain test jacocoTestReport -x webapp -x jacocoTestCoverageVerification -Dartemis.test.database.type=MYSQL | tee tests.log
     - name: Java Tests (All)
       if: ${{ env.RUN_ALL_TESTS }}
       run: |
         set -o pipefail
-        ./gradlew --console=plain test jacocoTestReport -x webapp -x jacocoTestCoverageVerification -Dzonky.test.database.type=MYSQL | tee tests.log
+        ./gradlew --console=plain test jacocoTestReport -x webapp -x jacocoTestCoverageVerification -Dartemis.test.database.type=MYSQL | tee tests.log
     - name: JaCoCo Coverage Verification (advisory)
       id: jacoco-verification
       if: ${{ env.RUN_ALL_TESTS }}
@@ -112,7 +112,7 @@ jobs:
       run: grep "Test >.* FAILED\$" tests.log | grep -v "Starting logs for" || echo "No failed tests."
     - name: Test Report
       # Renders the JUnit report as a check-run AND annotates failing tests in the PR diff.
-      uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
+      uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13  # v3.3.3
       if: ${{ !cancelled() }}
       with:
         name: MySQL Tests

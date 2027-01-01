@@ -8,8 +8,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.athena.service.AthenaScheduleService;
 import de.tum.cit.aet.artemis.athena.service.AthenaSubmissionSelectionService;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 @Conditional(AthenaEnabled.class)
@@ -27,15 +29,15 @@ public class AthenaApi extends AbstractAthenaApi {
     }
 
     public void scheduleExerciseForAthenaIfRequired(Exercise exercise) {
-        athenaScheduleService.ifPresent(service -> service.scheduleExerciseForAthenaIfRequired(exercise));
+        athenaScheduleService.ifPresent(service -> service.scheduleExerciseForAthenaIfRequired(AthenaExerciseDTO.of(exercise)));
     }
 
     public void cancelScheduledAthena(Long exerciseId) {
         athenaScheduleService.ifPresent(service -> service.cancelScheduledAthena(exerciseId));
     }
 
-    public Optional<Long> getProposedSubmissionId(Exercise exercise, List<Long> submissionIds) {
-        return athenaSubmissionSelectionService.getProposedSubmissionId(exercise, submissionIds);
+    public Optional<Long> getProposedSubmissionId(Exercise exercise, CourseAthenaConfigDTO athenaConfig, List<Long> submissionIds) {
+        return athenaSubmissionSelectionService.getProposedSubmissionId(exercise, athenaConfig, submissionIds);
     }
 
 }

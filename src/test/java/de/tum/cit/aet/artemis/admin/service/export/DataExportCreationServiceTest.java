@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -118,6 +119,9 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
 
     @Autowired
     private StudentExamTestRepository studentExamRepository;
+
+    @Autowired
+    private ExamService examService;
 
     @Autowired
     private DataExportTestRepository dataExportRepository;
@@ -236,7 +240,7 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
 
         try (var reader = Files.newBufferedReader(extractedZipDirPath.resolve("science_events.csv")); var csvParser = CSVParser.parse(reader, format)) {
             var records = csvParser.getRecords();
-            assertThat(records.size()).isEqualTo(events.size());
+            assertThat(records).hasSize(events.size());
             for (var record : records) {
                 var scienceEvent = new ScienceEvent();
                 scienceEvent.setTimestamp(ZonedDateTime.parse(record.get("timestamp")));
@@ -978,5 +982,25 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
                 }
             }
         }
+    }
+
+    /** Two attempts loaded together share the quiz and its exercise group, and preparing the first one strips the exam from that group. The other tests export student1. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void examGradesOfRepeatedPracticeAttemptsWithTheSameQuiz() {
+        var quiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(2), ZonedDateTime.now().minusHours(1), true);
+        var exam = quiz.getExerciseGroup().getExam();
+        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        for (int i = 0; i < 2; i++) {
+            var attempt = examUtilService.addStudentExamForPracticeExam(exam, student);
+            attempt.setExercises(new ArrayList<>(List.of(quiz)));
+            attempt.setSubmitted(true);
+            studentExamRepository.saveWithStartAndHandIn(attempt);
+        }
+
+        var attempts = studentExamRepository.findAllWithExercisesByUserId(student.getId()).stream().filter(attempt -> attempt.getExam().getId().equals(exam.getId())).toList();
+
+        assertThat(attempts).hasSize(2)
+                .allSatisfy(attempt -> assertThat(examService.getStudentExamGradeForDataExport(attempt).studentResult().userId()).isEqualTo(student.getId()));
     }
 }

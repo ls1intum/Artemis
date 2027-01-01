@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupFreePeriodSessionCountDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDetailSessionDTO;
 
@@ -32,19 +31,24 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
             SELECT session
             FROM TutorialGroupSession session
             WHERE session.tutorialGroup.id = :tutorialGroupId
-                AND session.status = :status
-                AND session.start >= :now
-            ORDER BY session.start
-            """)
-    List<TutorialGroupSession> findNextSessionsOfStatus(@Param("tutorialGroupId") Long tutorialGroupId, @Param("now") ZonedDateTime now,
-            @Param("status") TutorialGroupSessionStatus status);
-
-    @Query("""
-            SELECT session
-            FROM TutorialGroupSession session
-            WHERE session.tutorialGroup.id = :tutorialGroupId
             """)
     Set<TutorialGroupSession> findAllByTutorialGroupId(@Param("tutorialGroupId") Long tutorialGroupId);
+
+    /**
+     * Reads the sessions of all tutorial groups in a course for the overview.
+     *
+     * @param courseId the ID of the course
+     * @return the sessions of the course with the free period that cancelled them, if any
+     */
+    @Query("""
+            SELECT session.tutorialGroup.id, session.id, session.start, session.end, session.status, session.statusExplanation, session.location, session.attendanceCount,
+                freePeriod.id, freePeriod.start, freePeriod.end, freePeriod.reason
+            FROM TutorialGroupSession session
+                LEFT JOIN session.tutorialGroupFreePeriod freePeriod
+            WHERE session.tutorialGroup.course.id = :courseId
+            ORDER BY session.id
+            """)
+    List<TutorialGroupOverviewSession> findAllForCourseOverview(@Param("courseId") long courseId);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO(

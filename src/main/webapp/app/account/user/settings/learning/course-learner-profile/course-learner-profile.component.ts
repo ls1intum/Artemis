@@ -2,15 +2,22 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, WritableSignal, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
-import { LearnerProfileApiService } from 'app/account/user/settings/learning/learner-profile-api.service';
-import { CourseLearnerProfileDTO } from 'app/account/user/settings/learning/dto/course-learner-profile-dto.model';
+import { CourseLearnerProfileApi } from 'app/openapi/api/course-learner-profile-api';
+import { CourseLearnerProfile } from 'app/openapi/model/course-learner-profile';
+import { firstValueFrom } from 'rxjs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { COURSE_LEARNER_PROFILE_OPTIONS } from 'app/account/user/settings/learning/entities/course-learner-profile-options.model';
-import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
+
+/** Range of the profile values on a Likert scale. Must be the same as in the server in CourseLearnerProfile.java */
+const MIN_PROFILE_VALUE = 1;
+const MAX_PROFILE_VALUE = 5;
+
+const isInProfileRange = (value: number): boolean => value >= MIN_PROFILE_VALUE && value <= MAX_PROFILE_VALUE;
 
 /**
  * Component for managing course-specific learner profiles.
@@ -20,22 +27,21 @@ import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 @Component({
     selector: 'jhi-course-learner-profile',
     templateUrl: './course-learner-profile.component.html',
-    styleUrls: ['../learner-profile.component.css'],
     imports: [TranslateDirective, FormsModule, TumAetUiPanelComponent, TumAetUiSelectComponent, ArtemisTranslatePipe],
 })
 export class CourseLearnerProfileComponent implements OnInit {
     private readonly alertService = inject(AlertService);
-    private readonly learnerProfileAPIService = inject(LearnerProfileApiService);
+    private readonly courseLearnerProfileApi = inject(CourseLearnerProfileApi);
     protected readonly translateService = inject(TranslateService);
 
     /** Signal containing the list of course learner profiles for the current user */
-    public readonly courseLearnerProfiles = signal<CourseLearnerProfileDTO[]>([]);
+    public readonly courseLearnerProfiles = signal<CourseLearnerProfile[]>([]);
 
     /** Currently selected course, or undefined while none is selected */
     readonly activeCourseId = signal<number | undefined>(undefined);
 
     /** Selectable courses, derived from the profiles loaded for the current user. */
-    protected readonly courseOptions = computed(() => this.courseLearnerProfiles().map((profile) => ({ label: profile.courseTitle, value: profile.courseId })));
+    protected readonly courseOptions = computed(() => this.courseLearnerProfiles().map((profile) => ({ label: profile.courseTitle ?? '', value: profile.courseId })));
 
     /** Flag indicating whether the profile editing is disabled */
     readonly disabled = signal<boolean>(true);
@@ -57,7 +63,7 @@ export class CourseLearnerProfileComponent implements OnInit {
     }));
 
     /** Default value for profile settings */
-    private readonly defaultProfileValue = CourseLearnerProfileDTO.MIN_VALUE;
+    private readonly defaultProfileValue = MIN_PROFILE_VALUE;
 
     /** Signals for course learner profile settings */
     aimForGradeOrBonus = signal<number>(this.defaultProfileValue);
@@ -119,7 +125,7 @@ export class CourseLearnerProfileComponent implements OnInit {
      * Updates the profile values in the component's signals.
      * @param courseLearnerProfile - The course learner profile containing the values to update
      */
-    private updateProfileValues(courseLearnerProfile: CourseLearnerProfileDTO): void {
+    private updateProfileValues(courseLearnerProfile: CourseLearnerProfile): void {
         this.aimForGradeOrBonus.set(courseLearnerProfile.aimForGradeOrBonus);
         this.timeInvestment.set(courseLearnerProfile.timeInvestment);
         this.repetitionIntensity.set(courseLearnerProfile.repetitionIntensity);
@@ -130,18 +136,21 @@ export class CourseLearnerProfileComponent implements OnInit {
      * @param courseId - The ID of the course to get the profile for
      * @returns The course learner profile or undefined if not found
      */
-    private getCourseLearnerProfile(courseId: number): CourseLearnerProfileDTO | undefined {
+    private getCourseLearnerProfile(courseId: number): CourseLearnerProfile | undefined {
         return this.courseLearnerProfiles().find((profile) => profile.courseId === courseId);
     }
 
     /**
-     * Loads all course learner profiles for the current user.
+     * Loads all course learner profiles for the current user. The server creates the missing ones, because an update needs their ids.
      * Handles any errors that occur during the loading process.
      */
     private async loadProfiles(): Promise<void> {
         try {
-            const profiles = await this.learnerProfileAPIService.getCourseLearnerProfilesForCurrentUser();
+            const profiles = await firstValueFrom(this.courseLearnerProfileApi.createMissingCourseLearnerProfiles());
             this.courseLearnerProfiles.set(profiles);
+            if (profiles.length > 0) {
+                this.courseChanged(profiles[0].courseId);
+            }
         } catch (error) {
             this.handleError(error);
         }
@@ -158,18 +167,13 @@ export class CourseLearnerProfileComponent implements OnInit {
         const courseLearnerProfile = this.getCourseLearnerProfile(activeCourseId);
         if (!courseLearnerProfile) return;
 
-        // Create a new CourseLearnerProfileDTO object with the updated values
-        const updatedProfile = new CourseLearnerProfileDTO();
-        hydrate(
-            updatedProfile,
-            cloneWith(courseLearnerProfile, {
-                aimForGradeOrBonus: this.aimForGradeOrBonus(),
-                timeInvestment: this.timeInvestment(),
-                repetitionIntensity: this.repetitionIntensity(),
-            }),
-        );
+        const updatedProfile = cloneWith(courseLearnerProfile, {
+            aimForGradeOrBonus: this.aimForGradeOrBonus(),
+            timeInvestment: this.timeInvestment(),
+            repetitionIntensity: this.repetitionIntensity(),
+        });
 
-        if (!updatedProfile.isValid()) {
+        if (![updatedProfile.aimForGradeOrBonus, updatedProfile.timeInvestment, updatedProfile.repetitionIntensity].every(isInProfileRange)) {
             this.alertService.addAlert({
                 type: AlertType.DANGER,
                 message: 'artemisApp.learnerProfile.courseLearnerProfile.invalidRange',
@@ -179,7 +183,7 @@ export class CourseLearnerProfileComponent implements OnInit {
 
         // Save the updated profile
         try {
-            const savedProfile = await this.learnerProfileAPIService.putUpdatedCourseLearnerProfile(updatedProfile);
+            const savedProfile = await firstValueFrom(this.courseLearnerProfileApi.updateCourseLearnerProfile(updatedProfile.id, updatedProfile));
 
             // Update the profiles array using signal's update method
             this.courseLearnerProfiles.update((profiles) => profiles.map((profile) => (profile.id === savedProfile.id ? savedProfile : profile)));

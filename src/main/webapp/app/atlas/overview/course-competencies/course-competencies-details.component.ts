@@ -6,10 +6,10 @@ import dayjs from 'dayjs/esm';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-    Competency,
     CompetencyLectureUnitLink,
     CompetencyProgress,
     ConfidenceReason,
+    CourseCompetency,
     MEDIUM_COMPETENCY_LINK_WEIGHT,
     getConfidence,
     getIcon,
@@ -41,7 +41,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { FireworksComponent } from 'app/atlas/overview/fireworks/fireworks.component';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 
@@ -81,7 +81,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     course?: Course;
     readonly courseId = signal<number | undefined>(undefined);
     readonly isLoading = signal(false);
-    readonly competency = signal<Competency | undefined>(undefined);
+    readonly competency = signal<CourseCompetency | undefined>(undefined);
     readonly competencyProgress = signal<CompetencyProgress | undefined>(undefined);
     readonly showFireworks = signal(false);
     paramsSubscription?: Subscription;
@@ -106,7 +106,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
                     this.loadData();
                 }
 
-                this.scienceService.logEvent(ScienceEventType.COMPETENCY__OPEN, this.competencyId, this.courseId());
+                this.scienceService.logEvent(ScienceEventType.CompetencyOpen, this.competencyId, this.courseId());
             });
         }
     }
@@ -119,8 +119,8 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
         this.isLoading.set(true);
 
         this.courseCompetencyService.findById(this.competencyId!, this.courseId()!).subscribe({
-            next: (competencyResp) => {
-                this.competency.set(competencyResp.body!);
+            next: (competency) => {
+                this.competency.set(competency);
                 this.competencyProgress.set(this.getUserProgress());
 
                 this.handleExerciseLinks();
@@ -190,21 +190,26 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
         }
 
         // Route through the shared helper so the completion request and the (zoneless) reactivity handling stay consistent.
-        this.lectureUnitService.completeLectureUnit(event.lectureUnit.lecture, event, () => {
-            // Publish a fresh lecture-unit reference so the unit card's signal input updates.
-            this.publishLectureUnitCompletion(event.lectureUnit.id!, event.completed);
-
-            this.courseCompetencyService.getProgress(this.competencyId!, this.courseId()!, true).subscribe({
-                next: (resp) => {
-                    this.competencyProgress.set(resp.body!);
-                    // Publish a new competency reference (a same-reference update would not notify zoneless change detection).
+        this.lectureUnitService.completeLectureUnit(
+            event.lectureUnit.lecture,
+            event,
+            (progress) => {
+                this.publishLectureUnitCompletion(event.lectureUnit.id!, event.completed);
+                if (progress) {
+                    const updated: CompetencyProgress = {
+                        progress: progress.progress,
+                        confidence: progress.confidence,
+                        confidenceReason: progress.confidenceReason && ConfidenceReason[progress.confidenceReason],
+                    };
+                    this.competencyProgress.set(updated);
                     this.competency.update((competency) =>
-                        competency ? hydrate(Object.create(Object.getPrototypeOf(competency)), competency, { userProgress: [resp.body!] }) : competency,
+                        competency ? hydrate(Object.create(Object.getPrototypeOf(competency)), competency, { userProgress: [updated] }) : competency,
                     );
                     this.showFireworksIfMastered();
-                },
-            });
-        });
+                }
+            },
+            this.competencyId,
+        );
     }
 
     /**

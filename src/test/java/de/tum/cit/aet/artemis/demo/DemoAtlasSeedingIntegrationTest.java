@@ -33,9 +33,9 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.LearningPathTestRepository;
 import de.tum.cit.aet.artemis.communication.api.CommunicationDemoApi;
 import de.tum.cit.aet.artemis.course.api.CourseApi;
@@ -62,7 +62,7 @@ import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
 
@@ -72,7 +72,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupDemoApi;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds the whole demo course and must stay correct whatever ran before it, because the demo course persists in the
  * shared test database.
  */
-class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String JAVA = "Program in Java";
 
@@ -124,7 +124,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
     private CompetencyExerciseLinkRepository competencyExerciseLinkRepository;
 
     @Autowired
-    private CompetencyProgressRepository competencyProgressRepository;
+    private CompetencyProgressTestRepository competencyProgressRepository;
 
     @Autowired
     private LearningPathTestRepository learningPathRepository;
@@ -351,7 +351,7 @@ class DemoAtlasSeedingIntegrationTest extends AbstractSpringIntegrationIndepende
      * The learning objects that the competency with the given title is linked to, by their id, with the weight of their link.
      */
     private Links links(String title) {
-        CourseCompetency competency = courseCompetencyRepository.findByIdWithLectureUnitsAndExercisesElseThrow(competency(title).getId());
+        CourseCompetency competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(competency(title).getId());
         return new Links(competency.getExerciseLinks().stream().collect(Collectors.toMap(link -> link.getExercise().getId(), CompetencyExerciseLink::getWeight)),
                 competency.getLectureUnitLinks().stream().collect(Collectors.toMap(link -> link.getLectureUnit().getId(), CompetencyLectureUnitLink::getWeight)));
     }

@@ -35,11 +35,12 @@ import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
 import de.tum.cit.aet.artemis.programming.repository.BuildLogEntryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository.SubmissionOfResult;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -95,13 +96,13 @@ public class BuildLogEntryService {
      * @param result                persisted result of the failed build
      * @return the entries as they were stored, which is what a subsequent read returns
      */
-    public List<BuildLogEntry> saveBuildLogs(List<BuildLogEntry> buildLogs, ProgrammingSubmission programmingSubmission, Result result) {
+    public List<BuildLogLine> saveBuildLogs(List<BuildLogLine> buildLogs, ProgrammingSubmission programmingSubmission, Result result) {
         ZonedDateTime retentionTime = result.getCompletionDate() != null ? result.getCompletionDate() : programmingSubmission.getSubmissionDate();
         return saveBuildLogs(buildLogs, programmingSubmission, result, retentionTime).orElseGet(List::of);
     }
 
-    private Optional<List<BuildLogEntry>> saveBuildLogs(List<BuildLogEntry> buildLogs, ProgrammingSubmission programmingSubmission, Result result, ZonedDateTime retentionTime) {
-        List<BuildLogEntry> stored;
+    private Optional<List<BuildLogLine>> saveBuildLogs(List<BuildLogLine> buildLogs, ProgrammingSubmission programmingSubmission, Result result, ZonedDateTime retentionTime) {
+        List<BuildLogLine> stored;
         try {
             stored = failedBuildLogService.saveBuildLogs(exerciseIdOf(programmingSubmission), programmingSubmission.getId(), result.getId(), retentionTime, buildLogs);
         }
@@ -133,9 +134,9 @@ public class BuildLogEntryService {
      * @param buildRunDate          when the container's build ran, from which the logs' retention period counts
      * @return the entries as they were stored for this container
      */
-    public List<BuildLogEntry> appendContainerBuildLogs(List<BuildLogEntry> buildLogs, ProgrammingSubmission programmingSubmission, Result aggregatedResult, String containerName,
+    public List<BuildLogLine> appendContainerBuildLogs(List<BuildLogLine> buildLogs, ProgrammingSubmission programmingSubmission, Result aggregatedResult, String containerName,
             ZonedDateTime buildRunDate) {
-        List<BuildLogEntry> stored;
+        List<BuildLogLine> stored;
         try {
             // the build's own date, as for a single-container result: a rebuild of an old submission keeps its logs for the full period
             ZonedDateTime retentionTime = buildRunDate != null ? buildRunDate : ZonedDateTime.now(ZoneId.systemDefault());
@@ -204,14 +205,18 @@ public class BuildLogEntryService {
      * Retrieves the latest build logs for a given programming submission.
      *
      * @param programmingSubmission submission for which to retrieve the build logs
-     * @return the build log entries
+     * @return the build log lines
      */
-    public List<BuildLogEntry> getLatestBuildLogs(ProgrammingSubmission programmingSubmission) {
+    public List<BuildLogLine> getLatestBuildLogs(ProgrammingSubmission programmingSubmission) {
         // Builds that failed before this release still have their logs in build_log_entry and nothing moves them, so a submission without a file falls back to the table for
         // as long as its rows survive the retention period. Both branches are removed once the table has drained.
         long exerciseId = exerciseIdOf(programmingSubmission);
-        return failedBuildLogService.getLatestBuildLogs(exerciseId, programmingSubmission.getId()).orElseGet(() -> programmingSubmissionRepository
-                .findWithEagerBuildLogEntriesById(programmingSubmission.getId()).map(ProgrammingSubmission::getBuildLogEntries).map(List::copyOf).orElseGet(List::of));
+        return failedBuildLogService.getLatestBuildLogs(exerciseId, programmingSubmission.getId()).orElseGet(() -> readRows(programmingSubmission.getId()));
+    }
+
+    private List<BuildLogLine> readRows(long submissionId) {
+        return programmingSubmissionRepository.findWithEagerBuildLogEntriesById(submissionId).map(ProgrammingSubmission::getBuildLogEntries).orElseGet(Set::of).stream()
+                .map(row -> new BuildLogLine(row.getId(), row.getTime(), row.getLog(), null)).toList();
     }
 
     /**
@@ -219,11 +224,25 @@ public class BuildLogEntryService {
      *
      * @param programmingSubmission submission the result belongs to
      * @param resultId              result whose logs to retrieve
-     * @return the build log entries
+     * @return the build log lines
      */
-    public List<BuildLogEntry> getBuildLogs(ProgrammingSubmission programmingSubmission, long resultId) {
-        long exerciseId = exerciseIdOf(programmingSubmission);
-        Optional<List<BuildLogEntry>> storedForResult = failedBuildLogService.getBuildLogs(exerciseId, programmingSubmission.getId(), resultId);
+    public List<BuildLogLine> getBuildLogs(ProgrammingSubmission programmingSubmission, long resultId) {
+        return getBuildLogs(exerciseIdOf(programmingSubmission), programmingSubmission.getId(), programmingSubmission.isBuildFailed(), resultId);
+    }
+
+    /**
+     * Retrieves the failed build logs of one result.
+     *
+     * @param submission submission the result belongs to
+     * @param resultId   result whose logs to retrieve
+     * @return the build log lines
+     */
+    public List<BuildLogLine> getBuildLogs(SubmissionOfResult submission, long resultId) {
+        return getBuildLogs(submission.exerciseId(), submission.id(), submission.buildFailed(), resultId);
+    }
+
+    private List<BuildLogLine> getBuildLogs(long exerciseId, long submissionId, boolean buildFailed, long resultId) {
+        Optional<List<BuildLogLine>> storedForResult = failedBuildLogService.getBuildLogs(exerciseId, submissionId, resultId);
         if (storedForResult.isPresent()) {
             return storedForResult.get();
         }
@@ -231,26 +250,26 @@ public class BuildLogEntryService {
         // The rows that predate the file store are not attributed to a result, so they may only answer for the one build they can have come from: the submission's newest, and
         // only while it is still the failed one. Without that gate a submission that failed before this release and has since been rebuilt successfully would answer a request
         // for the successful result with the earlier failure's logs. Removed together with the table once it has drained.
-        if (!legacyRowsBelongToResult(programmingSubmission, resultId)) {
+        if (!legacyRowsBelongToResult(submissionId, buildFailed, resultId)) {
             return List.of();
         }
-        return programmingSubmissionRepository.findWithEagerBuildLogEntriesById(programmingSubmission.getId()).map(ProgrammingSubmission::getBuildLogEntries).map(List::copyOf)
-                .orElseGet(List::of);
+        return readRows(submissionId);
     }
 
     /**
      * Decides whether the legacy rows of a submission can be the logs of the requested result. They carry no result of their own, so they are only attributable while the
      * submission's newest result is the requested one and that build is still failed.
      *
-     * @param programmingSubmission submission the result belongs to
-     * @param resultId              result whose logs were requested
+     * @param submissionId submission the result belongs to
+     * @param buildFailed  whether the current build of the submission is failed
+     * @param resultId     result whose logs were requested
      * @return true if the rows can only have come from the requested result
      */
-    private boolean legacyRowsBelongToResult(ProgrammingSubmission programmingSubmission, long resultId) {
-        if (!programmingSubmission.isBuildFailed()) {
+    private boolean legacyRowsBelongToResult(long submissionId, boolean buildFailed, long resultId) {
+        if (!buildFailed) {
             return false;
         }
-        return programmingSubmissionRepository.findLatestResultIdBySubmissionId(programmingSubmission.getId()).filter(latestResultId -> latestResultId == resultId).isPresent();
+        return programmingSubmissionRepository.findLatestResultIdBySubmissionId(submissionId).filter(latestResultId -> latestResultId == resultId).isPresent();
     }
 
     /**
@@ -393,13 +412,13 @@ public class BuildLogEntryService {
      * @param shortenedLogString  current build log string
      * @return boolean indicating a build log should be added to the overall build logs
      */
-    public boolean checkIfBuildLogIsNotADuplicate(ProgrammingLanguage programmingLanguage, List<BuildLogEntry> buildLogs, String shortenedLogString) {
+    public boolean checkIfBuildLogIsNotADuplicate(ProgrammingLanguage programmingLanguage, List<BuildLogLine> buildLogs, String shortenedLogString) {
         // C outputs duplicate but necessary output, so we need to skip it
         boolean skipLanguage = ProgrammingLanguage.C.equals(programmingLanguage);
         if (!skipLanguage && !buildLogs.isEmpty()) {
             // E.g. Swift produces a lot of duplicate build logs when a build fails
-            var existingLog = buildLogs.stream().filter(log -> log.getLog().equals(shortenedLogString)).findFirst();
-            String lastLog = buildLogs.getLast().getLog();
+            var existingLog = buildLogs.stream().filter(line -> line.log().equals(shortenedLogString)).findFirst();
+            String lastLog = buildLogs.getLast().log();
             // If the log does not exist already or if the log is a single blank log add it to the build logs (avoid more than one empty log in a row)
             boolean isSingleBlankLog = shortenedLogString.isBlank() && !lastLog.isBlank();
             return existingLog.isEmpty() || isSingleBlankLog;
@@ -410,15 +429,15 @@ public class BuildLogEntryService {
     /**
      * Filters out unnecessary build logs that a student should not see.
      *
-     * @param buildLogEntries     the build logs
+     * @param buildLogs           the build logs
      * @param programmingLanguage the programming language
      * @return filtered build logs
      */
-    private List<BuildLogEntry> removeUnnecessaryLogs(List<BuildLogEntry> buildLogEntries, ProgrammingLanguage programmingLanguage) {
-        List<BuildLogEntry> filteredLogs = new ArrayList<>();
-        for (BuildLogEntry buildLog : buildLogEntries) {
+    private List<BuildLogLine> removeUnnecessaryLogs(List<BuildLogLine> buildLogs, ProgrammingLanguage programmingLanguage) {
+        List<BuildLogLine> filteredLogs = new ArrayList<>();
+        for (BuildLogLine buildLog : buildLogs) {
 
-            String logString = buildLog.getLog();
+            String logString = buildLog.log();
             if (isCompilationError(logString) && isBuildFailure(logString)) {
                 // hide duplicated information that is displayed in the section COMPILATION ERROR and in the section BUILD FAILURE and stop here
                 break;
@@ -436,7 +455,7 @@ public class BuildLogEntryService {
 
             // Avoid duplicate log entries
             if (checkIfBuildLogIsNotADuplicate(programmingLanguage, filteredLogs, logString)) {
-                filteredLogs.add(new BuildLogEntry(buildLog.getTime(), logString, buildLog.getProgrammingSubmission()));
+                filteredLogs.add(new BuildLogLine(buildLog.time(), logString));
             }
         }
 
@@ -452,16 +471,16 @@ public class BuildLogEntryService {
     }
 
     /**
-     * Filter the given list of unfiltered build log entries and return A NEW list only including the filtered build logs.
+     * Filter the given list of unfiltered build log lines and return A NEW list only including the filtered build logs.
      *
-     * @param buildLogEntries     the original, unfiltered list
+     * @param buildLogs           the original, unfiltered list
      * @param programmingLanguage the programming language for filtering out language-specific logs
      * @return the filtered list
      */
-    public List<BuildLogEntry> removeUnnecessaryLogsForProgrammingLanguage(List<BuildLogEntry> buildLogEntries, ProgrammingLanguage programmingLanguage) {
-        List<BuildLogEntry> buildLogs = removeUnnecessaryLogs(buildLogEntries, programmingLanguage);
+    public List<BuildLogLine> removeUnnecessaryLogsForProgrammingLanguage(List<BuildLogLine> buildLogs, ProgrammingLanguage programmingLanguage) {
         // Replace some unnecessary information and hide complex details to make it easier to read the important information
-        return buildLogs.stream().peek(buildLog -> buildLog.setLog(ContinuousIntegrationService.ASSIGNMENT_PATH.matcher(buildLog.getLog()).replaceAll(""))).toList();
+        return removeUnnecessaryLogs(buildLogs, programmingLanguage).stream()
+                .map(line -> new BuildLogLine(line.time(), ContinuousIntegrationService.ASSIGNMENT_PATH.matcher(line.log()).replaceAll(""))).toList();
     }
 
     /**

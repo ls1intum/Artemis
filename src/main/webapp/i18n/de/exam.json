@@ -101,7 +101,7 @@
                     "resume": "Versuch fortführen",
                     "resumeAttempt": "Versuch #{{attempt}} fortführen",
                     "workingTimeLeft": "Verbleibende Arbeitszeit: ",
-                    "workingTimeCalculated": "Genutzte Arbeitszeit: ",
+                    "workingTimeCalculated": "Genutzte Arbeitszeit",
                     "submissionDate": "Eingereicht am: ",
                     "available": "Verfügbar von {{startDate}} bis {{endDate}}",
                     "showMoreAttempts": "Zeige alle Versuche",

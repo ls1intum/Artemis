@@ -2,12 +2,21 @@ package de.tum.cit.aet.artemis.communication;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.AdditionalMatchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -28,7 +37,9 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -47,15 +58,22 @@ import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationWebsocketDTO;
 import de.tum.cit.aet.artemis.communication.dto.FeedbackChannelRequestDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
+import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.websocket.WebsocketUserDestination;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
+import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
+import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ChannelSearchableEntityDTO;
+import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
@@ -176,7 +194,11 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         channelDTO.setIsCourseWide(false);
 
         // when
-        var chat = request.postWithResponseBody("/api/communication/courses/" + exampleCourseId + "/channels", channelDTO, ChannelDTO.class, HttpStatus.CREATED);
+        var response = request.performMvcRequest(post("/api/communication/courses/{courseId}/channels", exampleCourseId).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsString(channelDTO))).andExpect(status().isCreated()).andReturn().getResponse();
+        request.restoreSecurityContext();
+        var chat = request.getObjectMapper().readValue(response.getContentAsString(), ChannelDTO.class);
+        assertThat(response.getHeader(HttpHeaders.LOCATION)).isEqualTo("/api/channels/" + chat.getId());
         // then
         this.assertChannelProperties(chat.getId(), channelDTO.getName(), null, channelDTO.getDescription(), channelDTO.getIsPublic(), false);
         assertChannelCreatorAccess(chat);
@@ -197,6 +219,12 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         // cleanup
         conversationRepository.deleteById(chat.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createChannel_withoutTypeReturnsBadRequest() throws Exception {
+        request.postStringWithoutLocation("/api/communication/courses/" + exampleCourseId + "/channels", "{\"name\":\"missing-type\"}", HttpStatus.BAD_REQUEST, null);
     }
 
     private static void assertChannelCreatorAccess(ChannelDTO channel) {
@@ -812,6 +840,25 @@ class ChannelIntegrationTest extends AbstractConversationTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void registerUsersToChannel_addsOnlyExplicitLoginsWithFalseOrOmittedFlags(boolean sendFalseFlags) throws Exception {
+        var channel = createChannel(true, "explicit-logins");
+        var params = new LinkedMultiValueMap<String, String>();
+        if (sendFalseFlags) {
+            for (String flag : List.of("addAllStudents", "addAllTutors", "addAllInstructors")) {
+                params.add(flag, "false");
+            }
+        }
+
+        request.performMvcRequest(post("/api/communication/courses/{courseId}/channels/{channelId}/register", exampleCourseId, channel.getId()).params(params)
+                .contentType(MediaType.APPLICATION_JSON).content(request.getObjectMapper().writeValueAsString(List.of(testPrefix + "student1")))).andExpect(status().isOk())
+                .andExpect(content().string(""));
+        request.restoreSecurityContext();
+        assertParticipants(channel.getId(), 2, "instructor1", "student1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void registerUsersToChannel_asUserWithoutChannelModerationRights_shouldReturnForbidden(boolean isPublicChannel) throws Exception {
         // given
         var channel = createChannel(isPublicChannel, TEST_PREFIX);
@@ -989,7 +1036,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         // then
         userUtilService.changeUser(testPrefix + "instructor2");
         var channels = assertThatDb(() -> request.getList("/api/communication/courses/" + exampleCourseId + "/channels/overview/for-instructor", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+                .hasBeenCalledAtMostTimes(7);
         assertThat(channels).allMatch(ChannelDTO::getHasChannelModerationRights).noneMatch(ChannelDTO::getIsChannelModerator);
         assertThat(channels).filteredOn(channel -> channel.getId().equals(privateChannelWhereMember.getId())).singleElement()
                 .satisfies(channel -> assertThat(channel.getNumberOfMembers()).isEqualTo(2));
@@ -1069,7 +1116,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         var group = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, "Tutorial A", "Overview", 10, false, "Garching", Language.ENGLISH.name(), tutor, Set.of());
         var channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(group.getId()),
                 true);
-        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(7);
+        var channels = assertThatDb(() -> request.getList(path, HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(7);
         assertThat(channels).singleElement().satisfies(dto -> {
             assertThat(dto.getId()).isEqualTo(channel.getId());
             assertThat(dto.getTutorialGroupId()).isEqualTo(group.getId());
@@ -1093,8 +1140,7 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         String base = "/api/communication/courses/" + exampleCourseId + "/channels/overview";
         assertThat(request.getList(base, HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
         assertThat(request.getList(base + "/for-staff", HttpStatus.OK, ChannelDTO.class)).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId());
-        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
+        var instructorChannels = assertThatDb(() -> request.getList(base + "/for-instructor", HttpStatus.OK, ChannelDTO.class)).hasBeenCalledAtMostTimes(8);
         assertThat(instructorChannels).extracting(ChannelDTO::getId).contains(hidden.getId(), visible.getId(), exerciseChannel.getId());
         assertThat(instructorChannels).filteredOn(channel -> channel.getSubType() == ChannelSubType.EXERCISE).singleElement().satisfies(channel -> {
             assertThat(channel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
@@ -1117,6 +1163,17 @@ class ChannelIntegrationTest extends AbstractConversationTest {
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void linkedChannelsDistinguishMissingCourseFromDisabledCommunication() throws Exception {
+        setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.DISABLED);
+        for (String resource : List.of("exercises", "lectures")) {
+            String suffix = "/" + resource + "/1/channel";
+            request.get("/api/communication/courses/" + Long.MAX_VALUE + suffix, HttpStatus.NOT_FOUND, ChannelDTO.class);
+            request.get("/api/communication/courses/" + exampleCourseId + suffix, HttpStatus.FORBIDDEN, ChannelDTO.class);
+        }
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getExerciseChannel_asCourseStudent_shouldGetExerciseChannel() throws Exception {
         Course course = courseRepository.findById(exampleCourseId).orElseThrow();
@@ -1133,7 +1190,9 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         // switch to student1
         userUtilService.changeUser(testPrefix + "student1");
 
-        ChannelDTO exerciseChannel = request.get("/api/communication/courses/" + exampleCourseId + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, ChannelDTO.class);
+        ChannelDTO exerciseChannel = assertThatDb(
+                () -> request.get("/api/communication/courses/" + exampleCourseId + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimes(8);
         assertThat(exerciseChannel.getId()).isEqualTo(publicExerciseChannel.getId());
         assertThat(exerciseChannel.getSubTypeReferenceId()).isEqualTo(exercise.getId());
         assertThat(exerciseChannel.getSubType()).isEqualTo(ChannelSubType.EXERCISE);
@@ -1160,9 +1219,25 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         params.add("conversationIds", channel.getId().toString());
         assertThat(request.getList("/api/communication/courses/" + exampleCourseId + "/messages", HttpStatus.OK, PostResponseDTO.class, params)).isEmpty();
         request.patch("/api/communication/courses/" + exampleCourseId + "/conversations/" + channel.getId() + "/mark-as-read", null, HttpStatus.OK);
-        var openedChannel = request.get("/api/communication/courses/" + exampleCourseId + "/lectures/" + lecture.id() + "/channel", HttpStatus.OK, ChannelDTO.class);
+        var openedChannel = assertThatDb(
+                () -> request.get("/api/communication/courses/" + exampleCourseId + "/lectures/" + lecture.id() + "/channel", HttpStatus.OK, ChannelDTO.class))
+                .hasBeenCalledAtMostTimes(8);
         assertThat(openedChannel.getId()).isEqualTo(channel.getId());
         assertThat(openedChannel.getIsMember()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getExerciseAndLectureChannels_withoutChannelsReturnEmptyOkResponses() throws Exception {
+        var now = ZonedDateTime.now();
+        var exercise = textExerciseUtilService.createIndividualTextExercise(exampleCourse, now.minusDays(1), now.plusDays(1), now.plusDays(2));
+        var lecture = lectureUtilService.createLecture(exampleCourse);
+
+        request.performMvcRequest(get("/api/communication/courses/{courseId}/exercises/{exerciseId}/channel", exampleCourseId, exercise.getId())).andExpect(status().isOk())
+                .andExpect(content().string(""));
+        request.restoreSecurityContext();
+        request.performMvcRequest(get("/api/communication/courses/{courseId}/lectures/{lectureId}/channel", exampleCourseId, lecture.getId())).andExpect(status().isOk())
+                .andExpect(content().string(""));
     }
 
     @Test
@@ -1173,8 +1248,12 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         Lecture lecture = lectureUtilService.createLecture(course);
         Channel lectureChannel = lectureUtilService.addLectureChannel(lecture);
 
-        Channel returnedLectureChannel = request.get("/api/communication/courses/" + course.getId() + "/lectures/" + lecture.getId() + "/channel", HttpStatus.OK, Channel.class);
+        queryInterceptor.startQueryCount();
+        ChannelDTO returnedLectureChannel = request.get("/api/communication/courses/" + course.getId() + "/lectures/" + lecture.getId() + "/channel", HttpStatus.OK,
+                ChannelDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && !sql.contains("count(distinct")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
         assertThat(returnedLectureChannel).isNotNull();
         assertThat(returnedLectureChannel.getId()).isEqualTo(lectureChannel.getId());
     }
@@ -1188,8 +1267,12 @@ class ChannelIntegrationTest extends AbstractConversationTest {
                 ZonedDateTime.now().plusDays(1));
         Channel exerciseChannel = conversationUtilService.addChannelToExercise(exercise);
 
-        Channel returnedExerciseChannel = request.get("/api/communication/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK, Channel.class);
+        queryInterceptor.startQueryCount();
+        ChannelDTO returnedExerciseChannel = request.get("/api/communication/courses/" + course.getId() + "/exercises/" + exercise.getId() + "/channel", HttpStatus.OK,
+                ChannelDTO.class);
 
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("user_course_role") && !sql.contains("count(distinct")).singleElement()
+                .satisfies(sql -> assertThat(sql).doesNotContain("password_hash"));
         assertThat(returnedExerciseChannel).isNotNull();
         assertThat(returnedExerciseChannel.getId()).isEqualTo(exerciseChannel.getId());
     }
@@ -1325,10 +1408,14 @@ class ChannelIntegrationTest extends AbstractConversationTest {
 
         String BASE_ENDPOINT = "/api/communication/courses/{courseId}/exercises/{exerciseId}/feedback-channel";
 
-        ChannelDTO response = request.postWithResponseBody(BASE_ENDPOINT.replace("{courseId}", Long.toString(courseId)).replace("{exerciseId}", Long.toString(exerciseId)),
-                feedbackChannelRequest, ChannelDTO.class, HttpStatus.CREATED);
+        var httpResponse = request.performMvcRequest(
+                post(BASE_ENDPOINT, courseId, exerciseId).contentType(MediaType.APPLICATION_JSON).content(request.getObjectMapper().writeValueAsString(feedbackChannelRequest)))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        request.restoreSecurityContext();
+        var response = request.getObjectMapper().readValue(httpResponse.getContentAsString(), ChannelDTO.class);
 
         assertThat(response).isNotNull();
+        assertThat(httpResponse.getHeader(HttpHeaders.LOCATION)).isEqualTo("/api/channels/" + response.getId());
         assertThat(response.getName()).isEqualTo("feedback-channel");
         assertThat(response.getDescription()).isEqualTo("Discussion channel for feedback");
     }
@@ -1364,7 +1451,8 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         });
 
         User instructor1 = userTestRepository.getUser();
-        request.postWithoutLocation("/api/communication/courses/" + exampleCourseId + "/channels/mark-as-read", null, HttpStatus.OK, null);
+        request.performMvcRequest(post("/api/communication/courses/{courseId}/channels/mark-as-read", exampleCourseId)).andExpect(status().isOk()).andExpect(content().string(""));
+        request.restoreSecurityContext();
         List<Channel> updatedChannels = channelRepository.findChannelsByCourseId(exampleCourseId);
         updatedChannels.forEach(channel -> await().atMost(20, TimeUnit.SECONDS).untilAsserted(() -> {
             var participant = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserId(channel.getId(), instructor1.getId());
@@ -1391,6 +1479,108 @@ class ChannelIntegrationTest extends AbstractConversationTest {
         assertThat(sent.getValue().conversationIds()).contains(joined.getId(), notYetAccessed.getId())
                 .containsExactlyInAnyOrderElementsOf(conversationParticipantRepository.findConversationIdsByUserIdAndCourseId(student.getId(), exampleCourseId));
         verify(websocketMessagingService, never()).sendMessageToUser(not(eq(student.getLogin())), any(WebsocketUserDestination.class), any(ConversationReadDTO.class));
+    }
+
+    /**
+     * Creates a channel service in which another request changes the channel right after the service has read it for the first time.
+     */
+    private ChannelService channelServiceWithChangeAfterRead(Long channelId, SearchableEntityWeaviateService searchIndex, Runnable otherRequest) {
+        ChannelRepository repository = mock(ChannelRepository.class, delegatesTo(channelRepository));
+        doAnswer(_ -> {
+            var channel = channelRepository.findByIdElseThrow(channelId);
+            otherRequest.run();
+            return channel;
+        }).doAnswer(_ -> channelRepository.findByIdElseThrow(channelId)).when(repository).findByIdElseThrow(channelId);
+        return new ChannelService(conversationParticipantRepository, repository, conversationService, userRepository, mock(StudentParticipationRepository.class),
+                Optional.of(searchIndex));
+    }
+
+    private static void verifyRemovedFromSearchIndex(SearchableEntityWeaviateService searchIndex, Long channelId) {
+        verify(searchIndex).deleteEntityAsync(SearchableEntitySchema.TypeValues.CHANNEL, channelId);
+        verify(searchIndex, never()).upsertChannelAsync(any());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void archivingAndUnarchivingKeepsTheOtherColumns() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX + "1");
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+
+        channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", "new topic");
+        channelRepository.updateIsPublic(channel.getId(), false);
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+        }).archiveChannel(channel.getId());
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", false, true);
+        verifyRemovedFromSearchIndex(searchIndex, channel.getId());
+
+        channelRepository.updateIsPublic(channel.getId(), true);
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+        }).unarchiveChannel(channel.getId());
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", true, false);
+        verify(searchIndex).upsertChannelAsync(ChannelSearchableEntityDTO.fromChannel(channelRepository.findByIdElseThrow(channel.getId())));
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void archivingAnArchivedChannelDoesNotNotifyAgain() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX);
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+
+        var channelService = channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+        });
+        channelRepository.updateIsArchived(channel.getId(), true);
+
+        channelService.archiveChannel(channel.getId());
+
+        verifyNoParticipantTopicWebsocketSent();
+        verifyNoInteractions(searchIndex);
+
+        // a deleted channel is not reported as archived
+        conversationRepository.deleteById(channel.getId());
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> channelService.archiveChannel(channel.getId()));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> channelService.unarchiveChannel(channel.getId()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updatingAChannelKeepsChangesMadeMeanwhile() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX + "1");
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+        var updateDTO = new ChannelDTO();
+        updateDTO.setTopic("new topic");
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+            channelRepository.updateIsPublic(channel.getId(), false);
+            channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", null);
+        }).updateChannel(channel.getId(), exampleCourseId, updateDTO);
+
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", false, false);
+        // a channel that became private must not be found by users who are not in it
+        verifyRemovedFromSearchIndex(searchIndex, channel.getId());
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void changingThePrivacyKeepsTheOtherColumns() throws Exception {
+        var channel = createChannel(false, TEST_PREFIX + "1");
+        var searchIndex = mock(SearchableEntityWeaviateService.class);
+
+        channelServiceWithChangeAfterRead(channel.getId(), searchIndex, () -> {
+            channelRepository.updateIsArchived(channel.getId(), true);
+            channelRepository.updateNameDescriptionAndTopic(channel.getId(), TEST_PREFIX + "2", "new description", "new topic");
+        }).toggleChannelPrivacy(channel.getId());
+
+        assertChannelProperties(channel.getId(), TEST_PREFIX + "2", "new topic", "new description", true, true);
+        verifyRemovedFromSearchIndex(searchIndex, channel.getId());
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
     }
 
     @Test

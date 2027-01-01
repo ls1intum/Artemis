@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserActivityService;
 import de.tum.cit.aet.artemis.core.util.SessionTestUtil;
 import de.tum.cit.aet.artemis.localvc.util.SshSettingsTestService;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
@@ -87,8 +88,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         User student = userTestRepository.getUser();
         String key = publicKey(kind, useCertificate);
 
-        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key),
-                HttpStatus.BAD_REQUEST, null);
+        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(key), HttpStatus.BAD_REQUEST, null);
 
         assertThat(response.getContentAsString()).contains(expectedErrorKey);
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
@@ -101,9 +101,9 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         User student = userTestRepository.getUser();
         String key = publicKey(kind, false);
 
-        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), HttpStatus.OK, null);
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(key), HttpStatus.OK, null);
 
-        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.publicKey()).isEqualTo(key));
     }
 
     /**
@@ -117,7 +117,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         User student = userTestRepository.getUser();
         String key = "restrict,command=\"git upload-pack\" " + publicKey(kind, false);
 
-        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), expectedStatus, null);
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(key), expectedStatus, null);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).hasSize(expectedStatus == HttpStatus.OK ? 1 : 0);
     }
@@ -132,8 +132,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     void rejectLineThatIsNotAKey(String description, String keyLine, String expectedErrorKey) throws Exception {
         User student = userTestRepository.getUser();
 
-        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, keyLine),
-                HttpStatus.BAD_REQUEST, null);
+        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(keyLine), HttpStatus.BAD_REQUEST, null);
 
         assertThat(response.getContentAsString()).contains(expectedErrorKey);
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
@@ -183,8 +182,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     void rejectKeyLineThatViolatesRequestConstraints(String description, String keyLine, String constraint) throws Exception {
         User student = userTestRepository.getUser();
 
-        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, keyLine),
-                HttpStatus.BAD_REQUEST, null);
+        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(keyLine), HttpStatus.BAD_REQUEST, null);
 
         var problem = request.getObjectMapper().readTree(response.getContentAsString());
         var fieldError = problem.path("fieldErrors").path(0);
@@ -207,10 +205,10 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         User student = userTestRepository.getUser();
         String key = keyLineWithLength(1000);
 
-        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), HttpStatus.OK, null);
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(key), HttpStatus.OK, null);
 
         assertThat(key).hasSize(1000);
-        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.publicKey()).isEqualTo(key));
     }
 
     private static String keyLineWithLength(int length) throws Exception {
@@ -227,10 +225,10 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     void keyLineIsStoredWithoutTheBlankSpaceAroundIt(String description, String keyLine) throws Exception {
         User student = userTestRepository.getUser();
 
-        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, keyLine), HttpStatus.OK, null);
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(keyLine), HttpStatus.OK, null);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement()
-                .satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(keyLine.strip()).doesNotContain("\n", "\r"));
+                .satisfies(stored -> assertThat(stored.publicKey()).isEqualTo(keyLine.strip()).doesNotContain("\n", "\r"));
     }
 
     private static Stream<Arguments> singleLinesWithBlankSpace() throws Exception {
@@ -248,13 +246,11 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void keyWithoutLabelIsLabelledByItsComment(String options) throws Exception {
         User student = userTestRepository.getUser();
-        var keyWithoutLabel = SshSettingsTestService.createNewValidSSHKey(student, options + publicKey("P-521", false) + " laptop of the student");
-        keyWithoutLabel.setLabel(null);
+        var keyWithoutLabel = new CreateUserSshPublicKeyDTO(null, options + publicKey("P-521", false) + " laptop of the student", null);
 
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", keyWithoutLabel, HttpStatus.OK, null);
 
-        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement()
-                .satisfies(stored -> assertThat(stored.getLabel()).isEqualTo("laptop of the student"));
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.label()).isEqualTo("laptop of the student"));
     }
 
     @Test
@@ -262,14 +258,13 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     void optionPrefixedKeyWithoutCommentOrLabelGetsNumberedLabel() throws Exception {
         User student = userTestRepository.getUser();
         String keyLine = "restrict " + publicKey("P-521", false);
-        var key = SshSettingsTestService.createNewValidSSHKey(student, keyLine);
-        key.setLabel("");
+        var key = new CreateUserSshPublicKeyDTO(" ", keyLine, null);
 
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", key, HttpStatus.OK, null);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> {
-            assertThat(stored.getPublicKey()).isEqualTo(keyLine);
-            assertThat(stored.getLabel()).isEqualTo("Key 1");
+            assertThat(stored.publicKey()).isEqualTo(keyLine);
+            assertThat(stored.label()).isEqualTo("Key 1");
         });
     }
 
@@ -381,8 +376,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         userActivityService.recordCredentialsChanged(student.getId(), Instant.now());
         SessionTestUtil.actAsSessionStartedAt(student.getLogin(), Instant.now().minus(Duration.ofHours(1)));
 
-        request.postWithResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, SSH_KEY), String.class,
-                HttpStatus.UNAUTHORIZED);
+        request.postWithResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(SSH_KEY), Void.class, HttpStatus.UNAUTHORIZED);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
     }
@@ -394,7 +388,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         userActivityService.recordCredentialsChanged(student.getId(), Instant.now().minus(Duration.ofHours(1)));
         SessionTestUtil.actAsSessionStartedAt(student.getLogin(), Instant.now().minus(Duration.ofMinutes(5)));
 
-        request.postWithResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, SSH_KEY), String.class, HttpStatus.OK);
+        request.postWithResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createKeyRequest(SSH_KEY), Void.class, HttpStatus.OK);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).hasSize(1);
     }

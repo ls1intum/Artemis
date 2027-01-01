@@ -550,8 +550,8 @@ describe('Course Management Service', () => {
             submissionExerciseType: SubmissionExerciseType.MODELING,
             participation: {
                 id: 43,
-                submissionCount: 1,
                 exercise: { id: 44, type: ExerciseType.MODELING, title: 'Modeling exercise' },
+                submissionCount: 2,
             },
             latestResult: { score: 80 },
         };
@@ -566,8 +566,8 @@ describe('Course Management Service', () => {
                 submissionExerciseType: SubmissionExerciseType.MODELING,
                 participation: expect.objectContaining({
                     id: 43,
-                    submissionCount: 1,
                     exercise: expect.objectContaining({ id: 44, type: ExerciseType.MODELING, title: 'Modeling exercise' }),
+                    submissionCount: 2,
                 }),
                 latestResult: expect.objectContaining({ score: 80 }),
             }),
@@ -804,6 +804,7 @@ describe('Course Management Service', () => {
             communication: true,
             training: false,
             smartQuizzes: false,
+            presentations: false,
         };
 
         courseManagementService.getCourseAvailableTabs(7).subscribe((response) => expect(response).toEqual(tabs));
@@ -845,7 +846,6 @@ describe('Course DTO adapter boundary', () => {
         athenaFormativeFeedbackEnabled: false,
         learningPathsEnabled: false,
         presentationAssessmentsEnabled: false,
-        trainingEnabled: false,
     };
 
     const exerciseCategoryJson = JSON.stringify({ category: 'Important', color: '#3e8acc' });

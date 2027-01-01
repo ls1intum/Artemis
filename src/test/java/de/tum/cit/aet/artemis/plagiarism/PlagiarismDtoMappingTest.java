@@ -8,10 +8,6 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismMatch;
@@ -19,12 +15,11 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
-import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseExerciseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionElementDTO;
-import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
  * The DTOs are what the client receives instead of the entities, so a field they lose or mix up is lost or mixed up for the client.
@@ -98,7 +93,7 @@ class PlagiarismDtoMappingTest {
         submission.setElements(List.of(first, second));
         var comparison = new PlagiarismComparison();
 
-        var dto = PlagiarismComparisonDTO.fromComparison(comparison, submission, null);
+        var dto = PlagiarismComparisonDTO.fromComparison(comparison, PlagiarismSubmissionDTO.fromSubmission(submission), null);
 
         assertThat(dto.submissionA().elements()).extracting(PlagiarismSubmissionElementDTO::line).containsExactly(1, 5);
         assertThat(dto.submissionA().elements().getFirst()).satisfies(element -> {
@@ -111,7 +106,7 @@ class PlagiarismDtoMappingTest {
     }
 
     @Test
-    void detectionConfigSurvivesTheRoundTripThroughItsDto() {
+    void detectionConfigKeepsItsSettingsInItsDto() {
         var config = new PlagiarismDetectionConfig();
         config.setId(9L);
         config.setContinuousPlagiarismControlEnabled(true);
@@ -122,66 +117,17 @@ class PlagiarismDtoMappingTest {
         config.setMinimumSize(44);
 
         var dto = PlagiarismDetectionConfigDTO.of(config);
-        var copy = dto.withoutId().toEntity();
+        var copy = dto.withoutId();
 
         assertThat(dto.id()).isEqualTo(9L);
-        assertThat(dto.withoutId().id()).isNull();
-        assertThat(copy.getId()).isNull();
-        assertThat(copy.isContinuousPlagiarismControlEnabled()).isTrue();
-        assertThat(copy.isContinuousPlagiarismControlPostDueDateChecksEnabled()).isTrue();
-        assertThat(copy.getContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(11);
-        assertThat(copy.getSimilarityThreshold()).isEqualTo(55);
-        assertThat(copy.getMinimumScore()).isEqualTo(33);
-        assertThat(copy.getMinimumSize()).isEqualTo(44);
+        assertThat(copy.id()).isNull();
+        assertThat(copy.continuousPlagiarismControlEnabled()).isTrue();
+        assertThat(copy.continuousPlagiarismControlPostDueDateChecksEnabled()).isTrue();
+        assertThat(copy.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(11);
+        assertThat(copy.similarityThreshold()).isEqualTo(55);
+        assertThat(copy.minimumScore()).isEqualTo(33);
+        assertThat(copy.minimumSize()).isEqualTo(44);
         assertThat(PlagiarismDetectionConfigDTO.of(null)).isNull();
-    }
-
-    @Test
-    void exerciseOfACourseCarriesTheCourseAndTheResponsePeriod() {
-        var course = new Course();
-        course.setId(3L);
-        course.setTitle("Course");
-        var exercise = new TextExercise();
-        exercise.setId(4L);
-        exercise.setTitle("Essay");
-        exercise.setShortName("essay");
-        exercise.setCourse(course);
-        var config = new PlagiarismDetectionConfig();
-        config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(14);
-        exercise.setPlagiarismDetectionConfig(config);
-
-        var dto = PlagiarismCaseExerciseDTO.fromExercise(exercise);
-
-        assertThat(dto.id()).isEqualTo(4L);
-        assertThat(dto.title()).isEqualTo("Essay");
-        assertThat(dto.shortName()).isEqualTo("essay");
-        assertThat(dto.type()).isEqualTo(ExerciseType.TEXT);
-        assertThat(dto.courseId()).isEqualTo(3L);
-        assertThat(dto.courseTitle()).isEqualTo("Course");
-        assertThat(dto.examId()).isNull();
-        assertThat(dto.examTitle()).isNull();
-        assertThat(dto.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).isEqualTo(14);
-    }
-
-    @Test
-    void exerciseOfAnExamCarriesTheExamAndItsCourse() {
-        var course = new Course();
-        course.setId(3L);
-        var exam = new Exam();
-        exam.setId(6L);
-        exam.setTitle("Final exam");
-        exam.setCourse(course);
-        var exerciseGroup = new ExerciseGroup();
-        exerciseGroup.setExam(exam);
-        var exercise = new TextExercise();
-        exercise.setExerciseGroup(exerciseGroup);
-
-        var dto = PlagiarismCaseExerciseDTO.fromExercise(exercise);
-
-        assertThat(dto.courseId()).isEqualTo(3L);
-        assertThat(dto.examId()).isEqualTo(6L);
-        assertThat(dto.examTitle()).isEqualTo("Final exam");
-        assertThat(dto.continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod()).as("no configuration, no response period").isNull();
     }
 
     @Test

@@ -11,20 +11,14 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 @Entity
 @Table(name = "exercise_group")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ExerciseGroup extends DomainObject {
 
-    @JsonIgnore
     @Column(name = "exercise_group_order")
     private Integer sortOrder;
 
@@ -35,7 +29,7 @@ public class ExerciseGroup extends DomainObject {
      * Mandatory exercise groups need to be included in the exam
      */
     @Column(name = "is_mandatory", nullable = false)
-    private Boolean isMandatory = true;
+    private boolean isMandatory = true;
 
     @ManyToOne
     @JoinColumn(name = "exam_id", nullable = false)
@@ -43,7 +37,6 @@ public class ExerciseGroup extends DomainObject {
     private Exam exam;
 
     @OneToMany(mappedBy = "exerciseGroup", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "exerciseGroup", allowSetters = true)
     private Set<Exercise> exercises = new HashSet<>();
 
     void setSortOrder(int sortOrder) {
@@ -70,11 +63,11 @@ public class ExerciseGroup extends DomainObject {
         this.title = title != null ? title.strip() : null;
     }
 
-    public Boolean getIsMandatory() {
+    public boolean getIsMandatory() {
         return isMandatory;
     }
 
-    public void setIsMandatory(Boolean isMandatory) {
+    public void setIsMandatory(boolean isMandatory) {
         this.isMandatory = isMandatory;
     }
 

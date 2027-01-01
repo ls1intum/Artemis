@@ -171,7 +171,8 @@ class ApprovedStructuralContractTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "public void update(); // /** @studentCreates */ add the throws clause later", "/* @studentCreates */ public void update() throws ChangeException;",
+    @ValueSource(strings = { "/** @studentCreates body of warmest */ public int warmest();", "/** @studentCreates test body */ public void testWarmest();",
+            "public void update(); // /** @studentCreates */ add the throws clause later", "/* @studentCreates */ public void update() throws ChangeException;",
             "public void update() throws ChangeException; // @studentCreates", "/** @studentCreates */ public int count;", "/** @studentCreates */ public class Nested {}" })
     void misplacedOwnershipMarkersCannotSilentlyChangeTheApprovedContract(String member) {
         var parsed = ApprovedStructuralContract.parse("""
@@ -492,7 +493,7 @@ class ApprovedStructuralContractTest {
                 """, Set.of("Reader"));
         assertThat(parsed.errors()).isEmpty();
         var oracle = MAPPER.readTree(parsed.contract().toOracle("example"));
-        assertThat(oracle.at("/0/genericApi/signatures").size()).isEqualTo(3);
+        assertThat(oracle.at("/0/genericApi/signatures")).hasSize(3);
         assertThat(oracle.at("/0/genericApi/signatures").toString()).contains("constructor:[]:throws=[java.io.IOException]",
                 "method:read[]:int:throws=[java.io.IOException, java.sql.SQLException]", "method:close[]:void:throws=[]");
     }
@@ -620,7 +621,7 @@ class ApprovedStructuralContractTest {
 
         assertThat(result.errors()).isEmpty();
         var oracle = MAPPER.readTree(result.contract().toOracle("example", Set.of("StudentType")));
-        assertThat(oracle.size()).isEqualTo(1);
+        assertThat(oracle).hasSize(1);
         assertThat(oracle.at("/0/class/name").asString()).isEqualTo("StudentType");
         assertThat(result.contract().typeNames()).containsExactlyInAnyOrder("GivenType", "StudentType");
     }

@@ -5,7 +5,8 @@ import dayjs from 'dayjs/esm';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { AnswerPost } from 'app/communication/shared/entities/answer-post.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { Posting, PostingType } from 'app/communication/shared/entities/posting.model';
+import { Posting } from 'app/communication/shared/entities/posting.model';
+import { PostingType } from 'app/openapi/model/posting-type';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -220,7 +221,7 @@ describe('ForwardedMessageComponent', () => {
     it('should update sourceName correctly based on isAnswerPost flag (true case)', () => {
         const channelAnswerPost: AnswerPost = {
             id: 12,
-            postingType: PostingType.ANSWER,
+            postingType: PostingType.Answer,
             conversation: { type: 'channel', name: 'general' } as any,
             post: mockPost,
         };
@@ -234,7 +235,7 @@ describe('ForwardedMessageComponent', () => {
         const channelPost: Posting = {
             id: 11,
             conversation: { type: 'channel', name: 'general' } as any,
-            postingType: PostingType.POST,
+            postingType: PostingType.Post,
         };
 
         fixture.componentRef.setInput('originalPostDetails', channelPost);

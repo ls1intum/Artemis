@@ -121,11 +121,10 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
         teamAssignmentConfig.setMaxTeamSize(10);
         exercise = exerciseRepository.save(exercise);
         exerciseUtilService.saveTeamAssignmentConfig(exercise, teamAssignmentConfig);
-        exercise = exerciseRepository.findWithEagerCategoriesById(exercise.getId()).orElseThrow();
-        exerciseUtilService.attachTeamAssignmentConfig(exercise);
-        assertThat(exercise.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(1);
-        assertThat(exercise.getTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(10);
-        assertThat(exercise.getTeamAssignmentConfig().getId()).isNotNull();
+        var storedConfig = exerciseUtilService.teamAssignmentConfigOf(exercise.getId());
+        assertThat(storedConfig.getMinTeamSize()).isEqualTo(1);
+        assertThat(storedConfig.getMaxTeamSize()).isEqualTo(10);
+        assertThat(storedConfig.getId()).isNotNull();
     }
 
     @Test
@@ -444,8 +443,7 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
     void testGetTeam() throws Exception {
         Team team = teamUtilService.addTeamForExercise(exercise, tutor);
 
-        TeamResponseDTO serverTeam = assertThatDb(() -> request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class))
-                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
+        TeamResponseDTO serverTeam = assertThatDb(() -> request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class)).hasBeenCalledAtMostTimes(6);
 
         assertThat(serverTeam.name()).as("Team name was fetched correctly").isEqualTo(team.getName());
         assertThat(serverTeam.shortName()).as("Team short name was fetched correctly").isEqualTo(team.getShortName());
@@ -496,6 +494,22 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
             assertThat(serverTeam.owner().name()).isEqualTo(tutor.getName());
             assertThat(serverTeam.owner().email()).isEqualTo(tutor.getEmail());
         });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testGetTeamsForExercise_withoutOwnerOrStudents() throws Exception {
+        var ownedTeam = teamUtilService.addTeamForExercise(exercise, tutor);
+        var emptyTeam = teamRepo.save(new Team().name("Empty").shortName(TEST_PREFIX + "empty").exercise(exercise));
+
+        var allTeams = request.getList(resourceUrl(), HttpStatus.OK, TeamResponseDTO.class);
+        assertThat(allTeams).extracting(TeamResponseDTO::id).containsExactly(ownedTeam.getId(), emptyTeam.getId());
+        assertThat(allTeams.getLast().owner()).isNull();
+        assertThat(allTeams.getLast().students()).isNullOrEmpty();
+
+        var teamsOfTutor = request.getList(resourceUrl() + "?teamOwnerId=" + tutor.getId(), HttpStatus.OK, TeamResponseDTO.class);
+        assertThat(teamsOfTutor).extracting(TeamResponseDTO::id).containsExactly(ownedTeam.getId());
+        assertThat(teamsOfTutor.getFirst().students()).hasSameSizeAs(ownedTeam.getStudents());
     }
 
     @Test

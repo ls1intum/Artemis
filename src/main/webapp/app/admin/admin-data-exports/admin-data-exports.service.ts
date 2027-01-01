@@ -62,13 +62,14 @@ export class AdminDataExportsService {
 
     /**
      * Initiates a download of a data export by opening it in a new browser window.
-     * The server will return the ZIP file as an attachment.
+     * The server will return the ZIP file as an attachment. A second request stores that the export was downloaded.
      *
      * @param dataExportId The ID of the data export to download
      */
     downloadDataExport(dataExportId: number): void {
         const url = `${this.resourceUrl}/${dataExportId}/download`;
         window.open(url, '_blank');
+        this.http.put<void>(`${this.resourceUrl}/${dataExportId}/mark-as-downloaded`, null).subscribe();
     }
 
     /**

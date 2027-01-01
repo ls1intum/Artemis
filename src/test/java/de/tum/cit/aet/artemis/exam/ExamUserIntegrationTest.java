@@ -13,21 +13,16 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -65,8 +60,6 @@ import de.tum.cit.aet.artemis.exam.service.ExamUserService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
-import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
-import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
@@ -79,9 +72,6 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
 
     @Autowired
     private JsonMapper objectMapper;
-
-    @Autowired
-    private ProgrammingExerciseTestService programmingExerciseTestService;
 
     @Autowired
     private StudentExamTestRepository studentExamRepository;
@@ -103,12 +93,6 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
     private Course course1;
 
     private Exam exam1;
-
-    private Course course2;
-
-    private Exam exam2;
-
-    private final List<LocalVCTestRepository> studentRepos = new ArrayList<>();
 
     private static final int NUMBER_OF_STUDENTS = 4;
 
@@ -139,16 +123,6 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         exam1 = examUtilService.addActiveExamWithRegisteredUser(course1, student2);
         exam1 = examUtilService.addExerciseGroupsAndExercisesToExam(exam1, false);
         exam1 = examRepository.save(exam1);
-
-        programmingExerciseTestService.connect(this, versionControlService);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        programmingExerciseTestService.tearDown();
-        for (LocalVCTestRepository studentRepo : studentRepos) {
-            studentRepo.deleteWorkingCopy();
-        }
     }
 
     @Test
@@ -262,9 +236,9 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         assertThat(saved.getSigningImagePath()).isNull();
         assertThat(examUserRepository.isAttendanceChecked(exam1.getId(), registration.getUser().getLogin())).isEqualTo(attended);
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(TEST_PREFIX + "instructor1", before, "UPDATE_EXAM_ATTENDANCE"))
-                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.getData().get("examUserId"))).singleElement().satisfies(event -> {
-                    assertThat(event.getPrincipal()).isEqualTo(TEST_PREFIX + "instructor1");
-                    assertThat(event.getData()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
+                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.data().get("examUserId"))).singleElement().satisfies(event -> {
+                    assertThat(event.principal()).isEqualTo(TEST_PREFIX + "instructor1");
+                    assertThat(event.data()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
                             .containsEntry("studentLogin", registration.getUser().getLogin()).containsEntry("oldDidCheckImage", Boolean.toString(!attended))
                             .containsEntry("newDidCheckImage", Boolean.toString(attended)).containsEntry("oldDidCheckName", Boolean.toString(!attended))
                             .containsEntry("newDidCheckName", Boolean.toString(attended)).containsEntry("oldDidCheckLogin", Boolean.toString(!attended))
@@ -284,7 +258,7 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         request.putWithoutResponseBody(path, new ExamAttendanceUpdateDTO(null), HttpStatus.BAD_REQUEST);
         assertThat(examUserRepository.findByIdElseThrow(registration.getId()).getDidCheckImage()).isFalse();
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(TEST_PREFIX + "instructor1", before, "UPDATE_EXAM_ATTENDANCE"))
-                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.getData().get("examUserId"))).isEmpty();
+                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.data().get("examUserId"))).isEmpty();
     }
 
     @Test
@@ -317,11 +291,11 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
     void testUpdateExamUser_DidCheckFields() throws Exception {
         ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
         var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, false, course1.getId(), exam1.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
+        ExamUserDTO examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUserDTO.class);
+        assertThat(examUser.didCheckRegistrationNumber()).isTrue();
+        assertThat(examUser.didCheckImage()).isTrue();
+        assertThat(examUser.didCheckName()).isTrue();
+        assertThat(examUser.didCheckLogin()).isTrue();
     }
 
     @ParameterizedTest
@@ -338,10 +312,10 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         request.performMvcRequest(buildUpdateExamUser(update, hasSigned, course1.getId(), exam1.getId())).andExpect(status().isOk());
 
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(TEST_PREFIX + "instructor1", before, "UPDATE_EXAM_ATTENDANCE"))
-                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.getData().get("examUserId"))).singleElement().satisfies(event -> {
-                    assertThat(event.getPrincipal()).isEqualTo(TEST_PREFIX + "instructor1");
-                    assertThat(event.getAuditEventDate()).isBetween(before, Instant.now());
-                    assertThat(event.getData()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
+                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.data().get("examUserId"))).singleElement().satisfies(event -> {
+                    assertThat(event.principal()).isEqualTo(TEST_PREFIX + "instructor1");
+                    assertThat(event.auditEventDate()).isBetween(before, Instant.now());
+                    assertThat(event.data()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
                             .containsEntry("studentId", registration.getUser().getId().toString()).containsEntry("studentLogin", TEST_PREFIX + "student2")
                             .containsEntry("oldDidCheckImage", "false").containsEntry("newDidCheckImage", "true").containsEntry("oldDidCheckName", "false")
                             .containsEntry("newDidCheckName", "false").containsEntry("oldDidCheckLogin", "false").containsEntry("newDidCheckLogin", "false")
@@ -454,74 +428,12 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
     void testUpdateExamUserDidCheckFieldsAndSigningImage() throws Exception {
         ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
         var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, true, course1.getId(), exam1.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
-        assertThat(examUser.getSigningImagePath()).isNotNull();
-    }
-
-    // TODO enable again - figure out why for one exercise the participations are not created
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testVerifyExamUserAttendance() throws Exception {
-        List<StudentExam> studentExams = prepareStudentExamsForConduction(false, true);
-        long examId = studentExams.getFirst().getExam().getId();
-
-        final HttpHeaders headers = new HttpHeaders();
-        headers.set("User-Agent", "foo");
-        headers.set("X-Artemis-Client-Fingerprint", "bar");
-
-        for (var studentExam : studentExams) {
-            var user = studentExam.getUser();
-            userUtilService.changeUser(user.getLogin());
-            var response = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
-                    StudentExam.class, headers);
-            assertThat(response).isEqualTo(studentExam);
-            assertThat(response.isStarted()).isTrue();
-            assertThat(response.getExercises()).hasSize(exam2.getNumberOfExercisesInExam());
-
-            assertThat(studentExamRepository.findById(studentExam.getId()).orElseThrow().isStarted()).isTrue();
-        }
-
-        // change back to instructor user
-        userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        // update exam user attendance
-        ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student1", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
-        var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, true, course2.getId(), exam2.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
-
-        // as instructor, verify the attendance of the students
-        List<ExamUserAttendanceCheckDTO> examUsersWhoDidNotSign = request.getList("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/verify-exam-users",
-                HttpStatus.OK, ExamUserAttendanceCheckDTO.class);
-        // one student (student1) signed, the other 3 did not
-        assertThat(examUsersWhoDidNotSign).hasSize(3);
-        List<Long> unsignedExamUserIds = new ArrayList<>();
-        for (var examUserAttendanceCheckDTO : examUsersWhoDidNotSign) {
-            unsignedExamUserIds.add(examUserAttendanceCheckDTO.id());
-            assertThat(examUserAttendanceCheckDTO.started()).isTrue();
-            assertThat(examUserAttendanceCheckDTO.login()).isNotEqualTo(TEST_PREFIX + "student1");
-            assertThat(examUserAttendanceCheckDTO.signingImagePath()).isNull();
-        }
-
-        verifySignedExamUsersHaveSignature(examId, unsignedExamUserIds);
-
-        // update exam user attendance to override signature
-        ExamUserDTO examUserUpdateDTO = new ExamUserDTO(TEST_PREFIX + "student1", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
-        var examUserUpdateResponse = request.performMvcRequest(buildUpdateExamUser(examUserUpdateDTO, true, course2.getId(), exam2.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser updatedExamUser = objectMapper.readValue(examUserUpdateResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(updatedExamUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(updatedExamUser.getDidCheckImage()).isTrue();
-        assertThat(updatedExamUser.getDidCheckName()).isTrue();
-        assertThat(updatedExamUser.getDidCheckLogin()).isTrue();
-
-        verifySignedExamUsersHaveSignature(examId, unsignedExamUserIds);
+        ExamUserDTO examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUserDTO.class);
+        assertThat(examUser.didCheckRegistrationNumber()).isTrue();
+        assertThat(examUser.didCheckImage()).isTrue();
+        assertThat(examUser.didCheckName()).isTrue();
+        assertThat(examUser.didCheckLogin()).isTrue();
+        assertThat(examUser.signingImagePath()).isNotNull();
     }
 
     @Test
@@ -535,12 +447,13 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
         var examUserResponse = request.performMvcRequest(buildUpdateExamUser(examUserDTO, true, course1.getId(), exam1.getId())).andExpect(status().isOk()).andReturn();
-        ExamUser examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUser.class);
-        assertThat(examUser.getDidCheckRegistrationNumber()).isTrue();
-        assertThat(examUser.getDidCheckImage()).isTrue();
-        assertThat(examUser.getDidCheckName()).isTrue();
-        assertThat(examUser.getDidCheckLogin()).isTrue();
-        assertThat(examUser.getSigningImagePath()).isNotEmpty();
+        ExamUserDTO examUser = objectMapper.readValue(examUserResponse.getResponse().getContentAsString(), ExamUserDTO.class);
+        assertThat(examUser.didCheckRegistrationNumber()).isTrue();
+        assertThat(examUser.didCheckImage()).isTrue();
+        assertThat(examUser.didCheckName()).isTrue();
+        assertThat(examUser.didCheckLogin()).isTrue();
+        assertThat(examUser.signingImagePath()).isNotEmpty();
+        assertThat(request.getFile(ARTEMIS_FILE_PATH_PREFIX + examUser.signingImagePath(), HttpStatus.OK)).isNotEmpty();
 
         // Switch back to student2
         userUtilService.changeUser(TEST_PREFIX + "student2");
@@ -548,18 +461,6 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         // Check attendance again
         attendanceCheckResponse = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/attendance", HttpStatus.OK, Boolean.class);
         assertThat(attendanceCheckResponse).isTrue();
-    }
-
-    private void verifySignedExamUsersHaveSignature(long examId, List<Long> unsignedExamUserIds) throws Exception {
-        Exam exam = examRepository.findByIdWithExamUsersElseThrow(examId);
-        assertThat(exam.getExamUsers()).hasSize(4);
-        List<ExamUser> signedUsers = exam.getExamUsers().stream().filter(eu -> !unsignedExamUserIds.contains(eu.getId())).toList();
-        assertThat(signedUsers).hasSize(1);
-        for (var user : signedUsers) {
-            assertThat(user.getSigningImagePath()).isNotNull();
-            String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, user.getSigningImagePath());
-            assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
-        }
     }
 
     private MockMultipartHttpServletRequestBuilder buildUpdateExamUser(@NonNull ExamUserDTO examUserDTO, boolean hasSigned, long courseId, long examId) throws Exception {
@@ -588,48 +489,6 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         try (InputStream input = Files.newInputStream(signingPath)) {
             return new MockMultipartFile("file", signingImage.getName(), "image/png", input.readAllBytes());
         }
-    }
-
-    private List<StudentExam> prepareStudentExamsForConduction(boolean early, boolean setFields) throws Exception {
-
-        ZonedDateTime visibleDate;
-        ZonedDateTime startDate;
-        ZonedDateTime endDate;
-        if (early) {
-            startDate = ZonedDateTime.now().plusHours(1);
-            endDate = ZonedDateTime.now().plusHours(3);
-        }
-        else {
-            // If the exam is prepared only 5 minutes before the release date, the repositories of the students are unlocked as well.
-            startDate = ZonedDateTime.now().plusMinutes(6);
-            endDate = ZonedDateTime.now().plusMinutes(8);
-        }
-
-        visibleDate = ZonedDateTime.now().minusMinutes(15);
-        // --> 2 min = 120s working time
-
-        // all registered students
-        Set<User> registeredStudents = new HashSet<>();
-        for (int i = 1; i <= NUMBER_OF_STUDENTS; i++) {
-            registeredStudents.add(userUtilService.getUserByLogin(TEST_PREFIX + "student" + i));
-        }
-
-        var studentExams = programmingExerciseTestService.prepareStudentExamsForConduction(TEST_PREFIX, visibleDate, startDate, endDate, registeredStudents, studentRepos);
-        Exam exam = examRepository.findByIdElseThrow(studentExams.getFirst().getExam().getId());
-        Course course = exam.getCourse();
-
-        if (!early) {
-            // simulate "wait" for exam to start
-            exam.setStartDate(ZonedDateTime.now());
-            exam.setEndDate(ZonedDateTime.now().plusMinutes(2));
-            examRepository.save(exam);
-        }
-
-        if (setFields) {
-            exam2 = exam;
-            course2 = course;
-        }
-        return studentExams;
     }
 
     @Test

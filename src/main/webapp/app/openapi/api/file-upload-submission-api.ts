@@ -87,13 +87,11 @@ export class FileUploadSubmissionApi {
      *
      *
      * @param submissionId
-     * @param correctionRound
      * @param resultId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getFileUploadSubmission(submissionId: number, correctionRound?: number, resultId?: number, options?: import('./request-options').RequestOptions): Observable<FileUploadSubmission> {
+    getFileUploadSubmission(submissionId: number, resultId: number, options?: import('./request-options').RequestOptions): Observable<FileUploadSubmission> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'correction-round', correctionRound);
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
@@ -105,13 +103,11 @@ export class FileUploadSubmissionApi {
      *
      *
      * @param exerciseId
-     * @param lock
      * @param correctionRound
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getFileUploadSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(FileUploadSubmission) | null> {
+    getFileUploadSubmissionWithoutAssessment(exerciseId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(FileUploadSubmission) | null> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'lock', lock);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
@@ -133,6 +129,38 @@ export class FileUploadSubmissionApi {
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submissions/assessed-by-me${query}`;
         return this.http.get<Array<FileUploadSubmission>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param submissionId
+     * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockFileUploadSubmission(submissionId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<FileUploadSubmission> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/file-upload-submissions/${submissionId}/lock${query}`;
+        return this.http.post<FileUploadSubmission>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockFileUploadSubmissionWithoutAssessment(exerciseId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(FileUploadSubmission) | null> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/fileupload/exercises/${exerciseId}/file-upload-submission-without-assessment/lock${query}`;
+        return this.http.post<(FileUploadSubmission) | null>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

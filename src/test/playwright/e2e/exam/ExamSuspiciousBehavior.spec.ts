@@ -7,7 +7,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Commands } from '../../support/commands';
 import { ExamStartEndPage } from '../../support/pageobjects/exam/ExamStartEndPage';
 
-const course = { id: SEED_COURSES.examParticipation.id } as any;
+const course = SEED_COURSES.examParticipation;
 
 /**
  * The suspicious behavior analysis of an exam compares the sessions that were recorded while the students took it. Two students who take
@@ -25,13 +25,12 @@ test.describe('Exam suspicious behavior analysis', { tag: '@slow' }, () => {
         return page;
     }
 
-    test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
+    test.afterEach('Delete exam', async ({ cleanup }) => {
         for (const openedPage of openedPages) {
             await openedPage.context().close();
         }
         openedPages = [];
-        await login(admin);
-        await examAPIRequests.deleteExam(exam);
+        cleanup.deleteExam(exam);
     });
 
     test('Sessions of different students with the same IP address or browser fingerprint are flagged, others are not', async ({
@@ -127,7 +126,7 @@ test.describe('Exam suspicious behavior analysis', { tag: '@slow' }, () => {
         const conduction = async (student: UserCredentials, fingerprint: string) => {
             await login(student);
             const studentExamId = await examAPIRequests.getOwnStudentExamId(exam);
-            const response = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, {
+            const response = await page.request.post(`api/exam/courses/${course.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, {
                 headers: { 'X-Artemis-Client-Fingerprint': fingerprint, 'X-Artemis-Client-Instance-ID': `instance-${fingerprint}` },
             });
             expect(response.status()).toBe(200);

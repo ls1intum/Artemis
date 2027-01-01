@@ -3,8 +3,9 @@ import { admin, studentOne } from '../../support/users';
 import { test } from '../../support/fixtures';
 import { SEED_COURSES } from '../../support/seedData';
 import { expectInset } from '../../support/layout';
+import { readUntil } from '../../support/polling';
 
-const course = { id: SEED_COURSES.exerciseParticipation.id } as any;
+const course = SEED_COURSES.exerciseParticipation;
 
 /**
  * End-to-end coverage for the reusable exercise split panels. The student exercise details
@@ -28,36 +29,21 @@ test.describe('Resizable exercise split panel', { tag: '@fast' }, () => {
         await page.mouse.up();
     }
 
-    /**
-     * Polls the panel width until two consecutive reads agree, so the splitter has finished its initial layout.
-     * <p>
-     * Only a width that repeated is returned. A panel that is still being laid out reports a different width on every
-     * poll, and returning the last of those as "settled" hands an in-flight layout to the resize assertion, which then
-     * compares against a number that was never the panel's resting width.
-     */
+    /** The width of the panel once two consecutive reads agree, so that the splitter has finished its initial layout. */
     async function waitForSettledWidth(panel: Locator): Promise<number> {
         let previous: number | undefined;
-        for (let i = 0; i < 20; i++) {
-            // No box means the panel is between renders, which is the opposite of settled: keep polling instead of
-            // dereferencing null, which turned a panel that was still laying itself out into a TypeError.
-            const box = await panel.boundingBox();
-            if (box && box.width > 0) {
-                if (previous !== undefined && Math.abs(box.width - previous) < 1) {
-                    return box.width;
-                }
-                previous = box.width;
-            } else {
-                // The reads have to be consecutive: keeping the width from before a render gap would let it agree with
-                // one from after the gap and pass a layout that was never stable across two polls as settled.
+        return await readUntil(
+            'the panel keeps its width',
+            async () => {
+                const before = previous;
                 previous = undefined;
-            }
-            await panel.page().waitForTimeout(100);
-        }
-        throw new Error(
-            previous === undefined
-                ? 'The panel never reported a measurable width, so there is no settled layout to compare a resize against.'
-                : `The panel width never settled, last read ${previous}px, so there is no resting layout to compare a resize against.`,
-        );
+                const { width } = (await panel.boundingBox())!;
+                previous = width;
+                return { width, isSettled: width > 0 && before !== undefined && Math.abs(width - before) < 1 };
+            },
+            ({ isSettled }) => isSettled,
+            { interval: 100, timeout: 10_000 },
+        ).then(({ width }) => width);
     }
 
     test('repartitions the panels by dragging the splitter gutter', async ({ login, page, courseOverview, exerciseAPIRequests }) => {

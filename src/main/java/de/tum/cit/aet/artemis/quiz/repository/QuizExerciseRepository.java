@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.artemis.core.exception.NoUniqueQueryException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO;
 
 /**
  * Spring Data JPA repository for the QuizExercise entity.
@@ -92,21 +92,20 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "categories", "competencyLinks.competency", "quizBatches", "gradingCriteria", "exerciseVariantGroup" })
     Optional<QuizExercise> findWithEagerQuestionsAndCompetenciesAndBatchesAndGradingCriteriaById(Long quizExerciseId);
 
+    // Only synchronized quizzes share a single batch. Fetching all batches of an individual quiz would load one per student.
+    @Query("""
+            SELECT q
+            FROM QuizExercise q
+                JOIN FETCH q.course
+                LEFT JOIN FETCH q.quizBatches
+            WHERE q.id = :exerciseId
+                AND q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED
+                AND q.exerciseGroup IS NULL
+            """)
+    Optional<QuizExercise> findSynchronizedCourseQuizWithBatch(long exerciseId);
+
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "exerciseGroup.exam.course" })
     Optional<QuizExercise> findWithEagerQuestionsById(Long quizExerciseId);
-
-    /**
-     * Loads quiz questions only when the quiz belongs to the specified exam.
-     *
-     * @param quizExerciseId the id of the quiz exercise
-     * @param examId         the id of the exam
-     * @return the quiz with its questions, or empty if it does not belong to the exam
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
-    Optional<QuizExercise> findWithQuestionsByIdAndExerciseGroup_Exam_Id(Long quizExerciseId, Long examId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
-    Set<QuizExercise> findWithEagerQuestionsByIdIn(Collection<Long> quizExerciseIds);
 
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions", "competencyLinks.competency" })
     Optional<QuizExercise> findWithEagerQuestionsAndCompetenciesById(Long quizExerciseId);
@@ -278,4 +277,23 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
             WHERE qe.id = :id
             """)
     void updateDueDate(@Param("id") Long id, @Param("dueDate") ZonedDateTime dueDate);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO(q.id, q.title, q.shortName, q.releaseDate, q.startDate, q.dueDate, q.assessmentDueDate,
+                q.difficulty, CASE WHEN q.exerciseGroup.id IS NOT NULL THEN TRUE ELSE FALSE END,
+                new de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO(c.id, c.title, c.description, c.shortName, c.startDate, c.endDate, c.enrollmentStartDate,
+                    c.enrollmentEndDate, c.unenrollmentEndDate, c.semester, COALESCE(c.testCourse, FALSE), c.language, c.defaultProgrammingLanguage,
+                    COALESCE(c.onlineCourse, FALSE), c.courseInformationSharingConfiguration, c.maxComplaints, c.maxTeamComplaints,
+                    COALESCE(c.maxComplaintTimeDays, 0), COALESCE(c.maxRequestMoreFeedbackTimeDays, 0), COALESCE(c.maxComplaintTextLimit, 0),
+                    COALESCE(c.maxComplaintResponseTextLimit, 0), c.accuracyOfScores, c.presentationScore),
+                q.randomizeQuestionOrder, q.quizMode, q.duration, q.includedInOverallScore, q.mode, q.maxPoints, q.bonusPoints,
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(g.id, g.title, g.maxPoints, g.releaseDate, g.startDate, g.dueDate, g.assessmentDueDate,
+                    g.exampleSolutionPublicationDate))
+            FROM QuizExercise q
+                LEFT JOIN q.course c
+                LEFT JOIN q.exerciseVariantGroup g
+            WHERE q.id = :id
+            """)
+    Optional<QuizExerciseHeaderDTO> findStudentHeaderById(long id);
+
 }

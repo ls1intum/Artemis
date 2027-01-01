@@ -11,10 +11,15 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,6 +58,8 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
     @Autowired
     private de.tum.cit.aet.artemis.exam.util.ExamUtilService examUtilService;
 
+    private long courseId;
+
     private long exerciseId;
 
     @BeforeEach
@@ -60,6 +67,7 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
         userUtilService.addUsers(OTHER_PREFIX, 0, 0, 0, 1);
         userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
         Course course = programmingExerciseUtilService.addCourseWithOneProgrammingExercise();
+        courseId = course.getId();
         userUtilService.addStudentToCourse(TEST_PREFIX + "student1", course);
         userUtilService.addTeachingAssistantToCourse(TEST_PREFIX + "tutor1", course);
         userUtilService.addEditorToCourse(TEST_PREFIX + "editor1", course);
@@ -69,6 +77,52 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
         // "unsupportedGenerationLanguage" 400 branch instead of reaching the sandbox/orchestration/LLM collaborators.
         programmingExercise.setProjectType(ProjectType.MAVEN_BLACKBOX);
         exerciseId = programmingExerciseRepository.save(programmingExercise).getId();
+    }
+
+    private MockHttpServletRequestBuilder briefQuestions(String brief) {
+        return post("/api/hyperion/courses/{courseId}/programming-exercises/generation/brief-questions", courseId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"prompt\":\"" + brief + "\"}");
+    }
+
+    @Test
+    @WithAnonymousUser
+    void briefQuestionsRequireAuthentication() throws Exception {
+        request.performMvcRequest(briefQuestions("Stacks")).andExpect(status().isUnauthorized());
+        Mockito.verify(azureOpenAiChatModel, Mockito.never()).call(Mockito.any(Prompt.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void briefQuestionsRejectTutors() throws Exception {
+        request.performMvcRequest(briefQuestions("Stacks")).andExpect(status().isForbidden());
+        Mockito.verify(azureOpenAiChatModel, Mockito.never()).call(Mockito.any(Prompt.class));
+    }
+
+    @Test
+    @WithMockUser(username = OTHER_PREFIX + "instructor1", roles = "USER")
+    void briefQuestionsRejectForeignInstructors() throws Exception {
+        request.performMvcRequest(briefQuestions("Stacks")).andExpect(status().isForbidden());
+        Mockito.verify(azureOpenAiChatModel, Mockito.never()).call(Mockito.any(Prompt.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void briefQuestionsRejectBlankAndOversizedInputBeforeCallingTheModel() throws Exception {
+        request.performMvcRequest(briefQuestions(" ")).andExpect(status().isBadRequest());
+        request.performMvcRequest(briefQuestions("a".repeat(8001))).andExpect(status().isBadRequest());
+        Mockito.verify(azureOpenAiChatModel, Mockito.never()).call(Mockito.any(Prompt.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void briefQuestionsAcceptAnEditorsShortIdea() throws Exception {
+        String answer = """
+                {"questions":[{"question":"What should students design?","recommendation":"Students choose how to store the elements."}]}
+                """;
+        Mockito.when(azureOpenAiChatModel.call(Mockito.any(Prompt.class))).thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage(answer)))));
+        request.performMvcRequest(briefQuestions("Stacks")).andExpect(status().isOk()).andExpect(jsonPath("$[0].question").value("What should students design?"))
+                .andExpect(jsonPath("$[0].recommendation").value("Students choose how to store the elements."));
+        Mockito.verify(azureOpenAiChatModel).call(Mockito.any(Prompt.class));
     }
 
     private static final String VARIANT_REQUEST = """
@@ -261,6 +315,18 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
     void generateExercise_admin_passesAuthorizationAndReachesRealValidation() throws Exception {
         request.performMvcRequest(post("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise", exerciseId).contentType(MediaType.APPLICATION_JSON)
                 .content(generateExerciseRequestBody())).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void draftPreview_studentCannotReadGradingMaterial() throws Exception {
+        request.performMvcRequest(get("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts", exerciseId)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void draftPreview_editorWithoutARetainedRunReceivesNotFound() throws Exception {
+        request.performMvcRequest(get("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts", exerciseId)).andExpect(status().isNotFound());
     }
 
     @Test

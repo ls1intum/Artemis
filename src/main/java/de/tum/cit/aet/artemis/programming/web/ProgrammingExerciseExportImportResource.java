@@ -15,7 +15,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.dto.RepositoryExportOptionsDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -65,21 +65,25 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ImportProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationCommitHashDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -87,6 +91,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentP
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTaskRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.service.ConsistencyCheckService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDetailsService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportFromFileService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportService;
@@ -154,6 +159,10 @@ public class ProgrammingExerciseExportImportResource {
 
     private final CompetencyExerciseLinkService competencyExerciseLinkService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
+    private final ProgrammingExerciseDetailsService programmingExerciseDetailsService;
+
     public ProgrammingExerciseExportImportResource(ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, UserRepository userRepository, AuthorizationCheckService authCheckService, CourseService courseService,
             ProgrammingExerciseImportService programmingExerciseImportService, ProgrammingExerciseExportService programmingExerciseExportService,
@@ -162,7 +171,8 @@ public class ProgrammingExerciseExportImportResource {
             ProgrammingExerciseImportFromFileService programmingExerciseImportFromFileService, ConsistencyCheckService consistencyCheckService,
             Optional<CompetencyProgressApi> competencyProgressApi, ProgrammingExerciseValidationService programmingExerciseValidationService,
             ExerciseVersionService exerciseVersionService, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, CompetencyExerciseLinkService competencyExerciseLinkService) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, CompetencyExerciseLinkService competencyExerciseLinkService,
+            ExerciseConfigurationService exerciseConfigurationService, ProgrammingExerciseDetailsService programmingExerciseDetailsService) {
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.userRepository = userRepository;
@@ -182,6 +192,8 @@ public class ProgrammingExerciseExportImportResource {
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
+        this.programmingExerciseDetailsService = programmingExerciseDetailsService;
     }
 
     /**
@@ -229,6 +241,8 @@ public class ProgrammingExerciseExportImportResource {
         // The build configuration is a row of its own that names the exercise, so it is bound next to it. The import
         // falls back to the source exercise's configuration when the request carries none.
         ProgrammingExerciseBuildConfig newBuildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(newExerciseRequest);
+        SubmissionPolicy newSubmissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(newExerciseRequest);
+        ExerciseSettingsDTO newSettings = ProgrammingExerciseRequestDTO.settingsOf(newExerciseRequest);
 
         // Valid exercises have set either a course or an exerciseGroup
         newExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
@@ -266,6 +280,7 @@ public class ProgrammingExerciseExportImportResource {
         if (newBuildConfig != null) {
             programmingExerciseValidationService.validateBuildTimeWindow(newExercise, newBuildConfig);
         }
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(newExerciseRequest);
         validateStaticCodeAnalysisSettings(newExercise, buildConfigToValidate);
 
         var consistencyErrors = consistencyCheckService.checkConsistencyOfProgrammingExercise(originalProgrammingExercise);
@@ -278,16 +293,12 @@ public class ProgrammingExerciseExportImportResource {
         originalProgrammingExercise.setTasks(new ArrayList<>(templateTasks));
 
         // The static code analysis flag can only change, if the build plans are recreated and the template is upgraded
-        if (!Objects.equals(newExercise.isStaticCodeAnalysisEnabled(), originalProgrammingExercise.isStaticCodeAnalysisEnabled()) && !recreateBuildPlans) {
+        if (newExercise.isStaticCodeAnalysisEnabled() != originalProgrammingExercise.isStaticCodeAnalysisEnabled() && !recreateBuildPlans) {
             throw new BadRequestAlertException("Static code analysis can only change, if the recreation of build plans is activated", ENTITY_NAME,
                     "staticCodeAnalysisCannotChange");
         }
 
-        // If the new exercise has a submission policy, it must be validated.
-        if (newExercise.getSubmissionPolicy() != null) {
-            newExercise.getSubmissionPolicy().setActive(true);
-            submissionPolicyService.validateSubmissionPolicy(newExercise.getSubmissionPolicy());
-        }
+        submissionPolicyService.validateSubmissionPolicyCreation(newSubmissionPolicy);
 
         // Check if the user has the rights to access the original programming exercise
         Course originalCourse = courseService.retrieveCourseOverExerciseGroupOrCourseId(originalProgrammingExercise);
@@ -295,16 +306,18 @@ public class ProgrammingExerciseExportImportResource {
 
         try {
             ProgrammingExercise importedProgrammingExercise = programmingExerciseImportService.importProgrammingExercise(originalProgrammingExercise, sourceBuildConfig,
-                    newExercise, newBuildConfig, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
+                    newExercise, newBuildConfig, newSubmissionPolicy, newSettings, recreateBuildPlans, setTestCaseVisibilityToAfterDueDate);
 
             // The response record carries neither test cases nor static code analysis categories nor tasks, so the
             // response stays small without nulling those slots on the managed entity.
             competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(importedProgrammingExercise));
 
             exerciseVersionService.createExerciseVersion(importedProgrammingExercise, user);
+            ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(importedProgrammingExercise).withChannelName(newSettings.channelName());
             return ResponseEntity.ok().headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, importedProgrammingExercise.getTitle()))
                     .body(ProgrammingExerciseResponseDTO.of(importedProgrammingExercise,
-                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedProgrammingExercise.getId())));
+                            programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedProgrammingExercise.getId()), newSubmissionPolicy,
+                            storedSettings));
 
         }
         catch (Exception exception) {
@@ -347,8 +360,9 @@ public class ProgrammingExerciseExportImportResource {
         // Legacy archives carry fields the current model no longer has; the request record ignores them while keeping
         // the template and solution repository URIs the import needs.
         ProgrammingExercise programmingExercise = programmingExerciseRequest.toEntity();
-        // The build configuration is a row of its own that names the exercise, so it is bound next to it.
+        // The build configuration, the submission policy and the other settings are rows of their own that name the exercise, so they are bound next to it.
         ProgrammingExerciseBuildConfig buildConfig = ProgrammingExerciseRequestDTO.buildConfigOf(programmingExerciseRequest);
+        SubmissionPolicy submissionPolicy = ProgrammingExerciseRequestDTO.submissionPolicyOf(programmingExerciseRequest);
         // Valid exercises have set either a course or an exerciseGroup
         programmingExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
         final var course = courseRepository.findByIdElseThrow(courseId);
@@ -356,6 +370,7 @@ public class ProgrammingExerciseExportImportResource {
         if (programmingExercise.isExamExercise() && !courseService.retrieveCourseOverExerciseGroupOrCourseId(programmingExercise).getId().equals(courseId)) {
             throw new AccessForbiddenException("The exercise group does not belong to the course");
         }
+        ProgrammingExerciseRequestDTO.checkStaticCodeAnalysisIsSetElseThrow(programmingExerciseRequest);
         // Attach the target course, overwriting the source course an archive carries: the import writes the same course
         // anyway, and the competency links below need it.
         if (!programmingExercise.isExamExercise()) {
@@ -366,11 +381,13 @@ public class ProgrammingExerciseExportImportResource {
         // exactly as the entity request part used to leave them there.
         competencyExerciseLinkService.updateCompetencyLinks(programmingExerciseRequest, programmingExercise, hyperionCompetencyIds == null ? Set.of() : hyperionCompetencyIds);
         try {
-            ProgrammingExercise importedExercise = programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(programmingExercise, buildConfig, zipFile, course,
-                    user);
+            ProgrammingExercise importedExercise = programmingExerciseImportFromFileService.importProgrammingExerciseFromFile(programmingExercise, buildConfig,
+                    ProgrammingExerciseRequestDTO.buildScriptOf(programmingExerciseRequest), submissionPolicy, ProgrammingExerciseRequestDTO.settingsOf(programmingExerciseRequest),
+                    zipFile, course, user);
             exerciseVersionService.createExerciseVersion(importedExercise, user);
             return ResponseEntity.ok(ProgrammingExerciseResponseDTO.of(importedExercise,
-                    programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedExercise.getId())));
+                    programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(importedExercise.getId()), submissionPolicy,
+                    exerciseConfigurationService.loadConfigurations(importedExercise)));
         }
         catch (IOException | GitAPIException e) {
             log.error(e.getMessage(), e);
@@ -390,7 +407,7 @@ public class ProgrammingExerciseExportImportResource {
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportInstructorExercise(@PathVariable long exerciseId) throws IOException {
-        var programmingExercise = programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(exerciseId);
+        var programmingExercise = programmingExerciseDetailsService.loadForExport(exerciseId, true);
 
         long start = System.nanoTime();
         Path path;
@@ -404,15 +421,14 @@ public class ProgrammingExerciseExportImportResource {
 
         InputStreamResource resource = new InputStreamResource(Files.newInputStream(path));
 
-        log.info("Export of the programming exercise {} with title '{}' was successful in {}.", programmingExercise.getId(), programmingExercise.getTitle(),
-                formatDurationFrom(start));
+        log.info("Export of the programming exercise {} with title '{}' was successful in {}.", programmingExercise.id(), programmingExercise.title(), formatDurationFrom(start));
 
         final var zipFile = path.toFile();
         return ResponseEntity.ok().contentLength(zipFile.length()).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", zipFile.getName()).body(resource);
     }
 
     /**
-     * POST /programming-exercises/:exerciseId/export-repos-by-participant-identifiers/:participantIdentifiers : sends all submissions from participantIdentifiers as zip
+     * QUERY /programming-exercises/:exerciseId/export-repos-by-participant-identifiers/:participantIdentifiers : sends all submissions from participantIdentifiers as zip
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param participantIdentifiers  the identifiers of the participants (student logins or team short names) for whom to zip the submissions, separated by commas
@@ -420,7 +436,8 @@ public class ProgrammingExerciseExportImportResource {
      * @return ResponseEntity with status
      * @throws IOException if something during the zip process went wrong
      */
-    @PostMapping("programming-exercises/{exerciseId}/export-repos-by-participant-identifiers/{participantIdentifiers}")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("programming-exercises/{exerciseId}/export-repos-by-participant-identifiers/{participantIdentifiers}")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportSubmissionsByStudentLogins(@PathVariable long exerciseId, @PathVariable String participantIdentifiers,
@@ -446,7 +463,7 @@ public class ProgrammingExerciseExportImportResource {
     }
 
     /**
-     * POST /programming-exercises/:exerciseId/export-repos-by-participation-ids/:participationIds : sends all submissions from participation ids as zip
+     * QUERY /programming-exercises/:exerciseId/export-repos-by-participation-ids/:participationIds : sends all submissions from participation ids as zip
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param participationIds        the participationIds seperated via semicolon to get their submissions (used for double-blind assessment)
@@ -454,7 +471,8 @@ public class ProgrammingExerciseExportImportResource {
      * @return ResponseEntity with status
      * @throws IOException if submissions can't be zippedRequestBody
      */
-    @PostMapping("programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}")
     @EnforceAtLeastTutorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportSubmissionsByParticipationIds(@PathVariable long exerciseId, @PathVariable String participationIds,
@@ -474,7 +492,8 @@ public class ProgrammingExerciseExportImportResource {
      * @return the repository archive
      * @throws IOException if the archive cannot be read
      */
-    @PostMapping("programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}/for-instructor")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("programming-exercises/{exerciseId}/export-repos-by-participation-ids/{participationIds}/for-instructor")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportSelectedSubmissionsForInstructor(@PathVariable long exerciseId, @PathVariable String participationIds,
@@ -499,20 +518,20 @@ public class ProgrammingExerciseExportImportResource {
     }
 
     // load the minimal amount of data from the database
-    private Set<ProgrammingExerciseStudentParticipation> loadParticipationsForExercise(ProgrammingExercise exercise, RepositoryExportOptionsDTO repositoryExportOptions,
+    private List<StudentRepositoryExportDTO> loadParticipationsForExercise(ProgrammingExercise exercise, RepositoryExportOptionsDTO repositoryExportOptions,
             Collection<Long> participationIds) {
         // We need to load the participations with submissions here to be able to filter late submissions
         // only when repositoryExportOptions.filterLateSubmissions is true we need submissions at all
         // TODO: filter late submissions directly in the database query to avoid loading unnecessary data, because one participation could have hundreds of submissions
         // effectively, we simply need the latest relevant commit hash before the due date, see ProgrammingExerciseExportService.filterLateSu bmissions
         // it uses latestAllowedDate as repositoryExportOptions.filterLateSubmissionsIndividualDueDate or participation.getIndividualDueDate() or exercise.getDueDate() or null
-        Set<ProgrammingExerciseStudentParticipation> participations;
+        List<StudentRepositoryExportDTO> participations;
         if (repositoryExportOptions.exportAllParticipants()) {
-            participations = programmingExerciseStudentParticipationRepository.findByExerciseId(exercise.getId());
+            participations = programmingExerciseStudentParticipationRepository.findRepositoryExportsByExerciseId(exercise.getId());
         }
         else {
-            participations = programmingExerciseStudentParticipationRepository.findByIds(participationIds);
-            if (participations.stream().anyMatch(participation -> !exercise.getId().equals(participation.getExercise().getId()))) {
+            participations = programmingExerciseStudentParticipationRepository.findRepositoryExportsByIds(participationIds);
+            if (participations.stream().anyMatch(participation -> exercise.getId() != participation.exerciseId())) {
                 throw new AccessForbiddenException("The selected participations do not belong to the requested exercise");
             }
         }
@@ -521,11 +540,11 @@ public class ProgrammingExerciseExportImportResource {
     }
 
     // only load the commit hashes when required
-    private Map<Long, String> loadLatestValidCommitHash(Collection<ProgrammingExerciseStudentParticipation> participations, RepositoryExportOptionsDTO repositoryExportOptions,
+    private Map<Long, String> loadLatestValidCommitHash(Collection<StudentRepositoryExportDTO> participations, RepositoryExportOptionsDTO repositoryExportOptions,
             ProgrammingExercise exercise) {
         Map<Long, String> commitHashes = new HashMap<>();
         if (repositoryExportOptions.filterLateSubmissions()) {
-            Set<Long> loadedParticipationIds = participations.stream().map(StudentParticipation::getId).collect(Collectors.toSet());
+            Set<Long> loadedParticipationIds = participations.stream().map(StudentRepositoryExportDTO::participationId).collect(Collectors.toSet());
             // Load the commit hash for the latest submission before the allowed date for each participation
             var participationCommitHashes = programmingSubmissionRepository.findLatestValidCommitHashForParticipations(loadedParticipationIds,
                     repositoryExportOptions.filterLateSubmissionsDate(), exercise.getDueDate());
@@ -534,8 +553,8 @@ public class ProgrammingExerciseExportImportResource {
         return commitHashes;
     }
 
-    private ResponseEntity<Resource> provideZipForParticipations(@NonNull Collection<ProgrammingExerciseStudentParticipation> studentParticipations,
-            ProgrammingExercise programmingExercise, RepositoryExportOptionsDTO repositoryExportOptions, Map<Long, String> participationCommitHashes) throws IOException {
+    private ResponseEntity<Resource> provideZipForParticipations(@NonNull Collection<StudentRepositoryExportDTO> studentParticipations, ProgrammingExercise programmingExercise,
+            RepositoryExportOptionsDTO repositoryExportOptions, Map<Long, String> participationCommitHashes) throws IOException {
         long start = System.nanoTime();
 
         // TODO: in case we do not find participations for the given ids, we should inform the user in the client, that the student did not participate in the exercise.

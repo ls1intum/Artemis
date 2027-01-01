@@ -2,11 +2,18 @@ package de.tum.cit.aet.artemis.buildagent.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jakarta.annotation.PreDestroy;
 
@@ -52,6 +59,14 @@ public class BuildAgentInformationService {
 
     private volatile boolean buildRunnerAvailable;
 
+    /** The distribution name in an os-release file, whose value may be enclosed in single or double quotes. */
+    private static final Pattern PRETTY_NAME_PATTERN = Pattern.compile("PRETTY_NAME=(?<quote>[\"']?)(?<value>.*)\\k<quote>\\s*");
+
+    private static final Pattern ESCAPED_CHARACTER_PATTERN = Pattern.compile("\\\\([\"'$`\\\\])");
+
+    /** The operating system this process sees, until the build runner reports the one of its host. */
+    private volatile String operatingSystem = readOperatingSystem(Path.of("/etc/os-release"));
+
     private final BuildJobRunner buildJobRunner;
 
     private final BuildAgentSshKeyService buildAgentSSHKeyService;
@@ -93,6 +108,7 @@ public class BuildAgentInformationService {
         var status = buildJobRunner.status();
         boolean stateChanged = status.available() != buildRunnerAvailable;
         boolean versionChanged = status.available() && !Objects.equals(status.version(), buildRunnerVersion);
+        boolean operatingSystemChanged = status.operatingSystem() != null && !status.operatingSystem().equals(operatingSystem);
 
         if (buildJobRunner.type() == BuildRunnerType.DOCKER) {
             buildAgentConfiguration.setDockerAvailable(status.available());
@@ -103,6 +119,9 @@ public class BuildAgentInformationService {
                 log.info("{} build runner is available (version: {})", buildJobRunner.type().displayName(), status.version());
             }
             buildRunnerVersion = status.version();
+            if (operatingSystemChanged) {
+                operatingSystem = status.operatingSystem();
+            }
             if (buildJobRunner.type() == BuildRunnerType.DOCKER) {
                 dockerVersion = status.version();
             }
@@ -114,7 +133,7 @@ public class BuildAgentInformationService {
             log.debug("{} build runner is unavailable: {}", buildJobRunner.type().displayName(), status.message());
         }
         buildRunnerAvailable = status.available();
-        if (stateChanged || versionChanged) {
+        if (stateChanged || versionChanged || operatingSystemChanged) {
             // Read and republish the pause state under the same key lock as pause/resume updates. Otherwise a
             // refresh that read an active agent could overwrite a self-pause published before its later write.
             updateLocalBuildAgentInformation(currentInformation -> {
@@ -158,11 +177,11 @@ public class BuildAgentInformationService {
         }
     }
 
-    public void updateLocalBuildAgentInformation(boolean isPaused) {
+    public void updateLocalBuildAgentInformation(BooleanSupplier isPaused) {
         updateLocalBuildAgentInformationWithRecentJob(null, isPaused, false, DEFAULT_CONSECUTIVE_FAILURES);
     }
 
-    public void updateLocalBuildAgentInformation(boolean isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
+    public void updateLocalBuildAgentInformation(BooleanSupplier isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
         updateLocalBuildAgentInformationWithRecentJob(null, isPaused, isPausedDueToFailures, consecutiveFailures);
     }
 
@@ -171,12 +190,13 @@ public class BuildAgentInformationService {
      * Uses the build agent's short name as the stable map key.
      *
      * @param recentBuildJob        the most recent build job
-     * @param isPaused              whether the build agent is paused
+     * @param isPaused              whether the build agent is paused. It is read only under the key lock: an update that read it before waiting for the lock could
+     *                                  overwrite a pause that was published meanwhile.
      * @param isPausedDueToFailures whether the build agent is paused due to consecutive failures
      * @param consecutiveFailures   number of consecutive build failures on the build agent
      */
-    public void updateLocalBuildAgentInformationWithRecentJob(BuildJobQueueItem recentBuildJob, boolean isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
-        updateLocalBuildAgentInformation(agent -> getUpdatedLocalBuildAgentInformation(agent, recentBuildJob, isPaused, isPausedDueToFailures, consecutiveFailures));
+    public void updateLocalBuildAgentInformationWithRecentJob(BuildJobQueueItem recentBuildJob, BooleanSupplier isPaused, boolean isPausedDueToFailures, int consecutiveFailures) {
+        updateLocalBuildAgentInformation(agent -> getUpdatedLocalBuildAgentInformation(agent, recentBuildJob, isPaused.getAsBoolean(), isPausedDueToFailures, consecutiveFailures));
     }
 
     /** Applies an update to the current agent record while holding its distributed key lock. */
@@ -262,7 +282,31 @@ public class BuildAgentInformationService {
         var timedOutBuilds = getTimedOutBuilds(agent, recentBuildJob);
 
         return new BuildAgentDetailsDTO(averageBuildDuration, successfulBuilds, failedBuilds, cancelledBuilds, timedOutBuilds, totalsBuilds, lastBuildDate, startDate, gitRevision,
-                consecutiveFailures, dockerVersion, buildJobRunner.type().displayName(), buildRunnerVersion);
+                consecutiveFailures, dockerVersion, buildJobRunner.type().displayName(), buildRunnerVersion, operatingSystem);
+    }
+
+    /**
+     * Determines the operating system together with its kernel version, for example {@code Ubuntu 26.04.1 LTS (Linux 7.0.0-56-generic)}.
+     *
+     * @param osReleaseFile the os-release file that contains the name of the Linux distribution
+     * @return the name of the distribution and the kernel, or only the latter if there is no readable distribution name (e.g. on macOS)
+     */
+    static String readOperatingSystem(Path osReleaseFile) {
+        String kernel = System.getProperty("os.name") + " " + System.getProperty("os.version");
+        try (var lines = Files.lines(osReleaseFile)) {
+            return lines.map(PRETTY_NAME_PATTERN::matcher).filter(Matcher::matches).map(BuildAgentInformationService::unquote).filter(name -> !name.isBlank()).findFirst()
+                    .map(name -> name + " (" + kernel + ")").orElse(kernel);
+        }
+        catch (IOException | UncheckedIOException e) {
+            log.debug("Could not read the operating system name from {}: {}", osReleaseFile, e.getMessage());
+            return kernel;
+        }
+    }
+
+    /** Backslash escapes are only resolved outside single quotes, as in a shell. */
+    private static String unquote(Matcher prettyName) {
+        String value = prettyName.group("value");
+        return "'".equals(prettyName.group("quote")) ? value : ESCAPED_CHARACTER_PATTERN.matcher(value).replaceAll("$1");
     }
 
     private ZonedDateTime getLastBuildDate(BuildAgentInformation agent, BuildJobQueueItem recentBuildJob) {

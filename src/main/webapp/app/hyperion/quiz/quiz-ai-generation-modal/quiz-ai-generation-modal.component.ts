@@ -15,11 +15,12 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { QuizAiGeneratedQuestionCardComponent } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generated-question-card/quiz-ai-generated-question-card.component';
 import { GeneratedQuestion, GeneratedQuestionType, GenerationLanguage } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 import { QuizAiGenerationService } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.service';
-import { finalize } from 'rxjs/operators';
-import { Subscription, from } from 'rxjs';
+import { finalize, map } from 'rxjs/operators';
+import { Subscription } from 'rxjs';
 import { QuizQuestionGenerationRequest } from 'app/openapi/model/quiz-question-generation-request';
 import { CourseCompetency } from 'app/atlas/shared/entities/competency.model';
-import { CourseCompetencyApiService } from 'app/atlas/shared/services/course-competency-api.service';
+import { toCourseCompetency } from 'app/atlas/shared/dto/course-competency-response.dto';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 
 type GenerationMode = 'free-topic' | 'competency-graph';
 
@@ -44,7 +45,7 @@ type GenerationMode = 'free-topic' | 'competency-graph';
 export class QuizAiGenerationModalComponent implements OnDestroy {
     private alertService = inject(AlertService);
     private quizAiGenerationService = inject(QuizAiGenerationService);
-    private courseCompetencyApiService = inject(CourseCompetencyApiService);
+    private courseCompetencyApi = inject(CourseCompetencyApi);
 
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faTimes = faTimes;
@@ -128,8 +129,10 @@ export class QuizAiGenerationModalComponent implements OnDestroy {
 
     private loadCompetencies(courseId: number): void {
         this.isLoadingCompetencies.set(true);
-        this.competencySubscription = from(this.courseCompetencyApiService.getCourseCompetenciesByCourseId(courseId))
+        this.competencySubscription = this.courseCompetencyApi
+            .getCourseCompetenciesWithProgress(courseId)
             .pipe(
+                map((competencies) => competencies.map(toCourseCompetency)),
                 finalize(() => {
                     this.isLoadingCompetencies.set(false);
                     // Mark this courseId as attempted so the effect does not retry on empty list or error.

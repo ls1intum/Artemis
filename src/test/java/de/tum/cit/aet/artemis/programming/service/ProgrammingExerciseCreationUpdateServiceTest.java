@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
@@ -33,6 +34,7 @@ import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryReposito
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -55,7 +57,7 @@ class ProgrammingExerciseCreationUpdateServiceTest {
                 mock(TemplateProgrammingExerciseParticipationRepository.class), mock(SolutionProgrammingExerciseParticipationRepository.class),
                 mock(AuxiliaryRepositoryRepository.class), Optional.empty(), mock(GitService.class), mock(CompetencyExerciseLinkService.class), Optional.empty(),
                 mock(StaffGitTokenService.class), mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
-                mock(ExerciseConfigurationService.class), mock(CourseConfigurationRepository.class));
+                mock(ExerciseConfigurationService.class), mock(CourseConfigurationRepository.class), mock(SubmissionPolicyRepository.class));
     }
 
     @Test
@@ -63,7 +65,8 @@ class ProgrammingExerciseCreationUpdateServiceTest {
         var exercise = createExercise(ProgrammingLanguage.JAVA);
         when(moduleFeatureService.isHyperionEnabled()).thenReturn(false);
 
-        assertThatThrownBy(() -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, new ProgrammingExerciseBuildConfig(), true))
+        assertThatThrownBy(
+                () -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, new ProgrammingExerciseBuildConfig(), null, ExerciseSettingsDTO.NONE, true))
                 .isInstanceOfSatisfying(BadRequestAlertException.class, ex -> {
                     assertThat(ex.getMessage()).isEqualTo("Hyperion is disabled on this server");
                     assertThat(ex.getErrorKey()).isEqualTo("hyperionDisabled");
@@ -75,7 +78,8 @@ class ProgrammingExerciseCreationUpdateServiceTest {
     void createProgrammingExercise_emptyRepositoriesAndUnsupportedLanguage_throwsBadRequest() {
         var exercise = createExercise(ProgrammingLanguage.PYTHON);
         when(moduleFeatureService.isHyperionEnabled()).thenReturn(true);
-        assertThatThrownBy(() -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, new ProgrammingExerciseBuildConfig(), true))
+        assertThatThrownBy(
+                () -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, new ProgrammingExerciseBuildConfig(), null, ExerciseSettingsDTO.NONE, true))
                 .isInstanceOfSatisfying(BadRequestAlertException.class, ex -> {
                     assertThat(ex.getMessage()).isEqualTo("AI generation is only supported for Java");
                     assertThat(ex.getErrorKey()).isEqualTo("aiGenerationUnsupportedLanguage");
@@ -85,7 +89,8 @@ class ProgrammingExerciseCreationUpdateServiceTest {
 
     @Test
     void createProgrammingExercise_nullExercise_throwsBadRequest() {
-        assertThatThrownBy(() -> programmingExerciseCreationUpdateService.createProgrammingExercise(null, new ProgrammingExerciseBuildConfig(), false))
+        assertThatThrownBy(
+                () -> programmingExerciseCreationUpdateService.createProgrammingExercise(null, new ProgrammingExerciseBuildConfig(), null, ExerciseSettingsDTO.NONE, false))
                 .isInstanceOfSatisfying(BadRequestAlertException.class, ex -> {
                     assertThat(ex.getMessage()).isEqualTo("ProgrammingExercise must not be null");
                     assertThat(ex.getErrorKey()).isEqualTo("programmingExerciseNull");
@@ -98,8 +103,8 @@ class ProgrammingExerciseCreationUpdateServiceTest {
         var exercise = new ProgrammingExercise();
         exercise.setProgrammingLanguage(ProgrammingLanguage.JAVA);
 
-        assertThatThrownBy(() -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, null, false)).isInstanceOfSatisfying(BadRequestAlertException.class,
-                ex -> {
+        assertThatThrownBy(() -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, null, null, ExerciseSettingsDTO.NONE, false))
+                .isInstanceOfSatisfying(BadRequestAlertException.class, ex -> {
                     assertThat(ex.getMessage()).isEqualTo("ProgrammingExercise build config must not be null");
                     assertThat(ex.getErrorKey()).isEqualTo("buildConfigMissing");
                 });

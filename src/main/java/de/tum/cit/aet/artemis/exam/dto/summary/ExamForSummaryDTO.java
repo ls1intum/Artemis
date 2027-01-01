@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.exam.dto.summary;
 
 import java.time.ZonedDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
@@ -31,14 +33,20 @@ public record ExamForSummaryDTO(@JsonUnwrapped ExamForConductionDTO exam, ZonedD
     /**
      * Converts an Exam into an ExamForSummaryDTO.
      *
-     * @param exam the exam to convert
+     * @param exam                           the exam to convert
+     * @param athenaFormativeFeedbackEnabled whether Athena formative feedback is enabled in the course of the exam, or null if the response does not report it
      * @return the converted DTO, or null if the exam is null
      */
-    public static ExamForSummaryDTO of(Exam exam) {
+    public static ExamForSummaryDTO of(Exam exam, @Nullable Boolean athenaFormativeFeedbackEnabled) {
         if (exam == null) {
             return null;
         }
-        return new ExamForSummaryDTO(ExamForConductionDTO.of(exam), exam.getPublishResultsDate(), exam.getExampleSolutionPublicationDate(), exam.getExamStudentReviewStart(),
-                exam.getExamStudentReviewEnd());
+        return new ExamForSummaryDTO(ExamForConductionDTO.of(exam, athenaFormativeFeedbackEnabled), exam.getPublishResultsDate(), exam.getExampleSolutionPublicationDate(),
+                exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd());
+    }
+
+    public ExamForSummaryDTO withAthenaFormativeFeedbackEnabled(boolean enabled) {
+        return new ExamForSummaryDTO(exam.withAthenaFormativeFeedbackEnabled(enabled), publishResultsDate, exampleSolutionPublicationDate, examStudentReviewStart,
+                examStudentReviewEnd);
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
 @Lazy
@@ -28,9 +29,9 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.studentParticipations
                 LEFT JOIN FETCH p.categories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
-                LEFT JOIN FETCH p.exampleSubmissions
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
+                LEFT JOIN FETCH p.exampleParticipations
                 LEFT JOIN FETCH p.tutorParticipations
                 LEFT JOIN FETCH p.testCases
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
@@ -48,8 +49,8 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
     @Query("""
             SELECT DISTINCT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.templateParticipation
-                LEFT JOIN FETCH pe.solutionParticipation
+                LEFT JOIN FETCH pe.templateParticipations
+                LEFT JOIN FETCH pe.solutionParticipations
             """)
     List<ProgrammingExercise> findAllWithEagerTemplateAndSolutionParticipations();
 
@@ -87,24 +88,24 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
         return findAllByBuildAndTestStudentSubmissionsAfterDueDateAfterDate(ZonedDateTime.now());
     }
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations" })
     List<ProgrammingExercise> findAllWithTemplateAndSolutionParticipationByIdIn(Set<Long> exerciseIds);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "studentParticipations.team.students" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "studentParticipations.team.students" })
     Optional<ProgrammingExercise> findWithAllParticipationsById(long exerciseId);
 
     @Query("""
             SELECT DISTINCT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.templateParticipation
-                LEFT JOIN FETCH pe.solutionParticipation
+                LEFT JOIN FETCH pe.templateParticipations
+                LEFT JOIN FETCH pe.solutionParticipations
             WHERE pe.id = :exerciseId
             """)
     Optional<ProgrammingExercise> findWithEagerTemplateAndSolutionParticipationsById(@Param("exerciseId") long exerciseId);
 
     List<ProgrammingExercise> findAllByCourseId(long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations" })
     Optional<ProgrammingExercise> findWithTemplateParticipationById(long exerciseId);
 
     /**
@@ -116,4 +117,43 @@ public interface ProgrammingExerciseTestRepository extends ProgrammingExerciseRe
     default ProgrammingExercise findByIdWithTemplateParticipationElseThrow(long programmingExerciseId) {
         return getValueElseThrow(findWithTemplateParticipationById(programmingExerciseId), programmingExerciseId);
     }
+
+    /**
+     * Get a programmingExercise with template participation and the latest submission
+     *
+     * @param exerciseId the id of the exercise that should be fetched.
+     * @return the exercise with the given ID, if found.
+     */
+    @Query("""
+            SELECT DISTINCT pe
+            FROM ProgrammingExercise pe
+                LEFT JOIN FETCH pe.templateParticipations tp
+                LEFT JOIN FETCH tp.submissions s
+            WHERE pe.id = :exerciseId
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = tp.id
+                    )
+                    OR s.id IS NULL
+                )
+            """)
+    Optional<ProgrammingExercise> findWithTemplateParticipationAndLatestSubmissionById(@Param("exerciseId") long exerciseId);
+
+    @Query("""
+            SELECT DISTINCT sp
+            FROM SolutionProgrammingExerciseParticipation sp
+                LEFT JOIN FETCH sp.submissions s
+            WHERE sp.exercise.id = :exerciseId
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = sp.id
+                 )
+                    OR s.id IS NULL
+               )
+            """)
+    Optional<SolutionProgrammingExerciseParticipation> findSolutionParticipationWithLatestSubmissionByExerciseId(@Param("exerciseId") long exerciseId);
 }

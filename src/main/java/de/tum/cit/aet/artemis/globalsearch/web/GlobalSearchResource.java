@@ -26,8 +26,8 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
@@ -187,7 +187,7 @@ public class GlobalSearchResource {
         int candidateLimit = hasQuery ? Math.min(MAX_CANDIDATES, effectiveLimit * CANDIDATE_FACTOR) : effectiveLimit;
         List<Map<String, Object>> rawResults = searchableEntityWeaviateService.searchSearchableEntities(query, filterResult.filter(), candidateLimit);
 
-        Map<Long, Course> coursesById;
+        Map<Long, SearchedCourseDTO> coursesById;
         Set<Long> staffCourseIds;
         Set<Long> editorCourseIds;
         if (filterResult.accessibleCoursesById() != null) {
@@ -203,7 +203,7 @@ public class GlobalSearchResource {
             editorCourseIds = coursesById.keySet();
         }
         Map<Long, String> courseNameById = new HashMap<>();
-        coursesById.forEach((id, course) -> courseNameById.put(id, course.getTitle()));
+        coursesById.forEach((id, course) -> courseNameById.put(id, course.title()));
         // A channel is found only by its name: a match by meaning alone, such as the channel of a lecture whose description
         // fits the query, confuses more than it helps.
         List<Map<String, Object>> rankedResults = GlobalSearchResultRanker.rank(GlobalSearchResultRanker.withoutChannelsNotNamedBy(rawResults, query), hasQuery, coursesById,
@@ -216,7 +216,7 @@ public class GlobalSearchResource {
             if (filterResult.accessibleCoursesById() == null) {
                 coursesById = resolveCoursesById(rawResults);
                 courseNameById.clear();
-                coursesById.forEach((id, course) -> courseNameById.put(id, course.getTitle()));
+                coursesById.forEach((id, course) -> courseNameById.put(id, course.title()));
                 staffCourseIds = coursesById.keySet();
                 editorCourseIds = coursesById.keySet();
             }
@@ -320,11 +320,11 @@ public class GlobalSearchResource {
     }
 
     /**
-     * Resolves one {@link Course} per distinct {@code course_id} appearing in the Weaviate results.
+     * Resolves one course per distinct {@code course_id} appearing in the Weaviate results.
      * Only used as fallback for admin-global searches where accessible courses are not pre-fetched
      * during filter building (the result courses are unknown until after the Weaviate query).
      */
-    private Map<Long, Course> resolveCoursesById(List<Map<String, Object>> rawResults) {
+    private Map<Long, SearchedCourseDTO> resolveCoursesById(List<Map<String, Object>> rawResults) {
         Set<Long> courseIds = new HashSet<>();
         for (Map<String, Object> properties : rawResults) {
             Object raw = properties.get(SearchableEntitySchema.Properties.COURSE_ID);
@@ -335,8 +335,8 @@ public class GlobalSearchResource {
         if (courseIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, Course> result = new HashMap<>();
-        courseRepository.findAllById(courseIds).forEach(course -> result.put(course.getId(), course));
+        Map<Long, SearchedCourseDTO> result = new HashMap<>();
+        courseRepository.findSearchedCoursesByIdIn(courseIds).forEach(course -> result.put(course.id(), course));
         return result;
     }
 

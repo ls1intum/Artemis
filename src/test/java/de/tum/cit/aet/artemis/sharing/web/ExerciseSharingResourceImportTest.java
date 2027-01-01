@@ -32,6 +32,7 @@ import org.springframework.test.web.client.ResponseActions;
 import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -289,8 +290,10 @@ class ExerciseSharingResourceImportTest extends AbstractProgrammingIntegrationLo
                 SharingPlatformMockProvider.calculateCorrectChecksum(sharingPlatformMockProvider.getTestSharingApiKey(), "returnURL", TEST_RETURN_URL, "apiBaseURL", otherBaseUrl),
                 0);
 
-        requestUtilService.performMvcRequest(post("/api/programming/sharing/import/basket/exercise-details").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(sharingInfo)).accept(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());
+        requestUtilService
+                .performMvcRequest(MockMvcRequestBuilders.request(HttpMethod.QUERY, "/api/programming/sharing/import/basket/exercise-details")
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(sharingInfo)).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     /**
@@ -310,8 +313,10 @@ class ExerciseSharingResourceImportTest extends AbstractProgrammingIntegrationLo
                 .performMvcRequest(post("/api/programming/sharing/setup-import").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new SharingSetupInfoDTO(null, 0, incomplete))).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("sharingInfoInvalid"));
-        requestUtilService.performMvcRequest(post("/api/programming/sharing/import/basket/exercise-details").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(incomplete)).accept(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());
+        requestUtilService
+                .performMvcRequest(MockMvcRequestBuilders.request(HttpMethod.QUERY, "/api/programming/sharing/import/basket/exercise-details")
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(incomplete)).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -320,8 +325,10 @@ class ExerciseSharingResourceImportTest extends AbstractProgrammingIntegrationLo
 
         SharingInfoDTO sharingInfo = new SharingInfoDTO("Some Basket Token", TEST_RETURN_URL, SharingPlatformMockProvider.SHARING_BASEURL_PLUGIN, "Invalid Checksum", 0);
 
-        requestUtilService.performMvcRequest(post("/api/programming/sharing/import/basket/exercise-details").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(sharingInfo)).accept(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest());
+        requestUtilService
+                .performMvcRequest(MockMvcRequestBuilders.request(HttpMethod.QUERY, "/api/programming/sharing/import/basket/exercise-details")
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(sharingInfo)).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     /**
@@ -436,8 +443,10 @@ class ExerciseSharingResourceImportTest extends AbstractProgrammingIntegrationLo
     }
 
     private ImportProgrammingExerciseRequestDTO loadExerciseDetails() throws Exception {
-        MvcResult result = requestUtilService.performMvcRequest(post("/api/programming/sharing/import/basket/exercise-details").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(correctSharingInfo())).accept(MediaType.APPLICATION_JSON)).andExpect(status().isOk()).andReturn();
+        MvcResult result = requestUtilService
+                .performMvcRequest(MockMvcRequestBuilders.request(HttpMethod.QUERY, "/api/programming/sharing/import/basket/exercise-details")
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(correctSharingInfo())).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk()).andReturn();
         return objectMapper.readValue(result.getResponse().getContentAsString(), ImportProgrammingExerciseRequestDTO.class);
     }
 

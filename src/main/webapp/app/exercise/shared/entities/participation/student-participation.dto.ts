@@ -1,92 +1,36 @@
-import { User, type UserPublicInfoDTO } from 'app/account/user/user.model';
+import { User } from 'app/account/user/user.model';
 import { addPublicFilePrefix } from 'app/app.constants';
-import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { type Language } from 'app/course/shared/entities/course.model';
-import { InitializationState, ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
+import { ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
+import { assessmentTypeByValue, initializationStateByValue, languageByValue, submissionExerciseTypeByValue } from 'app/exercise/shared/util/enum-by-value.util';
 import { convertDateStringFromServer } from 'app/foundation/util/date.utils';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
+import { ParticipationSubmission } from 'app/openapi/model/participation-submission';
+import { ParticipationSubmissionResult } from 'app/openapi/model/participation-submission-result';
+import { StudentParticipation as StudentParticipationResponse } from 'app/openapi/model/student-participation';
+import { Team as TeamResponse } from 'app/openapi/model/team';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
-
-export interface ParticipationSubmissionResultDTO {
-    id: number;
-    completionDate?: string;
-    successful?: boolean;
-    score?: number;
-    rated: boolean;
-    assessmentType?: AssessmentType;
-    testCaseCount?: number;
-    passedTestCaseCount?: number;
-    codeIssueCount?: number;
-}
-
-export interface ParticipationSubmissionDTO {
-    id: number;
-    submitted?: boolean;
-    submissionDate?: string;
-    submissionExerciseType: SubmissionExerciseType;
-    commitHash?: string;
-    text?: string;
-    language?: Language;
-    model?: string;
-    explanationText?: string;
-    filePath?: string;
-    results?: ParticipationSubmissionResultDTO[];
-}
-
-export interface UserNameDTO {
-    id: number;
-    login?: string;
-    name?: string;
-}
-
-export interface TeamDTO {
-    id: number;
-    name?: string;
-    shortName?: string;
-    students?: UserNameDTO[];
-}
-
-export interface StudentParticipationDTO {
-    id: number;
-    initializationState?: InitializationState;
-    initializationDate?: string;
-    individualDueDate?: string;
-    presentationScore?: number;
-    testRun: boolean;
-    type: ParticipationType.STUDENT | ParticipationType.PROGRAMMING;
-    submissionCount?: number;
-    participantName?: string;
-    participantIdentifier?: string;
-    student?: UserPublicInfoDTO;
-    team?: TeamDTO;
-    submissions?: ParticipationSubmissionDTO[];
-    repositoryUri?: string;
-    buildPlanId?: string;
-    branch?: string;
-}
 
 /**
  * Converts a participation wire DTO into the existing component-facing model and reconnects its nested relationships.
  */
-export function fromStudentParticipationDTO(dto: StudentParticipationDTO): StudentParticipation {
+export function fromStudentParticipationDTO(dto: StudentParticipationResponse): StudentParticipation {
     const participation = dto.type === ParticipationType.PROGRAMMING ? new ProgrammingExerciseStudentParticipation() : new StudentParticipation(ParticipationType.STUDENT);
     participation.id = dto.id;
-    participation.initializationState = dto.initializationState;
+    participation.initializationState = dto.initializationState && initializationStateByValue[dto.initializationState];
     participation.initializationDate = convertDateStringFromServer(dto.initializationDate);
     participation.individualDueDate = convertDateStringFromServer(dto.individualDueDate);
     participation.presentationScore = dto.presentationScore;
     participation.testRun = dto.testRun;
-    participation.submissionCount = dto.submissionCount;
     participation.participantName = dto.participantName;
     participation.participantIdentifier = dto.participantIdentifier;
     participation.student = dto.student ? hydrate(new User(), dto.student) : undefined;
@@ -106,7 +50,7 @@ export function fromStudentParticipationDTO(dto: StudentParticipationDTO): Stude
     return participation;
 }
 
-function fromTeamDTO(dto: TeamDTO): Team {
+function fromTeamDTO(dto: TeamResponse): Team {
     const team = new Team();
     team.id = dto.id;
     team.name = dto.name;
@@ -115,8 +59,8 @@ function fromTeamDTO(dto: TeamDTO): Team {
     return team;
 }
 
-function fromParticipationSubmissionDTO(dto: ParticipationSubmissionDTO): Submission {
-    const submission = createSubmission(dto.submissionExerciseType);
+function fromParticipationSubmissionDTO(dto: ParticipationSubmission): Submission {
+    const submission = createSubmission(submissionExerciseTypeByValue[dto.submissionExerciseType]);
     submission.id = dto.id;
     submission.submitted = dto.submitted;
     submission.submissionDate = convertDateStringFromServer(dto.submissionDate);
@@ -125,7 +69,7 @@ function fromParticipationSubmissionDTO(dto: ParticipationSubmissionDTO): Submis
         submission.commitHash = dto.commitHash;
     } else if (submission instanceof TextSubmission) {
         submission.text = dto.text;
-        submission.language = dto.language;
+        submission.language = dto.language && languageByValue[dto.language];
     } else if (submission instanceof ModelingSubmission) {
         submission.model = dto.model;
         submission.explanationText = dto.explanationText;
@@ -153,14 +97,14 @@ export function createSubmission(type: SubmissionExerciseType): Submission {
     }
 }
 
-function fromParticipationSubmissionResultDTO(dto: ParticipationSubmissionResultDTO): Result {
+function fromParticipationSubmissionResultDTO(dto: ParticipationSubmissionResult): Result {
     const result = new Result();
     result.id = dto.id;
     result.completionDate = convertDateStringFromServer(dto.completionDate);
     result.successful = dto.successful;
     result.score = dto.score;
     result.rated = dto.rated;
-    result.assessmentType = dto.assessmentType;
+    result.assessmentType = dto.assessmentType && assessmentTypeByValue[dto.assessmentType];
     result.testCaseCount = dto.testCaseCount;
     result.passedTestCaseCount = dto.passedTestCaseCount;
     result.codeIssueCount = dto.codeIssueCount;

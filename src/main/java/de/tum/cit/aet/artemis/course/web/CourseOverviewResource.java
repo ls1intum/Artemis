@@ -27,15 +27,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.service.ComplaintService;
+import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
+import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
-import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
@@ -51,7 +52,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseConfiguration;
 import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseDropdownDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseExercisesForOverviewDTO;
@@ -62,17 +65,17 @@ import de.tum.cit.aet.artemis.course.dto.CourseWithIdDTO;
 import de.tum.cit.aet.artemis.course.dto.CoursesForDashboardDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseEnrollmentRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseAvailableTabsService;
 import de.tum.cit.aet.artemis.course.service.CourseOverviewExerciseService;
 import de.tum.cit.aet.artemis.course.service.CourseService;
+import de.tum.cit.aet.artemis.course.service.CourseService.DashboardCourse;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.exercise.domain.Team;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participant;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
@@ -105,13 +108,15 @@ public class CourseOverviewResource {
 
     private final CourseScoreCalculationService courseScoreCalculationService;
 
-    private final ComplaintService complaintService;
+    private final ComplaintRepository complaintRepository;
 
     private final Optional<ExamRepositoryApi> examRepositoryApi;
 
     private final UserRepository userRepository;
 
     private final CourseRepository courseRepository;
+
+    private final CourseEnrollmentRepository courseEnrollmentRepository;
 
     private final TeamRepository teamRepository;
 
@@ -121,6 +126,8 @@ public class CourseOverviewResource {
 
     private final CourseOverviewExerciseService courseOverviewExerciseService;
 
+    private final ExerciseService exerciseService;
+
     private final Optional<LtiApi> ltiApi;
 
     private final Optional<TutorialGroupApi> tutorialGroupApi;
@@ -129,23 +136,26 @@ public class CourseOverviewResource {
 
     private final CourseConfigurationRepository courseConfigurationRepository;
 
-    public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
-            EnrollmentService enrollmentService, CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi,
-            ComplaintService complaintService, TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService,
-            UserCourseNotificationStatusRepository userCourseNotificationStatusRepository, CourseOverviewExerciseService courseOverviewExerciseService, Optional<LtiApi> ltiApi,
-            Optional<TutorialGroupApi> tutorialGroupApi, CourseAthenaConfigRepository courseAthenaConfigRepository, CourseConfigurationRepository courseConfigurationRepository) {
+    public CourseOverviewResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository,
+            CourseEnrollmentRepository courseEnrollmentRepository, AuthorizationCheckService authCheckService, EnrollmentService enrollmentService,
+            CourseScoreCalculationService courseScoreCalculationService, Optional<ExamRepositoryApi> examRepositoryApi, ComplaintRepository complaintRepository,
+            TeamRepository teamRepository, CourseAvailableTabsService courseAvailableTabsService, UserCourseNotificationStatusRepository userCourseNotificationStatusRepository,
+            CourseOverviewExerciseService courseOverviewExerciseService, ExerciseService exerciseService, Optional<LtiApi> ltiApi, Optional<TutorialGroupApi> tutorialGroupApi,
+            CourseAthenaConfigRepository courseAthenaConfigRepository, CourseConfigurationRepository courseConfigurationRepository) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
+        this.courseEnrollmentRepository = courseEnrollmentRepository;
         this.authCheckService = authCheckService;
         this.enrollmentService = enrollmentService;
         this.userRepository = userRepository;
         this.courseScoreCalculationService = courseScoreCalculationService;
         this.examRepositoryApi = examRepositoryApi;
-        this.complaintService = complaintService;
+        this.complaintRepository = complaintRepository;
         this.teamRepository = teamRepository;
         this.courseAvailableTabsService = courseAvailableTabsService;
         this.userCourseNotificationStatusRepository = userCourseNotificationStatusRepository;
         this.courseOverviewExerciseService = courseOverviewExerciseService;
+        this.exerciseService = exerciseService;
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
@@ -178,16 +188,14 @@ public class CourseOverviewResource {
     /**
      * Refuses access to a course, offering enrollment when the user could still enroll in it.
      * <p>
-     * The exceptional path, and the only one that loads the course: the enrollment check needs its organizations and
-     * prerequisites. The alert exception is skipAlert so the client can redirect to the enrollment page rather than
-     * show a plain access error.
+     * The exceptional path, and the only one that reads the enrollment settings of the course. The alert exception is
+     * skipAlert so the client can redirect to the enrollment page rather than show a plain access error.
      *
      * @param courseId the course being refused
      */
     private void denyAccessOrOfferEnrollment(long courseId) {
-        User user = userRepository.getUserWithAuthoritiesAndOrganizations();
-        Course course = courseRepository.findSingleWithOrganizationsAndPrerequisitesElseThrow(courseId);
-        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(user, course)) {
+        String login = userRepository.getCurrentUserLogin();
+        if (enrollmentService.isUserAllowedToSelfEnrollInCourse(login, courseEnrollmentRepository.findEnrollableCourseElseThrow(courseId, login))) {
             throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this course, but you could enroll in it.", ENTITY_NAME,
                     "noAccessButCouldEnroll", true);
         }
@@ -210,13 +218,15 @@ public class CourseOverviewResource {
     public ResponseEntity<CourseExercisesForOverviewDTO> getCourseExercisesForOverview(@PathVariable long courseId) {
         long timeNanoStart = System.nanoTime();
         log.debug("REST request to get the exercises of course {} for the course overview", courseId);
-        User user = userRepository.getUserWithCourseRolesAndAuthorities();
-
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-        CourseExercisesForOverviewDTO overview = courseOverviewExerciseService.getCourseExercisesForOverview(course, user);
+        var viewer = courseRepository.findExerciseOverviewContext(courseId, userRepository.getCurrentUserLogin(), CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))
+                .orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        boolean staff = viewer.staff() || authCheckService.isCurrentUserAdminAccessEnabled();
+        if (!viewer.member() && !staff) {
+            throw new AccessForbiddenException("Course", courseId);
+        }
+        var overview = courseOverviewExerciseService.getCourseExercisesForOverview(courseId, viewer, staff);
         log.info("courses/{}/exercises-for-overview finished in {} for {} exercise(s) for user {}", courseId, TimeLogUtil.formatDurationFrom(timeNanoStart),
-                overview.exercises().size(), user.getLogin());
+                overview.exercises().size(), viewer.login());
         return ResponseEntity.ok(overview);
     }
 
@@ -276,14 +286,10 @@ public class CourseOverviewResource {
         long timeNanoStart = System.nanoTime();
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
         log.debug("Request to get all courses user {} has access to with exams, lectures, exercises, participations, submissions and results + calculated scores", user.getLogin());
-        Set<Course> courses = courseService.findAllForDashboardWithExercisesForUser(user);
+        List<DashboardCourse> courses = courseService.findAllForDashboardWithExercisesForUser(user);
         log.debug("courseService.findAllForDashboardWithExercisesForUser done");
-        courseService.fetchParticipationsWithSubmissionsAndResultsForCourses(courses, user, false);
-
-        log.debug("courseService.fetchParticipationsWithSubmissionsAndResultsForCourses done");
-
-        var courseIds = courses.stream().map(Course::getId).collect(Collectors.toSet());
-        Set<Exam> activeExams;
+        var courseIds = courses.stream().map(course -> course.course().id()).collect(Collectors.toSet());
+        Set<ActiveExamForCourseDashboardDTO> activeExams;
         if (examRepositoryApi.isPresent()) {
             // Allow one extra hour for individual writing time extensions.
             var now = ZonedDateTime.now(ZoneId.systemDefault());
@@ -294,24 +300,25 @@ public class CourseOverviewResource {
         }
         Map<Long, Long> unseenCounts = courseIds.isEmpty() ? Map.of()
                 : userCourseNotificationStatusRepository.countUnseenByCourse(user.getId(), courseIds).stream().collect(Collectors.toMap(UnseenCount::courseId, UnseenCount::count));
+        Map<Long, Long> assignedTeamIds = exerciseService.findAssignedTeamIds(courses.stream().flatMap(course -> course.exercises().stream()).toList(), user.getId());
         Set<CourseForDashboardDTO> coursesForDashboard = new HashSet<>();
-        for (Course course : courses) {
+        for (DashboardCourse course : courses) {
             // Passing null here for the grading scale is fine. This only leads to presentation scores not being considered which doesn't matter for the dashboard.
             // Not fetching plagiarism cases before the calculation also affects calculation as plagiarism cases are not considered in the scores, but this is fine for the
             // dashboard.
             // We prefer to have better performance for 99.9% of the users without plagiarism cases over accurate scores for the 0.1% of users with plagiarism cases.
-            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course, null, user.getId(),
-                    unseenCounts.getOrDefault(course.getId(), 0L));
+            CourseForDashboardDTO courseForDashboardDTO = courseScoreCalculationService.getScoresAndParticipationResults(course.course(), course.exercises(), null, user.getId(),
+                    unseenCounts.getOrDefault(course.course().id(), 0L), assignedTeamIds);
             coursesForDashboard.add(courseForDashboardDTO);
         }
         logDuration(courses, user, timeNanoStart, "courses/for-dashboard (multiple courses)");
-        final var dto = new CoursesForDashboardDTO(coursesForDashboard, activeExams.stream().map(ActiveExamForCourseDashboardDTO::of).collect(Collectors.toSet()));
+        final var dto = new CoursesForDashboardDTO(coursesForDashboard, activeExams);
         return ResponseEntity.ok(dto);
     }
 
-    private void logDuration(Collection<Course> courses, User user, long timeNanoStart, String path) {
+    private void logDuration(Collection<DashboardCourse> courses, User user, long timeNanoStart, String path) {
         if (log.isInfoEnabled()) {
-            Set<Exercise> exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toSet());
+            Set<Exercise> exercises = courses.stream().flatMap(course -> course.exercises().stream()).collect(Collectors.toSet());
             Map<ExerciseMode, List<Exercise>> exercisesGroupedByExerciseMode = exercises.stream().collect(Collectors.groupingBy(Exercise::getMode));
             int noOfIndividualExercises = Objects.requireNonNullElse(exercisesGroupedByExerciseMode.get(ExerciseMode.INDIVIDUAL), List.of()).size();
             int noOfTeamExercises = Objects.requireNonNullElse(exercisesGroupedByExerciseMode.get(ExerciseMode.TEAM), List.of()).size();
@@ -379,13 +386,16 @@ public class CourseOverviewResource {
         // Each configuration owns its course key and is read only by the projection that needs it.
         OnlineCourseConfiguration onlineConfiguration = null;
         TutorialGroupsConfiguration tutorialConfiguration = null;
-        boolean presentationAssessmentsEnabled = false;
+        CourseConfiguration courseConfiguration = null;
+        CourseAthenaConfigDTO athenaConfig = null;
+        Boolean presentationAssessmentsEnabled = null;
+        CourseMemberCountsDTO memberCounts = null;
         Boolean hasTeachingMaterial = null;
         if (projection == CourseProjection.INSTRUCTOR) {
             hasTeachingMaterial = courseRepository.hasTeachingMaterial(courseId);
-            courseAthenaConfigRepository.attachTo(course);
-            courseConfigurationRepository.attachTo(course);
-            presentationAssessmentsEnabled = course.getPresentationAssessmentsEnabled();
+            athenaConfig = courseAthenaConfigRepository.findConfigOrDisabled(courseId);
+            courseConfiguration = courseConfigurationRepository.findByCourseId(courseId).orElse(null);
+            presentationAssessmentsEnabled = courseConfiguration != null && courseConfiguration.isPresentationAssessmentsEnabled();
             onlineConfiguration = ltiApi.flatMap(api -> api.findOnlineCourseConfiguration(courseId)).orElse(null);
         }
         else if (projection == CourseProjection.TUTOR) {
@@ -393,9 +403,10 @@ public class CourseOverviewResource {
         }
         if (projection != CourseProjection.STUDENT) {
             tutorialConfiguration = tutorialGroupApi.flatMap(api -> api.findConfigurationByCourseId(courseId)).orElse(null);
-            userRepository.setUserCountsForCourse(course);
+            memberCounts = userRepository.countMembersByCourseId(courseId);
         }
-        return CourseManagementDTO.of(course, onlineConfiguration, tutorialConfiguration, presentationAssessmentsEnabled, hasTeachingMaterial);
+        return CourseManagementDTO.of(course, courseConfiguration, athenaConfig, onlineConfiguration, tutorialConfiguration, presentationAssessmentsEnabled, memberCounts,
+                hasTeachingMaterial);
     }
 
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
@@ -422,18 +433,16 @@ public class CourseOverviewResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<Long> getNumberOfAllowedComplaintsInCourse(@PathVariable Long courseId, @RequestParam(defaultValue = "false") Boolean teamMode) {
         log.debug("REST request to get the number of unaccepted Complaints associated to the current user in course : {}", courseId);
-        User user = userRepository.getUser();
-        Participant participant = user;
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        if (!course.getComplaintsEnabled()) {
+        var limits = courseRepository.findComplaintLimits(courseId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException("Course", courseId));
+        if (!limits.enabled()) {
             throw new BadRequestAlertException("Complaints are disabled for this course", COMPLAINT_ENTITY_NAME, "complaintsDisabled");
         }
         if (teamMode) {
-            Optional<Team> team = teamRepository.findAllByCourseIdAndUserIdOrderByIdDesc(course.getId(), user.getId()).stream().findFirst();
-            participant = team.orElseThrow(() -> new BadRequestAlertException("You do not belong to a team in this course.", COMPLAINT_ENTITY_NAME, "noAssignedTeamInCourse"));
+            var name = teamRepository.findLatestTeamShortName(courseId, limits.userId())
+                    .orElseThrow(() -> new BadRequestAlertException("You do not belong to a team in this course.", COMPLAINT_ENTITY_NAME, "noAssignedTeamInCourse"));
+            return ResponseEntity.ok(Math.max(limits.teamLimit() - complaintRepository.countUnacceptedComplaintsByTeamShortNameAndCourseId(name, courseId), 0L));
         }
-        long unacceptedComplaints = complaintService.countUnacceptedComplaintsByParticipantAndCourseId(participant, courseId);
-        return ResponseEntity.ok(Math.max(complaintService.getMaxComplaintsPerParticipant(course, participant) - unacceptedComplaints, 0));
+        return ResponseEntity.ok(Math.max(limits.individualLimit() - complaintRepository.countUnacceptedComplaintsByStudentIdAndCourseId(limits.userId(), courseId), 0L));
     }
 
 }

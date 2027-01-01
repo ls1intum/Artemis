@@ -29,9 +29,9 @@ import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationSeenRequest
 import de.tum.cit.aet.artemis.notification.dto.UserCourseNotificationStatusUpdateRequestDTO;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-class UserCourseNotificationStatusResourceIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class UserCourseNotificationStatusResourceIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "ucnstest";
 
@@ -256,8 +256,8 @@ class UserCourseNotificationStatusResourceIntegrationTest extends AbstractSpring
     }
 
     private UserCourseNotificationStatusType readStatus(UserCourseNotificationStatus stored) {
-        return userCourseNotificationStatusRepository.findAllByCourseNotificationId(stored.getCourseNotification().getId()).stream()
-                .filter(row -> row.getId().equals(stored.getId())).findFirst().orElseThrow().getStatus();
+        return userCourseNotificationStatusRepository.findAllByCourseNotificationId(stored.getCourseNotification().getId()).stream().filter(stored::equals).findFirst()
+                .orElseThrow().getStatus();
     }
 
 }

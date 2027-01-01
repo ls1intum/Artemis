@@ -35,12 +35,13 @@ import { MenuHarness } from '@angular/aria/menu/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { TestKey, manualChangeDetection } from '@angular/cdk/testing';
 import { IrisAssistantMessage, IrisSender, IrisUserMessage } from 'app/iris/shared/entities/iris-message.model';
-import { IrisMessageResponseDTO } from 'app/iris/shared/entities/iris-message-response-dto.model';
+import { IrisMessageResponse } from 'app/openapi/model/iris-message-response';
 import { IrisJsonMessageContent, IrisMessageContentType, IrisTextMessageContent, getMcqData, isMcqContent } from 'app/iris/shared/entities/iris-content-type.model';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { IrisSessionDTO } from 'app/iris/shared/entities/iris-session-dto.model';
-import { IrisActivityItem, IrisActivityKind, IrisActivityState, IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
+import { IrisActivityItem, IrisActivityState, IrisRunState } from 'app/iris/shared/entities/iris-activity.model';
+import { PyrisActivityKind } from 'app/openapi/model/pyris-activity-kind';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -593,7 +594,7 @@ describe('IrisBaseChatbotComponent', () => {
 
         const content = 'Hello';
         const createdMessage = mockUserMessageWithContent(content);
-        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
 
         vi.spyOn(component, 'scrollToBottom').mockImplementation(() => {});
 
@@ -621,7 +622,7 @@ describe('IrisBaseChatbotComponent', () => {
         const content = 'Hello';
         const createdMessage = mockUserMessageWithContent(content);
         createdMessage.id = 2;
-        vi.spyOn(httpService, 'resendMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'resendMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
         vi.spyOn(component, 'scrollToBottom').mockImplementation(() => {});
 
         const stub = vi.spyOn(chatService, 'resendMessage');
@@ -644,7 +645,7 @@ describe('IrisBaseChatbotComponent', () => {
         const id = 123;
         vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(mockServerSessionHttpResponseWithId(id)));
         vi.spyOn(wsMock, 'subscribeToSession').mockReturnValueOnce(of());
-        vi.spyOn(httpService, 'rateMessage').mockReturnValueOnce(of({} as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'rateMessage').mockReturnValueOnce(of({} as IrisMessageResponse));
         vi.spyOn(component, 'scrollToBottom').mockImplementation(() => {});
         const getChatSessionsSpy = vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));
 
@@ -767,7 +768,7 @@ describe('IrisBaseChatbotComponent', () => {
 
         const content = 'Hello';
         const createdMessage = mockUserMessageWithContent(content);
-        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
 
         vi.spyOn(component, 'scrollToBottom').mockImplementation(() => {});
 
@@ -811,7 +812,7 @@ describe('IrisBaseChatbotComponent', () => {
 
     it('keeps a newer draft when a delayed send reports a context conflict', () => {
         loadChatSession();
-        const pending = new Subject<HttpResponse<IrisMessageResponseDTO>>();
+        const pending = new Subject<IrisMessageResponse>();
         vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(pending);
         component.newMessageTextContent.set('First question');
         component.onSend();
@@ -868,7 +869,7 @@ describe('IrisBaseChatbotComponent', () => {
 
         const content = 'Hello';
         const createdMessage = mockUserMessageWithContent(content);
-        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of({ body: createdMessage } as HttpResponse<IrisMessageResponseDTO>));
+        vi.spyOn(httpService, 'createMessage').mockReturnValueOnce(of(createdMessage as IrisMessageResponse));
         const bottomScrollSpy = vi.spyOn(component, 'scrollToBottom').mockImplementation(() => {});
         const scrollIntoViewSpy = vi.fn();
         (Element.prototype as any).scrollIntoView = scrollIntoViewSpy;
@@ -1152,14 +1153,14 @@ describe('IrisBaseChatbotComponent', () => {
         const persistedActivities: IrisActivityItem[] = [
             {
                 id: 'act-1',
-                kind: IrisActivityKind.TOOL,
+                kind: PyrisActivityKind.Tool,
                 name: 'lecture_content_retrieval',
                 state: IrisActivityState.FINISHED,
                 durationMillis: 3100,
             },
             {
                 id: 'act-2',
-                kind: IrisActivityKind.TOOL,
+                kind: PyrisActivityKind.Tool,
                 name: 'faq_content_retrieval',
                 state: IrisActivityState.FINISHED,
                 durationMillis: 900,
@@ -1679,7 +1680,7 @@ describe('IrisBaseChatbotComponent', () => {
         const newChatSession: IrisSessionDTO = {
             id: 2,
             title: 'New chat',
-            creationDate: new Date(),
+            creationDate: new Date().toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
@@ -1697,7 +1698,7 @@ describe('IrisBaseChatbotComponent', () => {
         const mockSession: IrisSessionDTO = {
             id: 3,
             title: 'Course chat',
-            creationDate: new Date(),
+            creationDate: new Date().toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
@@ -1753,7 +1754,7 @@ describe('IrisBaseChatbotComponent', () => {
         const sessionToday: IrisSessionDTO = {
             id: 1,
             title: 'Greeting and study support',
-            creationDate: new Date('2025-10-06T10:00:00.000Z'),
+            creationDate: new Date('2025-10-06T10:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
@@ -1761,14 +1762,14 @@ describe('IrisBaseChatbotComponent', () => {
         const sessionYesterday: IrisSessionDTO = {
             id: 2,
             title: 'Difference between strategy and bridge pattern',
-            creationDate: new Date('2025-10-05T10:00:00.000Z'),
+            creationDate: new Date('2025-10-05T10:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
         };
         const sessionNoTitle: IrisSessionDTO = {
             id: 3,
-            creationDate: new Date('2025-10-05T08:00:00.000Z'),
+            creationDate: new Date('2025-10-05T08:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
@@ -1825,35 +1826,35 @@ describe('IrisBaseChatbotComponent', () => {
         const mockDate = new Date('2025-06-23T12:00:00.000Z');
         const sessionToday: IrisSessionDTO = {
             id: 1,
-            creationDate: new Date('2025-06-23T10:00:00.000Z'),
+            creationDate: new Date('2025-06-23T10:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
         };
         const sessionYesterday: IrisSessionDTO = {
             id: 2,
-            creationDate: new Date('2025-06-22T12:00:00.000Z'),
+            creationDate: new Date('2025-06-22T12:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
         };
         const session7DaysAgo: IrisSessionDTO = {
             id: 3,
-            creationDate: new Date('2025-06-16T12:00:00.000Z'),
+            creationDate: new Date('2025-06-16T12:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
         };
         const session8DaysAgo: IrisSessionDTO = {
             id: 4,
-            creationDate: new Date('2025-06-15T12:00:00.000Z'),
+            creationDate: new Date('2025-06-15T12:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
         };
         const session30DaysAgo: IrisSessionDTO = {
             id: 5,
-            creationDate: new Date('2025-05-24T12:00:00.000Z'),
+            creationDate: new Date('2025-05-24T12:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
@@ -2234,7 +2235,7 @@ describe('IrisBaseChatbotComponent', () => {
         const exerciseSession1: IrisSessionDTO = {
             id: 10,
             title: 'Help with recursion',
-            creationDate: new Date('2025-10-06T09:00:00.000Z'),
+            creationDate: new Date('2025-10-06T09:00:00.000Z').toISOString(),
             mode: ChatServiceMode.PROGRAMMING_EXERCISE,
             entityId: 42,
             entityName: 'Exercise 1',
@@ -2242,7 +2243,7 @@ describe('IrisBaseChatbotComponent', () => {
         const exerciseSession2: IrisSessionDTO = {
             id: 11,
             title: 'Array sorting question',
-            creationDate: new Date('2025-10-05T09:00:00.000Z'),
+            creationDate: new Date('2025-10-05T09:00:00.000Z').toISOString(),
             mode: ChatServiceMode.PROGRAMMING_EXERCISE,
             entityId: 42,
             entityName: 'Exercise 1',
@@ -2250,7 +2251,7 @@ describe('IrisBaseChatbotComponent', () => {
         const otherEntitySession: IrisSessionDTO = {
             id: 12,
             title: 'Other exercise chat',
-            creationDate: new Date('2025-10-06T08:00:00.000Z'),
+            creationDate: new Date('2025-10-06T08:00:00.000Z').toISOString(),
             mode: ChatServiceMode.PROGRAMMING_EXERCISE,
             entityId: 99,
             entityName: 'Exercise 2',
@@ -2258,7 +2259,7 @@ describe('IrisBaseChatbotComponent', () => {
         const lectureSession: IrisSessionDTO = {
             id: 13,
             title: 'Lecture question',
-            creationDate: new Date('2025-10-06T07:00:00.000Z'),
+            creationDate: new Date('2025-10-06T07:00:00.000Z').toISOString(),
             mode: ChatServiceMode.LECTURE,
             entityId: 42,
             entityName: 'Lecture 1',
@@ -2415,7 +2416,7 @@ describe('IrisBaseChatbotComponent', () => {
         const embeddedSession: IrisSessionDTO = {
             id: 20,
             title: 'Embedded session',
-            creationDate: new Date('2025-10-06T09:00:00.000Z'),
+            creationDate: new Date('2025-10-06T09:00:00.000Z').toISOString(),
             mode: ChatServiceMode.PROGRAMMING_EXERCISE,
             entityId: 42,
             entityName: 'Exercise 1',
@@ -2423,7 +2424,7 @@ describe('IrisBaseChatbotComponent', () => {
         const embeddedPastSession: IrisSessionDTO = {
             id: 21,
             title: 'Older embedded session',
-            creationDate: new Date('2025-10-05T09:00:00.000Z'),
+            creationDate: new Date('2025-10-05T09:00:00.000Z').toISOString(),
             mode: ChatServiceMode.PROGRAMMING_EXERCISE,
             entityId: 42,
             entityName: 'Exercise 1',
@@ -2431,7 +2432,7 @@ describe('IrisBaseChatbotComponent', () => {
         const unrelatedSession: IrisSessionDTO = {
             id: 22,
             title: 'Unrelated session',
-            creationDate: new Date('2025-10-05T08:00:00.000Z'),
+            creationDate: new Date('2025-10-05T08:00:00.000Z').toISOString(),
             mode: ChatServiceMode.LECTURE,
             entityId: 99,
             entityName: 'Lecture 99',
@@ -2488,7 +2489,7 @@ describe('IrisBaseChatbotComponent', () => {
         const freshCourseSession: IrisSessionDTO = {
             id: 30,
             title: undefined,
-            creationDate: new Date('2025-10-06T10:00:00.000Z'),
+            creationDate: new Date('2025-10-06T10:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 7,
             entityName: '',
@@ -2496,7 +2497,7 @@ describe('IrisBaseChatbotComponent', () => {
         const pastCourseSession: IrisSessionDTO = {
             id: 31,
             title: 'Earlier course chat',
-            creationDate: new Date('2025-10-05T10:00:00.000Z'),
+            creationDate: new Date('2025-10-05T10:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 7,
             entityName: 'Course 7',
@@ -2583,7 +2584,7 @@ describe('IrisBaseChatbotComponent', () => {
         const mockSession: IrisSessionDTO = {
             id: 42,
             title: 'Test session',
-            creationDate: new Date('2025-06-20T10:00:00.000Z'),
+            creationDate: new Date('2025-06-20T10:00:00.000Z').toISOString(),
             mode: ChatServiceMode.COURSE,
             entityId: 1,
             entityName: 'Course 1',
@@ -2657,7 +2658,7 @@ describe('IrisBaseChatbotComponent', () => {
 
     describe('MCQ content rendering', () => {
         it('persists a submitted answer for the active chat session', () => {
-            const save = vi.spyOn(httpService, 'saveMcqResponse').mockReturnValue(of(new HttpResponse<void>()));
+            const save = vi.spyOn(httpService, 'saveMcqResponse').mockReturnValue(of(undefined));
             vi.spyOn(component, 'currentSessionId').mockReturnValue(42);
             const sessionId = component.currentSessionId();
             const message = cloneWith(mockServerMessage, { id: 20 });
@@ -2668,7 +2669,7 @@ describe('IrisBaseChatbotComponent', () => {
         });
 
         it('persists the selected question when a quiz response is saved', () => {
-            const save = vi.spyOn(httpService, 'saveMcqResponse').mockReturnValue(of(new HttpResponse<void>()));
+            const save = vi.spyOn(httpService, 'saveMcqResponse').mockReturnValue(of(undefined));
             vi.spyOn(component, 'currentSessionId').mockReturnValue(42);
             const response = { questionIndex: 2, selectedIndex: 0, submitted: true };
             const message = cloneWith(mockServerMessage, { id: 20 });
@@ -2778,7 +2779,7 @@ describe('IrisBaseChatbotComponent', () => {
             component = fixture.componentInstance;
             fixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
             chatService.runInfo.next({ runId: 'run-1', state: IrisRunState.RUNNING });
-            chatService.activities.next([{ id: 'act-1', kind: IrisActivityKind.TOOL, name: 'lecture_content_retrieval', state: IrisActivityState.RUNNING }]);
+            chatService.activities.next([{ id: 'act-1', kind: PyrisActivityKind.Tool, name: 'lecture_content_retrieval', state: IrisActivityState.RUNNING }]);
             fixture.detectChanges();
 
             expect(component.shouldShowThinkingBubble()).toBe(false);
@@ -2853,7 +2854,7 @@ describe('IrisBaseChatbotComponent', () => {
     describe('correctness invariants 1-8', () => {
         const runningActivity: IrisActivityItem = {
             id: 'act-1',
-            kind: IrisActivityKind.TOOL,
+            kind: PyrisActivityKind.Tool,
             name: 'lecture_content_retrieval',
             state: IrisActivityState.RUNNING,
         };
@@ -3166,7 +3167,7 @@ describe('IrisBaseChatbotComponent', () => {
         const exerciseSession: IrisSessionDTO = {
             id: 10,
             title: 'Help with recursion',
-            creationDate: new Date(),
+            creationDate: new Date().toISOString(),
             mode: ChatServiceMode.PROGRAMMING_EXERCISE,
             entityId: 42,
             entityName: 'Sorting Arrays',
@@ -3174,7 +3175,7 @@ describe('IrisBaseChatbotComponent', () => {
         const lectureSession: IrisSessionDTO = {
             id: 20,
             title: 'Lecture question',
-            creationDate: new Date(),
+            creationDate: new Date().toISOString(),
             mode: ChatServiceMode.LECTURE,
             entityId: 55,
             entityName: 'Data Structures',
@@ -3623,6 +3624,15 @@ describe('IrisBaseChatbotComponent', () => {
         it('should return true when the current run is FAILED', () => {
             const comp = createComponentWithRunState(IrisRunState.FAILED);
             expect(comp.shouldShowStatusBar()).toBe(true);
+        });
+
+        it('shows a failed run in an embedded chat without messages', () => {
+            fixture.componentRef.setInput('isEmbeddedChat', true);
+            chatService.messages.next([]);
+            chatService.runInfo.next({ runId: 'run-1', state: IrisRunState.FAILED });
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelectorAll('jhi-chat-status-bar')).toHaveLength(1);
         });
     });
 });

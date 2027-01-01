@@ -2,7 +2,7 @@
 id: quiz-exercise
 title: Quiz Exercise
 sidebar_label: Quiz Exercise
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-28
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -16,6 +16,7 @@ import smartQuizzesCourseAccess from './assets/quiz/smart-quizzes-course-access.
 import smartQuizzesGenerationSettings from './assets/quiz/smart-quizzes-generation-settings.png';
 import exerciseInList from './assets/quiz/course-dashboard-exercise-quiz.png';
 import exerciseDetailsQuiz from './assets/quiz/exercise-details-quiz.png';
+import editEndedQuiz from './assets/quiz/edit-ended-quiz.png';
 import multipleChoiceQuestion from './assets/quiz/multiple-choice-question.png';
 import dragAndDropQuestion from './assets/quiz/drag-and-drop-question.png';
 import apollonDiagrams from './assets/quiz/apollon-diagrams.png';
@@ -371,7 +372,7 @@ To reuse single questions instead, **Export** on the quiz's detail page writes i
 
 The quiz appears on the course's exercise list. Beside the actions every exercise has, a quiz row carries a
 lifecycle button — **Start** while the quiz is waiting, **End** while it is running — and, behind the overflow menu,
-**Statistics**, **Preview** and **Solution**. **Re-evaluate** appears there once the quiz has ended.
+**Statistics**, **Preview** and **Solution**.
 
 <Image src={exerciseInList} alt="Course exercise list with the actions available on a quiz" size={ImageSize.large} caption="The quiz on the course's exercise list" />
 
@@ -380,17 +381,45 @@ contains the **Exercise ID**. Section links scroll through the saved settings on
 sections available to browser search.
 
 The detail action bar groups **Participations**, **Statistics**, **Preview** and **Solution** separately from the
-editing actions. **Edit** is available before the quiz ends and is disabled while editing is unsafe. After the quiz
-ends, instructors see **Re-evaluate**, and **Evaluate quiz** appears when evaluation is available. **Create Variant**
-appears alongside these actions for supported quizzes when Hyperion is enabled and you have Editor access.
-Editors export all questions through **More actions → Export**. Course quizzes retain their lifecycle controls
-below the action bar; instructors find **Reset** and **Delete** in **Exercise administration** at the bottom,
-with their confirmations.
+editing actions. **Edit** is disabled while editing is unsafe. After the quiz has ended, instructors use the same
+button to [correct the quiz and re-evaluate its results](#edit-a-quiz-after-it-has-ended). **Evaluate quiz** appears
+when evaluation is available. **Create Variant** appears alongside these actions for supported quizzes when Hyperion
+is enabled and you have Editor access. Editors export all questions through **More actions → Export**. Course quizzes
+retain their lifecycle controls below the action bar; instructors find **Reset** and **Delete** in **Exercise
+administration** at the bottom, with their confirmations.
 
-<Image src={exerciseDetailsQuiz} alt="Quiz details with navigation, re-evaluation, variant creation and section links" size={ImageSize.large} caption="The quiz's details" />
+<Image src={exerciseDetailsQuiz} alt="Quiz details of an ended quiz with navigation, editing, evaluation and section links" size={ImageSize.large} caption="The quiz's details" />
 
 See [Exercise Details for Course Staff](/instructor/exercises/intro#exercise-details-for-course-staff) for shared
 navigation and compact-screen behavior.
+
+### Edit a Quiz After It Has Ended
+
+A mistake in a question often shows only once students have answered it. After the quiz has ended, select **Edit** as
+for any other exercise, correct the quiz and save. If a correction affects the results, Artemis re-evaluates the quiz: it
+calculates the results of all students again. Editing replaces the former re-evaluation action. Only instructors can edit
+a quiz that has ended.
+
+<Image src={editEndedQuiz} alt="Edit page of an ended quiz with a note about the changes that are no longer possible, the title and the categories" size={ImageSize.large} caption="Editing a quiz that has ended" />
+
+| Correction | Effect on the results |
+| --- | --- |
+| Change which answers are correct, or change the scoring type | Every answer is scored again. Students can gain or lose points. |
+| **Set question invalid** | Every student who took the quiz gets the full points for the question. |
+| **Set answer invalid** on a multiple-choice option | The option counts as answered correctly for every student, whether they selected it or not. |
+| Delete a question | The question and its points are removed from the quiz and from all results. Students who answered it correctly can end up with a lower score. |
+| Change titles, texts or explanations | None. |
+| Change the **Categories** of a course quiz | None. If nothing else changed, Artemis saves them without asking for confirmation. |
+
+You can no longer add questions or change the dates, the duration or the points of a question.
+
+1. Make your corrections. **Reset Quiz Exercise** in the footer discards everything you have not saved.
+2. Select **Save**. Unless you changed only the categories, a dialog lists the changes that affect results.
+3. Confirm the dialog. The new results replace the old ones.
+
+An exam quiz can be edited in the same way once the working time of all students, including extensions, is over. Run
+[**Evaluate quizzes**](/instructor/exams/assess-an-exam#assessment) first, because a re-evaluation only corrects
+existing results. Exam quizzes have no categories.
 
 ## What Students See
 

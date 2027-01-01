@@ -12,7 +12,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.atlas.domain.competency.KnowledgeArea;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Source;
 import de.tum.cit.aet.artemis.atlas.domain.competency.StandardizedCompetency;
 
 /**
@@ -29,12 +28,11 @@ public record StandardizedCompetencyCatalogDTO(List<@Valid KnowledgeAreaForCatal
      * @param sources        the Sources
      * @return the created StandardizedCompetencyForCatalogDTO
      */
-    public static StandardizedCompetencyCatalogDTO of(List<KnowledgeArea> knowledgeAreas, List<Source> sources) {
+    public static StandardizedCompetencyCatalogDTO of(List<KnowledgeArea> knowledgeAreas, List<SourceDTO> sources) {
 
         var knowledgeAreaDTOs = knowledgeAreas.stream().map(KnowledgeAreaForCatalogDTO::of).toList();
-        var sourceDTOs = sources.stream().map(SourceDTO::of).toList();
 
-        return new StandardizedCompetencyCatalogDTO(knowledgeAreaDTOs, sourceDTOs);
+        return new StandardizedCompetencyCatalogDTO(knowledgeAreaDTOs, sources);
     }
 
     /**

@@ -1,22 +1,26 @@
 package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
-import java.util.Optional;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyRowDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathExerciseRowDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathUnitRowDTO;
+import de.tum.cit.aet.artemis.atlas.dto.RecommendableCompetencyDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
-import de.tum.cit.aet.artemis.atlas.repository.PrerequisiteRepository;
 
 /**
- * Service to fetch learning paths with transient competencies.
+ * Service to fetch learning paths together with their competencies.
  */
 @Conditional(AtlasEnabled.class)
 @Service
@@ -25,54 +29,41 @@ public class LearningPathRepositoryService {
 
     private final LearningPathRepository learningPathRepository;
 
-    private final CompetencyRepository competencyRepository;
+    private final CourseCompetencyRepository courseCompetencyRepository;
 
-    private final PrerequisiteRepository prerequisiteRepository;
+    private final CompetencyLectureUnitLinkRepository lectureUnitLinkRepository;
 
-    public LearningPathRepositoryService(LearningPathRepository learningPathRepository, CompetencyRepository competencyRepository, PrerequisiteRepository prerequisiteRepository) {
+    private final CompetencyExerciseLinkRepository exerciseLinkRepository;
+
+    public LearningPathRepositoryService(LearningPathRepository learningPathRepository, CourseCompetencyRepository courseCompetencyRepository,
+            CompetencyLectureUnitLinkRepository lectureUnitLinkRepository, CompetencyExerciseLinkRepository exerciseLinkRepository) {
         this.learningPathRepository = learningPathRepository;
-        this.competencyRepository = competencyRepository;
-        this.prerequisiteRepository = prerequisiteRepository;
+        this.courseCompetencyRepository = courseCompetencyRepository;
+        this.lectureUnitLinkRepository = lectureUnitLinkRepository;
+        this.exerciseLinkRepository = exerciseLinkRepository;
     }
 
-    private LearningPath addTransientCompetencies(LearningPath learningPath) {
-        final var competencies = competencyRepository.findByLearningPathId(learningPath.getId());
-        final var prerequisites = prerequisiteRepository.findByLearningPathId(learningPath.getId());
-        return addTransientCompetencies(learningPath, competencies, prerequisites);
-    }
-
-    private LearningPath addTransientCompetenciesAndLectureUnitsAndExercises(LearningPath learningPath) {
-        final var competencies = competencyRepository.findByLearningPathIdWithLectureUnitsAndExercises(learningPath.getId());
-        final var prerequisites = prerequisiteRepository.findByLearningPathIdWithLectureUnitsAndExercises(learningPath.getId());
-        return addTransientCompetencies(learningPath, competencies, prerequisites);
-    }
-
-    public LearningPath addTransientCompetencies(LearningPath learningPath, Set<Competency> competencies, Set<Prerequisite> prerequisites) {
-        learningPath.addCompetencies(competencies);
-        learningPath.addCompetencies(prerequisites);
-        return learningPath;
-    }
-
-    public LearningPath findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(long learningPathId) {
-        final var learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
-        return addTransientCompetencies(learningPath);
-    }
-
-    public Optional<LearningPath> findWithEagerCompetenciesByCourseIdAndUserId(long courseId, long userId) {
-        final var learningPath = learningPathRepository.findByCourseIdAndUserId(courseId, userId);
-        return learningPath.map(this::addTransientCompetencies);
-    }
-
-    public Optional<LearningPath> findWithCompetenciesAndLectureUnitsAndExercisesById(long learningPathId) {
-        final var learningPath = learningPathRepository.findWithEagerUserAndCourseById(learningPathId);
-        return learningPath.map(this::addTransientCompetenciesAndLectureUnitsAndExercises);
-    }
-
-    public LearningPath findWithCompetenciesAndLectureUnitsAndExercisesByIdElseThrow(long learningPathId) {
-        return learningPathRepository.getValueElseThrow(findWithCompetenciesAndLectureUnitsAndExercisesById(learningPathId), learningPathId);
-    }
-
-    public LearningPath findWithEagerCompetenciesByCourseIdAndUserIdElseThrow(long courseId, long userId) {
-        return learningPathRepository.getValueElseThrow(findWithEagerCompetenciesByCourseIdAndUserId(courseId, userId));
+    /**
+     * Finds a learning path with the competencies and prerequisites of its course, their released learning objects, and the progress of its owner.
+     *
+     * @param learningPathId the id of the learning path
+     * @return the learning path with its competencies
+     */
+    public LearningPathWithCompetencies findWithCompetenciesAndReleasedLearningObjectsByIdElseThrow(long learningPathId) {
+        var learningPath = learningPathRepository.findOwnerByIdElseThrow(learningPathId);
+        var competencies = courseCompetencyRepository.findLearningPathCompetencies(learningPath.courseId(), learningPath.userId());
+        if (competencies.isEmpty()) {
+            return new LearningPathWithCompetencies(learningPath, Set.of());
+        }
+        // One query per kind of learning object, so that the lecture units of a competency are not repeated for each of its exercises.
+        var competencyIds = competencies.stream().map(LearningPathCompetencyRowDTO::id).collect(Collectors.toSet());
+        var units = lectureUnitLinkRepository.findLearningPathUnits(competencyIds, learningPath.userId()).stream().filter(LearningPathUnitRowDTO::isVisibleToStudents)
+                .collect(Collectors.groupingBy(LearningPathUnitRowDTO::competencyId));
+        var exercises = exerciseLinkRepository.findLearningPathExercises(competencyIds).stream().filter(LearningPathExerciseRowDTO::isVisibleToStudents)
+                .collect(Collectors.groupingBy(LearningPathExerciseRowDTO::competencyId));
+        var recommendable = competencies.stream()
+                .map(competency -> RecommendableCompetencyDTO.of(competency, units.getOrDefault(competency.id(), List.of()), exercises.getOrDefault(competency.id(), List.of())))
+                .toList();
+        return new LearningPathWithCompetencies(learningPath, new HashSet<>(recommendable));
     }
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exam.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
-import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
@@ -63,9 +64,6 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ExamUtilService examUtilService;
-
-    @Autowired
-    private UserCourseRoleTestRepository userCourseRoleTestRepository;
 
     @Autowired
     private ExerciseTestRepository exerciseRepository;
@@ -221,32 +219,27 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
                 .isInstanceOf(AccessForbiddenException.class);
     }
 
-    /**
-     * This test intentionally contains no asserts as the methods work as expected if no exception is thrown.
-     */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testCheckCourseAccess_asTutorWithCourseAccess() {
         // checkCourseAccess
-        examAccessService.checkCourseAccessForTeachingAssistantElseThrow(course1.getId());
+        assertThatCode(() -> examAccessService.checkCourseAccessForTeachingAssistantElseThrow(course1.getId())).doesNotThrowAnyException();
         // checkCourseAndExamAccessElseThrow
-        examAccessService.checkCourseAndExamAccessForTeachingAssistantElseThrow(course1.getId(), exam1.getId());
+        assertThatCode(() -> examAccessService.checkCourseAndExamAccessForTeachingAssistantElseThrow(course1.getId(), exam1.getId())).doesNotThrowAnyException();
     }
 
-    /**
-     * This test intentionally contains no asserts as the methods work as expected if no exception is thrown.
-     */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCheckCourseAccess_asInstructorWithCourseAccess() {
         // checkCourseAccess
-        examAccessService.checkCourseAccessForInstructorElseThrow(course1.getId());
+        assertThatCode(() -> examAccessService.checkCourseAccessForInstructorElseThrow(course1.getId())).doesNotThrowAnyException();
         // checkCourseAndExamAccessElseThrow
-        examAccessService.checkCourseAndExamAccessForInstructorElseThrow(course1.getId(), exam1.getId());
+        assertThatCode(() -> examAccessService.checkCourseAndExamAccessForInstructorElseThrow(course1.getId(), exam1.getId())).doesNotThrowAnyException();
         // checkCourseAndExamAndExerciseGroupAccess
-        examAccessService.checkCourseAndExamAndExerciseGroupAccessElseThrow(Role.INSTRUCTOR, course1.getId(), exam1.getId(), exerciseGroup1);
+        assertThatCode(() -> examAccessService.checkCourseAndExamAndExerciseGroupAccessElseThrow(Role.INSTRUCTOR, course1.getId(), exam1.getId(), exerciseGroup1))
+                .doesNotThrowAnyException();
         // checkCourseAndExamAndStudentExamAccess
-        examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExam1.getId());
+        assertThatCode(() -> examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExam1.getId())).doesNotThrowAnyException();
     }
 
     @Test
@@ -275,35 +268,11 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
                 .isInstanceOf(ConflictException.class);
     }
 
-    /**
-     * This test intentionally contains no asserts as the methods work as expected if no exception is thrown.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCheckCourseAndExamAccess() {
-        exerciseGroup1.setExam(exam1);
-        // checkCourseAndExamAccessElseThrow
-        examAccessService.checkCourseAndExamAccessForInstructorElseThrow(course1.getId(), exam1.getId());
-        // checkCourseAndExamAndExerciseGroupAccess
-        examAccessService.checkCourseAndExamAndExerciseGroupAccessElseThrow(Role.INSTRUCTOR, course1.getId(), exam1.getId(), exerciseGroup1);
-        // checkCourseAndExamAndStudentExamAccess
-        examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExam1.getId());
-    }
-
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCheckCourseAndExamAndExerciseGroupAccess_badRequest() {
         assertThatThrownBy(() -> examAccessService.checkCourseAndExamAndExerciseGroupAccessElseThrow(Role.INSTRUCTOR, course1.getId(), exam1.getId(), exerciseGroup2))
                 .isInstanceOf(ConflictException.class);
-    }
-
-    /**
-     * This test intentionally contains no asserts as the method works as expected if no exception is thrown.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCheckCourseAndExamAndExerciseGroupAccess() {
-        examAccessService.checkCourseAndExamAndExerciseGroupAccessElseThrow(Role.INSTRUCTOR, course1.getId(), exam1.getId(), exerciseGroup1);
     }
 
     @Test
@@ -318,15 +287,6 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     void testCheckCourseAndExamAndStudentExamAccess_conflict() {
         assertThatThrownBy(() -> examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExam2.getId()))
                 .isInstanceOf(ConflictException.class);
-    }
-
-    /**
-     * This test intentionally contains no asserts as the method works as expected if no exception is thrown.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCheckCourseAndExamAndStudentExamAccess() {
-        examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExam1.getId());
     }
 
     @Test
@@ -479,10 +439,10 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExamInCourseElseThrow_success_studentOrCreateStudentExamPresent() {
         StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
-        assertThat(studentExam.equals(studentExamForPracticeExam1)).isEqualTo(true);
+        assertThat(studentExam).isEqualTo(studentExamForPracticeExam1);
 
         StudentExam studentExam2 = examAccessService.getOrCreateStudentExamElseThrow(course2.getId(), practiceExam2.getId());
-        assertThat(studentExam2.equals(studentExamForPracticeExam2)).isEqualTo(true);
+        assertThat(studentExam2).isEqualTo(studentExamForPracticeExam2);
     }
 
     @Test
@@ -544,7 +504,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(20));
         studentExam.setSubmitted(true);
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(10));
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
     }
 
     @Test
@@ -567,7 +527,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin())).isInstanceOf(ConflictException.class);
     }
 
     @Test
@@ -583,7 +543,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1));
+        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin()));
     }
 
     @Test
@@ -604,7 +564,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1));
+        assertThatNoException().isThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin()));
     }
 
     @Test
@@ -626,6 +586,10 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         participation.setParticipant(student1);
         studentParticipationRepository.save(participation);
 
-        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(exercise, participation, student1)).isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> examAccessService.checkIfAllowedToGetExamResult(contextOf(participation), student1.getLogin())).isInstanceOf(AccessForbiddenException.class);
+    }
+
+    private ParticipationContextDTO contextOf(StudentParticipation participation) {
+        return studentParticipationRepository.findContextById(participation.getId()).orElseThrow();
     }
 }

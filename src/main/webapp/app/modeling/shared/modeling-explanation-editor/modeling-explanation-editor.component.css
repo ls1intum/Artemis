@@ -18,7 +18,7 @@
     flex: 1;
     padding: 0.45rem 0.55rem 0.3rem;
     border: 0;
-    border-radius: var(--apollon-radius-sm);
+    border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--apollon-background) 82%, transparent);
     color: var(--apollon-foreground);
     font: inherit;
@@ -29,4 +29,8 @@
 
 .text-editor-textarea:focus {
     outline: none;
+}
+
+.text-editor-textarea::placeholder {
+    white-space: nowrap;
 }

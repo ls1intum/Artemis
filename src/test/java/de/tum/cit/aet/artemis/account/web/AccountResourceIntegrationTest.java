@@ -146,7 +146,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithAnonymousUser
     void checkEmailAllowedAppliesTheConfiguredRestrictionToTheLowercaseAddress(String email, boolean expected) throws Throwable {
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.of(Pattern.compile("[a-z]+@example\\.com")), () -> {
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(email), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(email), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isEqualTo(expected);
         });
@@ -156,7 +156,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithAnonymousUser
     void checkEmailAllowedRejectsMalformedAddressesEvenWhenTheRestrictionMatches() throws Throwable {
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.of(Pattern.compile(".*@example\\.com")), () -> {
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada@@example.com"), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada@@example.com"), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isFalse();
         });
@@ -166,7 +166,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithAnonymousUser
     void checkEmailAllowedAcceptsEveryAddressWithoutRestriction() throws Throwable {
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.empty(), () -> {
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("anyone@anywhere.org"), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("anyone@anywhere.org"), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isTrue();
         });
@@ -177,10 +177,10 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     void checkEmailAllowedUnderstandsAPatternThatJavaScriptCannotRead() throws Throwable {
         // A leading inline flag and a Unicode property class are valid in Java and a SyntaxError in a browser, which is why the server answers.
         ConfigUtil.testWithChangedConfig(emailChangeService, "allowedEmailPattern", Optional.of(Pattern.compile("(?i)[\\p{L}.]+@Example\\.com")), () -> {
-            assertThat(request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("Ädä.Löve@example.COM"), EmailAllowedDTO.class, HttpStatus.OK)
+            assertThat(request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("Ädä.Löve@example.COM"), EmailAllowedDTO.class, HttpStatus.OK)
                     .allowed()).isTrue();
             assertThat(
-                    request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada1@example.com"), EmailAllowedDTO.class, HttpStatus.OK).allowed())
+                    request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO("ada1@example.com"), EmailAllowedDTO.class, HttpStatus.OK).allowed())
                     .isFalse();
         });
     }
@@ -192,7 +192,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
             String longestAddress = "a".repeat(64) + "@" + "b".repeat(31) + ".com";
             assertThat(longestAddress).hasSize(100);
 
-            var result = request.postWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(longestAddress), EmailAllowedDTO.class, HttpStatus.OK);
+            var result = request.queryWithResponseBody("/api/core/public/email-allowed", new EmailAllowedRequestDTO(longestAddress), EmailAllowedDTO.class, HttpStatus.OK);
 
             assertThat(result.allowed()).isTrue();
         });
@@ -201,8 +201,8 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     @WithAnonymousUser
     void checkEmailAllowedRejectsAnAddressThatIsTooLongAndAMissingAddress() throws Exception {
-        request.postWithoutLocation("/api/core/public/email-allowed", new EmailAllowedRequestDTO("a".repeat(101) + "@example.com"), HttpStatus.BAD_REQUEST, null);
-        request.postWithoutLocation("/api/core/public/email-allowed", new EmailAllowedRequestDTO(null), HttpStatus.BAD_REQUEST, null);
+        request.query("/api/core/public/email-allowed", new EmailAllowedRequestDTO("a".repeat(101) + "@example.com"), HttpStatus.BAD_REQUEST);
+        request.query("/api/core/public/email-allowed", new EmailAllowedRequestDTO(null), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -447,7 +447,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         // make request
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("key", testActivationKey);
-        request.get("/api/core/public/activate", HttpStatus.OK, String.class, params);
+        request.postWithoutResponseBody("/api/core/public/activate", HttpStatus.OK, params);
 
         // check result
         Optional<User> updatedUser = userTestRepository.findById(user.getId());
@@ -465,7 +465,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
             // make request
             LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
             params.add("key", testActivationKey);
-            request.get("/api/core/public/activate", HttpStatus.FORBIDDEN, String.class, params);
+            request.postWithoutResponseBody("/api/core/public/activate", HttpStatus.FORBIDDEN, params);
         });
     }
 
@@ -473,7 +473,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     void activateAccountNoUser() throws Exception {
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("key", "");
-        request.get("/api/core/public/activate", HttpStatus.BAD_REQUEST, String.class, params);
+        request.postWithoutResponseBody("/api/core/public/activate", HttpStatus.BAD_REQUEST, params);
     }
 
     @Test
@@ -522,12 +522,9 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
      * <p>
      * The account endpoint loads the user with {@code @EntityGraph({"groups", "authorities"})}
      * — organizations remain an uninitialized Hibernate proxy. The UserDTO constructor must
-     * guard against this (via {@code Hibernate.isInitialized}) so that serialization succeeds
-     * even when the Jackson Hibernate module is not active (e.g. when Jackson 3 is the
-     * preferred JSON mapper in Spring Boot 4).
+     * guard against this (via {@code Hibernate.isInitialized}), because the JSON mapper does not know Hibernate.
      * <p>
-     * This test serializes the DTO with a plain ObjectMapper (no Hibernate module) to
-     * simulate the Jackson 3 path. Without the guard, serialization triggers lazy loading
+     * Without the guard, serialization triggers lazy loading
      * on the closed session and fails.
      */
     @Test
@@ -544,8 +541,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         UserDTO dto = new UserDTO(lazyUser);
         assertThat(dto.getOrganizations()).isNull();
 
-        // Serialize with a bare mapper that has no Hibernate module, so nothing papers over an uninitialized
-        // proxy. If the DTO still holds an uninitialized PersistentSet, this throws LazyInitializationException.
+        // If the DTO still holds an uninitialized PersistentSet, this throws LazyInitializationException.
         var plainMapper = new JsonMapper();
         assertThatCode(() -> plainMapper.writeValueAsString(dto)).doesNotThrowAnyException();
     }
@@ -553,7 +549,7 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     /**
      * Verifies that the full account endpoint returns 200 (not 500) when the user has
      * organizations. This tests the complete HTTP serialization stack including the
-     * configured Jackson message converter and Hibernate module.
+     * configured Jackson message converter.
      */
     @Test
     @WithMockUser(AUTHENTICATEDUSER)

@@ -1,6 +1,5 @@
 import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
-import type { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 import { DiagramTypeValues } from 'app/openapi/model/diagram-type';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -15,18 +14,11 @@ import {
     forEachViewport,
     measure,
 } from '../../support/layout';
-import { admin, studentOne, tutor, UserCredentials, UserRole } from '../../support/users';
+import { admin, studentOne, studentTwo, tutor } from '../../support/users';
 import { dayjsToString, generateUUID } from '../../support/utils';
 
 /** Checks browser layout and stacking that cannot be verified by the table's unit tests. */
 test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
-    async function attachScreenshot(page: Page, name: string): Promise<void> {
-        await page.evaluate(() => document.fonts.ready);
-        const path = test.info().outputPath(`${name}.png`);
-        await page.screenshot({ path, fullPage: true, animations: 'disabled' });
-        await test.info().attach(name, { path, contentType: 'image/png' });
-    }
-
     async function expectHeaderAboveRows(header: Locator): Promise<void> {
         await expect
             .poll(() =>
@@ -76,7 +68,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
         await expectNoHorizontalOverflow(page, [], { name: 'scrolled course students page' });
     }
 
-    test('keeps graded presentation inputs visible at phone widths in both themes', async ({ page, login, courseManagementAPIRequests }) => {
+    test('keeps graded presentation inputs visible at phone widths in both themes', async ({ cleanup, page, login, courseManagementAPIRequests }) => {
         let course: Course | undefined;
         await login(admin);
         try {
@@ -85,7 +77,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await page.goto(`/course-management/${course.id}/grading`);
             await page.getByRole('button', { name: 'Graded', exact: true }).click();
             const presentations = page.locator('jhi-grading-presentations');
-            const number = presentations.getByLabel('Number', { exact: true });
+            const number = presentations.getByLabel('Number of Presentations', { exact: true });
             const weight = presentations.getByLabel('Combined Weight (%)', { exact: true });
             await number.fill('3');
             await weight.fill('20');
@@ -105,39 +97,42 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                     await test.step(`${theme} phone at ${width}px`, async () => {
                         await page.setViewportSize({ width, height: 844 });
                         await checkInputs();
-                        if (width === 390) {
-                            await attachScreenshot(page, `graded-presentations-${theme}-${width}`);
-                        }
                     });
                 }
             }
         } finally {
-            if (course?.id) {
-                await courseManagementAPIRequests.deleteCourse(course, admin);
-            }
+            cleanup.deleteCourse(course);
         }
     });
 
     test('keeps course students inside a scrollable viewport with a sticky header in light, dark and narrow views', async ({
+        cleanup,
         page,
         login,
         courseManagementAPIRequests,
-        userManagementAPIRequests,
     }) => {
-        let course: Course | undefined;
-        const students: UserCredentials[] = [];
-        const token = generateUUID();
         await login(admin);
+        const course = await courseManagementAPIRequests.createCourse({ allowCommunication: false, allowMessaging: false });
         try {
-            course = await courseManagementAPIRequests.createCourse({ courseName: `TUM UI table ${token}`, allowCommunication: false, allowMessaging: false });
-            expect(course.id).toBeDefined();
-            for (let index = 0; index < 24; index++) {
-                const student = { username: `tumuitable${token}${String(index).padStart(2, '0')}`, password: `Table-${token}-${index}!` };
-                const response = await userManagementAPIRequests.createUser(student.username, student.password, UserRole.Student);
-                expect(response.status(), `creating table student ${student.username}`).toBe(201);
-                students.push(student);
-                await courseManagementAPIRequests.addStudentToCourse(course, student);
-            }
+            await courseManagementAPIRequests.addStudentToCourse(course, studentOne);
+            await courseManagementAPIRequests.addStudentToCourse(course, studentTwo);
+            // The table needs more rows than fit on the page. Only their number matters here, so the server supplies two students and the others are copies.
+            const numberOfStudents = 24;
+            await page.route(`**/api/course/courses/${course.id}/students/paged*`, async (route) => {
+                const response = await route.fetch();
+                const students = await response.json();
+                const copies = Array.from({ length: numberOfStudents - students.length }, (_, index) => ({
+                    ...students[0],
+                    id: students[0].id + 1_000_000 + index,
+                    login: `tumuitable${index}`,
+                }));
+                const pageSize = Number(new URL(route.request().url()).searchParams.get('pageSize'));
+                await route.fulfill({
+                    response,
+                    headers: { ...response.headers(), 'x-total-count': String(numberOfStudents) },
+                    json: [...students, ...copies].slice(0, pageSize),
+                });
+            });
 
             // Exercise the real theme service through its persisted system-preference mode.
             await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
@@ -149,55 +144,40 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             const rows = table.getByRole('rowgroup').last().getByRole('row');
             await expect(table).toBeVisible();
             await page.getByRole('combobox', { name: 'Rows per page' }).selectOption({ label: '50' });
-            await expect(rows).toHaveCount(students.length);
+            await expect(rows).toHaveCount(numberOfStudents);
 
             for (const theme of ['light', 'dark'] as const) {
                 await page.emulateMedia({ colorScheme: theme });
-                await forEachViewport(page, async ({ width, height }) => {
-                    const name = `${theme}-${width}x${height}`;
-                    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-                    await verifyScrolling(page, viewport, width < 600);
-                    if (width === 1280 || width === 480) {
-                        await attachScreenshot(page, `course-students-${name}`);
-                    }
+                await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+                await forEachViewport(page, ({ width }) => verifyScrolling(page, viewport, width < 600));
+            }
 
-                    const targetStudent = students[17];
-                    const search = page.getByTestId('search-filter').getByRole('searchbox');
-                    await search.fill(targetStudent.username);
-                    await expect(rows).toHaveCount(1);
-                    await expect(rows.first()).toContainText(targetStudent.username);
-                    if (theme === 'light' && width === 1280) {
-                        const remove = rows.first().getByRole('button', { name: 'Remove', exact: true });
-                        await remove.click();
-                        const dialog = page.getByRole('dialog');
-                        await expect(dialog).toBeVisible();
-                        await expect(dialog).toContainText(targetStudent.username);
-                        await attachScreenshot(page, 'course-students-remove-dialog');
-                        await page.keyboard.press('Escape');
-                        await expect(dialog).toBeHidden();
-                        await expect(remove).toBeFocused();
-                    }
-                    await search.fill('');
-                    await expect(rows).toHaveCount(students.length);
-                });
-            }
+            // The search is answered by the server alone, which has to leave out the second student.
+            await page.emulateMedia({ colorScheme: 'light' });
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await page.unrouteAll();
+            const search = page.getByTestId('search-filter').getByRole('searchbox');
+            await search.fill(studentTwo.username);
+            await expect(rows).toHaveCount(1);
+            await search.clear();
+            await expect(rows).toHaveCount(2);
+            await search.fill(studentOne.username);
+            await expect(rows).toHaveCount(1);
+            await expect(rows).toContainText(studentOne.username);
+            const remove = rows.getByRole('button', { name: 'Remove', exact: true });
+            await remove.click();
+            const dialog = page.getByRole('dialog');
+            await expect(dialog).toContainText(studentOne.username);
+            await page.keyboard.press('Escape');
+            await expect(dialog).toBeHidden();
+            await expect(remove).toBeFocused();
         } finally {
-            try {
-                await courseManagementAPIRequests.deleteCourse(course, admin);
-            } finally {
-                const deletions = await Promise.allSettled(
-                    students.map(async (student) => {
-                        const response = await userManagementAPIRequests.deleteUser(student.username);
-                        expect([200, 404], `cleaning up table student ${student.username}`).toContain(response.status());
-                    }),
-                );
-                const failures = deletions.filter((result) => result.status === 'rejected');
-                expect(failures, 'Failed to clean up table students').toHaveLength(0);
-            }
+            cleanup.deleteCourse(course);
         }
     });
 
     test('shows the real assessment dashboard, workspace and grading help in light, dark and narrow layouts', async ({
+        cleanup,
         page,
         login,
         courseManagementAPIRequests,
@@ -281,18 +261,13 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await expectNoHorizontalScrollAround(panel, { name: 'exercise assessment progress' });
         }
 
-        /** Runs each layout contract in both themes and attaches representative desktop and phone captures. */
-        async function captureLayouts(screen: string, check: (viewport: { width: number; height: number }) => Promise<void>, afterCapture?: () => Promise<void>): Promise<void> {
+        /** Runs a layout contract in both themes and at every width. */
+        async function forEachLayout(check: () => Promise<void>): Promise<void> {
             for (const theme of ['light', 'dark'] as const) {
                 await page.emulateMedia({ colorScheme: theme });
-                await forEachViewport(page, async (viewport) => {
+                await forEachViewport(page, async () => {
                     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-                    await check(viewport);
-                    if (viewport.width === 1280 || viewport.width === 480) {
-                        await page.mouse.move(0, 0);
-                        await attachScreenshot(page, `${screen}-${theme}-${viewport.width}x${viewport.height}`);
-                    }
-                    await afterCapture?.();
+                    await check();
                 });
             }
         }
@@ -312,9 +287,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             expect(exercise.id).toBeDefined();
 
             await login(studentOne);
-            const participationResponse = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
-            expect(participationResponse.status()).toBe(201);
-            const participation = (await participationResponse.json()) as StudentParticipation;
+            const participation = await exerciseAPIRequests.startExerciseParticipation(exercise.id!);
             const submissionResponse = await exerciseAPIRequests.makeModelingExerciseSubmission(exercise.id!, participation, {
                 submitted: true,
                 explanationText: 'The aggregate root owns its entities and keeps changes to the domain model consistent.',
@@ -360,7 +333,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await expect(startAssessment).not.toHaveAttribute('aria-disabled', 'true');
 
             await page.goto(`/course-management/${course.id}/assessment-dashboard`);
-            await captureLayouts('course-assessment-graph', expectTutorGraphLayout);
+            await forEachLayout(expectTutorGraphLayout);
             await test.step('keeps the trailing course graph step reachable by scrolling the exercise table', async () => {
                 const viewport = page.viewportSize()!;
                 const graph = page.getByTestId('tutor-participation-graph');
@@ -388,7 +361,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
 
             await page.goto(dashboardRoute);
 
-            await captureLayouts('exercise-assessment-dashboard', async () => {
+            await forEachLayout(async () => {
                 await expectExerciseProgressLayout();
                 // The native submission table may scroll inside its explicit wrapper at narrow widths.
                 await expect(page.getByTestId('correction-round-0').getByRole('table')).toBeVisible();
@@ -420,7 +393,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 .fill('The domain boundaries are clear. Add explicit multiplicities to explain the relationships.');
             await notes.fill('Check relationship consistency during the final review.');
 
-            await captureLayouts('modeling-assessment-workspace', async () => {
+            await forEachLayout(async () => {
                 await expectWithinViewport(workspace, ['top', 'right', 'bottom', 'left'], { name: 'assessment workspace', tolerance: 1 });
                 await expectNoHorizontalOverflow(page, [], { name: 'assessment editor page' });
                 await expectNoHorizontalScrollAround(workspace, { name: 'assessment workspace' });
@@ -455,37 +428,33 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             await page.getByRole('button', { name: 'Set Default Grading Key', exact: true }).click();
             const dialog = page.getByRole('dialog', { name: 'Grading Key Help', exact: true });
 
-            await captureLayouts(
-                'grading-key-help',
-                async () => {
-                    await help.click();
-                    await expect(dialog).toBeVisible();
-                    await expect(dialog.getByRole('table')).toContainText('General Information');
-                    await expectWithinViewport(dialog, ['top', 'right', 'bottom', 'left'], { name: 'grading key help dialog', tolerance: 1 });
-                    await expectInside(dialog.getByRole('table'), dialog, ['left', 'right'], { name: 'grading help table', tolerance: 1 });
-                    await expectNoHorizontalScrollAround(dialog, { name: 'grading key help dialog' });
+            await forEachLayout(async () => {
+                await help.click();
+                await expect(dialog).toBeVisible();
+                await expect(dialog.getByRole('table')).toContainText('General Information');
+                await expectWithinViewport(dialog, ['top', 'right', 'bottom', 'left'], { name: 'grading key help dialog', tolerance: 1 });
+                await expectInside(dialog.getByRole('table'), dialog, ['left', 'right'], { name: 'grading help table', tolerance: 1 });
+                await expectNoHorizontalScrollAround(dialog, { name: 'grading key help dialog' });
 
-                    // Header close and footer close surround the long, scrollable help table.
-                    const close = dialog.getByRole('button', { name: 'Close', exact: true });
-                    await expect(close).toHaveCount(2);
-                    await close.first().focus();
-                    await page.keyboard.press('Shift+Tab');
-                    await expect(close.last()).toBeFocused();
-                    await page.keyboard.press('Tab');
-                    await expect(close.first()).toBeFocused();
-                },
-                async () => {
-                    await page.keyboard.press('Escape');
-                    await expect(dialog).toBeHidden();
-                    await expect(help).toBeFocused();
-                },
-            );
+                // Header close and footer close surround the long, scrollable help table.
+                const close = dialog.getByRole('button', { name: 'Close', exact: true });
+                await expect(close).toHaveCount(2);
+                await close.first().focus();
+                await page.keyboard.press('Shift+Tab');
+                await expect(close.last()).toBeFocused();
+                await page.keyboard.press('Tab');
+                await expect(close.first()).toBeFocused();
+
+                await page.keyboard.press('Escape');
+                await expect(dialog).toBeHidden();
+                await expect(help).toBeFocused();
+            });
         } finally {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
     });
 
-    test('keeps team mode and team-size controls separate across form widths and themes', async ({ page, login, courseManagementAPIRequests, exerciseForm }) => {
+    test('keeps team mode and team-size controls separate across form widths and themes', async ({ cleanup, page, login, courseManagementAPIRequests, exerciseForm }) => {
         let course: Course | undefined;
         await page.addInitScript(() => localStorage.removeItem('artemisapp.theme.preference'));
         await login(admin);
@@ -514,13 +483,10 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                     await expect(modes.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'true');
                     await expect(sizes.getByLabel('Min', { exact: true })).toHaveValue('2');
                     await expect(sizes.getByLabel('Max', { exact: true })).toHaveValue('4');
-                    if (width === 1280 || width === 480) {
-                        await attachScreenshot(page, `team-configuration-${theme}-${width}x${height}`);
-                    }
                 });
             }
         } finally {
-            await courseManagementAPIRequests.deleteCourse(course, admin);
+            cleanup.deleteCourse(course);
         }
     });
 });

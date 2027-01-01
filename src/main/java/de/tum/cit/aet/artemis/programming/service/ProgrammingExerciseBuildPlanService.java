@@ -89,8 +89,8 @@ public class ProgrammingExerciseBuildPlanService {
         continuousIntegration.createBuildPlanForExercise(programmingExercise, SOLUTION.getName(), solutionRepoUri, testsRepoUri, solutionRepoUri);
 
         // trigger BASE and SOLUTION build plans once here
-        continuousIntegrationTriggerService.orElseThrow().triggerBuild(programmingExercise.getTemplateParticipation());
-        continuousIntegrationTriggerService.orElseThrow().triggerBuild(programmingExercise.getSolutionParticipation());
+        continuousIntegrationTriggerService.orElseThrow().triggerBuild(programmingExercise.getTemplateParticipationElseThrow());
+        continuousIntegrationTriggerService.orElseThrow().triggerBuild(programmingExercise.getSolutionParticipationElseThrow());
     }
 
     /**
@@ -186,7 +186,6 @@ public class ProgrammingExerciseBuildPlanService {
             throw new BadRequestAlertException("The build plan configuration is too large to be processed", "buildConfig", "buildPlanConfigurationTooLarge");
         }
         buildConfig.setBuildPlanConfiguration(serializedBuildPlanConfiguration);
-        buildConfig.setBuildScript(null);
         buildConfig.setTimeoutSeconds(buildPlanConfiguration.timeoutSeconds());
         buildConfig.setDockerFlags(buildPlanConfiguration.dockerFlags());
 

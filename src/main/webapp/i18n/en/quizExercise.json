@@ -115,10 +115,10 @@
                 "pendingChanges": "Unsaved Changes",
                 "saving": "Saving...",
                 "saved": "Saved!",
-                "quizHasStarted": "The quiz has started. No more changes allowed.<br><br>Retroactive corrections can be made once the quiz has ended. To do so, go back to the overview and click on \"Re-evaluate\" once the quiz has ended. (\"Re-evaluate\" is not available to TAs.)",
+                "quizHasStarted": "The quiz has started. No more changes allowed.<br><br>Instructors can make retroactive corrections with \"Edit\" once the quiz has ended.",
                 "testRunSubmissionsExist": "This quiz contains submissions in one of the test runs for this exam. Delete the test run to edit the answer options.",
-                "editNotPossibleDuringQuiz": "During the quiz, editing is not possible. You can re-evaluate after the quiz has finished.",
-                "editNotPossibleAfterEnd": "After the end of the quiz working time, editing is not possible."
+                "editNotPossibleDuringQuiz": "During the quiz, editing is not possible. Instructors can edit the quiz again after it has ended.",
+                "editNotPossibleAfterEnd": "After the end of the quiz, only instructors can edit it."
             },
             "deleteQuestion": "Delete question",
             "refineQuestion": "Refine question",
@@ -148,7 +148,6 @@
             "options": "Options",
             "explanation": "Explanation",
             "randomizeQuestionOrder": "Present Questions in Random Order",
-            "allowedNumberOfAttempts": "Allowed Number Of Attempts",
             "isVisibleBeforeStart": "Is Visible Before Start",
             "isOpenForPractice": "Is Open For Practice",
             "isPlannedToStart": "Is Planned To Start",
@@ -213,9 +212,7 @@
                 "waitForStart": "Please wait.<br><br>This page will refresh automatically, when the quiz starts.",
                 "timeUntilPlannedStart": "Time until planned start:",
                 "enterPassword": "Enter the password to join the quiz:",
-                "startNow": "Start your quiz run now",
-                "noMoreAttempts": "You have already used all your allowed attempts at this quiz.",
-                "alreadyAttempted": "You have already participated in this quiz."
+                "startNow": "Start your quiz run now"
             },
             "isSaving": "Saving answers...",
             "lastSaved": "Saved",
@@ -234,7 +231,9 @@
             "evaluateQuizExercise": "Evaluate quiz",
             "evaluateQuizExerciseSuccess": "Quiz exercise successfully evaluated!",
             "re-evaluate": {
-                "title": "Re-evaluate Quiz Exercise for {{ param }}",
+                "title": "Edit Quiz Exercise for {{ param }}",
+                "limitedChanges": "This quiz has ended. You can no longer add questions or change the dates, the duration or the points. Changes to the questions or the scoring can change the results of all students.",
+                "categoriesWithoutReEvaluation": "Changing only the categories does not affect any results.",
                 "resetQuiz": "Reset Quiz Exercise",
                 "setQuestionInvalid": "Set question invalid",
                 "questionIsInvalid": "Question is invalid",
@@ -266,15 +265,17 @@
                     "results": "The existing results must be recalculated!",
                     "exam": "This quiz is an exam exercise. Make sure the quiz was already evaluated once before attempting to re-evaluate it!",
                     "resulttext": {
-                        "element_deleted": "The question-element will be removed from all results",
-                        "element_invalid": "All participants will receive the points for the invalid question-element",
+                        "element_deleted": "The question-element will be removed from all results. Some participants may lose points.",
+                        "element_invalid": "The question-element will count as answered correctly for all participants.",
                         "answer_deleted": "The answer option will be removed from all results",
                         "answer_invalid": "All participants will receive the points for the invalid answer",
-                        "question_deleted": "The question will be removed from all results",
+                        "question_deleted": "The question will be removed from all results. Some participants may lose points.",
                         "question_invalid": "All participants will receive the points for the invalid question",
                         "scoring_change": "The points will be recalculated. Some participants may lose points."
                     },
                     "confirmtext": "Do you really want to apply these changes?",
+                    "saving": "Saving the changes…",
+                    "savingFailed": "The changes could not be saved.",
                     "succesfully_confirm": "Changes successfully applied!"
                 }
             },

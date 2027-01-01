@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.veri
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,12 +14,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,6 +37,7 @@ import de.tum.cit.aet.artemis.aiworker.config.DockerConfiguration;
 import de.tum.cit.aet.artemis.aiworker.config.WorkerSandboxConfiguration;
 import de.tum.cit.aet.artemis.aiworker.config.WorkerSettings;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.DockerSandboxService;
+import de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxTestPolicy;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
@@ -48,9 +53,17 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.works
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.SandboxBuildCommands;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
 
-/** Actual offline canonical Gradle and Maven builds; a shell-only image cannot satisfy this contract. */
+/**
+ * Actual offline canonical Gradle and Maven builds; a shell-only image cannot satisfy this contract.
+ * Every test has its own sandbox, so the tests run side by side, but never next to the tests of the sandbox isolation.
+ */
 @EnabledIfEnvironmentVariable(named = "HYPERION_GRADLE_TEST_IMAGE", matches = "sha256:[a-f0-9]{64}")
+@Execution(ExecutionMode.CONCURRENT)
+@ResourceLock(value = SandboxTestPolicy.SANDBOX_RESOURCE, mode = ResourceAccessMode.READ)
 class DockerGradleBuildTest {
+
+    /** A sandbox may use two processors, and the CI runner has four: more sandboxes at a time would only slow each other down. */
+    private static final Semaphore SANDBOX_SLOTS = new Semaphore(2);
 
     private final GenerationResources resources = new GenerationResources();
 
@@ -90,6 +103,7 @@ class DockerGradleBuildTest {
 
     @BeforeEach
     void setup() {
+        SANDBOX_SLOTS.acquireUninterruptibly();
         docker = new DockerConfiguration().dockerClient();
         var settings = new WorkerSettings("gradle-test-" + UUID.randomUUID(), System.getenv("HYPERION_GRADLE_TEST_IMAGE"), "runc", 2L * 1024 * 1024 * 1024, 200_000, 256,
                 Duration.ofSeconds(10), Duration.ofSeconds(45), Duration.ofMinutes(2), 1, "hyperion-generation", "java-gradle");
@@ -98,8 +112,13 @@ class DockerGradleBuildTest {
 
     @AfterEach
     void cleanup() throws IOException {
-        sandbox.destroyActiveSessions();
-        docker.close();
+        try {
+            sandbox.destroyActiveSessions();
+            docker.close();
+        }
+        finally {
+            SANDBOX_SLOTS.release();
+        }
     }
 
     @ParameterizedTest
@@ -157,9 +176,8 @@ class DockerGradleBuildTest {
                 }
                 """;
         String path = "test/de/tum/cit/aet/reference/" + ContractWitnessProbe.PROBE_CLASS_NAME + ".java";
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(ContractWitnessProbe.workspaceOverlay(seed.testsSeedSnapshot(), path, source), Map.of()));
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of(SandboxBuildCommands.VERIFY_SCRIPT_NAME, commands.verifyScriptContent(exercise)), Map.of()));
+        writeWorkspaceFiles(session, ContractWitnessProbe.workspaceOverlay(seed.testsSeedSnapshot(), path, source));
+        installVerifyScript(session, exercise);
 
         BuildSummary result = build(session, "solution");
 
@@ -205,8 +223,7 @@ class DockerGradleBuildTest {
             assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
         });
         assertCandidateRestored(session, seed);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        installVerifyScript(session, exercise);
         BuildSummary graded = build(session, "solution");
         assertThat(graded.exitCode()).as(graded.buildDiagnostic()).isZero();
         assertThat(graded.testNames()).contains(HIGH_SCORE_WITNESS.testName()).noneMatch(name -> name.contains("HyperionProbe"));
@@ -241,27 +258,23 @@ class DockerGradleBuildTest {
             var overlay = ContractWitnessProbe.workspaceOverlay(seed.testsSeedSnapshot(), path,
                     ContractWitnessProbe.buildProbeSource(host.getValue(), List.of(HIGH_SCORE_WITNESS)));
             assertThatThrownBy(() -> SemanticMutantWorkspaceProbe.run(sandbox, session, null, overlay, restore, () -> {
-            }, () -> {
                 throw new IllegalStateException("injected build failure");
             })).isInstanceOf(IllegalStateException.class).hasMessage("injected build failure");
         }
         else {
-            assertThatThrownBy(() -> ContractWitnessEvaluator.evaluate(sandbox, session, exercise.id(), seed.testsSeedSnapshot(), List.of(HIGH_SCORE_WITNESS), restore, () -> {
-            }, () -> {
-                throw new IllegalStateException("injected build failure");
-            }, () -> {
-                throw new AssertionError("starter build must not run after a failed reference build");
-            })).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class);
+            assertThatThrownBy(
+                    () -> ContractWitnessEvaluator.evaluate(sandbox, session, exercise.id(), seed.testsSeedSnapshot(), List.of(HIGH_SCORE_WITNESS), restore, false, _ -> {
+                        throw new IllegalStateException("injected build failure");
+                    }, _ -> {
+                        throw new AssertionError("starter build must not run after a failed reference build");
+                    })).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class);
         }
         assertCandidateRestored(session, seed);
     }
 
     private Runnable candidateRestorer(String session, GenerationWorkspace.WorkspaceSeed seed) {
-        return () -> {
-            sandbox.resetSession(session);
-            workspace.materializeRepositoryFiles(sandbox, session, exercise, Mode.ADAPT, seed.repositoryTextFiles(), seed.repositoryMetadata(), seed.repositoryBinaryFiles(),
-                    exercise.problemStatement(), null, null);
-        };
+        return () -> workspace.materializeRepositoryFiles(sandbox, session, exercise, Mode.ADAPT, seed.repositoryTextFiles(), seed.repositoryMetadata(),
+                seed.repositoryBinaryFiles(), exercise.problemStatement(), null, null);
     }
 
     private void assertCandidateRestored(String session, GenerationWorkspace.WorkspaceSeed seed) {
@@ -276,8 +289,7 @@ class DockerGradleBuildTest {
     void specificationDerivedEnumGraderAcceptsImplicitGenericSuperclassButRejectsErasedMember() throws IOException {
         String session = sandbox.createSession();
         var workspaceSeed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        installVerifyScript(session, exercise);
         ApprovedSpecRegistry specifications = new ApprovedSpecRegistry();
         specifications.approve(session, """
                 ## Design
@@ -295,24 +307,24 @@ class DockerGradleBuildTest {
         SeededStructuralTests seeded = seeder.seedIfStructuralDiff(sandbox, session, exercise);
         assertThat(seeded.testNames()).contains("testClass[GenericApi:RoastProfile]");
         String path = "solution/src/de/tum/cit/aet/reference/RoastProfile.java";
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, """
+        writeWorkspaceFiles(session, Map.of(path, """
                 package de.tum.cit.aet.reference;
                 public enum RoastProfile {
                     LIGHT;
                     public java.util.List<String> labels() { return java.util.List.of("light"); }
                 }
-                """), Map.of()));
+                """));
         var correct = build(session, "solution");
         assertThat(correct.exitCode()).as(correct.buildDiagnostic()).isZero();
         assertThat(correct.testNames()).contains("testClass[GenericApi:RoastProfile]");
 
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, """
+        writeWorkspaceFiles(session, Map.of(path, """
                 package de.tum.cit.aet.reference;
                 public enum RoastProfile {
                     LIGHT;
                     public java.util.List labels() { return java.util.List.of("light"); }
                 }
-                """), Map.of()));
+                """));
         var erased = build(session, "solution");
         assertThat(erased.exitCode()).isNotZero();
         assertThat(erased.testFailedNames()).contains("testClass[GenericApi:RoastProfile]");
@@ -324,8 +336,7 @@ class DockerGradleBuildTest {
     void specificationDerivedMethodGraderAcceptsTheApprovedAnnotationsAndRejectsTheirAbsence() throws IOException {
         String session = sandbox.createSession();
         var workspaceSeed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        installVerifyScript(session, exercise);
         ApprovedSpecRegistry specifications = new ApprovedSpecRegistry();
         specifications.approve(session, """
                 ## Design
@@ -355,13 +366,13 @@ class DockerGradleBuildTest {
                     @Override public String toString() { return "checks"; }
                 }
                 """;
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, annotated), Map.of()));
+        writeWorkspaceFiles(session, Map.of(path, annotated));
         seeder.seedIfStructuralDiff(sandbox, session, exercise);
         var correct = build(session, "solution");
         assertThat(correct.exitCode()).as(correct.buildDiagnostic()).isZero();
         assertThat(correct.testNames()).contains("testMethods[ScoreChecks]", "testAttributes[ScoreChecks]");
 
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, annotated.replace("@org.junit.jupiter.api.Test ", "")), Map.of()));
+        writeWorkspaceFiles(session, Map.of(path, annotated.replace("@org.junit.jupiter.api.Test ", "")));
         var unannotated = build(session, "solution");
         assertThat(unannotated.exitCode()).isNotZero();
         assertThat(unannotated.testFailedNames()).contains("testMethods[ScoreChecks]");
@@ -369,14 +380,13 @@ class DockerGradleBuildTest {
 
     // Both build tools must report the seeded dynamic check by its display name; surefire names flat dynamic tests genericApi()[n].
     @ParameterizedTest
-    @EnumSource(GenerationBuildTool.class)
+    @EnumSource(value = GenerationBuildTool.class, names = { "GRADLE", "MAVEN" })
     void specificationDerivedGenericGraderRejectsErasedApiAndAcceptsRenamedTypeParameter(GenerationBuildTool buildTool) throws IOException {
         boolean maven = buildTool == GenerationBuildTool.MAVEN;
         var input = maven ? new GenerationInput(1, "de.tum.cit.aet.reference", "Count passing scores.", false, Set.of(), Set.of(), buildTool) : exercise;
         String session = sandbox.createSession();
         var workspaceSeed = workspace.seedWorkspace(sandbox, session, input, Mode.ADAPT, maven ? mavenSnapshot("java/test/maven/projectTemplate/pom.xml") : snapshot(), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(input)), Map.of()));
+        installVerifyScript(session, input);
         ApprovedSpecRegistry specifications = new ApprovedSpecRegistry();
         specifications.approve(session, """
                 ## Design
@@ -397,7 +407,7 @@ class DockerGradleBuildTest {
         SeededStructuralTests seeded = seeder.seedIfStructuralDiff(sandbox, session, input);
         assertThat(seeded.testNames()).contains("testClass[GenericApi:Box]");
         String path = "solution/src/de/tum/cit/aet/reference/Box.java";
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, """
+        writeWorkspaceFiles(session, Map.of(path, """
                 package de.tum.cit.aet.reference;
                 public class Box<E> {
                     private final E value;
@@ -405,12 +415,12 @@ class DockerGradleBuildTest {
                     public E get() { return value; }
                     public java.util.List<E> values() { return java.util.List.of(value); }
                 }
-                """), Map.of()));
+                """));
         var correct = build(session, "solution");
         assertThat(correct.exitCode()).as(correct.buildDiagnostic()).isZero();
         assertThat(correct.testNames()).contains("testClass[GenericApi:Box]");
 
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, """
+        writeWorkspaceFiles(session, Map.of(path, """
                 package de.tum.cit.aet.reference;
                 public class Box<T> {
                     private final Object value;
@@ -418,13 +428,13 @@ class DockerGradleBuildTest {
                     public Object get() { return value; }
                     public java.util.List<Object> values() { return java.util.List.of(value); }
                 }
-                """), Map.of()));
+                """));
         var erased = build(session, "solution");
         assertThat(erased.exitCode()).isNotZero();
         assertThat(erased.testFailedNames()).contains("testClass[GenericApi:Box]");
         assertThat(erased.testFailedNames()).doesNotContain("testMethods[Box]", "testConstructors[Box]");
 
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, """
+        writeWorkspaceFiles(session, Map.of(path, """
                 package de.tum.cit.aet.reference;
                 public class Box<Object> {
                     private final java.lang.Object value;
@@ -432,7 +442,7 @@ class DockerGradleBuildTest {
                     public java.lang.Object get() { return value; }
                     public java.util.List<java.lang.Object> values() { return java.util.List.of(value); }
                 }
-                """), Map.of()));
+                """));
         var shadowed = build(session, "solution");
         assertThat(shadowed.exitCode()).isNotZero();
         assertThat(shadowed.testFailedNames()).contains("testClass[GenericApi:Box]");
@@ -443,8 +453,7 @@ class DockerGradleBuildTest {
     void installedReflectionApiPreservesResultsAndStudentExceptions() throws IOException {
         String session = sandbox.createSession();
         workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        installVerifyScript(session, exercise);
         String source = """
                 package de.tum.cit.aet.reference;
                 import static org.junit.jupiter.api.Assertions.*;
@@ -468,15 +477,15 @@ class DockerGradleBuildTest {
                 }
                 """;
         String path = "tests/test/de/tum/cit/aet/reference/ScoreCalculatorTest.java";
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, source.replace("ares.api.util", "ares.util")), Map.of()));
+        writeWorkspaceFiles(session, Map.of(path, source.replace("ares.api.util", "ares.util")));
         var wrongImport = build(session, "solution");
         assertThat(wrongImport.exitCode()).isNotZero();
         assertThat(wrongImport.buildDiagnostic()).contains("ares.util does not exist");
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, source), Map.of()));
+        writeWorkspaceFiles(session, Map.of(path, source));
         var correct = build(session, "solution");
         assertThat(correct.exitCode()).as(correct.buildDiagnostic()).isZero();
         assertThat(correct.testNames()).contains("reflectionUsesDeclaredTypesAndPreservesExceptions");
-        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, source.replace("invokeMethodRethrowing", "invokeMethod")), Map.of()));
+        writeWorkspaceFiles(session, Map.of(path, source.replace("invokeMethodRethrowing", "invokeMethod")));
         var wrappedException = build(session, "solution");
         assertThat(wrappedException.exitCode()).isNotZero();
         assertThat(wrappedException.testFailedNames()).contains("reflectionUsesDeclaredTypesAndPreservesExceptions");
@@ -486,8 +495,7 @@ class DockerGradleBuildTest {
     void instructorFixturesResetSharedStatePerTestWithoutChangingTheExerciseApi() throws IOException {
         String session = sandbox.createSession();
         workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        installVerifyScript(session, exercise);
         String calculator = new String(read("hyperion/readiness/java/solution/src/de/tum/cit/aet/reference/ScoreCalculator.java"), StandardCharsets.UTF_8);
         calculator = calculator.substring(0, calculator.lastIndexOf('}')) + "private static int nextId; public static int nextId() { return nextId++; }\n}";
         String source = """
@@ -515,12 +523,10 @@ class DockerGradleBuildTest {
                 }
                 """;
         String path = "tests/test/de/tum/cit/aet/reference/ScoreCalculatorTest.java";
-        sandbox.copyIn(session, "/workspace",
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("solution/src/de/tum/cit/aet/reference/ScoreCalculator.java", calculator, path, source), Map.of()));
+        writeWorkspaceFiles(session, Map.of("solution/src/de/tum/cit/aet/reference/ScoreCalculator.java", calculator, path, source));
         var sharedFixture = build(session, "solution");
         assertThat(sharedFixture.testFailedNames()).as(sharedFixture.buildDiagnostic()).containsExactly("secondScenario");
-        sandbox.copyIn(session, "/workspace",
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of(path, source.replace("@BeforeAll", "@BeforeEach").replace("static void resetState", "void resetState")), Map.of()));
+        writeWorkspaceFiles(session, Map.of(path, source.replace("@BeforeAll", "@BeforeEach").replace("static void resetState", "void resetState")));
         var isolatedFixture = build(session, "solution");
         assertThat(isolatedFixture.exitCode()).as(isolatedFixture.buildDiagnostic()).isZero();
         assertThat(isolatedFixture.testNames()).contains("firstScenario", "secondScenario");
@@ -528,20 +534,230 @@ class DockerGradleBuildTest {
     }
 
     @Test
-    void verificationDoesNotLeaveADaemonHoldingTheDisposableGradleCache() throws IOException {
+    void oneGradleDaemonSurvivesFixtureCompilationAndFreshBuildsWithChangedSources() throws IOException {
         String session = sandbox.createSession();
-        workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+        assertThat(new DifferentialVerifier(commands, _ -> true).checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        try (var tar = sandbox.copyOut(session, SandboxBuildCommands.reportsDirectoryFor("solution"))) {
+            assertThat(CollectedReports.read(tar, "solution")).isEmpty();
+        }
+        String daemon = gradleDaemonPid(session);
+        installVerifyScript(session, exercise);
+        var passing = build(session, "solution");
+        assertThat(passing.exitCode()).as(passing.buildDiagnostic()).isZero();
+        assertThat(passing.tests()).isEqualTo(4);
 
-        assertThat(build(session, "solution").exitCode()).isZero();
+        writeWorkspaceFiles(session, Map.of("solution/src/Removed.java", "class Removed { invalid }"));
+        var broken = build(session, "solution");
+        assertThat(broken.exitCode()).isNotZero();
+        assertThat(broken.tests()).isZero();
 
-        // A daemon can keep deleted JARs mapped when the next lane replaces the cache, exhausting bounded tmpfs.
-        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-            var processes = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo args | grep '[o]rg.gradle.launcher.daemon.bootstrap.GradleDaemon' || true");
-            assertThat(processes.timedOut()).isFalse();
-            assertThat(processes.combinedOutput()).isBlank();
-        });
+        candidateRestorer(session, seed).run();
+        var restored = build(session, "solution");
+        assertThat(restored.exitCode()).as(restored.buildDiagnostic()).isZero();
+        assertThat(restored.testNames()).containsExactlyInAnyOrderElementsOf(passing.testNames());
+        assertThat(gradleDaemonPid(session)).isEqualTo(daemon);
+    }
+
+    @Test
+    void editAndRecheckInWarmJavaProcessesBeforeIndependentGrading() throws IOException {
+        String session = sandbox.createSession();
+        // Load the complete authored draft, including the source files removed from an empty generation seed.
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+        assertThat(verifier.checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        String testPath = "de/tum/cit/aet/reference/ScoreCalculatorTest.java";
+        String test = new String(read("hyperion/readiness/java/tests/behavior/" + testPath), StandardCharsets.UTF_8);
+        String withResource = test.replace("void testRepresentativeScores() {", """
+                void testRepresentativeScores() {
+                        org.junit.jupiter.api.Assertions.assertNotNull(ScoreCalculatorTest.class.getResource("/example/cases.txt"));
+                        Class<?> loaded = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.getClazz(ScoreCalculator.class.getName());
+                        org.junit.jupiter.api.Assertions.assertSame(ScoreCalculator.class, loaded);
+                        var method = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.getMethod(loaded, "countPassing", int[].class);
+                        var count = de.tum.cit.ase.ares.api.util.ReflectionTestUtils.invokeMethod(null, method, new int[] { 70, 5, 65 });
+                        org.junit.jupiter.api.Assertions.assertEquals(2, count);
+                """);
+        writeWorkspaceFiles(session, Map.of("tests/test/" + testPath, withResource, "tests/test/example/cases.txt", "73,18,91,50,42"));
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var first = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(first.solutionPassed()).as(first.toObservation()).isTrue();
+        assertThat(first.exactTestNames()).containsExactlyInAnyOrder("testPublicApi", "testRepresentativeScores", "testBoundaryScores", "testEmptyInput");
+        assertThat(first.templateTests()).isEqualTo(4);
+        assertThat(first.templateWronglyPassing()).containsExactly("testPublicApi");
+        assertThat(first.templateFailureEvidence()).extracting(AgentVerifyReport.TestFailureEvidence::testName).containsExactlyInAnyOrder("testRepresentativeScores",
+                "testBoundaryScores", "testEmptyInput");
+        var processes = feedbackProcesses(session);
+        String solution = "src/de/tum/cit/aet/reference/ScoreCalculator.java";
+        String correct = seed.repositoryTextFiles().get(RepositoryRole.SOLUTION).get(solution);
+        String helper = "solution/src/de/tum/cit/aet/reference/Threshold.java";
+        writeWorkspaceFiles(session, Map.of("solution/" + solution, correct.replace(">= 50", "> Threshold.VALUE"), helper,
+                "package de.tum.cit.aet.reference; class Threshold { static final int VALUE = 50; }"));
+        var wrong = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(wrong.solutionFailedNames()).as(wrong.toObservation()).contains("testBoundaryScores");
+
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "rm", "/workspace/" + helper).isSuccess()).isTrue();
+        var broken = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(broken.solutionTests()).isZero();
+        assertThat(broken.solutionBuildDiagnostic()).contains("Threshold");
+        writeWorkspaceFiles(session, Map.of("solution/" + solution, correct));
+        var restored = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY);
+        assertThat(restored.solutionPassed()).as(restored.toObservation()).isTrue();
+        assertThat(feedbackProcesses(session)).isEqualTo(processes);
+        assertThat(verifier.finishFeedback()).isTrue();
+        assertThat(verifier.finishFeedback()).isFalse();
+        sandbox.resetSession(session);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "!", "-e", "/tmp/hyperion-feedback").isSuccess()).isTrue();
+        candidateRestorer(session, seed).run();
+        installVerifyScript(session, exercise);
+        BuildSummary grading = build(session, "solution", "behavior-isolated");
+        assertThat(grading.tests()).as(grading.buildDiagnostic()).isEqualTo(4);
+        assertThat(grading.testNames()).containsExactlyInAnyOrderElementsOf(first.exactTestNames());
+        assertThat(grading.failures()).isZero();
+    }
+
+    @Test
+    void warmStructuralChecksUseOnlySeededTestsAndRecognizeNestedTypes() throws IOException {
+        String session = sandbox.createSession();
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        workspace.stageBuildReadinessFixture(sandbox, session, exercise);
+        assertThat(verifier.checkBuildEnvironment(sandbox, session, exercise)).isEmpty();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var specifications = new ApprovedSpecRegistry();
+        specifications.approve(session, """
+                ## Design
+                | Type | Role | Template status |
+                |---|---|---|
+                | Stations | Group station readings | student-creates |
+                | Reading | Supplied nested measurement | supplied |
+                | Forecast | List the station measurements | student-creates |
+                ## Public API
+                ```java
+                public class Stations {
+                    public record Reading(int value) {}
+                    public static java.util.List<String> warmest(java.util.List<Stations.Reading> readings);
+                }
+                public class Forecast {
+                    public java.util.List<Stations.Reading> readings();
+                }
+                ```
+                """);
+        var seeder = new StructuralOracleSeeder(workspace, specifications);
+        seeder.captureBaseline(session, seed.testsSeedSnapshot());
+        var structural = seeder.seedIfStructuralDiff(sandbox, session, exercise);
+        assertThat(structural.testNames()).contains("testClass[GenericApi:Stations]", "testClass[GenericApi:Forecast]");
+        String path = "solution/src/de/tum/cit/aet/reference/Stations.java";
+        String correct = """
+                package de.tum.cit.aet.reference;
+                public class Stations {
+                    public record Reading(int value) {}
+                    public static java.util.List<String> warmest(java.util.List<Reading> readings) { return java.util.List.of(); }
+                }
+                """;
+        String otherPath = "solution/src/de/tum/cit/aet/reference/Forecast.java";
+        String other = """
+                package de.tum.cit.aet.reference;
+                public class Forecast {
+                    public java.util.List<Stations.Reading> readings() { return java.util.List.of(); }
+                }
+                """;
+        writeWorkspaceFiles(session, Map.of(path, correct, otherPath, other));
+        var first = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), structural);
+        assertThat(first.solutionPassed()).as(first.toObservation()).isTrue();
+        assertThat(first.exactTestNames()).containsAll(structural.testNames()).contains("testBoundaryScores");
+        var processes = feedbackProcesses(session);
+        writeWorkspaceFiles(session, Map.of(path, correct.replace("List<Reading>", "List<Integer>"), otherPath, other.replace("Stations.Reading", "Integer")));
+        var wrong = verifier.selfCheckTestsStage(sandbox, session, exercise, seed.testsSeedSnapshot(), structural);
+        assertThat(wrong.solutionFailedNames()).as(wrong.toObservation()).contains("testClass[GenericApi:Stations]", "testClass[GenericApi:Forecast]");
+        assertThat(feedbackProcesses(session)).isEqualTo(processes);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "-s", "/tmp/hyperion-feedback/solution/lane/test/de/tum/cit/aet/reference/test.json").isSuccess()).isTrue();
+    }
+
+    @Test
+    void reviewUsesWarmProcessesForMutantsAndWitnessesAndRestoresTheDraft() throws IOException {
+        String session = sandbox.createSession();
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        var restore = candidateRestorer(session, seed);
+        installVerifyScript(session, exercise);
+        assertThat(build(session, "solution", "behavior-isolated").failures()).isZero();
+        restore.run();
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "rm", "/opt/aiworker/verify.sh").isSuccess()).isTrue();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var witness = new ContractWitness("R1", "high", "@Test void high() { assertEquals(1, ScoreCalculator.countPassing(new int[]{150})); }", "rejects high scores");
+        String path = "src/de/tum/cit/aet/reference/ScoreCalculator.java";
+        var solution = seed.repositoryTextFiles().get(RepositoryRole.SOLUTION);
+        String original = solution.get(path);
+        var mutant = new SemanticMutant("R1", path, original, original.replace("score >= 50", "score >= 50 && score <= 100"), witness);
+        var mutants = verifier.evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(), solution, SeededStructuralTests.EMPTY, List.of(mutant), restore);
+        assertThat(mutants).singleElement()
+                .satisfies(outcome -> assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(SemanticMutantOutcome.Disposition.SURVIVED_GRADED_SUITE));
+        var processes = feedbackProcesses(session);
+        assertCandidateRestored(session, seed);
+
+        var witnesses = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(witness), restore);
+        assertThat(witnesses).singleElement()
+                .satisfies(outcome -> assertThat(outcome.disposition()).as(outcome.diagnostic()).isEqualTo(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED));
+        var invalid = new ContractWitness("R1", "broken", "@Test void broken() { missingMethod(); }", "malformed");
+        var wrong = new ContractWitness("R1", "wrong", "@Test void wrong() { assertEquals(2, ScoreCalculator.countPassing(new int[]{50})); }", "incorrect expectation");
+        var malformed = new SemanticMutant("R1", path, original, mutant.mutantSource(), invalid);
+        var mistaken = new SemanticMutant("R1", path, original, mutant.mutantSource(), wrong);
+        var mixed = verifier.evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(), solution, SeededStructuralTests.EMPTY,
+                List.of(malformed, mutant, mistaken), restore);
+        assertThat(mixed).as(mixed.toString()).extracting(SemanticMutantOutcome::disposition).containsExactly(SemanticMutantOutcome.Disposition.INCONCLUSIVE,
+                SemanticMutantOutcome.Disposition.SURVIVED_GRADED_SUITE, SemanticMutantOutcome.Disposition.REFERENCE_TEST_FAILED);
+        assertCandidateRestored(session, seed);
+
+        var lower = new ContractWitness("R1", "lower", "@Test void lower() { assertEquals(0, ScoreCalculator.countPassing(new int[]{49})); }", "passes below fifty");
+        var example = new ContractWitness("R1", "worked", "@Test void worked() { assertEquals(1, ScoreCalculator.countPassing(new int[]{50})); }", "missed boundary",
+                "One score passes.");
+        var replay = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(example, witness), restore);
+        assertThat(replay).extracting(ContractWitnessOutcome::disposition).containsExactlyInAnyOrder(ContractWitnessOutcome.Disposition.EXAMPLE_PASSED,
+                ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
+        var batch = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(invalid, witness, wrong, lower),
+                restore);
+        assertThat(batch).as(batch.toString()).extracting(ContractWitnessOutcome::disposition).containsExactlyInAnyOrder(ContractWitnessOutcome.Disposition.INCONCLUSIVE,
+                ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED,
+                ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
+        assertThat(batch).filteredOn(outcome -> outcome.witness().equals(invalid)).singleElement().satisfies(outcome -> assertThat(outcome.diagnostic()).contains("missingMethod"));
+        assertCandidateRestored(session, seed);
+        assertThat(feedbackProcesses(session)).isEqualTo(processes);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "test", "!", "-e", "/opt/aiworker/verify.sh").isSuccess()).isTrue();
+    }
+
+    @Test
+    void stoppedFeedbackCheckIsInconclusiveAndTheNextProposalStillRuns() throws IOException {
+        String session = sandbox.createSession();
+        var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot(), true);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
+        var restore = candidateRestorer(session, seed);
+        installVerifyScript(session, exercise);
+        assertThat(build(session, "solution", "behavior-isolated").failures()).isZero();
+        restore.run();
+        verifier.prepareFeedback(sandbox, session, exercise, seed.testsSeedSnapshot());
+        var stopped = new ContractWitness("R1", "blocked", "@Test void blocked() { while (true) { } }", "execution does not finish");
+        var first = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(stopped), restore);
+        assertThat(first).extracting(ContractWitnessOutcome::disposition).containsExactly(ContractWitnessOutcome.Disposition.INCONCLUSIVE);
+        assertThat(sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo args | grep '[J]avaFeedback[.]java solution'").stdout()).isBlank();
+        var valid = new ContractWitness("R1", "high", "@Test void high() { assertEquals(1, ScoreCalculator.countPassing(new int[]{150})); }", "rejects high scores");
+        var next = verifier.evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY, List.of(valid), restore);
+        assertThat(next).extracting(ContractWitnessOutcome::disposition).containsExactly(ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED);
+        assertCandidateRestored(session, seed);
+    }
+
+    private String feedbackProcesses(String session) {
+        var result = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo pid,args | awk '/[j]ava .*JavaFeedback[.]java/ {print $1}'");
+        assertThat(result.stdout().lines().toList()).as(result.combinedOutput()).hasSize(2);
+        return result.stdout();
+    }
+
+    private String gradleDaemonPid(String session) {
+        var result = sandbox.exec(session, Duration.ofSeconds(5), "sh", "-c", "ps -eo pid,args | awk '/[o]rg.gradle.launcher.daemon.bootstrap.GradleDaemon/ {print $1}'");
+        assertThat(result.isSuccess()).as(result.combinedOutput()).isTrue();
+        assertThat(result.stdout().strip()).matches("[0-9]+");
+        return result.stdout().strip();
     }
 
     /** A mirror ahead of the Plugin Portal and Maven Central must not block the readiness probe before authoring. */
@@ -707,8 +923,7 @@ class DockerGradleBuildTest {
         String session = sandbox.createSession();
         var seed = snapshot();
         workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, seed, true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
+        installVerifyScript(session, exercise);
 
         var solution = build(session, "solution");
         assertThat(solution.exitCode()).as(solution.buildDiagnostic()).isZero();
@@ -747,8 +962,7 @@ class DockerGradleBuildTest {
         var mavenExercise = new GenerationInput(1, "de.tum.cit.aet.reference", "Count passing scores.", false, Set.of(), Set.of(), GenerationBuildTool.MAVEN);
         String session = sandbox.createSession();
         workspace.seedWorkspace(sandbox, session, mavenExercise, Mode.ADAPT, mavenSnapshot(pomTemplate), true);
-        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
-                WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(mavenExercise)), Map.of()));
+        installVerifyScript(session, mavenExercise);
 
         var solution = build(session, "solution");
         assertThat(solution.exitCode()).as(solution.buildDiagnostic()).isZero();
@@ -831,6 +1045,15 @@ class DockerGradleBuildTest {
             });
         }
         return BuildSummary.fromReports(reports, result.exitCode(), result.combinedOutput());
+    }
+
+    private void installVerifyScript(String session, GenerationInput input) {
+        sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
+                WorkspaceArchive.buildWorkspaceTarStream(Map.of(SandboxBuildCommands.VERIFY_SCRIPT_NAME, commands.verifyScriptContent(input)), Map.of()));
+    }
+
+    private void writeWorkspaceFiles(String session, Map<String, String> files) {
+        sandbox.copyIn(session, "/workspace", WorkspaceArchive.buildWorkspaceTarStream(files, Map.of()));
     }
 
     private BuildSummary build(String session, String lane) throws IOException {

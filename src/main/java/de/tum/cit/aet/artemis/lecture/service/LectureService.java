@@ -1,12 +1,11 @@
 package de.tum.cit.aet.artemis.lecture.service;
 
-import static java.util.function.Function.identity;
-import static java.util.stream.Collectors.toMap;
-
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,10 +16,12 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
@@ -53,21 +54,19 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateServi
 import de.tum.cit.aet.artemis.iris.api.IrisChatSessionApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureContentProcessingApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
-import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.ExerciseUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
-import de.tum.cit.aet.artemis.lecture.domain.OnlineUnit;
-import de.tum.cit.aet.artemis.lecture.domain.Slide;
-import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 import de.tum.cit.aet.artemis.lecture.dto.LectureDetailsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureListEntryDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCompetencyLinkDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitContentDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.repository.SlideRepository;
+import de.tum.cit.aet.artemis.lecture.repository.SlideRepository.HiddenSlide;
 import de.tum.cit.aet.artemis.lecture.web.LectureResource;
 import de.tum.cit.aet.artemis.videosource.domain.VideoSourceType;
 import de.tum.cit.aet.artemis.videosource.service.YouTubeUrlService;
@@ -230,16 +229,9 @@ public class LectureService {
         if (course == null) {
             throw new BadRequestAlertException("The course belonging to this lecture does not exist", "lecture", "courseNotFound");
         }
-        Set<LectureUnitCompletion> completionsForLectureAndUser = lectureUnitRepository.findCompletionsForLectureAndUser(lectureId, user.getId());
-        Map<Long, LectureUnitCompletion> byUnit = completionsForLectureAndUser.stream().collect(toMap(cu -> cu.getLectureUnit().getId(), identity()));
-
-        lecture.getLectureUnits().forEach(lectureUnit -> {
-            LectureUnitCompletion completion = byUnit.get(lectureUnit.getId());
-            lectureUnit.setCompletedUsers(completion != null ? Set.of(completion) : Set.of());
-        });
-        competencyApi.ifPresent(api -> api.addCompetencyLinksToExerciseUnits(lecture));
+        Set<Long> completed = lectureUnitRepository.findCompletedUnitIdsForLectureAndUser(lectureId, user.getId());
         Lecture filteredLecture = filterLectureContentForUser(lecture, user);
-        return convertToLectureDetailsDTO(filteredLecture);
+        return convertToLectureDetailsDTO(filteredLecture, completed, user);
     }
 
     /**
@@ -266,9 +258,7 @@ public class LectureService {
         Set<Exercise> relatedExercises = lecture.getLectureUnits().stream().filter(Objects::nonNull).filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast)
                 .map(ExerciseUnit::getExercise).collect(Collectors.toSet());
 
-        Set<Long> exerciseIdsUserIsAllowedToSee = exerciseService.filterOutExercisesThatUserShouldNotSee(relatedExercises, user).stream().map(Exercise::getId)
-                .collect(Collectors.toSet());
-        Map<Long, Exercise> exerciseIdToExercise = exerciseService.loadExercisesWithInformationForDashboard(exerciseIdsUserIsAllowedToSee, user).stream()
+        var exerciseIdToExercise = exerciseService.filterOutExercisesThatUserShouldNotSee(relatedExercises, user).stream()
                 .collect(Collectors.toMap(Exercise::getId, Function.identity()));
 
         List<LectureUnit> lectureUnitsUserIsAllowedToSee = lecture.getLectureUnits().stream().filter(lectureUnit -> switch (lectureUnit) {
@@ -276,48 +266,64 @@ public class LectureService {
             case ExerciseUnit exerciseUnit -> exerciseUnit.getExercise() != null && authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user)
                     && exerciseIdToExercise.containsKey(exerciseUnit.getExercise().getId());
             default -> authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user);
-        }).peek(lectureUnit -> {
-            lectureUnit.setCompleted(lectureUnit.isCompletedFor(user));
-            // lecture units already contain the competency links, so we do not need to load them again
-            if (lectureUnit instanceof ExerciseUnit exerciseUnit) {
-                Exercise exercise = exerciseUnit.getExercise();
-                // we replace the exercise with one that contains all the information needed for correct display
-                Exercise exerciseWithInfo = exerciseIdToExercise.get(exercise.getId());
-                if (exerciseWithInfo != null) {
-                    exerciseUnit.setExercise(exerciseWithInfo);
-                }
-                // re-add the competencies already loaded with the exercise unit
-                exerciseUnit.getExercise().setCompetencyLinks(exercise.getCompetencyLinks());
-            }
         }).toList();
 
+        exerciseService.enrichLectureExercises(exerciseIdToExercise, user);
         lecture.setLectureUnits(lectureUnitsUserIsAllowedToSee);
         return lecture;
     }
 
-    private LectureDetailsDTO convertToLectureDetailsDTO(Lecture lecture) {
-        LectureDetailsDTO.CourseDTO courseDTO = Optional.ofNullable(lecture.getCourse()).map(this::mapCourse).orElse(null);
+    private LectureDetailsDTO convertToLectureDetailsDTO(Lecture lecture, Set<Long> completedUnitIds, User user) {
+        boolean formativeFeedbackEnabled = isFormativeFeedbackEnabled(lecture.getCourse().getId());
+        LectureDetailsDTO.CourseDTO courseDTO = mapCourse(lecture.getCourse(), formativeFeedbackEnabled);
         LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(), null);
-        List<LectureDetailsDTO.LectureUnitDetailsDTO> lectureUnits = lecture.getLectureUnits().stream().filter(Objects::nonNull)
-                .map(lectureUnit -> mapLectureUnit(lectureUnit, lectureReference)).toList();
+        var contents = lecture.getLectureUnits().stream().filter(Objects::nonNull).collect(Collectors.toMap(LectureUnit::getId, LectureUnitContentDTO::of));
+        var hiddenSlides = hiddenSlidesByUnit(contents.values());
+        var exercises = lecture.getLectureUnits().stream().filter(ExerciseUnit.class::isInstance).map(ExerciseUnit.class::cast).map(ExerciseUnit::getExercise)
+                .collect(Collectors.toSet());
+        var exerciseIds = exercises.stream().map(Exercise::getId).collect(Collectors.toSet());
+        var assignedTeamIds = exerciseService.findAssignedTeamIds(exercises, user.getId());
+        Map<Long, List<LectureDetailsDTO.CompetencyLinkDTO>> links = new HashMap<>();
+        if (competencyApi.isPresent() && !exerciseIds.isEmpty()) {
+            for (var link : competencyApi.get().getExerciseCompetencySummaries(exerciseIds)) {
+                var competency = new LectureDetailsDTO.CompetencyDTO(link.competencyId(), link.title(), link.taxonomy());
+                links.computeIfAbsent(link.exerciseId(), _ -> new ArrayList<>()).add(new LectureDetailsDTO.CompetencyLinkDTO(competency, link.weight(), link.generatedByAi()));
+            }
+        }
+        List<LectureDetailsDTO.LectureUnitDetailsDTO> lectureUnits = lecture.getLectureUnits().stream().filter(Objects::nonNull).map(lectureUnit -> {
+            List<LectureDetailsDTO.CompetencyLinkDTO> competencyLinks;
+            ExerciseOverviewDTO exerciseOverview = null;
+            if (lectureUnit instanceof ExerciseUnit exerciseUnit) {
+                var exercise = exerciseUnit.getExercise();
+                competencyLinks = links.getOrDefault(exercise.getId(), List.of());
+                exerciseOverview = ExerciseOverviewDTO.of(exercise, formativeFeedbackEnabled, assignedTeamIds.get(exercise.getId()));
+            }
+            else {
+                competencyLinks = lectureUnit.getCompetencyLinks().stream().map(this::mapCompetencyLink).toList();
+            }
+            return mapLectureUnit(contents.get(lectureUnit.getId()), completedUnitIds.contains(lectureUnit.getId()), lectureReference,
+                    hiddenSlides.getOrDefault(lectureUnit.getId(), Set.of()), competencyLinks, exerciseOverview);
+        }).toList();
         return new LectureDetailsDTO(lecture.getId(), lecture.getTitle(), lecture.getDescription(), lecture.getStartDate(), lecture.getEndDate(), lecture.isTutorialLecture(),
                 courseDTO, lectureUnits);
     }
 
-    private LectureDetailsDTO.CourseDTO mapCourse(Course course) {
-        // the discussion section reads this switch, and neither details query fetches the lazy configuration
-        courseAthenaConfigRepository.attachTo(course);
+    // the feedback request of an exercise unit depends on this setting of the course
+    private boolean isFormativeFeedbackEnabled(long courseId) {
+        return courseAthenaConfigRepository.findConfigOrDisabled(courseId).formativeFeedbackEnabled();
+    }
+
+    private static LectureDetailsDTO.CourseDTO mapCourse(Course course, boolean formativeFeedbackEnabled) {
         return new LectureDetailsDTO.CourseDTO(course.getId(), course.getTitle(), course.getShortName(), course.getCourseInformationSharingConfiguration(),
-                course.isAthenaFormativeFeedbackEnabled());
+                formativeFeedbackEnabled);
     }
 
-    private LectureDetailsDTO.AttachmentDTO mapAttachment(Attachment attachment) {
-        return mapAttachment(attachment, attachment.getDisplayPageNumbers());
-    }
-
-    private LectureDetailsDTO.AttachmentDTO mapAttachment(Attachment attachment, List<Integer> displayPageNumbers) {
-        return new LectureDetailsDTO.AttachmentDTO(attachment.getId(), attachment.getName(), attachment.getLink(), attachment.getReleaseDate(), attachment.getUploadDate(),
-                attachment.getVersion(), attachment.getAttachmentType(), attachment.getStudentVersion(), displayPageNumbers);
+    private Map<Long, Set<Integer>> hiddenSlidesByUnit(Collection<LectureUnitContentDTO> units) {
+        var ids = units.stream().filter(unit -> unit.attachment() != null && !CollectionUtils.isEmpty(unit.attachment().displayPageNumbers())).map(LectureUnitContentDTO::id)
+                .collect(Collectors.toSet());
+        return ids.isEmpty() ? Map.of()
+                : slideRepository.findHiddenSlideNumbers(ids).stream()
+                        .collect(Collectors.groupingBy(HiddenSlide::unitId, Collectors.mapping(HiddenSlide::slideNumber, Collectors.toSet())));
     }
 
     /**
@@ -329,16 +335,14 @@ public class LectureService {
      * the client mapping "list index + 1 = student PDF page" correct, and a display page number that only existed on a hidden
      * slide simply disappears, so video-slide synchronization treats it as non-existent.
      *
-     * @param unit               the attachment video unit the display page numbers belong to
+     * @param hiddenSlideNumbers slide numbers omitted from this unit’s student PDF
      * @param displayPageNumbers the full-deck display page numbers, or {@code null}
      * @return the display page numbers aligned with the student PDF, or {@code null} if the input was {@code null}
      */
-    private List<Integer> alignDisplayPageNumbersWithStudentVersion(AttachmentVideoUnit unit, List<Integer> displayPageNumbers) {
+    private List<Integer> alignDisplayPageNumbersWithStudentVersion(Set<Integer> hiddenSlideNumbers, List<Integer> displayPageNumbers) {
         if (displayPageNumbers == null || displayPageNumbers.isEmpty()) {
             return displayPageNumbers;
         }
-        Set<Integer> hiddenSlideNumbers = slideRepository.findByAttachmentVideoUnitIdAndHiddenNotNullAndSupersededIsFalse(unit.getId()).stream().map(Slide::getSlideNumber)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
         if (hiddenSlideNumbers.isEmpty()) {
             return displayPageNumbers;
         }
@@ -361,8 +365,13 @@ public class LectureService {
      * @throws AccessForbiddenException if the lecture unit is not available for the user
      */
     public void checkLectureUnitVisibleToUserElseThrow(long lectureUnitId, User user) {
-        LectureUnit lectureUnit = lectureUnitRepository.findWithCompetencyLinksAndLectureAndCourseByIdElseThrow(lectureUnitId);
-        if (!authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user)) {
+        var access = lectureUnitRepository.findAccessElseThrow(lectureUnitId, user.getLogin());
+        checkVisibleToUserElseThrow(lectureUnitId, access.courseId(), access.isVisibleToStudents(), user);
+    }
+
+    // Tutors see every lecture unit of their course, students only the released ones.
+    private void checkVisibleToUserElseThrow(long lectureUnitId, long courseId, boolean visibleToStudents, User user) {
+        if (!authCheckService.isAtLeastTeachingAssistantInCourse(courseId, user) && !(visibleToStudents && authCheckService.isAtLeastStudentInCourse(courseId, user))) {
             throw new AccessForbiddenException("LectureUnit", lectureUnitId);
         }
     }
@@ -378,65 +387,40 @@ public class LectureService {
      * @return the projected lecture unit
      */
     public LectureDetailsDTO.LectureUnitDetailsDTO getUnitForDetails(long lectureUnitId, User user) {
-        LectureUnit lectureUnit = lectureUnitRepository.findWithCompetencyLinksAndLectureAndCourseByIdElseThrow(lectureUnitId);
+        var lectureUnit = lectureUnitRepository.findRowByIdElseThrow(lectureUnitId);
         // The unit has to be available for the requesting user, as for the units listed on the lecture details page
-        if (!authCheckService.isAllowedToSeeLectureUnit(lectureUnit, user)) {
-            throw new AccessForbiddenException("LectureUnit", lectureUnitId);
-        }
-        lectureUnit.setCompleted(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(lectureUnitId, user.getId()).isPresent());
-        if (lectureUnit instanceof ExerciseUnit exerciseUnit && exerciseUnit.getExercise() != null) {
-            exerciseService.loadExercisesWithInformationForDashboard(Set.of(exerciseUnit.getExercise().getId()), user).stream().findFirst().ifPresent(exerciseUnit::setExercise);
-        }
-        Lecture lecture = lectureUnit.getLecture();
-        LectureDetailsDTO.LectureReferenceDTO lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lecture.getId(), lecture.isTutorialLecture(),
-                mapCourse(lecture.getCourse()));
-        return mapLectureUnit(lectureUnit, lectureReference);
+        checkVisibleToUserElseThrow(lectureUnitId, lectureUnit.courseId(), lectureUnit.isVisibleToStudents(), user);
+
+        boolean completed = lectureUnitCompletionRepository.existsByLectureUnit_IdAndUser_Id(lectureUnitId, user.getId());
+        boolean formativeFeedbackEnabled = isFormativeFeedbackEnabled(lectureUnit.courseId());
+        var exercise = lectureUnit.exerciseId() == null ? null : exerciseService.findExerciseOfLectureUnit(lectureUnit.exerciseId(), formativeFeedbackEnabled, user);
+        var competencyLinks = lectureUnitRepository.findCompetencyLinksById(lectureUnitId).stream().map(LectureUnitCompetencyLinkDTO::toResponse).toList();
+        var course = new LectureDetailsDTO.CourseDTO(lectureUnit.courseId(), lectureUnit.courseTitle(), lectureUnit.courseShortName(),
+                lectureUnit.courseInformationSharingConfiguration(), formativeFeedbackEnabled);
+        var lectureReference = new LectureDetailsDTO.LectureReferenceDTO(lectureUnit.lectureId(), lectureUnit.isTutorialLecture(), course);
+        var content = lectureUnit.toContent();
+        return mapLectureUnit(content, completed, lectureReference, hiddenSlidesByUnit(List.of(content)).getOrDefault(lectureUnitId, Set.of()), competencyLinks, exercise);
     }
 
-    private LectureDetailsDTO.LectureUnitDetailsDTO mapLectureUnit(LectureUnit lectureUnit, LectureDetailsDTO.LectureReferenceDTO lectureReference) {
-        List<LectureDetailsDTO.CompetencyLinkDTO> competencyLinks = lectureUnit.getCompetencyLinks() == null ? List.of()
-                : lectureUnit.getCompetencyLinks().stream().filter(Objects::nonNull).map(this::mapCompetencyLink).toList();
-        boolean completed = lectureUnit.isCompleted();
-        boolean visibleToStudents = lectureUnit.isVisibleToStudents();
-
-        switch (lectureUnit) {
-            case AttachmentVideoUnit attachmentVideoUnit -> {
-                LectureDetailsDTO.AttachmentDTO attachmentDTO = Optional.ofNullable(attachmentVideoUnit.getAttachment())
-                        .map(attachment -> mapAttachment(attachment, alignDisplayPageNumbersWithStudentVersion(attachmentVideoUnit, attachment.getDisplayPageNumbers())))
-                        .orElse(null);
-                Optional<String> ytId = youTubeUrlService.extractYouTubeVideoId(attachmentVideoUnit.getVideoSource());
-                VideoSourceType videoSourceType = ytId.isPresent() ? VideoSourceType.YOUTUBE : null;
-                String youtubeVideoId = ytId.orElse(null);
-                return new LectureDetailsDTO.AttachmentUnitDTO(attachmentVideoUnit.getId(), lectureReference, attachmentVideoUnit.getName(),
-                        resolveReleaseDate(attachmentVideoUnit), completed, visibleToStudents, competencyLinks, attachmentDTO, attachmentVideoUnit.getDescription(),
-                        attachmentVideoUnit.getVideoSource(), videoSourceType, youtubeVideoId, null);
+    private LectureDetailsDTO.LectureUnitDetailsDTO mapLectureUnit(LectureUnitContentDTO unit, boolean completed, LectureDetailsDTO.LectureReferenceDTO lectureReference,
+            Set<Integer> hiddenSlides, List<LectureDetailsDTO.CompetencyLinkDTO> competencyLinks, @Nullable ExerciseOverviewDTO exercise) {
+        return switch (unit.type()) {
+            case "attachment" -> {
+                var attachment = unit.attachment() == null ? null
+                        : unit.attachment().withDisplayPageNumbers(alignDisplayPageNumbersWithStudentVersion(hiddenSlides, unit.attachment().displayPageNumbers()));
+                String youtubeVideoId = youTubeUrlService.extractYouTubeVideoId(unit.source()).orElse(null);
+                VideoSourceType videoSourceType = youtubeVideoId == null ? null : VideoSourceType.YOUTUBE;
+                yield new LectureDetailsDTO.AttachmentUnitDTO(unit.id(), lectureReference, unit.name(), unit.releaseDate(), completed, unit.visibleToStudents(), competencyLinks,
+                        attachment, unit.description(), unit.source(), videoSourceType, youtubeVideoId, null);
             }
-            case ExerciseUnit exerciseUnit -> {
-                ExerciseOverviewDTO exerciseOverview = Optional.ofNullable(exerciseUnit.getExercise()).map(ExerciseOverviewDTO::of).orElse(null);
-                return new LectureDetailsDTO.ExerciseUnitDTO(exerciseUnit.getId(), lectureReference, exerciseUnit.getName(), exerciseUnit.getReleaseDate(), completed,
-                        visibleToStudents, competencyLinks, exerciseOverview, null);
-            }
-            case TextUnit textUnit -> {
-                return new LectureDetailsDTO.TextUnitDTO(textUnit.getId(), lectureReference, textUnit.getName(), textUnit.getReleaseDate(), completed, visibleToStudents,
-                        competencyLinks, textUnit.getContent(), null);
-            }
-            case OnlineUnit onlineUnit -> {
-                return new LectureDetailsDTO.OnlineUnitDTO(onlineUnit.getId(), lectureReference, onlineUnit.getName(), onlineUnit.getReleaseDate(), completed, visibleToStudents,
-                        competencyLinks, onlineUnit.getDescription(), onlineUnit.getSource(), null);
-            }
-            default -> {
-            }
-        }
-        throw new IllegalArgumentException("Unsupported lecture unit type: " + lectureUnit.getClass().getSimpleName());
-    }
-
-    private ZonedDateTime resolveReleaseDate(AttachmentVideoUnit attachmentVideoUnit) {
-        ZonedDateTime releaseDate = attachmentVideoUnit.getReleaseDate();
-        if (releaseDate != null) {
-            return releaseDate;
-        }
-        Attachment attachment = attachmentVideoUnit.getAttachment();
-        return attachment != null ? attachment.getReleaseDate() : null;
+            case "exercise" -> new LectureDetailsDTO.ExerciseUnitDTO(unit.id(), lectureReference, unit.name(), unit.releaseDate(), completed, unit.visibleToStudents(),
+                    competencyLinks, exercise, null);
+            case "text" -> new LectureDetailsDTO.TextUnitDTO(unit.id(), lectureReference, unit.name(), unit.releaseDate(), completed, unit.visibleToStudents(), competencyLinks,
+                    unit.content(), null);
+            case "online" -> new LectureDetailsDTO.OnlineUnitDTO(unit.id(), lectureReference, unit.name(), unit.releaseDate(), completed, unit.visibleToStudents(), competencyLinks,
+                    unit.description(), unit.source(), null);
+            default -> throw new IllegalArgumentException("Unsupported lecture unit type: " + unit.type());
+        };
     }
 
     private LectureDetailsDTO.CompetencyLinkDTO mapCompetencyLink(CompetencyLectureUnitLink competencyLink) {

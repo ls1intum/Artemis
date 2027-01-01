@@ -1,0 +1,51 @@
+@let prefix = 'artemisApp.sandbox.editor.yaml.';
+<div class="flex flex-col gap-3">
+    <tumaet-ui-message severity="info" [icon]="faCircleInfo">
+        <span>
+            {{ prefix + 'keysExplained' | artemisTranslate }}
+            <ul class="m-0 mt-1 ps-4 wrap-anywhere">
+                <li><span class="font-mono">theFollowingResourceAccessesArePermitted</span> = {{ prefix + 'keyResources' | artemisTranslate }}</li>
+                <li><span class="font-mono">theFollowingClassesAreTestClasses</span> = {{ prefix + 'keyClasses' | artemisTranslate }}</li>
+            </ul>
+        </span>
+    </tumaet-ui-message>
+    <fieldset class="inline-flex" [attr.aria-label]="prefix + 'viewLabel' | artemisTranslate" data-testid="sandbox-yaml-view">
+        @for (option of viewOptions(); track option.value) {
+            <button
+                type="button"
+                tumAetUiButton
+                [severity]="view() === option.value ? 'primary' : 'secondary'"
+                [variant]="view() === option.value ? 'solid' : 'outlined'"
+                [disabled]="option.disabled"
+                [attr.aria-pressed]="view() === option.value"
+                (click)="view.set(option.value)"
+                [attr.data-testid]="'sandbox-yaml-view-' + option.value"
+            >
+                @if (option.value === 'committed' && commitHash()) {
+                    {{ option.labelKey | artemisTranslate }} · {{ commitHash() }}
+                } @else {
+                    {{ option.labelKey | artemisTranslate }}
+                }
+            </button>
+        }
+    </fieldset>
+    @if (shownContent() === undefined) {
+        @if (view() === 'committed') {
+            <p class="text-muted-color m-0" [jhiTranslate]="prefix + 'notCommitted'"></p>
+        } @else if (unsavedFailed()) {
+            <p class="text-muted-color m-0" [jhiTranslate]="prefix + 'renderFailed'" data-testid="sandbox-yaml-render-failed"></p>
+        } @else {
+            <div class="flex flex-wrap items-center gap-2" data-testid="sandbox-yaml-rendering">
+                <tumaet-ui-progress-spinner />
+                <span [jhiTranslate]="prefix + 'rendering'"></span>
+            </div>
+        }
+    } @else {
+        <pre
+            class="m-0 max-h-120 overflow-auto rounded-lg border border-(--tumaet-ui-border-color) p-3 font-mono text-xs"
+            [tabindex]="scrollableRegionTabIndex"
+            [attr.aria-label]="prefix + 'source' | artemisTranslate"
+            data-testid="sandbox-yaml-code"
+            >{{ shownContent() }}</pre>
+    }
+</div>

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -80,16 +79,16 @@ public class CourseProblemStatementService {
             throw new AccessForbiddenException();
         }
         participationAuthorization.checkCanAccessParticipationElseThrow(participation);
-        var result = resultRepository.findLatestVisibleResultWithFeedbacksForParticipation(participationId, false, ZonedDateTime.now());
-        if (result.isEmpty()) {
+        var resultRows = resultRepository.findLatestVisibleByParticipationId(participationId, ZonedDateTime.now());
+        if (resultRows.isEmpty()) {
             return null;
         }
-        resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(result.get()));
+        var visibleFeedback = resultService.loadVisibleFeedback(participation, resultRows, null).feedbackByResultId().get(resultRows.getFirst().result().id());
         Map<Long, TestFeedbackInputDTO> tests = new HashMap<>();
-        for (var feedback : result.get().getFeedbacks()) {
-            var test = feedback.getTestCase();
-            if (test != null && test.getId() != null && feedback.isPositive() != null) {
-                tests.putIfAbsent(test.getId(), new TestFeedbackInputDTO(test.getId(), "", feedback.isPositive(), null, null));
+        for (var feedback : visibleFeedback) {
+            var test = feedback.testCase();
+            if (test != null && test.id() != null && feedback.positive() != null) {
+                tests.putIfAbsent(test.id(), new TestFeedbackInputDTO(test.id(), "", feedback.positive(), null, null));
             }
         }
         return tests.isEmpty() ? null : tests;

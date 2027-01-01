@@ -1,30 +1,18 @@
 package de.tum.cit.aet.artemis.programming.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository.SolutionParticipationFetchOptions;
-import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
-import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 
-import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import de.tum.cit.aet.artemis.core.domain.DomainObject_;
-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
-import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
-import de.tum.cit.aet.artemis.exercise.domain.Submission_;
+import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation_;
-import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation_;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -32,22 +20,27 @@ import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExercisePart
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface SolutionProgrammingExerciseParticipationRepository
-        extends DynamicSpecificationRepository<SolutionProgrammingExerciseParticipation, Long, SolutionParticipationFetchOptions> {
+public interface SolutionProgrammingExerciseParticipationRepository extends ArtemisJpaRepository<SolutionProgrammingExerciseParticipation, Long> {
 
     @Query("""
             SELECT p
             FROM SolutionProgrammingExerciseParticipation p
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results
-                LEFT JOIN FETCH p.programmingExercise e
-                LEFT JOIN FETCH e.templateParticipation
+                LEFT JOIN FETCH TREAT(p.exercise AS ProgrammingExercise) e
+                LEFT JOIN FETCH e.templateParticipations
             WHERE p.buildPlanId = :buildPlanId
             """)
     Optional<SolutionProgrammingExerciseParticipation> findByBuildPlanIdWithResults(@Param("buildPlanId") String buildPlanId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "submissions", "submissions.results" })
-    Optional<SolutionProgrammingExerciseParticipation> findWithEagerResultsAndSubmissionsByProgrammingExerciseId(long exerciseId);
+    @Query("""
+            SELECT p
+            FROM SolutionProgrammingExerciseParticipation p
+                LEFT JOIN FETCH p.submissions s
+                LEFT JOIN FETCH s.results
+            WHERE p.exercise.id = :exerciseId
+            """)
+    Optional<SolutionProgrammingExerciseParticipation> findWithEagerResultsAndSubmissionsByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
     default SolutionProgrammingExerciseParticipation findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(long exerciseId) {
         return getValueElseThrow(findWithEagerResultsAndSubmissionsByProgrammingExerciseId(exerciseId));
@@ -68,9 +61,17 @@ public interface SolutionProgrammingExerciseParticipationRepository
     @Query("""
             SELECT participation.id
             FROM SolutionProgrammingExerciseParticipation participation
-            WHERE participation.programmingExercise.projectKey = :projectKey
+                JOIN ProgrammingExercise exercise ON exercise.id = participation.exercise.id
+            WHERE exercise.projectKey = :projectKey
             """)
     Optional<Long> findIdByProjectKey(@Param("projectKey") String projectKey);
+
+    @Query("""
+            SELECT participation.id
+            FROM SolutionProgrammingExerciseParticipation participation
+            WHERE participation.exercise.id = :exerciseId
+            """)
+    Optional<Long> findIdByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT p
@@ -78,33 +79,22 @@ public interface SolutionProgrammingExerciseParticipationRepository
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results r
                 LEFT JOIN FETCH r.feedbacks f
-            WHERE p.programmingExercise.id = :exerciseId
+            WHERE p.exercise.id = :exerciseId
             """)
     Optional<SolutionProgrammingExerciseParticipation> findWithEagerResultsAndFeedbacksAndSubmissionsByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "submissions" })
-    Optional<SolutionProgrammingExerciseParticipation> findWithEagerSubmissionsByProgrammingExerciseId(long exerciseId);
-
     @Query("""
-            SELECT DISTINCT sp
-            FROM SolutionProgrammingExerciseParticipation sp
-                LEFT JOIN FETCH sp.submissions s
-            WHERE sp.programmingExercise.id = :exerciseId
-                AND (
-                    s.id = (
-                        SELECT MAX(s2.id)
-                        FROM Submission s2
-                        WHERE s2.participation.id = sp.id
-                 )
-                    OR s.id IS NULL
-               )
+            SELECT p
+            FROM SolutionProgrammingExerciseParticipation p
+                LEFT JOIN FETCH p.submissions
+            WHERE p.exercise.id = :exerciseId
             """)
-    Optional<SolutionProgrammingExerciseParticipation> findWithLatestSubmissionByExerciseId(@Param("exerciseId") long exerciseId);
+    Optional<SolutionProgrammingExerciseParticipation> findWithEagerSubmissionsByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT DISTINCT sp
             FROM SolutionProgrammingExerciseParticipation sp
-                JOIN FETCH sp.programmingExercise exercise
+                JOIN FETCH sp.exercise exercise
                 LEFT JOIN FETCH sp.submissions s
             WHERE exercise.id IN :exerciseIds
                 AND (
@@ -118,58 +108,14 @@ public interface SolutionProgrammingExerciseParticipationRepository
             """)
     Set<SolutionProgrammingExerciseParticipation> findAllWithLatestSubmissionByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
-    @NonNull
-    default SolutionProgrammingExerciseParticipation findByExerciseIdElseThrow(final Specification<SolutionProgrammingExerciseParticipation> specification, long exerciseId) {
-        final Specification<SolutionProgrammingExerciseParticipation> hasExerciseIdSpec = (root, query, criteriaBuilder) -> criteriaBuilder
-                .equal(root.get(TemplateProgrammingExerciseParticipation_.PROGRAMMING_EXERCISE).get(DomainObject_.ID), exerciseId);
-        return getValueElseThrow(findOneBySpec(specification.and(hasExerciseIdSpec)));
-    }
-
-    /**
-     * Finds a {@link SolutionProgrammingExerciseParticipation} by the ID of its associated programming exercise with optional dynamic fetching of associated entities.
-     *
-     * @param exerciseId   the ID of the associated programming exercise.
-     * @param fetchOptions a collection of {@link SolutionParticipationFetchOptions} indicating which associated entities to fetch.
-     * @return the {@link SolutionProgrammingExerciseParticipation} associated with the specified programming exercise ID and the associated entities fetched according to the
-     *         provided options.
-     * @throws EntityNotFoundException if the solution programming exercise participation with the specified exercise ID does not exist.
-     */
-    @NonNull
-    default SolutionProgrammingExerciseParticipation findByExerciseIdWithDynamicFetchElseThrow(long exerciseId, Collection<SolutionParticipationFetchOptions> fetchOptions)
-            throws EntityNotFoundException {
-        var specification = getDynamicSpecification(fetchOptions);
-        return findByExerciseIdElseThrow(specification, exerciseId);
-    }
-
-    Optional<SolutionProgrammingExerciseParticipation> findByProgrammingExerciseId(long programmingExerciseId);
+    @Query("""
+            SELECT p
+            FROM SolutionProgrammingExerciseParticipation p
+            WHERE p.exercise.id = :exerciseId
+            """)
+    Optional<SolutionProgrammingExerciseParticipation> findByProgrammingExerciseId(@Param("exerciseId") long exerciseId);
 
     default SolutionProgrammingExerciseParticipation findByProgrammingExerciseIdElseThrow(long programmingExerciseId) {
         return getValueElseThrow(findByProgrammingExerciseId(programmingExerciseId));
-    }
-
-    default SolutionProgrammingExerciseParticipation findWithLatestSubmissionByExerciseIdElseThrow(long programmingExerciseId) {
-        return getValueElseThrow(findWithLatestSubmissionByExerciseId(programmingExerciseId));
-    }
-
-    /**
-     * Fetch options for the {@link SolutionProgrammingExerciseParticipation} entity.
-     * Each option specifies an entity or a collection of entities to fetch eagerly when using a dynamic fetching query.
-     */
-    enum SolutionParticipationFetchOptions implements FetchOptions {
-
-        // @formatter:off
-        Submissions(SolutionProgrammingExerciseParticipation_.SUBMISSIONS),
-        SubmissionsAndResults(SolutionProgrammingExerciseParticipation_.SUBMISSIONS, Submission_.RESULTS);
-        // @formatter:on
-
-        private final String fetchPath;
-
-        SolutionParticipationFetchOptions(String... fetchPath) {
-            this.fetchPath = String.join(".", fetchPath);
-        }
-
-        public String getFetchPath() {
-            return fetchPath;
-        }
     }
 }

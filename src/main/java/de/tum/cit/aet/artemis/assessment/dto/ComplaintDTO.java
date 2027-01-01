@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.core.dto.UserPublicInfoDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationWithExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -54,7 +55,7 @@ public record ComplaintDTO(Long id, String complaintText, ZonedDateTime submitte
         @Schema(name = "ComplaintFeedbackDTO")
         @JsonInclude(JsonInclude.Include.NON_EMPTY)
         public record FeedbackDTO(Long id, String text, String detailText, Boolean hasLongFeedbackText, String reference, Double credits, Boolean positive, FeedbackType type,
-                Visibility visibility, String testCaseName, GradingInstructionDTO gradingInstruction) {
+                Visibility visibility, GradingInstructionDTO gradingInstruction) {
 
             /**
              * Creates a {@link FeedbackDTO} from a {@link Feedback} entity.
@@ -63,16 +64,12 @@ public record ComplaintDTO(Long id, String complaintText, ZonedDateTime submitte
              * @return the corresponding DTO
              */
             public static FeedbackDTO of(@NonNull Feedback feedback) {
-                String testCaseName = null;
-                if (feedback.getTestCase() != null && Hibernate.isInitialized(feedback.getTestCase())) {
-                    testCaseName = feedback.getTestCase().getTestName();
-                }
                 GradingInstructionDTO gradingInstructionDTO = null;
                 if (feedback.getGradingInstruction() != null && Hibernate.isInitialized(feedback.getGradingInstruction())) {
                     gradingInstructionDTO = GradingInstructionDTO.of(feedback.getGradingInstruction());
                 }
                 return new FeedbackDTO(feedback.getId(), feedback.getText(), feedback.getDetailText(), feedback.getHasLongFeedbackText(), feedback.getReference(),
-                        feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), testCaseName, gradingInstructionDTO);
+                        feedback.getCredits(), feedback.isPositive(), feedback.getType(), feedback.getVisibility(), gradingInstructionDTO);
             }
         }
 
@@ -162,5 +159,53 @@ public record ComplaintDTO(Long id, String complaintText, ZonedDateTime submitte
     public ComplaintDTO withoutResultAssessor() {
         return new ComplaintDTO(id, complaintText, submittedTime, complaintType, complaintIsAccepted, complaintResponse, result != null ? result.withoutAssessor() : null,
                 participant, assessorKey, assessorLabel);
+    }
+
+    /**
+     * Returns a copy without the student or team who complained.
+     *
+     * @return a copy without {@code participant}
+     */
+    public ComplaintDTO withoutParticipant() {
+        return new ComplaintDTO(id, complaintText, submittedTime, complaintType, complaintIsAccepted, complaintResponse, result, null, assessorKey, assessorLabel);
+    }
+
+    /**
+     * Returns a copy that shows neither who assessed the result nor who answered the complaint.
+     *
+     * @return a copy without the assessor and the reviewer
+     */
+    public ComplaintDTO withoutStaff() {
+        var response = complaintResponse == null ? null
+                : new ComplaintResponseDTO(complaintResponse.id(), complaintResponse.responseText(), complaintResponse.submittedTime(), complaintResponse.isCurrentlyLocked(),
+                        complaintResponse.lockEndDate(), complaintResponse.complaintIsAccepted(), complaintResponse.complaintId(), null);
+        return new ComplaintDTO(id, complaintText, submittedTime, complaintType, complaintIsAccepted, response, result.withoutAssessor(), participant, null, null);
+    }
+
+    /**
+     * Returns a copy whose participation does not tell the exercise.
+     *
+     * @return a copy without the exercise
+     */
+    public ComplaintDTO withoutExercise() {
+        var submission = result.submission();
+        var participation = submission.participation() == null ? null : new ParticipationWithExerciseDTO(submission.participation().id(), null);
+        return withSubmission(new SubmissionWithParticipationDTO(submission.id(), participation));
+    }
+
+    /**
+     * Returns a copy whose submission tells neither the participation nor the exercise.
+     *
+     * @return a copy without the participation
+     */
+    public ComplaintDTO withoutParticipation() {
+        return withSubmission(new SubmissionWithParticipationDTO(result.submission().id(), null));
+    }
+
+    /** The title of the exercise is only known together with the exercise. */
+    private ComplaintDTO withSubmission(SubmissionWithParticipationDTO submission) {
+        var reducedResult = new ResultSimpleDTO(result.id(), result.completionDate(), result.score(), result.rated(), result.successful(), result.assessmentType(), submission,
+                result.assessor(), result.feedbacks(), null);
+        return new ComplaintDTO(id, complaintText, submittedTime, complaintType, complaintIsAccepted, complaintResponse, reducedResult, participant, assessorKey, assessorLabel);
     }
 }

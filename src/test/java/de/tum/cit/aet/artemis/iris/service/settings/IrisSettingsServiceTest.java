@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,6 +87,18 @@ class IrisSettingsServiceTest extends AbstractIrisIntegrationTest {
     }
 
     @Test
+    void courseLists_reflectDisabledCoursesAndTreatAMissingRowAsEnabled() {
+        var enabledCourse = courseUtilService.createCourse();
+        var courseWithoutSettings = courseUtilService.createCourse();
+        irisCourseSettingsRepository.deleteByCourseId(courseWithoutSettings.getId());
+        disableIrisFor(course);
+
+        assertThat(irisSettingsService.filterCourseIdsWithIrisEnabled(List.of(courseWithoutSettings.getId(), course.getId(), enabledCourse.getId())))
+                .containsExactly(courseWithoutSettings.getId(), enabledCourse.getId());
+        assertThat(irisSettingsService.findCourseIdsWithIrisDisabled()).contains(course.getId()).doesNotContain(enabledCourse.getId(), courseWithoutSettings.getId());
+    }
+
+    @Test
     void isEnabledForCourse_throwsOnNullCourse() {
         assertThatThrownBy(() -> irisSettingsService.isEnabledForCourse((Course) null)).isInstanceOf(NullPointerException.class);
     }
@@ -140,10 +154,10 @@ class IrisSettingsServiceTest extends AbstractIrisIntegrationTest {
     @Test
     void updateCourseSettings_anExplicitLegacyDecisionIsPersisted() {
         var dto = irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(true, null, null, null, null, false, false), true);
-        assertThat(dto.settings().legacyBuildTriggersEffective()).isFalse();
+        assertThat(dto.settings().toDomain().legacyBuildTriggersEffective()).isFalse();
 
         var reEnabled = irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(true, null, null, null, null, false, true), true);
-        assertThat(reEnabled.settings().legacyBuildTriggersEffective()).isTrue();
+        assertThat(reEnabled.settings().toDomain().legacyBuildTriggersEffective()).isTrue();
     }
 
     @Test
@@ -151,7 +165,7 @@ class IrisSettingsServiceTest extends AbstractIrisIntegrationTest {
         var dto = irisSettingsService.updateCourseSettings(course.getId(), IrisCourseSettings.of(true, null, null, null, null), true);
 
         assertThat(dto.settings().legacyBuildTriggersEnabled()).isNull();
-        assertThat(dto.settings().legacyBuildTriggersEffective()).isTrue();
+        assertThat(dto.settings().toDomain().legacyBuildTriggersEffective()).isTrue();
     }
 
     @Test

@@ -17,20 +17,14 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
 
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
-
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -38,31 +32,17 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 
 /**
  * A Participation.
  */
 @Entity
-@Table(name = "participation", uniqueConstraints = { @UniqueConstraint(columnNames = { "student_id", "exercise_id", "initialization_state" }),
-        @UniqueConstraint(columnNames = { "team_id", "exercise_id", "initialization_state" }) })
+@Table(name = "participation", uniqueConstraints = { @UniqueConstraint(columnNames = { "student_id", "exercise_id", "attempt" }),
+        @UniqueConstraint(columnNames = { "team_id", "exercise_id" }), @UniqueConstraint(columnNames = { "practice_student_exam_id", "exercise_id" }) })
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
 @DiscriminatorColumn(name = "discriminator", discriminatorType = DiscriminatorType.STRING)
 @DiscriminatorValue(value = "P")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// Annotation necessary to distinguish between concrete implementations of Exercise when deserializing from JSON
-// @formatter:off
-@JsonSubTypes({
-    @JsonSubTypes.Type(value = StudentParticipation.class, name = "student"),
-    @JsonSubTypes.Type(value = ProgrammingExerciseStudentParticipation.class, name = "programming"),
-    @JsonSubTypes.Type(value = TemplateProgrammingExerciseParticipation.class, name = "template"),
-    @JsonSubTypes.Type(value = SolutionProgrammingExerciseParticipation.class, name = "solution"),
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class Participation extends DomainObject implements ParticipationInterface {
 
     @Enumerated(EnumType.STRING)
@@ -85,8 +65,8 @@ public abstract class Participation extends DomainObject implements Participatio
     // to get a student participation, we also need the exercise. Dealing with Proxy
     // objects would cause more issues (Subclasses don't work properly for Proxy objects)
     // and the gain from fetching lazy here is minimal
-    @ManyToOne
-    @JsonIgnoreProperties("studentParticipations")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "exercise_id", nullable = false)
     @Parent
     protected Exercise exercise;
 
@@ -99,34 +79,14 @@ public abstract class Participation extends DomainObject implements Participatio
      * participationId to all submissions.
      */
     @OneToMany(mappedBy = "participation", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties({ "participation" })
     private Set<Submission> submissions = new HashSet<>();
 
     /**
-     * Graded course exercises, practice mode course exercises and real exam exercises always have only one parcitipation per exercise
-     * In case of a practice exam, there are multiple participations possible for one exercise
-     * This field is necessary to preserve the constraint of one partipation per exercise, while allowing multiple particpiations per exercise for practice exams
-     * The value is 0 for graded course exercises and exercises in the real exams
-     * The value is 1 for practice mode course exercises
-     * The value is 0-255 for practice exam exercises. For each subsequent participation the number is increased by one
+     * Identifies an attempt independently of initialization state. Course practice uses attempt 1 alongside
+     * the graded attempt 0. Exam test runs and repeated practice exams also need distinct attempt numbers.
      */
     @Column(name = "attempt")
     private int attempt = 0;
-
-    /**
-     * This property stores the total number of submissions in this participation. Not stored in the database, computed dynamically and used in showing statistics to the user in
-     * the exercise view.
-     */
-    @Transient
-    private Integer submissionCountTransient;
-
-    public Integer getSubmissionCount() {
-        return submissionCountTransient;
-    }
-
-    public void setSubmissionCount(Integer submissionCount) {
-        this.submissionCountTransient = submissionCount;
-    }
 
     @Override
     public InitializationState getInitializationState() {
@@ -181,7 +141,6 @@ public abstract class Participation extends DomainObject implements Participatio
      *
      * @return true if the participation is only used for practicing after the due date
      */
-    @JsonIgnore
     public boolean isPracticeMode() {
         return Boolean.TRUE.equals(testRun);
     }
@@ -281,15 +240,13 @@ public abstract class Participation extends DomainObject implements Participatio
     @Override
     public String toString() {
         return getClass().getSimpleName() + "{" + "id=" + getId() + ", initializationState=" + initializationState + ", initializationDate=" + initializationDate + ", submissions="
-                + submissions + ", submissionCount=" + submissionCountTransient + "}";
+                + submissions + "}";
     }
 
     public abstract void filterSensitiveInformation();
 
-    @JsonIgnore
     public abstract String getType();
 
-    @JsonIgnore
     public boolean isAtLeastInitialized() {
         return this.initializationState == InitializationState.INITIALIZED || this.initializationState == InitializationState.FINISHED;
     }

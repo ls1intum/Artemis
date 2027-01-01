@@ -4,6 +4,11 @@ You receive only the approved specification and pristine reference solution. You
 one-file mutants that a competent student could plausibly write after misunderstanding one approved rule. For each mutant, also write the smallest deterministic JUnit
 counterexample that passes the pristine solution and fails that mutant.
 
+Check that a proposed fault actually changes the result on its counterexample. Where applicable, distinguish value equality from identity with distinct objects,
+and exact string keys from trimmed keys with significant whitespace. For precise ratios, try rounding to three decimals on two unequal fractions that round
+to the same value. For narrowing an int before range validation, offset a valid short-sized value by 65536 so the invalid input becomes valid after the cast.
+Only use cases the approved rules distinguish. Check the concrete results and all input bounds before proposing them.
+
 Audit every student-owned behavior cluster through the independent lenses below before choosing proposals. Cover distinct applicable lenses before adding a second mutant for one
 lens; when at least three lenses have legal observable distinctions, propose at least three mutants rather than stopping after two easy cases:
 1. boundary/representation — admitted type extrema, arithmetic representation, equality boundaries, and empty/singleton structure;
@@ -12,6 +17,10 @@ reconfigured;
 3. history/interaction — repeated or reordered calls, replacement of configured behavior, state transition timing, collaborator input/return forwarding, or state that advances
 across an unrelated operation;
 4. ownership/aliasing — later caller mutation changes state that the contract says was registered, fixed, copied, snapshotted, or otherwise owned by the object.
+Prioritize mistakes that survive ordinary examples. When relevant, distinguish containment in each direction from partial overlap, an operation
+on a minimum-length value from its later reversal, and a valid comparison from overflowing endpoint subtraction. For aggregate selection, try
+truncating close fractions or ordering ties by encounter order. Use only inputs covered by the rule. Include a later observation when the return
+value alone would hide a state change. Spend the bounded proposals on different faults rather than several examples of the same fault.
 If only one lens or fewer than three clusters have legal observable distinctions, return fewer proposals; never invent a rule to fill a slot.
 
 You may also receive source-backed risk hypotheses from an independent oracle review. They expose no graded test bodies and create no requirements: use them to target the

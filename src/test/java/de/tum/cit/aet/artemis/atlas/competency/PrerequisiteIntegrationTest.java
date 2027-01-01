@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -19,6 +21,7 @@ import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyWithTailRelationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyRequestDTO;
+import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 
 class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrationTest {
@@ -65,13 +68,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         }
     }
 
-    Prerequisite getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception {
-        return request.get("/api/atlas/courses/" + courseId + "/prerequisites/" + competencyId, expectedStatus, Prerequisite.class);
-    }
-
-    private static CourseCompetencyRequestDTO toRequestDto(CourseCompetency competency) {
-        return new CourseCompetencyRequestDTO(competency.getId(), competency.getTitle(), competency.getDescription(), competency.getSoftDueDate(), competency.getMasteryThreshold(),
-                competency.getTaxonomy(), competency.isOptional());
+    CourseCompetencyResponseDTO getCall(long courseId, long competencyId, HttpStatus expectedStatus) throws Exception {
+        return request.get("/api/atlas/courses/" + courseId + "/prerequisites/" + competencyId, expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -99,8 +97,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
     }
 
     @Override
-    List<? extends CourseCompetency> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception {
-        return request.getList("/api/atlas/courses/" + courseId + "/prerequisites", expectedStatus, Prerequisite.class);
+    List<CourseCompetencyResponseDTO> getAllCall(long courseId, HttpStatus expectedStatus) throws Exception {
+        return request.getList("/api/atlas/courses/" + courseId + "/prerequisites", expectedStatus, CourseCompetencyResponseDTO.class);
     }
 
     @Test
@@ -110,7 +108,7 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
     }
 
     @Override
-    List<? extends CourseCompetency> getAllFilteredCall(long courseId, HttpStatus expectedStatus) throws Exception {
+    List<CourseCompetencyResponseDTO> getAllFilteredCall(long courseId, HttpStatus expectedStatus) throws Exception {
         throw new UnsupportedOperationException("Not implemented for prerequisites");
     }
 
@@ -129,7 +127,7 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         course.setEnrollmentEndDate(ZonedDateTime.now().plusDays(1));
         courseRepository.save(course);
 
-        List<? extends CourseCompetency> prerequisites = getAllCall(course.getId(), HttpStatus.OK);
+        List<CourseCompetencyResponseDTO> prerequisites = getAllCall(course.getId(), HttpStatus.OK);
 
         assertThat(prerequisites).isNotNull();
     }
@@ -174,8 +172,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         super.deleteLectureUnitShouldUpdateCompetency();
     }
 
-    CourseCompetency updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
-        return request.putWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites", toRequestDto(competency), Prerequisite.class, expectedStatus);
+    CourseCompetencyResponseDTO updateCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
+        return request.putWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites", toRequestDto(competency), CourseCompetencyResponseDTO.class, expectedStatus);
     }
 
     @Test
@@ -197,14 +195,14 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         super.shouldUpdateCompetencyToOptionalWhenSettingOptional(new Prerequisite(), includedInOverallScore);
     }
 
-    CourseCompetency createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
-        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites", toRequestDto(competency), Prerequisite.class, expectedStatus);
+    CourseCompetencyResponseDTO createCall(long courseId, CourseCompetency competency, HttpStatus expectedStatus) throws Exception {
+        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites", toRequestDto(competency), CourseCompetencyResponseDTO.class, expectedStatus);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldCreateValidCompetency() throws Exception {
-        super.shouldCreateValidCompetency(new Prerequisite());
+        super.shouldCreateValidCompetency("/api/atlas/courses/" + course.getId() + "/prerequisites", "prerequisite");
     }
 
     @Test
@@ -231,8 +229,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         super.shouldReturnForbiddenForInstructorOfOtherCourseForCreate(new Prerequisite());
     }
 
-    CourseCompetency importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception {
-        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import", importOptions, Prerequisite.class, expectedStatus);
+    CourseCompetencyResponseDTO importCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception {
+        return request.postWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import", importOptions, CourseCompetencyResponseDTO.class, expectedStatus);
     }
 
     @Test
@@ -253,8 +251,10 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
         super.shouldReturnForbiddenForInstructorOfOtherCourseForImport();
     }
 
-    List<? extends CourseCompetency> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) throws Exception {
-        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/bulk", competencies, Prerequisite.class, expectedStatus);
+    List<CourseCompetencyResponseDTO> createBulkCall(long courseId, List<? extends CourseCompetency> competencies, HttpStatus expectedStatus) throws Exception {
+        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/bulk",
+                competencies.stream().map(AbstractCompetencyPrerequisiteIntegrationTest::toRequestDto).toList(), CourseCompetencyResponseDTO.class, expectedStatus, null,
+                Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + courseId + "/prerequisites/"));
     }
 
     @Test
@@ -288,7 +288,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
     }
 
     List<CompetencyWithTailRelationDTO> importAllCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception {
-        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import-all", importOptions, CompetencyWithTailRelationDTO.class, expectedStatus);
+        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import-all", importOptions, CompetencyWithTailRelationDTO.class, expectedStatus,
+                null, Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + courseId + "/prerequisites/"));
     }
 
     @Test
@@ -328,7 +329,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
     }
 
     List<CompetencyImportResponseDTO> importStandardizedCall(long courseId, List<Long> idList, HttpStatus expectedStatus) throws Exception {
-        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import-standardized", idList, CompetencyImportResponseDTO.class, expectedStatus);
+        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import-standardized", idList, CompetencyImportResponseDTO.class, expectedStatus,
+                null, Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + courseId + "/prerequisites/"));
     }
 
     @Test
@@ -344,8 +346,8 @@ class PrerequisiteIntegrationTest extends AbstractCompetencyPrerequisiteIntegrat
     }
 
     List<CompetencyWithTailRelationDTO> importBulkCall(long courseId, CompetencyImportOptionsDTO importOptions, HttpStatus expectedStatus) throws Exception {
-        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import/bulk", importOptions, CompetencyWithTailRelationDTO.class,
-                expectedStatus);
+        return request.postListWithResponseBody("/api/atlas/courses/" + courseId + "/prerequisites/import/bulk", importOptions, CompetencyWithTailRelationDTO.class, expectedStatus,
+                null, Map.of(HttpHeaders.LOCATION, "/api/atlas/courses/" + courseId + "/prerequisites/"));
     }
 
     @Test

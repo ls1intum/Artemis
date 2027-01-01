@@ -1,8 +1,8 @@
 package de.tum.cit.aet.artemis.quiz;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
-import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.time.Clock;
@@ -57,6 +57,7 @@ import de.tum.cit.aet.artemis.quiz.service.QuizTrainingLeaderboardService;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseFactory;
 import de.tum.cit.aet.artemis.quiz.util.QuizExerciseUtilService;
+import de.tum.cit.aet.artemis.quiz.util.QuizSubmissionRequests;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -346,7 +347,7 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         quizTrainingLeaderboardService.setInitialLeaderboardEntry(userId, course.getId(), true);
 
         SubmittedAnswerAfterEvaluationDTO result = request.postWithResponseBody(
-                "/api/quiz/courses/" + course.getId() + "/training-questions/" + mcQuestion.getId() + "/submit?isRated=true", submittedAnswer,
+                "/api/quiz/courses/" + course.getId() + "/training-questions/" + mcQuestion.getId() + "/submit?isRated=true", QuizSubmissionRequests.of(submittedAnswer),
                 SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.OK);
 
         assertThat(result).isNotNull().isInstanceOf(MultipleChoiceSubmittedAnswerAfterEvaluationDTO.class);
@@ -363,7 +364,7 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         QuizQuestionProgressData data = savedProgress.get().getProgressJson();
         assertThat(data.getLastScore()).isEqualTo(1.0);
         assertThat(data.getSessionCount()).isEqualTo(1);
-        assertThat(data.getAttempts().size()).isEqualTo(1);
+        assertThat(data.getAttempts()).hasSize(1);
         assertThat(data.getAttempts().getFirst().getScore()).isEqualTo(1.0);
         assertThat(data.getRepetition()).isEqualTo(1);
         assertThat(data.getEasinessFactor()).isEqualTo(2.6);
@@ -390,8 +391,8 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         submittedAnswer.setQuizQuestion(mcQuestion);
         submittedAnswer.setSelectedOptions(Set.of(mcQuestion.getAnswerOptions().getFirst()));
 
-        request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions/" + mcQuestion.getId() + "/submit?isRated=true", submittedAnswer,
-                SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.NOT_FOUND);
+        request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions/" + mcQuestion.getId() + "/submit?isRated=true",
+                QuizSubmissionRequests.of(submittedAnswer), SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.NOT_FOUND);
 
         assertThat(quizQuestionProgressRepository.findByUserIdAndQuizQuestionId(userId, mcQuestion.getId())).isEmpty();
     }
@@ -414,8 +415,8 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         submittedAnswer.setSelectedOptions(mcQuestionInCourseA.getAnswerOptions().stream().filter(option -> Boolean.TRUE.equals(option.isIsCorrect())).collect(Collectors.toSet()));
 
         // Submit the question from course A while passing course B's id in the path → must 404.
-        request.postWithResponseBody("/api/quiz/courses/" + courseB.getId() + "/training-questions/" + mcQuestionInCourseA.getId() + "/submit?isRated=true", submittedAnswer,
-                SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.NOT_FOUND);
+        request.postWithResponseBody("/api/quiz/courses/" + courseB.getId() + "/training-questions/" + mcQuestionInCourseA.getId() + "/submit?isRated=true",
+                QuizSubmissionRequests.of(submittedAnswer), SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.NOT_FOUND);
 
         // No progress should have been recorded for the cross-course attempt.
         Optional<QuizQuestionProgress> progress = quizQuestionProgressRepository.findByUserIdAndQuizQuestionId(userId, mcQuestionInCourseA.getId());
@@ -440,8 +441,8 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         mismatchedAnswer.setQuizQuestion(mcQuestion);
         mismatchedAnswer.setSelectedOptions(Set.of(mcQuestion.getAnswerOptions().getFirst()));
 
-        request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions/" + saQuestion.getId() + "/submit?isRated=true", mismatchedAnswer,
-                SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.BAD_REQUEST);
+        request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions/" + saQuestion.getId() + "/submit?isRated=true",
+                QuizSubmissionRequests.of(mismatchedAnswer), SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.BAD_REQUEST);
     }
 
     /**
@@ -459,7 +460,7 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         DragAndDropSubmittedAnswer correctAnswer = (DragAndDropSubmittedAnswer) QuizExerciseFactory.generateSubmittedAnswerFor(dndQuestion, true);
 
         SubmittedAnswerAfterEvaluationDTO result = request.postWithResponseBody(
-                "/api/quiz/courses/" + course.getId() + "/training-questions/" + dndQuestion.getId() + "/submit?isRated=true", correctAnswer,
+                "/api/quiz/courses/" + course.getId() + "/training-questions/" + dndQuestion.getId() + "/submit?isRated=true", QuizSubmissionRequests.of(correctAnswer),
                 SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.OK);
 
         assertThat(result).isNotNull().isInstanceOf(DragAndDropSubmittedAnswerAfterEvaluationDTO.class);
@@ -488,7 +489,7 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         ShortAnswerSubmittedAnswer correctAnswer = (ShortAnswerSubmittedAnswer) QuizExerciseFactory.generateSubmittedAnswerFor(saQuestion, true);
 
         SubmittedAnswerAfterEvaluationDTO result = request.postWithResponseBody(
-                "/api/quiz/courses/" + course.getId() + "/training-questions/" + saQuestion.getId() + "/submit?isRated=true", correctAnswer,
+                "/api/quiz/courses/" + course.getId() + "/training-questions/" + saQuestion.getId() + "/submit?isRated=true", QuizSubmissionRequests.of(correctAnswer),
                 SubmittedAnswerAfterEvaluationDTO.class, HttpStatus.OK);
 
         assertThat(result).isNotNull().isInstanceOf(ShortAnswerSubmittedAnswerAfterEvaluationDTO.class);
@@ -515,12 +516,17 @@ class QuizQuestionProgressIntegrationTest extends AbstractSpringIntegrationIndep
         quizExerciseService.save(quizExercise);
 
         List<QuizQuestionTrainingDTO> quizQuestions = Arrays.asList(
-                request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions?isNewSession=true", Set.of(), QuizQuestionTrainingDTO[].class, OK));
+                request.queryWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions?isNewSession=true", Set.of(), QuizQuestionTrainingDTO[].class, OK));
 
         Assertions.assertThat(quizQuestions).isNotNull();
         Assertions.assertThat(quizQuestions).hasSameSizeAs(quizExercise.getQuizQuestions());
         Assertions.assertThat(quizQuestions.stream().map(QuizQuestionTrainingDTO::getId).toList())
                 .containsAll(quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList());
+
+        // released versions of the apps send POST
+        QuizQuestionTrainingDTO[] posted = request.postWithResponseBody("/api/quiz/courses/" + course.getId() + "/training-questions?isNewSession=true", Set.of(),
+                QuizQuestionTrainingDTO[].class, OK);
+        Assertions.assertThat(posted).hasSameSizeAs(quizQuestions);
     }
 
     @Test

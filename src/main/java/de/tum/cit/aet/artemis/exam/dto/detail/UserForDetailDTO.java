@@ -11,14 +11,13 @@ import de.tum.cit.aet.artemis.account.domain.User;
  * Unlike the student-facing conduction / summary projections (which slim the user down to {@code UserNameDTO} because
  * the student only ever sees their own id / name), the instructor detail table identifies the examined student by
  * name, login, e-mail and matriculation number, so those fields are preserved here. {@code visibleRegistrationNumber}
- * is the transient the server populates via {@code User#setVisibleRegistrationNumber()} for instructor callers; it is
- * simply omitted (NON_EMPTY) when not set.
+ * is only filled for the instructor detail, see {@link StudentExamDetailRowDTO}, and omitted (NON_EMPTY) otherwise.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record UserForDetailDTO(Long id, String login, String name, String email, String visibleRegistrationNumber) {
 
     /**
-     * Converts a User into a UserForDetailDTO.
+     * Converts a User into a UserForDetailDTO without the registration number.
      *
      * @param user the user to convert
      * @return the converted DTO, or null if the user is null
@@ -27,6 +26,6 @@ public record UserForDetailDTO(Long id, String login, String name, String email,
         if (user == null) {
             return null;
         }
-        return new UserForDetailDTO(user.getId(), user.getLogin(), user.getName(), user.getEmail(), user.getVisibleRegistrationNumber());
+        return new UserForDetailDTO(user.getId(), user.getLogin(), user.getName(), user.getEmail(), null);
     }
 }

@@ -15,6 +15,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
@@ -39,6 +40,7 @@ import { UserCourseRoleAddComponent } from 'app/admin/user-management/course-rol
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { FormSectionComponent } from 'app/shared-ui/form/form-section/form-section.component';
 
 /** The courses a user holds one role in. */
 interface CourseRoleGroup {
@@ -60,7 +62,9 @@ type FocusTarget = { kind: 'add' } | { kind: 'remove'; index: number };
     changeDetection: ChangeDetectionStrategy.OnPush,
     providers: [TumAetUiConfirmationService],
     imports: [
+        NgTemplateOutlet,
         RouterLink,
+        FormSectionComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiButtonComponent,

@@ -1,3 +1,5 @@
+import { AccordionHarness } from '@angular/aria/accordion/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
@@ -64,36 +66,34 @@ describe('TestExamSolutionsComponent', () => {
         await fixture.whenStable();
     });
 
-    function setSolutionOpen(index: number, open: boolean): void {
-        const details: HTMLDetailsElement = fixture.debugElement.queryAll(By.css('details'))[index].nativeElement;
-        details.open = open;
-        details.dispatchEvent(new Event('toggle'));
-        fixture.detectChanges();
+    function solution(title: string) {
+        return TestbedHarnessEnvironment.loader(fixture).getHarness(AccordionHarness.with({ title }));
     }
 
     it('opens the appropriate solution view on demand and clears the selection when it closes', async () => {
         expect(getTestExamSolutionGroups).toHaveBeenCalledExactlyOnceWith(1, 2);
         expect(getTestExamQuizSolutions).not.toHaveBeenCalled();
 
-        setSolutionOpen(0, true);
+        await (await solution('Essay')).expand();
         expect(fixture.debugElement.query(By.css('jhi-example-solution'))).not.toBeNull();
         expect(getTestExamQuizSolutions).not.toHaveBeenCalled();
 
-        setSolutionOpen(0, false);
+        await (await solution('Essay')).collapse();
         expect(fixture.debugElement.query(By.css('jhi-example-solution'))).toBeNull();
 
-        setSolutionOpen(1, true);
-        await fixture.whenStable();
+        const quiz = await solution('Quiz');
+        await quiz.expand();
         expect(getTestExamQuizSolutions).toHaveBeenCalledExactlyOnceWith(1, 2, 5);
         expect(fixture.debugElement.query(By.css('jhi-quiz-exam-summary'))).not.toBeNull();
 
-        setSolutionOpen(2, true);
+        await (await solution('Programming')).expand();
+        expect(await quiz.isExpanded()).toBe(false);
         expect(fixture.debugElement.query(By.css('jhi-quiz-exam-summary'))).toBeNull();
         expect(fixture.debugElement.query(By.css('jhi-programming-exercise-example-solution-repo-download'))).not.toBeNull();
     });
 
     it('loads the new exam’s groups and clears the previous solution when navigation reuses the page', async () => {
-        setSolutionOpen(0, true);
+        await (await solution('Essay')).expand();
         expect(fixture.debugElement.query(By.css('jhi-example-solution'))).not.toBeNull();
 
         getTestExamSolutionGroups.mockReturnValue(of([]));
@@ -103,7 +103,7 @@ describe('TestExamSolutionsComponent', () => {
 
         expect(getTestExamSolutionGroups).toHaveBeenLastCalledWith(1, 7);
         expect(fixture.debugElement.query(By.css('jhi-example-solution'))).toBeNull();
-        expect(fixture.debugElement.queryAll(By.css('details'))).toHaveLength(0);
+        expect(await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(AccordionHarness)).toHaveLength(0);
     });
 
     it('does not request solution groups for a course where the user is not a tutor', async () => {

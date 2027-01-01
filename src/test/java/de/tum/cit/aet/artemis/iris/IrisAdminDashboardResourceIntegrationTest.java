@@ -24,9 +24,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageTraceTestRepository;
@@ -48,9 +48,9 @@ import de.tum.cit.aet.artemis.iris.dto.IrisDashboardTimeSeriesDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardTimeSeriesEntryDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisAdminDashboardService;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 
 class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationTest {
 
@@ -71,7 +71,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     private IrisMessageService irisMessageService;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private CourseUtilService courseUtilService;
@@ -193,10 +193,10 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void timeSeries_emptyWindow_keepsUtcBucketAndZeroMap(String span) throws Exception {
         JsonNode body = request.get(dashboardUrl("time-series&span=" + span + "&metric=SESSIONS"), HttpStatus.OK, JsonNode.class);
         assertThat(body.get("metric").asString()).isEqualTo("SESSIONS");
-        assertThat(body.get("entries").size()).isEqualTo(1);
+        assertThat(body.get("entries")).hasSize(1);
         JsonNode bucket = body.get("entries").get(0);
         assertThat(bucket.get("bucketStart").asString()).isEqualTo("2023-02-03T00:00:00Z");
-        assertThat(bucket.get("series").size()).isEqualTo(2);
+        assertThat(bucket.get("series")).hasSize(2);
         assertThat(bucket.get("series").get("total").asDouble()).isZero();
         assertThat(bucket.get("series").get("active").asDouble()).isZero();
     }
@@ -208,10 +208,10 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void timeSeries_allMetrics_keepCompleteNumericMaps(String metric, String expectedKeys) throws Exception {
         JsonNode body = request.get(dashboardUrl("time-series&span=DAY&metric=" + metric), HttpStatus.OK, JsonNode.class);
         assertThat(body.get("metric").asString()).isEqualTo(metric);
-        assertThat(body.get("entries").size()).isEqualTo(1);
+        assertThat(body.get("entries")).hasSize(1);
         JsonNode series = body.get("entries").get(0).get("series");
         String[] keys = expectedKeys.split(" ");
-        assertThat(series.size()).isEqualTo(keys.length);
+        assertThat(series).hasSize(keys.length);
         for (String key : keys) {
             assertThat(series.has(key)).as(key).isTrue();
             assertThat(series.get(key).isNumber()).isTrue();
@@ -223,7 +223,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     @WithMockUser(username = "admin", roles = "ADMIN")
     void overview_emptyWindow_serializesAllZeroMetrics() throws Exception {
         JsonNode body = request.get(dashboardUrl("overview"), HttpStatus.OK, JsonNode.class);
-        assertThat(body.size()).isEqualTo(IrisDashboardOverviewDTO.class.getRecordComponents().length);
+        assertThat(body).hasSize(IrisDashboardOverviewDTO.class.getRecordComponents().length);
         for (var component : IrisDashboardOverviewDTO.class.getRecordComponents()) {
             assertThat(body.has(component.getName())).as(component.getName()).isTrue();
             assertThat(body.get(component.getName()).isNumber()).isTrue();
@@ -236,7 +236,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void dashboardSerialization_preservesFalseZeroAndNonEmptyOmissions() {
         var config = new IrisDashboardConfigDTO(90, 5, false, "", false, 0, 0, 0, 0, 0, 0);
         JsonNode body = jsonMapper.valueToTree(config);
-        assertThat(body.size()).isEqualTo(10);
+        assertThat(body).hasSize(10);
         assertThat(body.has("digestCron")).isFalse();
         for (var component : IrisDashboardConfigDTO.class.getRecordComponents()) {
             if (!component.getName().equals("digestCron")) {
@@ -267,10 +267,10 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     void costQueries_useProviderUsdInsteadOfLegacyRates() {
         String model = "gpt-6-luna-dashboard-cost-test";
         // 2M input tokens: 1M read from the cache, 0.4M written to it, 0.6M uncached
-        var request = new LLMRequest(model, 2_000_000, 100_000, "IRIS_CHAT_COURSE_MESSAGE", 1_000_000, 400_000, 0.9);
-        var estimate = new LLMRequest(model, 100, 10, "IRIS_CHAT_COURSE_MESSAGE", 0, 0, 0.2);
-        var legacy = new LLMRequest(model, 1_000_000, 100, "IRIS_CHAT_COURSE_MESSAGE");
-        var free = new LLMRequest(model, 100, 10, "IRIS_CHAT_COURSE_MESSAGE", 0, 0, 0d);
+        var request = new LLMRequestDTO(model, 2_000_000, 100_000, "IRIS_CHAT_COURSE_MESSAGE", 1_000_000, 400_000, 0.9);
+        var estimate = new LLMRequestDTO(model, 100, 10, "IRIS_CHAT_COURSE_MESSAGE", 0, 0, 0.2);
+        var legacy = new LLMRequestDTO(model, 1_000_000, 100, "IRIS_CHAT_COURSE_MESSAGE");
+        var free = new LLMRequestDTO(model, 100, 10, "IRIS_CHAT_COURSE_MESSAGE", 0, 0, 0d);
         Course course = courseUtilService.createCourse();
         LLMTokenUsageTrace trace = llmTokenUsageService.saveLLMTokenUsage(List.of(request, estimate, legacy, free), LLMServiceType.IRIS,
                 builder -> builder.withCourse(course.getId()));
@@ -300,8 +300,9 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
         assertThat(byModel.getFirst()[0]).isEqualTo(model);
         assertThat(((Number) byModel.getFirst()[2]).doubleValue()).isCloseTo(expectedCost, within(0.001));
         assertThat(((Number) byModel.getFirst()[3]).longValue()).isEqualTo(1);
-        assertThat(llmTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isCloseTo(expectedCost, within(0.001));
-        assertThat(llmTokenUsageTraceRepository.countUnpricedRequestsForCourse(course.getId())).isEqualTo(1);
+        var cost = llmTokenUsageTraceRepository.findCourseCost(course.getId());
+        assertThat(cost.totalCostUsd()).isCloseTo(expectedCost, within(0.001));
+        assertThat(cost.unpricedRequests()).isEqualTo(1);
         var courseStats = courseStatsService.getStatsForDetailView(course, null);
         assertThat(courseStats.currentTotalLlmCostInUsd()).isCloseTo(expectedCost, within(0.001));
         assertThat(courseStats.unpricedLlmRequestCount()).isEqualTo(1);
@@ -526,7 +527,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
         IrisMessage savedAnswer = saveMessage(session, IrisMessageSender.LLM, "Answer", answeredAt, helpful);
 
         // The complete USD amount is separate from the legacy unit-rate fields.
-        var llmRequest = new LLMRequest(model, 0, 1_000_000, "IRIS_CHAT_COURSE_MESSAGE", 0, 0, (double) costUsd);
+        var llmRequest = new LLMRequestDTO(model, 0, 1_000_000, "IRIS_CHAT_COURSE_MESSAGE", 0, 0, (double) costUsd);
         LLMTokenUsageTrace trace = llmTokenUsageService.saveLLMTokenUsage(List.of(llmRequest), LLMServiceType.IRIS,
                 builder -> builder.withIrisMessageID(savedAnswer.getId()).withUser(user.getId()));
         trace.setTime(answeredAt);

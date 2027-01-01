@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.programming.dto;
 
 import java.io.Serializable;
 import java.time.ZonedDateTime;
+import java.util.Objects;
 
 import org.hibernate.Hibernate;
 
@@ -39,15 +40,9 @@ public record ProgrammingExerciseExamGroupDTO(Long id, String title, Boolean isM
      * The exam reference carried under {@code exercise.exerciseGroup.exam}.
      * <p>
      * The components are every serializable scalar of {@link Exam} plus the nested course. What the entity serialized
-     * here and this record deliberately does not carry is only:
-     * <ul>
-     * <li>the associations {@code exerciseGroups}, {@code studentExams}, {@code examUsers} and
+     * here and this record deliberately does not carry are the associations {@code exerciseGroups}, {@code studentExams}, {@code examUsers} and
      * {@code examRoomAssignments}. All four are lazy, none of them is initialized by an exercise fetch graph, and
-     * {@code exerciseGroups} would re-enter the very group this exam hangs under.</li>
-     * <li>the {@code @Transient} slots {@code numberOfExamUsers}, {@code channelName} and {@code quizExamMaxPoints},
-     * which only the exam-management read paths fill in. No path that reaches an exercise sets them, so they were
-     * absent from the entity wire here as well.</li>
-     * </ul>
+     * {@code exerciseGroups} would re-enter the very group this exam hangs under.
      *
      * @param id                             the exam id
      * @param title                          the exam title (detail-page exam link)
@@ -84,6 +79,32 @@ public record ProgrammingExerciseExamGroupDTO(Long id, String title, Boolean isM
             String confirmationStartText, String confirmationEndText, int examMaxPoints, Integer numberOfExercisesInExam, Integer numberOfCorrectionRoundsInExam,
             Boolean randomizeExerciseOrder, String examiner, String moduleNumber, String courseName, String examArchivePath, ProgrammingExerciseCourseDTO course)
             implements Serializable {
+
+        /**
+         * For queries: takes the stored values, applies the defaults of the getters of {@link Exam} and leaves out the course. All values are null if an outer join
+         * finds no exam.
+         */
+        public ProgrammingExerciseExamDTO(Long id, String title, ExamMode examMode, Boolean examWithAttendanceCheck, ZonedDateTime visibleDate, ZonedDateTime startDate,
+                ZonedDateTime endDate, ZonedDateTime publishResultsDate, ZonedDateTime examStudentReviewStart, ZonedDateTime examStudentReviewEnd,
+                ZonedDateTime examSummaryPublicationDate, ZonedDateTime exampleSolutionPublicationDate, Integer gracePeriod, Integer workingTime, String startText, String endText,
+                String confirmationStartText, String confirmationEndText, Integer examMaxPoints, Integer numberOfExercisesInExam, Integer numberOfCorrectionRoundsInExam,
+                Boolean randomizeExerciseOrder, String examiner, String moduleNumber, String courseName, String examArchivePath) {
+            this(id, title, examMode, Boolean.TRUE.equals(examWithAttendanceCheck), visibleDate, startDate, endDate, publishResultsDate, examStudentReviewStart,
+                    examStudentReviewEnd, examSummaryPublicationDate, exampleSolutionPublicationDate, gracePeriod, Objects.requireNonNullElse(workingTime, 0), startText, endText,
+                    confirmationStartText, confirmationEndText, Objects.requireNonNullElse(examMaxPoints, 0), numberOfExercisesInExam,
+                    Objects.requireNonNullElse(numberOfCorrectionRoundsInExam, 1), randomizeExerciseOrder, examiner, moduleNumber, courseName, examArchivePath, null);
+        }
+
+        /**
+         * @param course the course of the exam
+         * @return the same exam with its course
+         */
+        public ProgrammingExerciseExamDTO withCourse(ProgrammingExerciseCourseDTO course) {
+            return new ProgrammingExerciseExamDTO(id, title, examMode, examWithAttendanceCheck, visibleDate, startDate, endDate, publishResultsDate, examStudentReviewStart,
+                    examStudentReviewEnd, examSummaryPublicationDate, exampleSolutionPublicationDate, gracePeriod, workingTime, startText, endText, confirmationStartText,
+                    confirmationEndText, examMaxPoints, numberOfExercisesInExam, numberOfCorrectionRoundsInExam, randomizeExerciseOrder, examiner, moduleNumber, courseName,
+                    examArchivePath, course);
+        }
 
         /**
          * Converts an {@link Exam} into a {@link ProgrammingExerciseExamDTO}.

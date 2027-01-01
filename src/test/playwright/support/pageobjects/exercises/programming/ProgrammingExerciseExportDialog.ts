@@ -20,7 +20,6 @@ export class ProgrammingExerciseExportDialog {
     async open() {
         await this.page.getByTestId('participation-export-button').click();
         const repositoryExportButton = this.page.locator('jhi-programming-assessment-repo-export button');
-        await repositoryExportButton.waitFor({ state: 'visible' });
         await repositoryExportButton.click();
         await this.dialog().waitFor({ state: 'visible' });
     }
@@ -37,9 +36,8 @@ export class ProgrammingExerciseExportDialog {
      */
     async setOption(name: string, checked: boolean) {
         const checkbox = this.dialog().locator(`input[name="${name}"]`);
-        await checkbox.waitFor({ state: 'visible' });
         await checkbox.setChecked(checked);
-        expect(await checkbox.isChecked(), `the option ${name} must end up ${checked ? 'ticked' : 'unticked'}`).toBe(checked);
+        await expect(checkbox, `the option ${name} must end up ${checked ? 'ticked' : 'unticked'}`).toBeChecked({ checked });
     }
 
     /** Unticks every option that rewrites the exported repository, so the export is a faithful copy. */

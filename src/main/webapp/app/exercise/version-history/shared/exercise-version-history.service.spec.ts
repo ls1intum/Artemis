@@ -25,7 +25,7 @@ describe('ExerciseVersionHistoryService', () => {
         let result: any;
         service.getVersions(42, 0, 20).subscribe((response) => (result = response));
 
-        const req = httpMock.expectOne('api/exercise/exercises/42/versions?page=0&size=20');
+        const req = httpMock.expectOne('/api/exercise/exercises/42/versions?page=0&size=20');
         expect(req.request.method).toBe('GET');
         req.flush([{ id: 3, author: { login: 'editor1', name: 'Editor One' }, createdDate: '2026-03-04T11:00:00Z' }], {
             headers: {
@@ -39,17 +39,5 @@ describe('ExerciseVersionHistoryService', () => {
         expect(result.versions[0].createdDate?.isValid()).toBe(true);
         expect(result.nextPage).toBe(1);
         expect(result.totalItems).toBe(50);
-    });
-
-    it('should fetch a snapshot by version id', () => {
-        let result: any;
-        service.getSnapshot(42, 7).subscribe((response) => (result = response));
-
-        const req = httpMock.expectOne('api/exercise/exercises/42/versions/7');
-        expect(req.request.method).toBe('GET');
-        req.flush({ id: 42, title: 'Snapshot title' });
-
-        expect(result.id).toBe(42);
-        expect(result.title).toBe('Snapshot title');
     });
 });

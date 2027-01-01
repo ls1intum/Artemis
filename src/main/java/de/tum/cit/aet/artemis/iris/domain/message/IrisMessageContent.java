@@ -12,11 +12,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.ConcreteProxy;
 import org.jspecify.annotations.Nullable;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonSubTypes;
-import com.fasterxml.jackson.annotation.JsonTypeInfo;
-
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
@@ -25,22 +20,12 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Inheritance(strategy = InheritanceType.JOINED)
 @DiscriminatorColumn(name = "discriminator")
 @ConcreteProxy
-@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
-// @formatter:off
-@JsonSubTypes({
-        @JsonSubTypes.Type(value = IrisTextMessageContent.class, name = "text"),
-        @JsonSubTypes.Type(value = IrisJsonMessageContent.class, name = "json"),
-})
-// @formatter:on
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class IrisMessageContent extends DomainObject {
 
-    @JsonIgnore
     @Column(name = "iris_message_content_order")
     private Integer sortOrder;
 
     @ManyToOne
-    @JsonIgnore
     @JoinColumn(name = "message_id", nullable = false)
     @Parent
     IrisMessage message;

@@ -101,7 +101,7 @@ class GenerationRunJournalServicePersistenceTest extends AbstractSpringIntegrati
         assertThat(failed.getFinishedAt()).isNotNull();
         assertThat(jobs.hasActiveJob(exercise.getId())).isFalse();
         var authorization = org.mockito.Mockito.mock(de.tum.cit.aet.artemis.core.service.AuthorizationCheckService.class);
-        org.mockito.Mockito.when(authorization.isAtLeastEditorForExercise(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(user))).thenReturn(true);
+        org.mockito.Mockito.when(authorization.isAtLeastEditorInCourse(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq(user))).thenReturn(true);
         var history = new GenerationHistoryService(runs, programmingExerciseRepository, authorization, jobs, org.mockito.Mockito.mock(ExerciseGenerationRevertService.class));
         assertThat(history.history(user, null).runs()).filteredOn(run -> run.jobId().equals(rejectedJob.get())).singleElement().satisfies(run -> {
             assertThat(run.status()).isEqualTo(AuthoringRun.Status.ERROR);

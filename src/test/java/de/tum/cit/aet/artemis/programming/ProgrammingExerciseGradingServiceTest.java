@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,8 +43,10 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -51,10 +54,13 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
+import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseGradingStatisticsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
 /**
@@ -78,6 +84,9 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
     @Autowired
     private GradingCriterionRepository gradingCriterionRepository;
+
+    @Autowired
+    private SubmissionPolicyRepository submissionPolicyRepository;
 
     private Result result;
 
@@ -179,8 +188,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
             programmingExercise.setMaxPoints(42.0);
             programmingExercise.setMaxStaticCodeAnalysisPenalty(40);
             programmingExercise = super.programmingExerciseRepository.save(programmingExercise);
-            programmingExercise = super.programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-            programmingExercise = super.programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+            programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
             return programmingExercise;
         }
 
@@ -205,7 +213,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         testCaseRepository.deleteAll(testCaseRepository.findByExerciseId(programmingExercise.getId()));
 
         Double scoreBeforeUpdate = result.getScore();
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         assertThat(result.getScore()).isEqualTo(scoreBeforeUpdate);
     }
@@ -232,7 +240,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.feedbacks(feedbacks);
         int originalFeedbackSize = result.getFeedbacks().size();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         var duplicateFeedbackEntries = result.getFeedbacks().stream()
                 .filter(feedback -> feedback.getDetailText() != null && feedback.getDetailText().contains("This is a duplicate test case.")).toList();
@@ -261,15 +269,103 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         addTestCaseFeedback(result, testCases.get("test1"), true);
         addTestCaseFeedback(result, testCases.get("test2"), false);
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
         long afterFirstRun = countDuplicateTestCaseFeedback(result);
 
         // a re-evaluation grades the very same result again
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         assertThat(afterFirstRun).isEqualTo(1);
         assertThat(countDuplicateTestCaseFeedback(result)).isEqualTo(afterFirstRun);
+    }
+
+    /**
+     * Re-evaluating an exercise grades stored results again that already carry the feedback of the submission penalty. The score of an assessed result is the sum of its
+     * feedback, so a second penalty would take points from the student without any new submission.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldDeductTheSubmissionPenaltyOnceWhenTheExerciseIsReEvaluatedSeveralTimes() throws Exception {
+        var penalized = createPenalizedResults();
+
+        reEvaluate();
+        reEvaluate();
+
+        assertStoredPenaltyAndScore(penalized.automaticResultId(), 1, 90.0);
+        assertStoredPenaltyAndScore(penalized.assessedResultId(), 1, 70.0);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldTakeBackTheSubmissionPenaltyWhenTheExerciseIsReEvaluatedWithoutThePolicy() throws Exception {
+        var penalized = createPenalizedResults();
+        submissionPolicyRepository.deleteById(submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId()).getId());
+
+        reEvaluate();
+
+        assertStoredPenaltyAndScore(penalized.automaticResultId(), 0, 100.0);
+        assertStoredPenaltyAndScore(penalized.assessedResultId(), 0, 80.0);
+    }
+
+    private record PenalizedResults(long automaticResultId, long assessedResultId) {
+    }
+
+    /**
+     * Stores an automatic result and its assessment for a student with one submission more than allowed. The build passed every test (100 points), the penalty takes 10 of
+     * them, and the tutor took 20 more in the assessment.
+     */
+    private PenalizedResults createPenalizedResults() {
+        programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        createTestCases(false);
+        SubmissionPenaltyPolicy policy = new SubmissionPenaltyPolicy();
+        policy.setSubmissionLimit(1);
+        policy.setExceedingPenalty(10.0);
+        policy.setActive(true);
+        programmingExerciseUtilService.addSubmissionPolicyToExercise(policy, programmingExercise);
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, student2);
+        if (programmingExercise.isExamExercise()) {
+            createStudentExam(programmingExercise, student2);
+        }
+        var firstSubmission = participationUtilService.addSubmission(participation, manualSubmission("a"));
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), firstSubmission);
+        var assessedSubmission = participationUtilService.addSubmission(participation, manualSubmission("b"));
+        Result automaticResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(1), assessedSubmission);
+        Result assessedResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now(), assessedSubmission);
+        assessedResult.addFeedback(new Feedback().detailText("Unclear names").credits(-20.0).type(FeedbackType.MANUAL_UNREFERENCED));
+
+        var penalized = new PenalizedResults(gradePassedBuild(automaticResult, policy).getId(), gradePassedBuild(assessedResult, policy).getId());
+        assertStoredPenaltyAndScore(penalized.automaticResultId(), 1, 90.0);
+        assertStoredPenaltyAndScore(penalized.assessedResultId(), 1, 70.0);
+        return penalized;
+    }
+
+    private void reEvaluate() throws Exception {
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/grading/re-evaluate", "{}", Integer.class, HttpStatus.OK);
+    }
+
+    private void assertStoredPenaltyAndScore(long resultId, int penalties, double score) {
+        Result stored = resultRepository.findByIdWithEagerFeedbacksElseThrow(resultId);
+        assertThat(stored.getScore()).isEqualTo(score);
+        assertThat(stored.getFeedbacks()).filteredOn(feedback -> feedback.getText() != null && feedback.getText().startsWith(Feedback.SUBMISSION_POLICY_FEEDBACK_IDENTIFIER))
+                .hasSize(penalties);
+    }
+
+    private Result gradePassedBuild(Result result, SubmissionPolicy policy) {
+        getTestCases(programmingExercise).values().forEach(testCase -> addTestCaseFeedback(result, testCase, true));
+        result.rated(true).setExerciseId(programmingExercise.getId());
+        gradingService.calculateScoreForResult(result, programmingExercise, true, policy);
+        return resultRepository.save(result);
+    }
+
+    private static ProgrammingSubmission manualSubmission(String commitHash) {
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setCommitHash(commitHash);
+        submission.setType(SubmissionType.MANUAL);
+        submission.setSubmitted(true);
+        submission.setSubmissionDate(ZonedDateTime.now());
+        return submission;
     }
 
     private static long countDuplicateTestCaseFeedback(Result result) {
@@ -290,7 +386,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.setSuccessful(false);
         result.setAssessmentType(AssessmentType.AUTOMATIC);
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         // Only one of 3 active tests (weight sum = 5) passed -> 8.4P / 20%
         Double expectedScore = 20D;
@@ -312,7 +408,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         programmingExercise.setMaxPoints(0.0);
         programmingExercise.setIncludedInOverallScore(IncludedInOverallScore.NOT_INCLUDED);
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         assertThat(result.getScore()).isZero();
     }
@@ -335,7 +431,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.SEMI_AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         Double expectedScore = 20D;
 
@@ -361,12 +457,12 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         addTestCaseFeedback(result, testCases.get("test1"), false);
         addTestCaseFeedback(result, testCases.get("test2"), true);
 
-        result = gradingService.calculateScoreForResult(result, programmingExercise, false);
+        result = gradingService.calculateScoreForResult(result, programmingExercise, false, null);
         assertThat(result.getScore()).isZero();
         testCases.get("test2").active(true).visibility(Visibility.ALWAYS).weight(0.8000000000);
         testCaseRepository.saveAll(testCases.values());
 
-        result = gradingService.calculateScoreForResult(result, programmingExercise, false);
+        result = gradingService.calculateScoreForResult(result, programmingExercise, false, null);
         assertThat(result.getScore()).isPositive();
     }
 
@@ -418,7 +514,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         Submission submissionBF = participationUtilService.addSubmission(participation, new ProgrammingSubmission());
         var resultBF = new Result().feedbacks(List.of()).rated(true).score(0D).completionDate(ZonedDateTime.now()).assessmentType(AssessmentType.AUTOMATIC);
         resultBF.setSubmission(submissionBF);
-        gradingService.calculateScoreForResult(resultBF, programmingExercise, true);
+        gradingService.calculateScoreForResult(resultBF, programmingExercise, true, null);
 
         // Missing feedback
         var resultMF = new Result();
@@ -426,7 +522,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         resultMF.setSubmission(submissionMF);
         addTestCaseFeedback(resultMF, testCases.get("test3"), true);
         resultMF.rated(true).score(0D).completionDate(ZonedDateTime.now()).assessmentType(AssessmentType.AUTOMATIC);
-        gradingService.calculateScoreForResult(resultMF, programmingExercise, true);
+        gradingService.calculateScoreForResult(resultMF, programmingExercise, true, null);
 
         // Assertions result1 - calculated
         assertThat(result1.getScore()).isEqualTo(55D, Offset.offset(offsetByTenThousandth));
@@ -539,7 +635,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         // All available test cases are fulfilled, however there are more test cases that will be run after due date.
         Double expectedScore = 25D;
@@ -568,7 +664,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, false);
+        gradingService.calculateScoreForResult(result, programmingExercise, false, null);
 
         // All available test cases are fulfilled.
         Double expectedScore = 25D;
@@ -597,7 +693,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.assessmentType(AssessmentType.AUTOMATIC);
         Double scoreBeforeUpdate = result.getScore();
 
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
 
         // All available test cases are fulfilled.
         Double expectedScore = 25D;
@@ -618,10 +714,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldKeepScoresWhenReEvaluatingTheExerciseItself() throws Exception {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
         createTestCases(false);
         final Participation[] participations = createTestParticipations();
 
@@ -630,7 +724,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
         final String endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false";
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         // nothing about the grading configuration changed, so every score has to come out the same
@@ -644,10 +738,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldKeepTheFeedbackOfARemovedGradingInstructionWhenTheRequestDoesNotSayToDeleteIt() throws Exception {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
         Set<GradingCriterion> gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(programmingExercise);
         gradingCriterionRepository.saveAll(gradingCriteria);
         participationUtilService.addAssessmentWithFeedbackWithGradingInstructionsForExercise(programmingExercise, TEST_PREFIX + "instructor1");
@@ -663,7 +755,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         programmingExercise.setGradingCriteria(gradingCriteria);
         final String endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate";
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.OK);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.OK);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         assertThat(feedbackOfTheResults()).as("without the parameter, the feedback is not deleted").isNotEmpty();
@@ -681,10 +773,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldRefuseReEvaluationWithAnInvalidTestCaseWeightSum() throws Exception {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
         createTestCases(false);
         programmingExercise.setAssessmentType(AssessmentType.AUTOMATIC);
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
@@ -695,8 +785,48 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
         final String endpoint = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false";
         request.putWithResponseBody(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)),
-                ProgrammingExercise.class, HttpStatus.BAD_REQUEST);
+                ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
+    }
+
+    /**
+     * A manual result is scored from its feedback, even if it has no test case feedback because the build failed. The automatic results have no grading instructions, and only
+     * the automatic grading knows which tests do not count.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reEvaluationUpdatesManualResultsOfAllCorrectionRoundsButNoAutomaticOnes() throws Exception {
+        programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
+        createTestCases(false);
+        createTestParticipations();
+        final List<Result> automaticResults = participationUtilService.getResultsForExercise(programmingExercise).stream().filter(Result::isAutomatic).toList();
+        assertThat(automaticResults).anyMatch(automaticResult -> automaticResult.getScore() > 0);
+        // only the automatic grading knows which tests do not count
+        testCaseRepository.findByExerciseId(programmingExercise.getId()).forEach(testCase -> {
+            testCase.setVisibility(Visibility.NEVER);
+            testCaseRepository.save(testCase);
+        });
+        var participation = participationUtilService.createAndSaveParticipationForExercise(programmingExercise, TEST_PREFIX + "instructor1");
+        var submission = ParticipationFactory.generateProgrammingSubmission(true);
+        submission.setBuildFailed(true);
+        var savedSubmission = participationUtilService.addSubmission(participation, submission);
+        List<Result> outdated = Stream.of(2, 1).map(daysAgo -> {
+            var manualResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusDays(daysAgo), savedSubmission, false, true,
+                    0D);
+            participationUtilService.addFeedbackToResult(new Feedback().credits(programmingExercise.getMaxPoints() / 2), manualResult);
+            return manualResult;
+        }).toList();
+
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/re-evaluate",
+                UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
+                HttpStatus.OK);
+        SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
+
+        assertThat(outdated).allSatisfy(manualResult -> assertThat(resultRepository.findByIdElseThrow(manualResult.getId()).getScore()).isEqualTo(50));
+        assertThat(automaticResults).as("automatic scores do not change")
+                .allSatisfy(automaticResult -> assertThat(resultRepository.findByIdElseThrow(automaticResult.getId()).getScore()).isEqualTo(automaticResult.getScore()));
     }
 
     private Map<Long, Double> scoresOfLatestResults(Participation[] participations) {
@@ -713,10 +843,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldReEvaluateScoreOfTheCorrectResults() throws Exception {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         var testCases = createTestCases(false);
         var testParticipations = createTestParticipations();
@@ -731,8 +859,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         // Tests
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         // template 0 %
         {
@@ -774,10 +901,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         testCaseRepository.save(invisibleTestCase);
 
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         final var testCases = createTestCases(true);
         final var testParticipations = createTestParticipations();
@@ -792,8 +917,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         SecurityContextHolder.setContext(TestSecurityContextHolder.getContext());
 
         // Tests
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         // the invisible test case should however be visible for the template and solution repos
 
@@ -824,10 +948,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldUpdateTheLatestResultOfASingleParticipation() {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         final var testCases = createTestCases(false);
         final var testParticipations = createTestParticipations();
@@ -856,10 +978,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldUpdateOnlyResultsForParticipationsWithoutIndividualDueDate() {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         final var testCases = createTestCases(false);
         final var testParticipations = createTestParticipations();
@@ -870,8 +990,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         participationWithIndividualDueDate = studentParticipationRepository.save((StudentParticipation) participationWithIndividualDueDate);
         final Long participationWithIndividualDueDateId = participationWithIndividualDueDate.getId();
 
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         final var updated = programmingExerciseGradingService.updateResultsOnlyRegularDueDateParticipations(programmingExercise);
         // four student results + template + solution
@@ -885,10 +1004,8 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testWeightSumZero() {
         programmingExercise = (ProgrammingExercise) exerciseUtilService.addMaxScoreAndBonusPointsToExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseService
-                .findByIdWithTemplateAndSolutionParticipationAndAuxiliaryReposAndLatestResultFeedbackTestCasesElseThrow(programmingExercise.getId());
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
+        programmingExercise = programmingExerciseUtilService.loadWithLatestTemplateAndSolutionResults(programmingExercise.getId());
 
         final var testCases = createTestCases(false);
         createTestParticipations();
@@ -1050,7 +1167,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         addTestCaseFeedback(result, tests.get("test3"), test3Passes);
         result.rated(true).successful(test1Passes && test2Passes && test3Passes).completionDate(ZonedDateTime.now()).assessmentType(AssessmentType.AUTOMATIC);
         result.setExerciseId(programmingExercise.getId());
-        gradingService.calculateScoreForResult(result, programmingExercise, true);
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
         return resultRepository.save(result);
     }
 
@@ -1116,7 +1233,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
             result2b.addFeedback(new Feedback().result(result2b).detailText("Well done unreferenced!").credits(10.00).type(FeedbackType.MANUAL_UNREFERENCED));
             result2b.addFeedback(new Feedback().result(result2b).detailText("Well done general!").credits(0.00));
 
-            gradingService.calculateScoreForResult(result2b, programmingExercise, true);
+            gradingService.calculateScoreForResult(result2b, programmingExercise, true, null);
             assertThat(result2b.getScore()).isEqualTo(61);
             result2b = resultRepository.save(result2b);
         }
@@ -1161,7 +1278,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
                     .completionDate(ZonedDateTime.now())
                     .assessmentType(AssessmentType.AUTOMATIC);
             // @formatter:on
-            gradingService.calculateScoreForResult(result5, programmingExercise, true);
+            gradingService.calculateScoreForResult(result5, programmingExercise, true, null);
             result5 = resultRepository.save(result5);
         }
         testParticipations[4] = participation5;
@@ -1190,7 +1307,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         // Add feedback with unsupported rule
         addScaFeedback(result1, StaticCodeAnalysisTool.CHECKSTYLE, "doesNotExist");
 
-        Result updatedResult = gradingService.calculateScoreForResult(result1, programmingExerciseSCAEnabled, true);
+        Result updatedResult = gradingService.calculateScoreForResult(result1, programmingExerciseSCAEnabled, true, null);
 
         assertThat(updatedResult.getFeedbacks()).hasSize(1);
         assertThat(updatedResult.getScaFeedbacks()).isEmpty();
@@ -1443,7 +1560,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldGetCorrectLatestAutomaticResults() {
         createTestParticipationsWithResults();
-        var results = resultRepository.findLatestAutomaticResultsWithEagerFeedbacksForExercise(programmingExerciseSCAEnabled.getId());
+        var results = resultRepository.findLatestAutomaticResultIdsByExerciseId(programmingExerciseSCAEnabled.getId());
         assertThat(results).hasSize(5);
     }
 
@@ -1452,7 +1569,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
     void shouldGetCorrectLatestAutomaticResultsWithMultipleResults() {
         createTestParticipationsWithMultipleResults();
         // this method is tested. It should probably be improved as there is an inner query
-        var results = resultRepository.findLatestAutomaticResultsWithEagerFeedbacksForExercise(programmingExerciseSCAEnabled.getId());
+        var results = resultRepository.findLatestAutomaticResultIdsByExerciseId(programmingExerciseSCAEnabled.getId());
         var allResults = resultRepository.findAllBySubmissionParticipationExerciseId(programmingExerciseSCAEnabled.getId());
         assertThat(results).hasSize(5);
         assertThat(allResults).hasSize(6);
@@ -1589,20 +1706,11 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         assertThat(result.getScore()).isEqualTo(score, Offset.offset(offsetByTenThousandth));
         int typedFeedbackCount = testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(result.getId())).size()
                 + scaFeedbackRepository.findByResultIds(List.of(result.getId())).size();
-        // A loader that promises feedback attaches the synthesized view of the typed rows to getFeedbacks(), so adding
-        // both counts would count those rows twice. A synthesized view carries a negative (synthetic) id, which is what
-        // tells it apart from feedback that genuinely lives in the feedback table.
-        long ownFeedbackCount = result.getFeedbacks().stream()
-                .filter(feedback -> feedback.getId() == null || !ProgrammingFeedbackSynthesizerService.isSyntheticId(feedback.getId())).count();
-        assertThat(ownFeedbackCount + typedFeedbackCount).isEqualTo(feedbackSize);
+        assertThat(result.getFeedbacks().size() + typedFeedbackCount).isEqualTo(feedbackSize);
         assertThat(result.getAssessmentType()).isEqualTo(assessmentType);
 
         Exercise exercise = result.getSubmission().getParticipation().getExercise();
-        // Re-derive the score from the stored rows: the typed collections supply the automatic points, so the
-        // synthesized views a feedback-promising loader attached to getFeedbacks() must be dropped first -
-        // otherwise the same automatic feedback would be counted twice.
-        result.setFeedbacks(
-                result.getFeedbacks().stream().filter(feedback -> feedback.getId() == null || !ProgrammingFeedbackSynthesizerService.isSyntheticId(feedback.getId())).toList());
+        // Re-derive the score from the stored rows: the typed collections supply the automatic points
         result.setTestCaseFeedbacks(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(result.getId())));
         result.setScaFeedbacks(scaFeedbackRepository.findByResultIds(List.of(result.getId())));
         double calculatedScore = result.calculateTotalPointsForProgrammingExercises(gradingService.calculateTestCasePoints((ProgrammingExercise) exercise, result))
@@ -1639,7 +1747,7 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
         result.rated(true).successful(test1Passes && test2Passes && test3Passes).completionDate(completionDate).assessmentType(AssessmentType.AUTOMATIC);
         result.setExerciseId(programmingExerciseSCAEnabled.getId());
 
-        gradingService.calculateScoreForResult(result, programmingExerciseSCAEnabled, true);
+        gradingService.calculateScoreForResult(result, programmingExerciseSCAEnabled, true, null);
 
         resultRepository.save(result);
     }

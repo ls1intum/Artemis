@@ -23,12 +23,16 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
+import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationCapabilitiesDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEffortProfileDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
@@ -51,6 +55,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for Hyperion's agentic whole-exercise generation and adaptation.
@@ -104,6 +110,20 @@ public class HyperionExerciseGenerationResource {
     }
 
     /**
+     * Suggests optional clarifications without provisioning an exercise or starting generation.
+     *
+     * @param courseId the course in which the caller is authoring
+     * @param request  the current exercise brief
+     * @return up to three questions with suggested answers, empty when the brief needs no clarification
+     */
+    @PostMapping("courses/{courseId}/programming-exercises/generation/brief-questions")
+    @EnforceAtLeastEditorInCourse
+    @LimitRequestsPerMinute(type = RateLimitType.AI_SEARCH_PIPELINE, perUser = true)
+    public ResponseEntity<List<ExerciseBriefQuestionDTO>> suggestBriefQuestions(@PathVariable long courseId, @Valid @RequestBody ExerciseBriefRequestDTO request) {
+        return ResponseEntity.ok(metadataSuggestionService.suggestBriefQuestions(courseId, request.prompt()));
+    }
+
+    /**
      * POST courses/{courseId}/programming-exercises/generation/metadata-suggestion : derives the metadata of the exercise the instructor's brief describes — its title,
      * difficulty, short name, package name, and points.
      * <p>
@@ -153,7 +173,7 @@ public class HyperionExerciseGenerationResource {
     /**
      * GET programming-exercises/generation/supported-languages : the languages whole-exercise generation can be verified for, so clients fetch the set instead of hardcoding it.
      * <p>
-     * Static metadata that is not exercise-scoped, so being authenticated is enough.
+     * Reflects available worker profiles without exposing their identities or execution details. Admission checks capacity again.
      *
      * @return the supported programming languages
      */
@@ -190,6 +210,8 @@ public class HyperionExerciseGenerationResource {
      */
     @GetMapping("programming-exercises/{exerciseId}/generate-exercise/status")
     @EnforceAtLeastEditorInExercise
+    @ApiResponse(responseCode = "200", description = "The status of the run with the events so far.")
+    @ApiResponse(responseCode = "204", description = "The caller has no run to show for this exercise.", content = @Content)
     public ResponseEntity<ExerciseGenerationStatusDTO> getExerciseGenerationStatus(@PathVariable long exerciseId) {
         log.debug("REST request to get the agentic exercise generation status for exercise [{}]", exerciseId);
         ProgrammingExercise exercise = loadExercise(exerciseId);
@@ -208,8 +230,8 @@ public class HyperionExerciseGenerationResource {
     }
 
     /**
-     * GET programming-exercises/{exerciseId}/generate-exercise/artifacts : returns the current candidate of the caller's most recent run. It is updated after each successful
-     * structured file mutation and remains available when an unsaved run ends. Read-only, bounded, and held only for the lifetime of the run's replay evidence.
+     * GET programming-exercises/{exerciseId}/generate-exercise/artifacts : returns the caller's latest candidate. Live file updates populate it until verification.
+     * During review only another verified checkpoint replaces the draft. Unsaved results remain readable for the lifetime of the run's replay evidence.
      * <p>
      * Owner-only: editor rights in the course are necessary but not sufficient, because this returns the verbatim content of an unreviewed draft rather than a progress narrative.
      *

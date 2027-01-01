@@ -23,10 +23,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
@@ -37,9 +37,9 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilServi
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatStatusUpdateDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionUtilService;
 import de.tum.cit.aet.artemis.iris.util.IrisMessageFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -53,7 +53,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
     private static final String TEST_PREFIX = "irischattokentrackingintegration";
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private LLMTokenUsageService llmTokenUsageService;
@@ -137,7 +137,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Hello World", FINISHED, tokens));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
         List<LLMTokenUsageTrace> savedTokenUsageTraces = irisLLMTokenUsageTraceRepository.findAll();
         List<LLMTokenUsageRequest> savedTokenUsageRequests = irisLLMTokenUsageRequestRepository.findAll();
@@ -148,7 +148,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         assertThat(savedTokenUsageRequests).hasSize(5);
         for (int i = 0; i < savedTokenUsageRequests.size(); i++) {
             LLMTokenUsageRequest usage = savedTokenUsageRequests.get(i);
-            LLMRequest expectedCost = tokens.get(i);
+            LLMRequestDTO expectedCost = tokens.get(i);
             assertThat(usage.getModel()).isEqualTo(expectedCost.model());
             assertThat(usage.getNumInputTokens()).isEqualTo(expectedCost.numInputTokens());
             assertThat(usage.getNumOutputTokens()).isEqualTo(expectedCost.numOutputTokens());
@@ -163,11 +163,11 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCourseLlmCostUsesCompleteProviderUsdAmount() {
         // 2M input tokens: 1M read from the cache, 0.4M written to it, 0.6M uncached
-        var request = new LLMRequest("gpt-6-luna", 2_000_000, 100_000, "IRIS_CHAT_EXERCISE_MESSAGE", 1_000_000, 400_000, 0.9);
+        var request = new LLMRequestDTO("gpt-6-luna", 2_000_000, 100_000, "IRIS_CHAT_EXERCISE_MESSAGE", 1_000_000, 400_000, 0.9);
         llmTokenUsageService.saveLLMTokenUsage(List.of(request), LLMServiceType.IRIS, builder -> builder.withCourse(course.getId()));
 
         // The reported USD amount supersedes the historical unit-rate estimate.
-        assertThat(irisLLMTokenUsageTraceRepository.calculateTotalLlmCostInUsdForCourse(course.getId())).isCloseTo(0.9, Offset.offset(0.001));
+        assertThat(irisLLMTokenUsageTraceRepository.findCourseCost(course.getId()).totalCostUsd()).isCloseTo(0.9, Offset.offset(0.001));
     }
 
     @Test
@@ -199,7 +199,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
             assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), null, FAILED, tokens));
             pipelineDone.set(true);
         });
-        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", messageToSend, HttpStatus.CREATED);
+        request.postWithoutResponseBody("/api/iris/sessions/" + irisSession.getId() + "/messages", IrisMessageFactory.createRequest(messageToSend), HttpStatus.CREATED);
         await().until(pipelineDone::get);
         List<LLMTokenUsageTrace> savedTokenUsageTraces = irisLLMTokenUsageTraceRepository.findAll();
         List<LLMTokenUsageRequest> savedTokenUsageRequests = irisLLMTokenUsageRequestRepository.findAll();
@@ -211,7 +211,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         assertThat(savedTokenUsageRequests).hasSize(5);
         for (int i = 0; i < savedTokenUsageRequests.size(); i++) {
             LLMTokenUsageRequest usage = savedTokenUsageRequests.get(i);
-            LLMRequest expectedCost = tokens.get(i);
+            LLMRequestDTO expectedCost = tokens.get(i);
             assertThat(usage.getModel()).isEqualTo(expectedCost.model());
             assertThat(usage.getNumInputTokens()).isEqualTo(expectedCost.numInputTokens());
             assertThat(usage.getNumOutputTokens()).isEqualTo(expectedCost.numOutputTokens());
@@ -220,7 +220,7 @@ class IrisChatTokenTrackingIntegrationTest extends AbstractIrisIntegrationTest {
         }
     }
 
-    private void sendStatus(String jobId, String result, PyrisRunState runState, List<LLMRequest> tokens) throws Exception {
+    private void sendStatus(String jobId, String result, PyrisRunState runState, List<LLMRequestDTO> tokens) throws Exception {
         var callback = pyrisCallbackCredentials(jobId);
         request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + callback.runId() + "/status",
                 new PyrisChatStatusUpdateDTO(result, runState, null, null, null, tokens), HttpStatus.OK, callback.headers());

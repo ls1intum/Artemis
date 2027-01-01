@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.iris.service;
 import static de.tum.cit.aet.artemis.iris.web.IrisWebsocketTopics.COMPETENCY_GENERATION;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -16,12 +15,14 @@ import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.dto.IrisCompetencyGenerationStatusDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
+import de.tum.cit.aet.artemis.iris.service.pyris.client.PyrisHttpClient;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.competency.PyrisCompetencyExtractionPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.competency.PyrisCompetencyRecommendationDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.competency.PyrisCompetencyStatusUpdateDTO;
@@ -81,18 +82,22 @@ public class IrisCompetencyGenerationService {
         }
 
         // @formatter:off
-        pyrisPipelineService.executePipeline(
+        boolean started = pyrisPipelineService.executePipeline(
                 "competency-extraction",
                 userAiPreferenceService.findDecision(user.getId()),
                 settings.variant().jsonValue(),
                 settings.supportLevel().jsonValue(),
-                Optional.empty(),
                 pyrisJobService.addJob(runId -> new CompetencyExtractionJob(runId, course.getId(), user.getId())),
                 executionDto -> new PyrisCompetencyExtractionPipelineExecutionDTO(executionDto, courseDescription, currentCompetencies, List.of(CompetencyTaxonomy.values()), 5),
+                PyrisHttpClient::runCompetencyExtraction,
                 (runId, runState, error) -> websocketService.send(user.getLogin(), COMPETENCY_GENERATION.at(course.getId()),
                         new IrisCompetencyGenerationStatusDTO(runState, error, null))
         );
         // @formatter:on
+        if (!started) {
+            // The client subscribes to the topic only after this request succeeded, so it does not receive the failure sent there
+            throw new InternalServerErrorAlertException("The competency generation could not be started", "Iris", "competencyGenerationFailed");
+        }
     }
 
     /**

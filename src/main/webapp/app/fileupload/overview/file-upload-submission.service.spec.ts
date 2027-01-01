@@ -173,14 +173,14 @@ describe('FileUploadSubmissionService', () => {
     });
 
     describe('get', () => {
-        it('should get submission by ID', async () => {
+        it('should lock the submission for the assessment', async () => {
             const resultPromise = new Promise<FileUploadSubmission>((resolve) => {
                 service.get(456).subscribe((resp) => resolve(resp));
             });
 
             const req = httpMock.expectOne({
-                method: 'GET',
-                url: '/api/fileupload/file-upload-submissions/456?correction-round=0',
+                method: 'POST',
+                url: '/api/fileupload/file-upload-submissions/456/lock?correction-round=0',
             });
 
             req.flush(createSubmissionDTO(456));
@@ -194,7 +194,7 @@ describe('FileUploadSubmissionService', () => {
             service.get(456, 2).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return path(r.url) === '/api/fileupload/file-upload-submissions/456' && searchParams(r.url).get('correction-round') === '2' && !searchParams(r.url).has('resultId');
+                return r.method === 'POST' && path(r.url) === '/api/fileupload/file-upload-submissions/456/lock' && searchParams(r.url).get('correction-round') === '2';
             });
 
             req.flush(createSubmissionDTO(456));
@@ -204,7 +204,7 @@ describe('FileUploadSubmissionService', () => {
             service.get(456, 0, 789).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return path(r.url) === '/api/fileupload/file-upload-submissions/456' && searchParams(r.url).get('resultId') === '789';
+                return r.method === 'GET' && path(r.url) === '/api/fileupload/file-upload-submissions/456' && searchParams(r.url).get('resultId') === '789';
             });
 
             req.flush(createSubmissionDTO(456));
@@ -320,11 +320,11 @@ describe('FileUploadSubmissionService', () => {
             expect(result).toBeUndefined();
         });
 
-        it('should pass lock parameter', async () => {
+        it('should lock the next submission', async () => {
             service.getSubmissionWithoutAssessment(123, true).subscribe();
 
             const req = httpMock.expectOne((r) => {
-                return path(r.url) === '/api/fileupload/exercises/123/file-upload-submission-without-assessment' && searchParams(r.url).get('lock') === 'true';
+                return r.method === 'POST' && path(r.url) === '/api/fileupload/exercises/123/file-upload-submission-without-assessment/lock';
             });
 
             req.flush(createSubmissionDTO(5));
@@ -335,9 +335,9 @@ describe('FileUploadSubmissionService', () => {
 
             const req = httpMock.expectOne((r) => {
                 return (
+                    r.method === 'GET' &&
                     path(r.url) === '/api/fileupload/exercises/123/file-upload-submission-without-assessment' &&
-                    searchParams(r.url).get('correction-round') === '2' &&
-                    !searchParams(r.url).has('lock')
+                    searchParams(r.url).get('correction-round') === '2'
                 );
             });
 
@@ -441,7 +441,7 @@ describe('FileUploadSubmissionService', () => {
                 service.get(123).subscribe((resp) => resolve(resp));
             });
 
-            const req = httpMock.expectOne({ method: 'GET' });
+            const req = httpMock.expectOne({ method: 'POST' });
             req.flush(createSubmissionDTO(123, 'file-upload-exercises/1/submissions/123/test.pdf'));
 
             const submission = await resultPromise;

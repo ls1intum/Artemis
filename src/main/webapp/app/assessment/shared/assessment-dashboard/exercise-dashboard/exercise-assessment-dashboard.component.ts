@@ -38,7 +38,9 @@ import { ProgrammingSubmissionService } from 'app/programming/shared/services/pr
 import { AccountService } from 'app/core/auth/account.service';
 import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TutorParticipation, TutorParticipationStatus } from 'app/exercise/shared/entities/participation/tutor-participation.model';
+import { tutorParticipationStatusByValue } from 'app/exercise/shared/util/enum-by-value.util';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
@@ -76,10 +78,10 @@ import { HeaderExercisePageWithDetailsComponent } from 'app/exercise/exercise-he
 import { InfoPanelComponent } from 'app/assessment/shared/info-panel/info-panel.component';
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { TutorParticipationApi } from 'app/openapi/api/tutor-participation-api';
-import type { TutorParticipationStatus as TutorParticipationStatusEnum } from 'app/openapi/model/tutor-participation-status';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { alertIfAssessmentNotPossibleYet, getAssessmentNotPossibleYetReason } from 'app/assessment/shared/util/assessment-availability.util';
-import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
+import { AssessmentQueueTeam } from 'app/exercise/team/team-api.mapper';
+import { TeamService } from 'app/exercise/team/team.service';
 import { areManualResultsAllowed } from 'app/exercise/util/exercise.utils';
 import { AssessmentUploadDialogComponent } from 'app/assessment/manage/assessment-upload/assessment-upload-dialog.component';
 
@@ -90,13 +92,6 @@ export interface ExampleSubmissionQueryParams {
     readOnly?: boolean;
     toComplete?: boolean;
 }
-
-const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, TutorParticipationStatus> = {
-    NOT_PARTICIPATED: TutorParticipationStatus.NOT_PARTICIPATED,
-    REVIEWED_INSTRUCTIONS: TutorParticipationStatus.REVIEWED_INSTRUCTIONS,
-    TRAINED: TutorParticipationStatus.TRAINED,
-    COMPLETED: TutorParticipationStatus.COMPLETED,
-};
 
 @Component({
     selector: 'jhi-exercise-assessment-dashboard',
@@ -138,6 +133,7 @@ const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, 
 export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     complaintService = inject(ComplaintService);
     private exerciseService = inject(ExerciseService);
+    private readonly exerciseApi = inject(ExerciseApi);
     private alertService = inject(AlertService);
     private translateService = inject(TranslateService);
     private accountService = inject(AccountService);
@@ -252,7 +248,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         () =>
             new Set(
                 this.assessedSubmissionsByRound().flatMap((submissions, correctionRound) =>
-                    submissions
+                    (submissions ?? [])
                         .filter((submission) => submission.id !== undefined && getSubmissionResultByCorrectionRound(submission, correctionRound)?.completionDate)
                         .map((submission) => submission.id),
                 ),
@@ -301,6 +297,13 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
 
     /** Bumped on every language change so that translations built outside the template are rebuilt as well. */
     private readonly currentLanguage = signal<string | undefined>(undefined);
+
+    /** Only text and modeling exercises have examples. The server leaves out examples without an assessment, because tutors cannot train with them. */
+    readonly isAssessmentTrainingMissing = computed(() => {
+        const type = this.exercise()?.type;
+        const supportsTraining = type === ExerciseType.TEXT || type === ExerciseType.MODELING;
+        return supportsTraining && !this.isTestRun() && !this.exampleSubmissionsToReview().length && !this.exampleSubmissionsToAssess().length;
+    });
 
     /** Whether the manual assessment upload belongs on this dashboard at all: it imports programming assessments, and only an instructor may do that. */
     readonly canOfferManualAssessmentUpload = computed(() => this.exercise().type === ExerciseType.PROGRAMMING && !!this.exercise().isAtLeastInstructor && !this.isTestRun());
@@ -444,8 +447,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
      */
     loadAll() {
         this.exerciseService.getForTutors(this.exerciseId()).subscribe({
-            next: (res: HttpResponse<Exercise>) => {
-                const exercise = res.body!;
+            next: (exercise) => {
                 this.exercise.set(exercise);
                 this.secondCorrectionEnabled.set(exercise.secondCorrectionEnabled);
                 this.formattedGradingInstructions.set(this.artemisMarkdown.safeHtmlForMarkdown(exercise.gradingInstructions));
@@ -521,8 +523,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                         ? this.submissionService.getSubmissionsWithComplaintsForInstructor(this.exerciseId())
                         : this.submissionService.getSubmissionsWithComplaintsForTutor(this.exerciseId());
                     complaintQueue.subscribe({
-                        next: (res: HttpResponse<SubmissionWithComplaintDTO[]>) => {
-                            this.submissionsWithComplaints.set(res.body || []);
+                        next: (submissions) => {
+                            this.submissionsWithComplaints.set(submissions);
                             this.sortComplaintRows();
                         },
                         error: (error: HttpErrorResponse) => onError(this.alertService, error),
@@ -535,16 +537,16 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
 
         if (!this.isTestRun()) {
             this.submissionService.getSubmissionsWithMoreFeedbackRequestsForTutor(this.exerciseId()).subscribe({
-                next: (res: HttpResponse<SubmissionWithComplaintDTO[]>) => {
-                    this.submissionsWithMoreFeedbackRequests.set(res.body || []);
+                next: (submissions) => {
+                    this.submissionsWithMoreFeedbackRequests.set(submissions);
                     this.sortMoreFeedbackRows();
                 },
                 error: (error: HttpErrorResponse) => onError(this.alertService, error),
             });
 
-            this.exerciseService.getStatsForTutors(this.exerciseId()).subscribe({
-                next: (res: HttpResponse<StatsForDashboard>) => {
-                    this.statsForDashboard.set(StatsForDashboard.from(res.body!));
+            this.exerciseApi.getStatsForExerciseAssessmentDashboard(this.exerciseId()).subscribe({
+                next: (stats) => {
+                    this.statsForDashboard.set(StatsForDashboard.from(stats));
                     this.numberOfSubmissions.set(this.statsForDashboard().numberOfSubmissions);
                     this.totalNumberOfAssessments.set(this.statsForDashboard().totalNumberOfAssessments);
                     this.numberOfAssessmentsOfCorrectionRounds.set(this.statsForDashboard().numberOfAssessmentsOfCorrectionRounds);
@@ -672,7 +674,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     private getAllTutorAssessedSubmissionsForCorrectionRound(correctionRound: number): void {
         let submissionsObservable: Observable<HttpResponse<Submission[]>> = of();
         if (this.isTestRun()) {
-            submissionsObservable = this.submissionService.getTestRunSubmissionsForExercise(this.exerciseId());
+            submissionsObservable = this.submissionService.lockTestRunSubmissionsForExercise(this.exerciseId());
         } else {
             // TODO: This could be one generic endpoint.
             switch (this.exercise().type) {
@@ -772,7 +774,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         let submissionObservable: Observable<Submission | undefined> = of();
         switch (this.exercise().type) {
             case ExerciseType.TEXT:
-                submissionObservable = this.textSubmissionService.getSubmissionWithoutAssessment(this.exerciseId(), 'head', correctionRound);
+                submissionObservable = this.textSubmissionService.getSubmissionWithoutAssessment(this.exerciseId(), false, correctionRound);
                 break;
             case ExerciseType.MODELING:
                 submissionObservable = this.modelingSubmissionService.getSubmissionWithoutAssessment(this.exerciseId(), undefined, correctionRound);
@@ -880,7 +882,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
             .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({
                 next: (dto) => {
-                    const status = tutorParticipationStatusByApiStatus[dto.status];
+                    const status = tutorParticipationStatusByValue[dto.status];
                     this.tutorParticipation.set({
                         id: dto.id,
                         status,
@@ -935,6 +937,12 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         return !(resultForRound?.completionDate && isManualResult(resultForRound));
     }
 
+    protected exampleSubmissionsRoute(): string {
+        const group = this.exercise().exerciseGroup;
+        const sourcePath = group ? `exams/${group.exam!.id}/exercise-groups/${group.id}/` : '';
+        return `/course-management/${this.courseId()}/${sourcePath}${this.exercise().type}-exercises/${this.exercise().id}/example-submissions`;
+    }
+
     /**
      * Uses the router to navigate to a given example submission
      * @param submissionId Id of submission where to navigate to
@@ -945,9 +953,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         if (!this.exercise()?.type || !submissionId) {
             return;
         }
-        const group = this.exercise().exerciseGroup;
-        const sourcePath = group ? `exams/${group.exam!.id}/exercise-groups/${group.id}/` : '';
-        const route = `/course-management/${this.courseId()}/${sourcePath}${this.exercise().type}-exercises/${this.exercise().id}/example-submissions/${submissionId}`;
+        const route = `${this.exampleSubmissionsRoute()}/${submissionId}`;
         // TODO CZ: add both flags and check for value in example submission components
         const queryParams: ExampleSubmissionQueryParams = {};
         if (readOnly) {
@@ -1031,8 +1037,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
 
     toggleSecondCorrection() {
         this.togglingSecondCorrectionButton.set(true);
-        this.exerciseService.toggleSecondCorrection(this.exerciseId()).subscribe((res: boolean) => {
-            this.secondCorrectionEnabled.set(res);
+        this.exerciseApi.toggleSecondCorrectionEnabled(this.exerciseId()).subscribe((enabled) => {
+            this.secondCorrectionEnabled.set(enabled);
             if (!this.assessmentNotPossibleYetReason()) {
                 this.getSubmissionWithoutAssessmentForAllCorrectionRounds();
             }
@@ -1049,8 +1055,8 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
             for (let i = 0; i < (exam.numberOfCorrectionRoundsInExam ?? 0); i++) {
                 this.lockedSubmissionsByOtherTutor[i] = this.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound()[i]?.inTime;
 
-                // number of submissions in the particular round that still need assessment and are not locked
-                this.notYetAssessed[i] = this.numberOfSubmissions().inTime - this.numberOfAssessmentsOfCorrectionRounds()[i].inTime - this.lockedSubmissionsByOtherTutor[i];
+                // number of submissions in the particular round that still need assessment, including the locked ones
+                this.notYetAssessed[i] = this.numberOfSubmissions().inTime - this.numberOfAssessmentsOfCorrectionRounds()[i].inTime;
 
                 // The number of assessments which are still open but cannot be assessed as they were already assessed in the first round.
                 // Since if this will be displayed the number of assessments the tutor can create is 0 we can simply get this number by subtracting the

@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exam.service;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -15,6 +14,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.athena.api.AthenaFeedbackApi;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
@@ -112,22 +112,19 @@ public class StudentExamAthenaFeedbackService {
             throw new BadRequestAlertException("Submit your other test runs of this exam before requesting AI feedback", "StudentExam", "otherTestRunNotSubmitted", true);
         }
 
-        // Determine the eligible exercise ids from the studentExam exercises, whose Athena configuration is resolved
-        // just below, rather than traversing StudentParticipation.exercise.exerciseGroup.exam.course.athenaConfig.
+        // All exercises of the exam belong to one course, so its Athena settings are read once and handed on.
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.getExam().getCourse().getId());
         // Only text and modeling exercises are dispatched below, so exclude other exercise types here even if their
         // course has formative feedback enabled - otherwise a request could reserve a cap slot without ever
         // generating feedback.
-        // Athena's configuration is lazy and an exam does not otherwise need it, so this is where it gets read
-        // The ordered exercise list can hold a null at a gap in the order column, which the filter below tolerates as well.
-        studentExam.getExercises().stream().filter(Objects::nonNull).forEach(courseAthenaConfigRepository::attachToCourseOf);
-        Set<Long> eligibleExerciseIds = studentExam.getExercises().stream()
-                .filter(exercise -> (exercise instanceof TextExercise || exercise instanceof ModelingExercise) && exercise.getAllowFeedbackRequests()).map(Exercise::getId)
-                .collect(Collectors.toSet());
-        if (eligibleExerciseIds.isEmpty()) {
+        // The ordered exercise list can hold a null at a gap in the order column, which the type check excludes as well.
+        Set<Long> eligibleExerciseIds = studentExam.getExercises().stream().filter(exercise -> exercise instanceof TextExercise || exercise instanceof ModelingExercise)
+                .map(Exercise::getId).collect(Collectors.toSet());
+        if (!athenaConfig.formativeFeedbackEnabled() || eligibleExerciseIds.isEmpty()) {
             throw new BadRequestAlertException("No exam exercises with course-level Athena formative feedback enabled", "StudentExam", "noCourseLevelAthenaFormativeEnabled", true);
         }
 
-        List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
+        List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam);
         // Exclude participations whose latest submission is empty or already has an Athena result: the feedback
         // generators below skip both cases silently, so including them here would consume a cap slot without ever
         // generating new feedback.
@@ -137,10 +134,6 @@ public class StudentExamAthenaFeedbackService {
         if (eligibleParticipations.isEmpty()) {
             throw new BadRequestAlertException("No exam exercises with course-level Athena formative feedback enabled", "StudentExam", "noCourseLevelAthenaFormativeEnabled", true);
         }
-
-        // The participations are loaded separately from the student exam and therefore contain different exercise
-        // instances. Attach the lazy Athena configuration to the instances passed to the asynchronous generators.
-        eligibleParticipations.forEach(participation -> courseAthenaConfigRepository.attachToCourseOf(participation.getExercise()));
 
         for (StudentParticipation participation : eligibleParticipations) {
             Exercise exercise = participation.getExercise();
@@ -166,10 +159,10 @@ public class StudentExamAthenaFeedbackService {
             // which for a test run could return an answer another run of the same exercise saved in the meantime.
             Submission validatedSubmission = participation.findLatestSubmission().orElseThrow();
             if (exercise instanceof TextExercise textExercise) {
-                textFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, validatedSubmission));
+                textFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, athenaConfig, validatedSubmission));
             }
             else if (exercise instanceof ModelingExercise modelingExercise) {
-                modelingFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForPracticeExamAsync(participation, modelingExercise, validatedSubmission));
+                modelingFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForPracticeExamAsync(participation, modelingExercise, athenaConfig, validatedSubmission));
             }
         }
     }

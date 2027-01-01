@@ -19,6 +19,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.calendar.dto.NonQuizExerciseCalendarEventDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -29,12 +30,15 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionCountsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDueDateRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseForCourseOverviewDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseIdAndTitleDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseListingDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTitleDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCountDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCourseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.UpcomingExerciseDTO;
 
 /**
@@ -56,9 +60,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Exercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
     /**
-     * Projects the scalar exercise data needed by the course overview and its score calculation. Categories and the
-     * requesting user's participations are deliberately queried separately so this row is not multiplied by either
-     * collection.
+     * Projects one row per exercise for the course overview and score calculation. Separate queries load
+     * categories and the user's participations to avoid duplicating rows.
      *
      * @param courseId          the course whose exercises are projected
      * @param calculationTime   the instant used for the student visibility rule
@@ -128,9 +131,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     List<ExerciseCategoryDTO> findCategoriesForCourseOverview(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Projects the three fields used by the Iris context picker and applies the same release/LTI visibility rules as
-     * the course overview. The online-course check is evaluated through the exercise's course in SQL, so no course or
-     * exercise entity has to be hydrated.
+     * Projects three fields for the Iris context picker. SQL applies the course overview's release and LTI rules
+     * without loading course or exercise entities.
      *
      * @param courseId          the course whose visible exercise titles are projected
      * @param calculationTime   the instant used to evaluate release dates
@@ -146,7 +148,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             FROM Exercise exercise
             WHERE exercise.course.id = :courseId
                 AND (:includeUnreleased = TRUE OR exercise.releaseDate IS NULL OR exercise.releaseDate <= :calculationTime)
-                AND (:includeUnreleased = TRUE OR COALESCE(exercise.course.onlineCourse, FALSE) = FALSE OR EXISTS (
+                AND (:includeUnreleased = TRUE OR exercise.course.onlineCourse = FALSE OR EXISTS (
                     SELECT launch
                     FROM LtiResourceLaunch launch
                     WHERE launch.exercise = exercise
@@ -183,9 +185,13 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Set<Long> findStartedQuizExerciseIdsForCourseOverview(@Param("quizExerciseIds") Set<Long> quizExerciseIds, @Param("studentId") long studentId,
             @Param("calculationTime") ZonedDateTime calculationTime);
 
-    // The dashboard already has the courses. Keep their ids, without repeating a course row per exercise.
-    @EntityGraph(attributePaths = "exerciseVariantGroup")
-    Set<Exercise> findByCourseIdIn(Set<Long> courseIds);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseListingDTO(e.id, e.title, TYPE(e), e.maxPoints, e.releaseDate, e.dueDate)
+            FROM Exercise e
+            WHERE e.course.id = :courseId
+            ORDER BY e.id
+            """)
+    List<ExerciseListingDTO> findListingByCourseId(@Param("courseId") long courseId);
 
     @Query("""
             SELECT CASE WHEN eg.id IS NOT NULL THEN exam.course.id ELSE e.course.id END
@@ -197,20 +203,12 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     Optional<Long> findCourseIdByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT e
-            FROM Exercise e
-                LEFT JOIN FETCH e.categories
-            WHERE e.id IN :exerciseIds
-            """)
-    Set<Exercise> findByExerciseIdsWithCategories(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    @Query("""
-            SELECT e
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO(e.id, TYPE(e), e.title, e.releaseDate, e.dueDate)
             FROM Exercise e
             WHERE e.course.id = :courseId
                 AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.TEAM
             """)
-    Set<Exercise> findAllTeamExercisesByCourseId(@Param("courseId") Long courseId);
+    List<TeamExerciseRowDTO> findTeamExercisesByCourseId(@Param("courseId") Long courseId);
 
     @Query("""
             SELECT e
@@ -254,10 +252,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND (e.dueDate >= :now OR e.dueDate IS NULL)
@@ -273,10 +268,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
             GROUP BY TYPE(e)
@@ -292,10 +284,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND e.dueDate >= :minDate
@@ -314,10 +303,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(DISTINCT ucr.user.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(DISTINCT ucr.user.id))
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
@@ -370,10 +356,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(e.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(e.id))
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
                 AND e.releaseDate >= :minDate
@@ -392,10 +375,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return a set of ExerciseTypeMetricsEntries, one for each exercise type
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(
-                TYPE(e),
-                COUNT(DISTINCT ucr.user.id)
-            )
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeMetricsEntry(TYPE(e), COUNT(DISTINCT ucr.user.id))
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
@@ -408,7 +388,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
 
     // TODO: we should not load so much data at the same time, consider revising this query
     // The plagiarism detection configuration only filters here, through a join from its own side; the caller reads the
-    // configurations of the returned exercises with PlagiarismDetectionConfigRepository.attachTo, in one query.
+    // configurations of the returned exercises with PlagiarismDetectionConfigRepository.loadAllFor, in one query.
     @Query("""
             SELECT e
             FROM Exercise e
@@ -438,21 +418,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             ORDER BY e.dueDate ASC
             """)
     Set<Exercise> findAllExercisesWithCurrentOrUpcomingAssessmentDueDate(@Param("now") ZonedDateTime now);
-
-    /**
-     * Select Exercise for Course ID WHERE there does exist an LtiResourceLaunch for the current user (-> user has started exercise once using LTI)
-     *
-     * @param courseId the id of the course
-     * @param login    the login of the corresponding user
-     * @return set of exercises
-     */
-    @Query("""
-            SELECT e
-            FROM Exercise e
-            WHERE e.course.id = :courseId
-                AND EXISTS (SELECT l FROM LtiResourceLaunch l WHERE e = l.exercise AND l.user.login = :login)
-            """)
-    Set<Exercise> findByCourseIdWhereLtiResourceLaunchExists(@Param("courseId") Long courseId, @Param("login") String login);
 
     @Query("""
             SELECT DISTINCT c
@@ -550,28 +515,15 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Optional<ExerciseIdAndTitleDTO> findIdAndTitleByIdAndCourseId(@Param("exerciseId") long exerciseId, @Param("courseId") long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "exerciseVariantGroup" })
-    Optional<Exercise> findWithEagerCategoriesById(Long exerciseId);
-
     @Query("""
             SELECT DISTINCT e
             FROM Exercise e
-                LEFT JOIN FETCH e.exampleSubmissions examplesub
-                LEFT JOIN FETCH examplesub.submission exsub
+                LEFT JOIN FETCH e.exampleParticipations examplesub
+                LEFT JOIN FETCH examplesub.submissions exsub
                 LEFT JOIN FETCH exsub.results
             WHERE e.id = :exerciseId
             """)
-    Optional<Exercise> findByIdWithEagerExampleSubmissions(@Param("exerciseId") Long exerciseId);
-
-    @Query("""
-            SELECT DISTINCT e
-            FROM Exercise e
-                LEFT JOIN FETCH e.categories
-                LEFT JOIN FETCH e.submissionPolicy
-                LEFT JOIN FETCH e.exerciseVariantGroup
-            WHERE e.id = :exerciseId
-            """)
-    Optional<Exercise> findByIdWithDetailsForStudent(@Param("exerciseId") Long exerciseId);
+    Optional<Exercise> findByIdWithEagerExampleParticipations(@Param("exerciseId") Long exerciseId);
 
     /**
      * @param courseId - course id of the exercises we want to fetch
@@ -656,17 +608,6 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     }
 
     /**
-     * Get one exercise by exerciseId with its categories and its team assignment config
-     *
-     * @param exerciseId the exerciseId of the entity
-     * @return the entity
-     */
-    @NonNull
-    default Exercise findByIdWithCategoriesElseThrow(Long exerciseId) {
-        return getValueElseThrow(findWithEagerCategoriesById(exerciseId), exerciseId);
-    }
-
-    /**
      * Finds all exercises where the due date is today or in the future
      * (does not return exercises belonging to test courses).
      *
@@ -698,8 +639,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
         return getValueElseThrow(findByIdWithEagerParticipations(exerciseId), exerciseId);
     }
 
-    default Exercise findByIdWithEagerExampleSubmissionsElseThrow(Long exerciseId) {
-        return getValueElseThrow(findByIdWithEagerExampleSubmissions(exerciseId), exerciseId);
+    default Exercise findByIdWithEagerExampleParticipationsElseThrow(Long exerciseId) {
+        return getValueElseThrow(findByIdWithEagerExampleParticipations(exerciseId), exerciseId);
     }
 
     /**
@@ -743,7 +684,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return Set of Exercises
      */
     @Query("""
-            SELECT e
+            SELECT new de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO(e.id, e.title, TYPE(e), e.assessmentType, e.dueDate, COALESCE(c.id, ec.id), modeling.maxPoints,
+                modeling.bonusPoints, modeling.gradingInstructions, modeling.problemStatement, modeling.exampleSolutionModel)
             FROM Exercise e
                 LEFT JOIN e.course c
                 LEFT JOIN CourseAthenaConfig ca ON ca.course = c
@@ -751,6 +693,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
                 LEFT JOIN eg.exam exam
                 LEFT JOIN exam.course ec
                 LEFT JOIN CourseAthenaConfig eca ON eca.course = ec
+                LEFT JOIN ModelingExercise modeling ON modeling.id = e.id
             WHERE e.dueDate > :dueDate
                 AND TYPE (e) IN (ModelingExercise, TextExercise, ProgrammingExercise)
                 AND (
@@ -758,14 +701,14 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
                     OR (eg IS NOT NULL AND eca IS NOT NULL AND eca.gradingFeedbackEnabled = true)
                 )
             """)
-    Set<Exercise> findAllWithGradingFeedbackEnabledAndDueDateIsAfter(@Param("dueDate") ZonedDateTime dueDate);
+    List<AthenaExerciseDTO> findAllWithGradingFeedbackEnabledAndDueDateIsAfter(@Param("dueDate") ZonedDateTime dueDate);
 
     /**
      * Find all exercises where Athena grading feedback is enabled and due date is in the future.
      *
      * @return Set of Exercises
      */
-    default Set<Exercise> findAllFeedbackSuggestionsEnabledExercisesWithFutureDueDate() {
+    default List<AthenaExerciseDTO> findAllFeedbackSuggestionsEnabledExercisesWithFutureDueDate() {
         return findAllWithGradingFeedbackEnabledAndDueDateIsAfter(ZonedDateTime.now());
     }
 
@@ -805,17 +748,18 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * For an explanation, see {@link ExamResource#getAllExercisesWithPotentialPlagiarismForExam(long, long)}
      *
      * @param examId the id of the exam for which we want to get all exercises with potential plagiarism
-     * @return a set of exercises with potential plagiarism
+     * @return the exercises with potential plagiarism, ordered by id
      */
     @Query("""
-            SELECT e
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO(e.id, e.title, TYPE(e), eg.id, exam.id, exam.course.id)
             FROM Exercise e
-                LEFT JOIN e.exerciseGroup eg
-            WHERE eg IS NOT NULL
-                AND eg.exam.id = :examId
+                JOIN e.exerciseGroup eg
+                JOIN eg.exam exam
+            WHERE exam.id = :examId
                 AND TYPE (e) IN (ModelingExercise, TextExercise, ProgrammingExercise)
+            ORDER BY e.id
             """)
-    Set<Exercise> findAllExercisesWithPotentialPlagiarismByExamId(@Param("examId") long examId);
+    List<ExerciseForPlagiarismCasesOverviewDTO> findAllExercisesWithPotentialPlagiarismByExamId(@Param("examId") long examId);
 
     @Query("""
             SELECT count(e) > 0
@@ -947,7 +891,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
                 ),
                 (SELECT COUNT(cm) FROM Complaint cm WHERE cm.exerciseId = :exerciseId),
                 (SELECT COUNT(pc) FROM PlagiarismComparison pc WHERE pc.plagiarismResult.exercise.id = :exerciseId),
-                (SELECT COUNT(es) FROM ExampleSubmission es WHERE es.exercise.id = :exerciseId),
+                (SELECT COUNT(es) FROM ExampleParticipation es WHERE es.exercise.id = :exerciseId),
                 (SELECT COUNT(b) FROM BuildJob b WHERE b.exerciseId = :exerciseId),
                 (SELECT COUNT(post) FROM Post post WHERE post.conversation.id = c.id),
                 (SELECT COUNT(a) FROM AnswerPost a JOIN a.post p WHERE p.conversation.id = c.id),

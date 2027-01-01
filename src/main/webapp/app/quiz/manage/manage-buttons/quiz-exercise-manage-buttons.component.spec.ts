@@ -4,6 +4,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
@@ -19,6 +20,7 @@ import { EventManager } from 'app/foundation/service/event-manager.service';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { QuizExerciseDeletionApi } from 'app/openapi/api/quiz-exercise-deletion-api';
 import { QuizExerciseEvaluationApi } from 'app/openapi/api/quiz-exercise-evaluation-api';
 import { EntityDeletionProgress, EntityDeletionStatus, EntityDeletionType } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
@@ -44,8 +46,8 @@ describe('QuizExercise Management Buttons Component', () => {
     quizBatch.id = 567;
     const route = { snapshot: { paramMap: convertToParamMap({ courseId: course.id }) } } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
                 { provide: ActivatedRoute, useValue: route },
@@ -55,6 +57,7 @@ describe('QuizExercise Management Buttons Component', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: FeatureToggleService, useClass: MockFeatureToggleService },
                 provideHttpClient(),
+                provideHttpClientTesting(),
             ],
         })
             .overrideTemplate(QuizExerciseManageButtonsComponent, '')
@@ -72,18 +75,16 @@ describe('QuizExercise Management Buttons Component', () => {
     });
 
     it('should reset quiz', () => {
-        vi.spyOn(exerciseService, 'reset').mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: undefined,
-                }),
-            ),
-        );
+        const success = vi.spyOn(TestBed.inject(AlertService), 'success');
         fixture.componentRef.setInput('quizExercise', quizExercise);
         comp.ngOnInit();
         comp.resetQuizExercise();
-        expect(exerciseService.reset).toHaveBeenCalledWith(456);
-        expect(exerciseService.reset).toHaveBeenCalledOnce();
+
+        const request = TestBed.inject(HttpTestingController).expectOne({ method: 'DELETE', url: '/api/exercise/exercises/456/reset' });
+        expect(request.request.params.keys()).toEqual([]);
+        expect(request.request.body).toBeNull();
+        request.flush(null);
+        expect(success).toHaveBeenCalledExactlyOnceWith('artemisApp.quizExercise.resetSuccessful', { title: 'Quiz Exercise' });
     });
 
     it('should delete quiz', () => {
@@ -178,14 +179,14 @@ describe('QuizExercise Management Buttons Component', () => {
 
     it('should handle reset quiz exercise error', () => {
         const errorResponse = new HttpErrorResponse({ error: 'Error', status: 500, statusText: 'Server Error' });
-        vi.spyOn(exerciseService, 'reset').mockReturnValue(throwError(() => errorResponse));
+        const reset = vi.spyOn(TestBed.inject(ExerciseApi), 'reset').mockReturnValue(throwError(() => errorResponse));
 
         fixture.componentRef.setInput('quizExercise', quizExercise);
         comp.ngOnInit();
 
         comp.resetQuizExercise();
 
-        expect(exerciseService.reset).toHaveBeenCalledWith(456);
+        expect(reset).toHaveBeenCalledWith(456);
     });
 
     it('should have icons defined', () => {
@@ -229,8 +230,8 @@ describe('QuizExercise Management Buttons Component - Exam Mode', () => {
         },
     } as any as ActivatedRoute;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: examRoute },
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
@@ -400,8 +401,8 @@ describe('QuizExercise Management Buttons Component - resuming a running deletio
         fixture.componentRef.setInput('detailPageSection', 'administration');
     };
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ courseId: course.id }) } } },
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
@@ -632,13 +633,15 @@ describe('QuizExercise Management Buttons Component evaluate button', () => {
         expect(fixture.nativeElement.querySelector('a[href$="/quiz-exercises/456/edit"]')).not.toBeNull();
     });
 
-    it.each([false, true])('names compact edit and reevaluation links when the quiz has ended: %s', (quizEnded) => {
+    it.each([false, true])('offers instructors one edit link to the right page when the quiz has ended: %s', (quizEnded) => {
         const quiz = Object.assign(new QuizExercise({ id: 123 }, undefined), { id: 456, isAtLeastEditor: true, isAtLeastInstructor: true, isEditable: true, quizEnded });
         fixture.componentRef.setInput('quizExercise', quiz);
         fixture.componentRef.setInput('isDetailPage', true);
         fixture.detectChanges();
-        const link = fixture.nativeElement.querySelector('[data-testid="exercise-editing-actions"] a') as HTMLAnchorElement;
-        expect(link.getAttribute('aria-label')).toBe(quizEnded ? 'entity.action.re-evaluate' : 'entity.action.edit');
+        const links = fixture.nativeElement.querySelectorAll('[data-testid="exercise-editing-actions"] a') as NodeListOf<HTMLAnchorElement>;
+        expect(links).toHaveLength(1);
+        expect(links[0].getAttribute('aria-label')).toBe('entity.action.edit');
+        expect(links[0].getAttribute('href')).toMatch(quizEnded ? /\/quiz-exercises\/456\/re-evaluate$/ : /\/quiz-exercises\/456\/edit$/);
     });
 
     it('names the compact evaluation button independently of its visible label', () => {

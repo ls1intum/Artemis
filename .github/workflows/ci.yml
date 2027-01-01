@@ -70,6 +70,7 @@ jobs:
       has_skills: ${{ steps.decide.outputs.has_skills }}
       has_exercise_images: ${{ steps.decide.outputs.has_exercise_images }}
       has_helm: ${{ steps.decide.outputs.has_helm }}
+      has_buildagent_go: ${{ steps.decide.outputs.has_buildagent_go }}
       sonar_relevant: ${{ steps.decide.outputs.sonar_relevant }}
       codeql_relevant: ${{ steps.decide.outputs.codeql_relevant }}
       run_server_tests: ${{ steps.decide.outputs.run_server_tests }}
@@ -122,6 +123,7 @@ jobs:
             sonar:
               - '{src/main/java,src/main/resources,src/core,src/buildagent,src/aiworker,src/worker,src/main/webapp}/**'
               - '!src/main/resources/templates/**'
+              - '!src/buildagent/go/**'
               - '!**/*.spec.ts'
             codeql:
               - '!**/*.md'
@@ -142,6 +144,7 @@ jobs:
               - '!LICENSE'
               - '!documentation/**'
               - '!src/main/webapp/**'
+              - '!src/buildagent/go/**'
               - '!src/test/javascript/**'
               - '!src/test/vitest/**'
               - '!src/test/playwright/**'
@@ -167,6 +170,7 @@ jobs:
               - '!**/*.md'
               - '!LICENSE'
               - '!documentation/**'
+              - '!src/buildagent/go/**'
               - '!src/test/java/**'
               - '!src/test/resources/**'
               - '!src/test/javascript/**'
@@ -220,6 +224,7 @@ jobs:
               - 'supporting_scripts/analyze_java_files.py'
               - 'supporting_scripts/find_slow_queries.py'
             has_sandbox_tests:
+              - '.github/scripts/verify-suites-ran.mjs'
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-test.yml'
               - 'build.gradle'
@@ -249,6 +254,7 @@ jobs:
             has_liquibase:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-liquibase.yml'
+              - '.github/workflows/ci-repository-checks.yml'
               - 'src/main/resources/config/liquibase/**'
               - 'src/main/java/de/tum/cit/aet/artemis/core/config/migration/DatabaseMigration.java'
               - 'supporting_scripts/liquibase/**'
@@ -289,12 +295,15 @@ jobs:
               - 'supporting_scripts/liquibase/test_exam_user_unique_migration.py'
               - 'src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml'
               - 'src/main/resources/config/liquibase/changelog/20261220200932_changelog.xml'
+            migration_participation_attempt:
+              - 'supporting_scripts/liquibase/test_participation_attempt_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261224165325_changelog.xml'
             migration_quiz_open_submission_unique:
               - 'supporting_scripts/liquibase/quiz-open-submission-unique-migration.test.mjs'
               - 'src/main/resources/config/liquibase/changelog/20261207123719_changelog.xml'
             has_skills:
               - '.github/workflows/ci.yml'
-              - '.github/workflows/ci-skills.yml'
+              - '.github/workflows/ci-repository-checks.yml'
               - 'skills/**'
               - 'supporting_scripts/check_skill_references.py'
               - 'AGENTS.md'
@@ -302,7 +311,7 @@ jobs:
               - '.claude-plugin/**'
             has_exercise_images:
               - '.github/workflows/ci.yml'
-              - '.github/workflows/ci-exercise-images.yml'
+              - '.github/workflows/ci-repository-checks.yml'
               - 'src/main/resources/config/application.yml'
               - 'src/main/resources/templates/java/**'
               - 'src/main/resources/templates/kotlin/**'
@@ -336,6 +345,20 @@ jobs:
               - '.github/workflows/ci-helm.yml'
               - 'deployment/helm/**'
               - 'supporting_scripts/check_helm_chart.sh'
+            # The Go build agent reads and writes the serialized records of the Java agent, and its tests compare both
+            # agents. So the records, their enums, the codec with its libraries and the report parsers belong to it.
+            has_buildagent_go:
+              - '.github/workflows/ci.yml'
+              - 'build.gradle'
+              - 'gradle.properties'
+              - 'gradle/**'
+              - 'src/buildagent/**'
+              - 'src/main/java/de/tum/cit/aet/artemis/buildagent/**'
+              - 'src/main/java/de/tum/cit/aet/artemis/aiworker/api/**'
+              - 'src/main/java/de/tum/cit/aet/artemis/core/service/distributed/**'
+              - 'src/main/java/de/tum/cit/aet/artemis/localci/service/scaparser/**'
+              - 'src/main/java/de/tum/cit/aet/artemis/{assessment,exercise,programming}/{domain,dto}/**'
+              - 'src/test/resources/test-data/{static-code-analysis,test-results}/**'
             has_docs:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-docs.yml'
@@ -350,7 +373,7 @@ jobs:
               - 'supporting_scripts/generate_architecture_diagrams.py'
             has_i18n:
               - '.github/workflows/ci.yml'
-              - '.github/workflows/ci-translation.yml'
+              - '.github/workflows/ci-repository-checks.yml'
               - 'supporting_scripts/ci/translation-file-checker/**'
               - 'src/main/webapp/i18n/**'
             has_gradle:
@@ -405,7 +428,7 @@ jobs:
               - '.github/codeql/**'
             has_version:
               - '.github/workflows/ci.yml'
-              - '.github/workflows/ci-version-consistency.yml'
+              - '.github/workflows/ci-repository-checks.yml'
               - 'build.gradle'
               - 'config/openapi/openapi.yaml'
               - 'README.md'
@@ -433,6 +456,7 @@ jobs:
           F_SKILLS: ${{ steps.area.outputs.has_skills }}
           F_EXERCISE_IMAGES: ${{ steps.area.outputs.has_exercise_images }}
           F_HELM: ${{ steps.area.outputs.has_helm }}
+          F_BUILDAGENT_GO: ${{ steps.area.outputs.has_buildagent_go }}
           F_SONAR: ${{ steps.relevant.outputs.sonar }}
           F_SONAR_CONFIG: ${{ steps.area.outputs.has_sonar_config }}
           F_CODEQL: ${{ steps.relevant.outputs.codeql }}
@@ -455,7 +479,7 @@ jobs:
             echo "liquibase_areas=$MATCHED_AREAS" >> "$GITHUB_OUTPUT"
           fi
           if [ "$FORCE" = "true" ]; then
-            for k in build_relevant has_java has_sandbox_tests has_docs has_i18n has_gradle has_workflows has_version has_beans has_skills has_exercise_images has_helm codeql_relevant sonar_relevant run_server_tests run_client_tests server_test_inputs run_e2e build_pr_image; do
+            for k in build_relevant has_java has_sandbox_tests has_docs has_i18n has_gradle has_workflows has_version has_beans has_skills has_exercise_images has_helm has_buildagent_go codeql_relevant sonar_relevant run_server_tests run_client_tests server_test_inputs run_e2e build_pr_image; do
               echo "$k=true" >> "$GITHUB_OUTPUT"
             done
           else
@@ -472,6 +496,7 @@ jobs:
               echo "has_skills=${F_SKILLS:-false}"
               echo "has_exercise_images=${F_EXERCISE_IMAGES:-false}"
               echo "has_helm=${F_HELM:-false}"
+              echo "has_buildagent_go=${F_BUILDAGENT_GO:-false}"
               if [ "${F_CODEQL:-false}" = "true" ] || [ "${F_CODEQL_CONFIG:-false}" = "true" ]; then
                 echo "codeql_relevant=true"
               else
@@ -557,10 +582,6 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-      # Ceiling for chunk-eager-quality: `pull-requests: write` to post/update its PR comment,
-      # `actions: read` to resolve and download develop's report artifact from another run.
-      pull-requests: write
-      actions: read
     with:
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
       # The PR image only feeds E2E and test-server deploys; a pull request that only changes tests needs neither.
@@ -573,7 +594,52 @@ jobs:
       # tag case is covered by the `release` event rather than a `push: refs/tags/*` arm.
       is_release_build: ${{ github.event_name == 'release' || (github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) }}
       release_tag: ${{ github.event.release.tag_name || '' }}
-      pr_number: ${{ github.event.pull_request.number || 0 }}
+      # The same conditions as the `e2e` job below, for pull requests.
+      select_e2e_tests: >-
+        ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        needs.detect-changes.outputs.tests_deferred != 'true' &&
+        needs.detect-changes.outputs.run_e2e != 'false' }}
+      base_branch: ${{ github.event.pull_request.base.ref || '' }}
+
+  # Reuse the packaged Java role without making the application images or E2E wait for the Go tests.
+  buildagent-go:
+    name: Go build agent compatibility
+    needs: [detect-changes, build]
+    if: needs.detect-changes.outputs.has_buildagent_go == 'true' && needs.detect-changes.outputs.tests_deferred != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Artemis-role-wars
+          path: build/role-wars
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: src/buildagent/go/go.mod
+          cache-dependency-path: src/buildagent/go/go.sum
+      - name: Check the Go agent against the packaged Java agent
+        working-directory: src/buildagent/go
+        run: |
+          unzip -q "$GITHUB_WORKSPACE/build/role-wars/Artemis-buildagent.war" 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$RUNNER_TEMP/agent"
+          export ARTEMIS_TEST_CLASSPATH="$RUNNER_TEMP/agent/WEB-INF/classes:$RUNNER_TEMP/agent/WEB-INF/lib/*"
+          unformatted=$(gofmt -l .)
+          if [[ -n "$unformatted" ]]; then
+            printf 'Run gofmt on these files\n%s\n' "$unformatted"
+            exit 1
+          fi
+          go vet -tags=integration ./...
+          go test -count=1 -race -tags=integration ./...
 
   test:
     name: Test
@@ -710,7 +776,13 @@ jobs:
     permissions:
       contents: read
       checks: write  # server-style's architecture-test reporter posts a check-run
+      # Ceiling for chunk-eager-quality: `pull-requests: write` to post/update its PR comment,
+      # `actions: read` to resolve and download develop's report artifact from another run.
+      pull-requests: write
+      actions: read
     with:
+      is_pr: ${{ github.event_name == 'pull_request' }}
+      pr_number: ${{ github.event.pull_request.number || 0 }}
       check_test_types: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
       base_branch: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
@@ -930,52 +1002,11 @@ jobs:
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
-  translation:
-    name: Check Translation Keys
-    needs: detect-changes
-    if: needs.detect-changes.outputs.has_i18n == 'true'
-    uses: ./.github/workflows/ci-translation.yml
-    permissions:
-      contents: read
-
-  version-consistency:
-    name: Version Consistency
-    needs: detect-changes
-    if: needs.detect-changes.outputs.has_version == 'true'
-    uses: ./.github/workflows/ci-version-consistency.yml
-    permissions:
-      contents: read
-    with:
-      commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
-
   bean-instantiations:
     name: Bean Instantiations
     needs: detect-changes
     if: needs.detect-changes.outputs.has_beans == 'true'
     uses: ./.github/workflows/ci-bean-instantiations.yml
-    permissions:
-      contents: read
-    with:
-      commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
-
-  # Not folded into `quality`: that job is gated on `build_relevant`, which is false when every
-  # changed file is markdown. A PR editing only skills/ would then skip the check that guards it.
-  skills:
-    name: Agent Skills
-    needs: detect-changes
-    if: needs.detect-changes.outputs.has_skills == 'true'
-    uses: ./.github/workflows/ci-skills.yml
-    permissions:
-      contents: read
-    with:
-      commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
-
-  # Not folded into `quality` or `test`: both are gated on `build_relevant`, and a template change touches neither the server nor the client.
-  exercise-images:
-    name: Exercise Images
-    needs: detect-changes
-    if: needs.detect-changes.outputs.has_exercise_images == 'true'
-    uses: ./.github/workflows/ci-exercise-images.yml
     permissions:
       contents: read
     with:
@@ -992,22 +1023,15 @@ jobs:
     with:
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
 
-  # Prose changes need terminology checks regardless of which area changed.
-  terminology:
+  # Checks that read the sources without building anything, a few seconds each, on one runner and one checkout.
+  # Not folded into `quality`, which is gated on `build_relevant`: a pull request that changes only Markdown, or only
+  # deletes the last caller of a class, needs them as well. The documentation, terminology and dead code checks always
+  # run, because a change in any area of the repository can break them.
+  repository-checks:
+    name: Repository Checks
+    needs: detect-changes
     if: github.event.action != 'edited' || github.event.changes.base != null
-    name: Terminology
-    uses: ./.github/workflows/ci-terminology.yml
-    permissions:
-      contents: read
-    with:
-      commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
-
-  # The documentation describes code, so a change to the code can make a page wrong without touching it.
-  # These checks are cheap and read the whole tree, so they run for every change, like the terminology check.
-  docs-checks:
-    if: github.event.action != 'edited' || github.event.changes.base != null
-    name: Documentation Checks
-    uses: ./.github/workflows/ci-docs-checks.yml
+    uses: ./.github/workflows/ci-repository-checks.yml
     permissions:
       contents: read
       pull-requests: read
@@ -1015,16 +1039,11 @@ jobs:
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
       pull_request_number: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
       base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
-
-  # Deleting the last caller can orphan code in any area of the repository.
-  dead-code:
-    if: github.event.action != 'edited' || github.event.changes.base != null
-    name: Dead Code
-    uses: ./.github/workflows/ci-dead-code.yml
-    permissions:
-      contents: read
-    with:
-      commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      check_translations: ${{ needs.detect-changes.outputs.has_i18n == 'true' }}
+      check_versions: ${{ needs.detect-changes.outputs.has_version == 'true' }}
+      check_skills: ${{ needs.detect-changes.outputs.has_skills == 'true' }}
+      check_exercise_images: ${{ needs.detect-changes.outputs.has_exercise_images == 'true' }}
+      check_changelog_layout: ${{ needs.detect-changes.outputs.has_liquibase == 'true' }}
 
   # Check baseline consistency and misplaced migrations. Two jobs start a container and replay every
   # changelog, so it runs only when something it reads changed (`has_liquibase` in `detect-changes`).
@@ -1072,7 +1091,9 @@ jobs:
       run_full_suite: ${{ github.event_name != 'pull_request' }}
       branch_name: ${{ github.event.pull_request.head.ref || github.ref_name }}
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
-      base_branch: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+      run_all_tests: ${{ needs.build.outputs.run_all_e2e_tests }}
+      relevant_tests: ${{ needs.build.outputs.relevant_e2e_tests }}
+      remaining_tests: ${{ needs.build.outputs.remaining_e2e_tests }}
       is_pr: ${{ github.event_name == 'pull_request' }}
       pr_number: ${{ github.event.pull_request.number || 0 }}
     secrets:
@@ -1185,20 +1206,15 @@ jobs:
       - test
       - quality
       - gradle-wrapper
-      - translation
       - docs
       - workflows
-      - version-consistency
       - bean-instantiations
-      - skills
-      - exercise-images
       - helm
-      - terminology
-      - docs-checks
-      - dead-code
+      - repository-checks
       - liquibase
       - e2e
       - sonar
+      - buildagent-go
     runs-on: ubuntu-latest
     permissions: {}  # reads only the `needs` context; no checkout, no token scope
     timeout-minutes: 5
@@ -1271,18 +1287,13 @@ jobs:
       - gradle-wrapper
       - workflows
       - docs
-      - translation
-      - version-consistency
       - bean-instantiations
-      - skills
-      - exercise-images
       - helm
-      - terminology
-      - docs-checks
-      - dead-code
+      - repository-checks
       - liquibase
       - e2e
       - sonar
+      - buildagent-go
       - codeql
       - coverage-report
       - security

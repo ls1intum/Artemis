@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
@@ -57,13 +58,13 @@ public class StudentGitTokenService {
      *
      * @param user            the user which is owner of the token
      * @param participationId the participation's id which the token belongs to
-     * @return the student git token
+     * @return the secret of the student git token
      */
-    public StudentGitToken findByUserAndParticipationIdOrElseThrow(User user, long participationId) {
+    public String findTokenByUserAndParticipationIdOrElseThrow(User user, long participationId) {
         var participation = programmingExerciseStudentParticipationRepository.findByIdElseThrow(participationId);
         loadTeamStudentsForTeamExercise(participation);
         if (participation.isOwnedBy(user)) {
-            return studentGitTokenRepository.findByUserIdAndParticipationIdOrElseThrow(user.getId(), participationId);
+            return studentGitTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), participationId).orElseThrow(() -> new EntityNotFoundException("StudentGitToken"));
         }
         else {
             throw new AccessForbiddenException("Participation not owned by user");

@@ -16,12 +16,8 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
@@ -45,7 +41,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
  */
 @Entity
 @Table(name = "course")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 @AggregateRoot("The main aggregate root.")
 public class Course extends DomainObject {
 
@@ -86,13 +81,11 @@ public class Course extends DomainObject {
     private boolean testCourse = false;
 
     // The recurring course this course is an instance of. Plain keys, not associations, like CourseRequest#createdCourseId:
-    // the course is the aggregate root and is serialized widely, so the links are read through CourseLinkService.
-    @JsonIgnore
+    // the links are read through CourseLinkService.
     @Column(name = "series_id", updatable = false)
     private Long seriesId;
 
     // Set only on test courses: the course the test course exists for.
-    @JsonIgnore
     @Column(name = "main_course_id", updatable = false)
     private Long mainCourseId;
 
@@ -104,21 +97,13 @@ public class Course extends DomainObject {
     @Column(name = "default_programming_language")
     private ProgrammingLanguage defaultProgrammingLanguage;
 
-    @Column(name = "online_course")
-    private Boolean onlineCourse = false;
+    @Column(name = "online_course", nullable = false)
+    private boolean onlineCourse = false;
 
     // The online course configuration, the tutorial groups configuration, the course configuration and the Athena
     // configuration are not associations of the course: each one holds the key to its course. Read them through
     // OnlineCourseConfigurationRepository, TutorialGroupsConfigurationRepository, CourseConfigurationRepository and
     // CourseAthenaConfigRepository where they are needed.
-
-    // Not mapped: nothing ever fills this slot by itself, so reading a course never reads the configuration. Note that
-    // getCourseConfiguration() returns null until a flow attaches it, so every flow that needs it must read it
-    // deliberately. The ones that do: the instructor course-settings read path (CourseOverviewResource.getCourse), the
-    // course update path (which attaches it via CourseConfigurationRepository.findByCourseId so applyTo updates it in
-    // place) and the data-retention cleanup (CourseConfigurationRepository.attachTo).
-    @Transient
-    private CourseConfiguration courseConfiguration;
 
     @Enumerated(EnumType.ORDINAL)
     @Column(name = "info_sharing_config", nullable = false)
@@ -152,8 +137,8 @@ public class Course extends DomainObject {
     @Column(name = "course_icon")
     private String courseIcon;
 
-    @Column(name = "registration_enabled") // TODO: rename column in database
-    private Boolean enrollmentEnabled;
+    @Column(name = "registration_enabled", nullable = false) // TODO: rename column in database
+    private boolean enrollmentEnabled = false;
 
     @Column(name = "registration_confirmation_message") // TODO: rename column in database
     private String enrollmentConfirmationMessage;
@@ -177,36 +162,23 @@ public class Course extends DomainObject {
     private Integer accuracyOfScores = 1; // default value
 
     /**
-     * Not mapped: nothing ever fills this slot by itself, so reading a course never reads its Athena configuration.
-     * Attach it with {@code CourseAthenaConfigRepository.attachTo} where a flow needs it; an empty slot reads as
-     * switched off.
-     */
-    @JsonIgnore
-    @Transient
-    private CourseAthenaConfig athenaConfig;
-
-    /**
      * Note: Currently just used in the scope of the tutorial groups feature
      */
     @Column(name = "time_zone")
     private String timeZone;
 
     @OneToMany(mappedBy = "course", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("course")
     private Set<Exercise> exercises = new HashSet<>();
 
     // The group holds the key, so it can never exist without a course. Empty groups are still fine: a group is created
     // in exercise management before any exercise is added to it.
     @OneToMany(mappedBy = "course", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "course", allowSetters = true)
     private Set<ExerciseVariantGroup> exerciseVariantGroups = new HashSet<>();
 
     @OneToMany(mappedBy = "course", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "course", allowSetters = true)
     private Set<Lecture> lectures = new HashSet<>();
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("course")
     @OrderBy("title")
     private Set<Competency> competencies = new HashSet<>();
 
@@ -214,100 +186,26 @@ public class Course extends DomainObject {
     private boolean learningPathsEnabled = false;
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("course")
     private Set<LearningPath> learningPaths = new HashSet<>();
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties(value = "course", allowSetters = true)
     @OrderBy("title")
     private Set<TutorialGroup> tutorialGroups = new HashSet<>();
 
     @OneToMany(mappedBy = "course", fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("course")
     private Set<Exam> exams = new HashSet<>();
 
     @ManyToMany
     @JoinTable(name = "course_organization", joinColumns = { @JoinColumn(name = "course_id", referencedColumnName = "id") }, inverseJoinColumns = {
             @JoinColumn(name = "organization_id", referencedColumnName = "id") })
-    @JsonIgnoreProperties("course")
     private Set<Organization> organizations = new HashSet<>();
 
     @OneToMany(mappedBy = "course", fetch = FetchType.LAZY)
-    @JsonIgnore
     private Set<UserCourseRole> courseRoles = new HashSet<>();
 
     @OneToMany(mappedBy = "course", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("course")
     @OrderBy("title")
     private Set<Prerequisite> prerequisites = new HashSet<>();
-
-    // NOTE: Helpers variable names must be different from Getter name, so that Jackson ignores the @Transient annotation, but Hibernate still respects it
-    @Transient
-    private Long numberOfInstructorsTransient;
-
-    @Transient
-    private Long numberOfEditorsTransient;
-
-    @Transient
-    private Long numberOfTeachingAssistantsTransient;
-
-    @Transient
-    private Long numberOfStudentsTransient;
-
-    @Transient
-    private Long numberOfTutorialGroupsTransient;
-
-    @Transient
-    private Long numberOfCompetenciesTransient;
-
-    @Transient
-    private Long numberOfPrerequisitesTransient;
-
-    @Transient
-    private Long numberOfAcceptedFaqsTransient;
-
-    @Transient
-    private boolean trainingEnabledTransient;
-
-    public boolean isTrainingEnabled() {
-        return trainingEnabledTransient;
-    }
-
-    public void setTrainingEnabled(boolean trainingEnabled) {
-        this.trainingEnabledTransient = trainingEnabled;
-    }
-
-    public Long getNumberOfTutorialGroups() {
-        return numberOfTutorialGroupsTransient;
-    }
-
-    public Long getNumberOfCompetencies() {
-        return numberOfCompetenciesTransient;
-    }
-
-    public Long getNumberOfPrerequisites() {
-        return numberOfPrerequisitesTransient;
-    }
-
-    public void setNumberOfTutorialGroups(Long numberOfTutorialGroups) {
-        this.numberOfTutorialGroupsTransient = numberOfTutorialGroups;
-    }
-
-    public Long getNumberOfAcceptedFaqs() {
-        return numberOfAcceptedFaqsTransient;
-    }
-
-    public void setNumberOfAcceptedFaqs(Long numberOfAcceptedFaqs) {
-        this.numberOfAcceptedFaqsTransient = numberOfAcceptedFaqs;
-    }
-
-    public void setNumberOfCompetencies(Long numberOfCompetencies) {
-        this.numberOfCompetenciesTransient = numberOfCompetencies;
-    }
-
-    public void setNumberOfPrerequisites(Long numberOfPrerequisites) {
-        this.numberOfPrerequisitesTransient = numberOfPrerequisites;
-    }
 
     public String getTitle() {
         return title;
@@ -370,10 +268,20 @@ public class Course extends DomainObject {
      *
      * @return true if the current date is within the enrollment period, false otherwise
      */
-    @JsonIgnore
     public boolean enrollmentIsActive() {
+        return isEnrollmentActive(getEnrollmentStartDate(), getEnrollmentEndDate());
+    }
+
+    /**
+     * Determine whether the current date is within an enrollment period.
+     *
+     * @param enrollmentStartDate the start of the period, or null if it has no start
+     * @param enrollmentEndDate   the end of the period, or null if it has no end
+     * @return true if the enrollment is active, false otherwise
+     */
+    public static boolean isEnrollmentActive(@Nullable ZonedDateTime enrollmentStartDate, @Nullable ZonedDateTime enrollmentEndDate) {
         ZonedDateTime now = ZonedDateTime.now();
-        return (getEnrollmentStartDate() == null || getEnrollmentStartDate().isBefore(now)) && (getEnrollmentEndDate() == null || getEnrollmentEndDate().isAfter(now));
+        return (enrollmentStartDate == null || enrollmentStartDate.isBefore(now)) && (enrollmentEndDate == null || enrollmentEndDate.isAfter(now));
     }
 
     public ZonedDateTime getUnenrollmentEndDate() {
@@ -392,7 +300,6 @@ public class Course extends DomainObject {
      *
      * @return true if the current date is within the unenrollment period, false otherwise
      */
-    @JsonIgnore
     public boolean unenrollmentIsActive() {
         ZonedDateTime now = ZonedDateTime.now();
         final boolean startCondition = getEnrollmentStartDate() == null || getEnrollmentStartDate().isBefore(now);
@@ -449,46 +356,11 @@ public class Course extends DomainObject {
     }
 
     public boolean isOnlineCourse() {
-        return Boolean.TRUE.equals(onlineCourse);
+        return onlineCourse;
     }
 
     public void setOnlineCourse(boolean onlineCourse) {
         this.onlineCourse = onlineCourse;
-    }
-
-    public CourseConfiguration getCourseConfiguration() {
-        return courseConfiguration;
-    }
-
-    public void setCourseConfiguration(CourseConfiguration courseConfiguration) {
-        this.courseConfiguration = courseConfiguration;
-    }
-
-    /**
-     * Whether the course is grade-relevant, driving how long its student data is retained before the GDPR cleanup resets
-     * it. A course without an explicit {@link CourseConfiguration} (i.e. one that was never edited) is treated as
-     * grade-relevant, matching the safe default. The course carries no mapped association to its configuration, so it only
-     * reflects the flag when a flow attached the configuration.
-     *
-     * @return {@code true} if the course is grade-relevant or its configuration was not loaded, {@code false} if an
-     *         instructor opted out
-     */
-    public boolean isGradeRelevant() {
-        CourseConfiguration configuration = getCourseConfiguration();
-        return configuration == null || configuration.isGradeRelevant();
-    }
-
-    /**
-     * Whether the course is under a data-retention hold, which suspends the GDPR cleanup of its student data for as long
-     * as it lasts (e.g. a pending objection or legal proceeding). A course without an explicit
-     * {@link CourseConfiguration} is not held. The course carries no mapped association to its configuration, so it only
-     * reflects the flag when a flow attached the configuration.
-     *
-     * @return {@code true} if an administrator or instructor placed the course under a retention hold
-     */
-    public boolean isDataRetentionHold() {
-        CourseConfiguration configuration = getCourseConfiguration();
-        return configuration != null && configuration.isDataRetentionHold();
     }
 
     public Integer getMaxComplaints() {
@@ -523,7 +395,6 @@ public class Course extends DomainObject {
         this.maxComplaintTextLimit = maxComplaintTextLimit;
     }
 
-    @JsonIgnore
     public int getMaxComplaintTextLimitForExercise(Exercise exercise) {
         if (exercise.isExamExercise()) {
             return Math.max(DEFAULT_COMPLAINT_TEXT_LIMIT, getMaxComplaintTextLimit());
@@ -539,7 +410,6 @@ public class Course extends DomainObject {
         this.maxComplaintResponseTextLimit = maxComplaintResponseTextLimit;
     }
 
-    @JsonIgnore
     public int getMaxComplaintResponseTextLimitForExercise(Exercise exercise) {
         if (exercise.isExamExercise()) {
             return Math.max(DEFAULT_COMPLAINT_TEXT_LIMIT, getMaxComplaintResponseTextLimit());
@@ -592,11 +462,11 @@ public class Course extends DomainObject {
         this.courseIcon = FileSystemLocation.storedFilename(courseIcon);
     }
 
-    public Boolean isEnrollmentEnabled() {
+    public boolean isEnrollmentEnabled() {
         return enrollmentEnabled;
     }
 
-    public void setEnrollmentEnabled(Boolean enrollmentEnabled) {
+    public void setEnrollmentEnabled(boolean enrollmentEnabled) {
         this.enrollmentEnabled = enrollmentEnabled;
     }
 
@@ -715,38 +585,6 @@ public class Course extends DomainObject {
                 + ", unenrollmentEnabled='" + isUnenrollmentEnabled() + "'" + ", presentationScore='" + getPresentationScore() + "'" + "}";
     }
 
-    public void setNumberOfInstructors(Long numberOfInstructors) {
-        this.numberOfInstructorsTransient = numberOfInstructors;
-    }
-
-    public void setNumberOfEditors(Long numberOfEditors) {
-        this.numberOfEditorsTransient = numberOfEditors;
-    }
-
-    public void setNumberOfTeachingAssistants(Long numberOfTeachingAssistants) {
-        this.numberOfTeachingAssistantsTransient = numberOfTeachingAssistants;
-    }
-
-    public void setNumberOfStudents(Long numberOfStudents) {
-        this.numberOfStudentsTransient = numberOfStudents;
-    }
-
-    public Long getNumberOfInstructors() {
-        return this.numberOfInstructorsTransient;
-    }
-
-    public Long getNumberOfEditors() {
-        return this.numberOfEditorsTransient;
-    }
-
-    public Long getNumberOfTeachingAssistants() {
-        return this.numberOfTeachingAssistantsTransient;
-    }
-
-    public Long getNumberOfStudents() {
-        return this.numberOfStudentsTransient;
-    }
-
     public Set<Competency> getCompetencies() {
         return competencies;
     }
@@ -761,43 +599,6 @@ public class Course extends DomainObject {
 
     public void setLearningPathsEnabled(boolean learningPathsEnabled) {
         this.learningPathsEnabled = learningPathsEnabled;
-    }
-
-    public boolean getPresentationAssessmentsEnabled() {
-        CourseConfiguration configuration = getCourseConfiguration();
-        return configuration != null && configuration.isPresentationAssessmentsEnabled();
-    }
-
-    /**
-     * Flat accessor for the auto-orchestration kill switch stored on the {@link CourseConfiguration}, mirroring
-     * {@link #isGradeRelevant()}. Used by the course update flow to detect admin-only changes. It only reflects the flag
-     * when a flow attached the configuration.
-     *
-     * @return whether auto-orchestration is enabled for this course, {@code false} when the configuration is absent or not loaded
-     */
-    public boolean getAutoOrchestratorEnabled() {
-        CourseConfiguration configuration = getCourseConfiguration();
-        return configuration != null && configuration.isAutoOrchestratorEnabled();
-    }
-
-    /**
-     * Flat accessor for the per-course debounce-window override stored on the {@link CourseConfiguration}.
-     *
-     * @return the override in seconds, or {@code null} when unset / not loaded (global default applies)
-     */
-    public Integer getDebounceWindowSecondsOverride() {
-        CourseConfiguration configuration = getCourseConfiguration();
-        return configuration == null ? null : configuration.getDebounceWindowSecondsOverride();
-    }
-
-    /**
-     * Flat accessor for the per-course daily-cap override stored on the {@link CourseConfiguration}.
-     *
-     * @return the override, or {@code null} when unset / not loaded (global default applies)
-     */
-    public Integer getMaxDailyOrchestrationOverride() {
-        CourseConfiguration configuration = getCourseConfiguration();
-        return configuration == null ? null : configuration.getMaxDailyOrchestrationOverride();
     }
 
     public Set<LearningPath> getLearningPaths() {
@@ -834,24 +635,6 @@ public class Course extends DomainObject {
 
     public void setAccuracyOfScores(Integer accuracyOfScores) {
         this.accuracyOfScores = accuracyOfScores;
-    }
-
-    public CourseAthenaConfig getAthenaConfig() {
-        return athenaConfig;
-    }
-
-    public void setAthenaConfig(CourseAthenaConfig athenaConfig) {
-        this.athenaConfig = athenaConfig;
-    }
-
-    @JsonProperty("athenaGradingFeedbackEnabled")
-    public boolean isAthenaGradingFeedbackEnabled() {
-        return athenaConfig != null && athenaConfig.isGradingFeedbackEnabled();
-    }
-
-    @JsonProperty("athenaFormativeFeedbackEnabled")
-    public boolean isAthenaFormativeFeedbackEnabled() {
-        return athenaConfig != null && athenaConfig.isFormativeFeedbackEnabled();
     }
 
     public Set<TutorialGroup> getTutorialGroups() {

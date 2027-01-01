@@ -35,7 +35,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
  * <p>
  * It embeds the scalar exam core {@link ExamDTO} with {@link JsonUnwrapped}, so the exam fields stay flat on the wire (the client
  * reads {@code exam.title} etc. unchanged) and exist once in the schema. Beyond the core it adds the two things those two screens
- * read: {@code numberOfExamUsers} (a transient set by {@code ExamService.setExamProperties}) and the exercise groups with their
+ * read: {@code numberOfExamUsers} (counted by {@code ExamService.countUsersAndParticipations}) and the exercise groups with their
  * exercises. {@code channelName}, an {@link ExamDTO} field, stays absent: neither the detailed get nor reset populates it, and
  * the transient is only set on the plain path.
  * <p>
@@ -43,7 +43,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
  * and programming build-plan ids attached by {@code populate*}); {@link #ofReset(Exam)} maps the lighter reset graph
  * ({@code withDetails=false}), which hydrates neither quiz questions nor programming participations, so those are left
  * out — reset renders the exam-detail screen, which reads only {@code exercise.type} and
- * {@code exercise.numberOfParticipations}, both present via {@code setExamProperties}. The optional group and question accessors return {@code null} for unloaded
+ * {@code exercise.numberOfParticipations}, which {@code countUsersAndParticipations} supplies. The optional group and question accessors return {@code null} for unloaded
  * collections. The factories check initialization of exercises and programming participations before accessing them.
  * <p>
  * TODO (accepted follow-up, tracked separately): the detailed fetch still over-fetches the full quiz-question and
@@ -59,7 +59,7 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
  *
  * @param exam              the scalar exam core, written inline into the JSON of this record (the channel name is not set on these paths and stays absent)
  * @param started           whether the exam has started (computed server-side; {@code false} when no start date is set; the test-run screen reads it)
- * @param numberOfExamUsers the number of registered exam users (transient; set by setExamProperties)
+ * @param numberOfExamUsers the number of registered exam users (absent for the import)
  * @param exerciseGroups    the exercise groups with their exercises
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -70,23 +70,25 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * Builds the response for the detailed {@code GET} ({@code withExerciseGroups=true}): the exercise-group management
      * screen shape, with quiz-question counts and programming build-plan ids populated per exercise.
      *
-     * @param exam the fully hydrated exam
+     * @param exam   the fully hydrated exam
+     * @param counts the number of students and participations
      * @return the detailed DTO
      */
-    public static ExamWithExerciseGroupsDTO ofDetailed(Exam exam) {
-        return of(exam, true);
+    public static ExamWithExerciseGroupsDTO ofDetailed(Exam exam, ExamCountsDTO counts) {
+        return of(exam, true, counts.examUsers(), counts);
     }
 
     /**
      * Builds the response for {@code reset}: the exam-detail screen shape. The reset fetch does not hydrate quiz
-     * questions or programming participations, so those are omitted; {@code numberOfParticipations} (set by
-     * {@code setExamProperties}) is still carried for the deletion summary.
+     * questions or programming participations, so those are omitted; {@code numberOfParticipations} is still
+     * carried for the deletion summary.
      *
-     * @param exam the reset exam (groups + exercises + transients, no exercise details)
+     * @param exam   the reset exam (groups + exercises, no exercise details)
+     * @param counts the number of students and participations
      * @return the reset DTO
      */
-    public static ExamWithExerciseGroupsDTO ofReset(Exam exam) {
-        return of(exam, false);
+    public static ExamWithExerciseGroupsDTO ofReset(Exam exam, ExamCountsDTO counts) {
+        return of(exam, false, counts.examUsers(), counts);
     }
 
     /**
@@ -94,16 +96,17 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getExamsForCourse}). That screen renders each exam's status
      * via the {@code exam-status} component + {@code ExamChecklistService}, which read the scalar core plus, off the
      * exercise groups, only {@code exerciseGroup.isMandatory} and {@code exerciseGroup.exercises[*].maxPoints}, together
-     * with {@code numberOfExamUsers} (set by {@code setNumberOfExamUsersForExams}) and {@code numberOfExercisesInExam}.
+     * with {@code numberOfExamUsers} and {@code numberOfExercisesInExam}.
      * The fetch behind this endpoint hydrates neither quiz questions nor programming participations, so — exactly like
-     * {@link #ofReset(Exam)} — the {@code withDetails=false} shape applies (those per-exercise projections stay null and
+     * {@link #ofReset} — the {@code withDetails=false} shape applies (those per-exercise projections stay null and
      * no lazy load is forced). All the fields those readers touch are a subset of what this shape already carries.
      *
-     * @param exam an exam of the course (groups + exercises + {@code numberOfExamUsers}, no exercise details)
+     * @param exam              an exam of the course (groups + exercises, no exercise details)
+     * @param numberOfExamUsers the number of registered students
      * @return the exam-management list row
      */
-    public static ExamWithExerciseGroupsDTO ofExamManagementList(Exam exam) {
-        return of(exam, false);
+    public static ExamWithExerciseGroupsDTO ofExamManagementList(Exam exam, long numberOfExamUsers) {
+        return of(exam, false, numberOfExamUsers, null);
     }
 
     /**
@@ -119,8 +122,8 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * re-posts the selected groups to {@code import-exercise-group} — where the exercises deserialize back into the polymorphic
      * {@code Exercise} hierarchy (and their quiz-question / programming-participation stubs), so the {@code type} discriminators
      * this shape carries are load-bearing for that echo. For quiz exercises the posted skeleton is also the source
-     * {@code QuizExerciseImportService#copyQuizExerciseBasis} reads {@code randomizeQuestionOrder}, {@code allowedNumberOfAttempts},
-     * {@code quizMode} and {@code duration} from, so {@link ExamExerciseDTO} carries those four scalars purely for this echo — no
+     * {@code QuizExerciseImportService#copyQuizExerciseBasis} reads {@code randomizeQuestionOrder}, {@code quizMode} and
+     * {@code duration} from, so {@link ExamExerciseDTO} carries those three scalars purely for this echo — no
      * screen renders them, but their absence would silently reset a customized quiz's configuration on import;</li>
      * <li>the create-exam-from-import editor resolves this response ({@code ExamResolve} with {@code forImport}) into
      * {@code exam-update.component} — the same component and therefore the same field set as the normal edit route, which already
@@ -133,15 +136,16 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * @return the exam-import DTO
      */
     public static ExamWithExerciseGroupsDTO ofImport(Exam exam) {
-        return of(exam, true);
+        return of(exam, true, null, null);
     }
 
-    private static ExamWithExerciseGroupsDTO of(Exam exam, boolean withDetails) {
+    private static ExamWithExerciseGroupsDTO of(Exam exam, boolean withDetails, @Nullable Long numberOfExamUsers, @Nullable ExamCountsDTO counts) {
         ExamDTO core = ExamDTO.of(exam);
         var exerciseGroups = exam.exerciseGroupsIfLoaded();
-        List<ExerciseGroupWithExercisesDTO> groups = exerciseGroups != null ? exerciseGroups.stream().map(group -> ExerciseGroupWithExercisesDTO.of(group, withDetails)).toList()
+        List<ExerciseGroupWithExercisesDTO> groups = exerciseGroups != null
+                ? exerciseGroups.stream().map(group -> ExerciseGroupWithExercisesDTO.of(group, withDetails, counts)).toList()
                 : null;
-        return new ExamWithExerciseGroupsDTO(core, exam.isStarted(), exam.getNumberOfExamUsers(), groups);
+        return new ExamWithExerciseGroupsDTO(core, exam.isStarted(), numberOfExamUsers, groups);
     }
 
     /**
@@ -155,11 +159,11 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExerciseGroupWithExercisesDTO(long id, @Nullable String title, @Nullable Boolean isMandatory, @Nullable List<ExamExerciseDTO> exercises) {
 
-        static ExerciseGroupWithExercisesDTO of(ExerciseGroup group, boolean withDetails) {
+        static ExerciseGroupWithExercisesDTO of(ExerciseGroup group, boolean withDetails, @Nullable ExamCountsDTO counts) {
             List<ExamExerciseDTO> exercises = null;
             var groupExercises = group.getExercises();
             if (Hibernate.isInitialized(groupExercises) && groupExercises != null) {
-                exercises = groupExercises.stream().map(exercise -> ExamExerciseDTO.of(exercise, withDetails)).toList();
+                exercises = groupExercises.stream().map(exercise -> ExamExerciseDTO.of(exercise, withDetails, counts)).toList();
             }
             return new ExerciseGroupWithExercisesDTO(group.getId(), group.getTitle(), group.getIsMandatory(), exercises);
         }
@@ -168,10 +172,10 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
     /**
      * Flat per-exercise summary embedded in an exercise group, carrying the fields the exam management table and its
      * per-type cells / row-buttons read. The base scalars mirror the #13097 {@code ExerciseForExerciseGroupDTO}; the
-     * exam-detail additions are {@code numberOfParticipations} (transient, deletion summary), the programming
+     * exam-detail additions are {@code numberOfParticipations} (deletion summary), the programming
      * {@code template}/{@code solutionParticipation} build-plan ids (programming cell), and {@code quizQuestions} (a
-     * count-only projection — see below). {@code testRunParticipationsExist} and {@code numberOfParticipations} are
-     * transients set by {@code setExamProperties} and are present on both the detailed and reset shapes.
+     * count-only projection — see below). {@code testRunParticipationsExist} and {@code numberOfParticipations} come
+     * from the counts and are present on both the detailed and reset shapes.
      *
      * <h4>Why quizQuestions is a count-only projection</h4>
      * The only reader of {@code quizQuestions} on this payload is the quiz cell, which renders
@@ -189,8 +193,8 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * @param includedInOverallScore     whether the exercise counts towards the overall score
      * @param assessmentType             the assessment mode
      * @param teamMode                   whether the exercise is a team exercise (always individual for exam exercises)
-     * @param testRunParticipationsExist whether test-run participations exist (transient; quiz exercises only)
-     * @param numberOfParticipations     the number of student participations (transient; deletion summary)
+     * @param testRunParticipationsExist whether test-run participations exist (quiz exercises only)
+     * @param numberOfParticipations     the number of student participations (deletion summary)
      * @param shortName                  the exercise short name (programming exercises)
      * @param projectKey                 the VCS/CI project key (programming exercises)
      * @param allowOfflineIde            whether the offline IDE is allowed (programming exercises)
@@ -203,7 +207,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * @param quizQuestions              the id+type quiz-question stubs (quiz exercises, detailed only; length is read, type kept so client echoes round-trip)
      * @param randomizeQuestionOrder     whether the question order is randomized (quiz exercises, detailed only); present purely so the
      *                                       group-import echo carries it — see "Why the quiz-config scalars are present" below
-     * @param allowedNumberOfAttempts    the number of allowed attempts (quiz exercises, detailed only); import-echo only, see below
      * @param quizMode                   the quiz participation mode (quiz exercises, detailed only); import-echo only, see below
      * @param duration                   the quiz duration in seconds (quiz exercises, detailed only); import-echo only, see below
      */
@@ -213,19 +216,19 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             @Nullable Boolean testRunParticipationsExist, @Nullable Long numberOfParticipations, @Nullable String shortName, @Nullable String projectKey,
             @Nullable Boolean allowOfflineIde, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOnlineIde,
             @Nullable ExamProgrammingParticipationDTO templateParticipation, @Nullable ExamProgrammingParticipationDTO solutionParticipation, @Nullable DiagramType diagramType,
-            @Nullable String filePattern, @Nullable List<ExamQuizQuestionDTO> quizQuestions, @Nullable Boolean randomizeQuestionOrder, @Nullable Integer allowedNumberOfAttempts,
-            @Nullable QuizMode quizMode, @Nullable Integer duration) {
+            @Nullable String filePattern, @Nullable List<ExamQuizQuestionDTO> quizQuestions, @Nullable Boolean randomizeQuestionOrder, @Nullable QuizMode quizMode,
+            @Nullable Integer duration) {
 
         /*
          * Why the quiz-config scalars are present: the exercise-group import modal re-posts this exact exercise object to
          * import-exercise-group, where it deserializes back into a QuizExercise skeleton and is passed as the
          * `importedExercise` argument of QuizExerciseImportService#importQuizExercise. copyQuizExerciseBasis reads
-         * randomizeQuestionOrder, allowedNumberOfAttempts, quizMode and duration off exactly that skeleton to build the
-         * persisted copy. Without them here, a customized (e.g. batched, multi-attempt) quiz would silently import with
-         * default/null configuration. These four fields are therefore load-bearing for the import echo even though no
+         * randomizeQuestionOrder, quizMode and duration off exactly that skeleton to build the
+         * persisted copy. Without them here, a customized (e.g. batched) quiz would silently import with
+         * default/null configuration. These three fields are therefore load-bearing for the import echo even though no
          * screen renders them directly; do not remove them without checking copyQuizExerciseBasis still doesn't need them.
          */
-        static ExamExerciseDTO of(Exercise exercise, boolean withDetails) {
+        static ExamExerciseDTO of(Exercise exercise, boolean withDetails, @Nullable ExamCountsDTO counts) {
             String projectKey = null;
             Boolean allowOfflineIde = null;
             Boolean allowOnlineEditor = null;
@@ -236,7 +239,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             ExamProgrammingParticipationDTO solutionParticipation = null;
             List<ExamQuizQuestionDTO> quizQuestions = null;
             Boolean randomizeQuestionOrder = null;
-            Integer allowedNumberOfAttempts = null;
             QuizMode quizMode = null;
             Integer duration = null;
 
@@ -247,8 +249,8 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
                     allowOnlineEditor = programmingExercise.isAllowOnlineEditor();
                     allowOnlineIde = programmingExercise.isAllowOnlineIde();
                     if (withDetails) {
-                        templateParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getTemplateParticipation());
-                        solutionParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getSolutionParticipation());
+                        templateParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getLoadedTemplateParticipation());
+                        solutionParticipation = ExamProgrammingParticipationDTO.of(programmingExercise.getLoadedSolutionParticipation());
                     }
                 }
                 case ModelingExercise modelingExercise -> diagramType = modelingExercise.getDiagramType();
@@ -261,7 +263,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
                         }
                         // Scalars the group-import echo needs (see class-level comment above); every quiz column, no entity graph.
                         randomizeQuestionOrder = quizExercise.isRandomizeQuestionOrder();
-                        allowedNumberOfAttempts = quizExercise.getAllowedNumberOfAttempts();
                         quizMode = quizExercise.getQuizMode();
                         duration = quizExercise.getDuration();
                     }
@@ -271,10 +272,13 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
                 }
             }
 
+            Long numberOfParticipations = counts == null ? null : counts.participations().get(exercise.getId());
+            Boolean testRunParticipationsExist = counts != null && counts.quizExercisesWithTestRun().contains(exercise.getId()) ? true : null;
+
             return new ExamExerciseDTO(exercise.getId(), exercise.getExerciseType(), exercise.getTitle(), exercise.getMaxPoints(), exercise.getBonusPoints(),
-                    exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getAssessmentType(), exercise.isTeamMode(), exercise.getTestRunParticipationsExist(),
-                    exercise.getNumberOfParticipations(), exercise.getShortName(), projectKey, allowOfflineIde, allowOnlineEditor, allowOnlineIde, templateParticipation,
-                    solutionParticipation, diagramType, filePattern, quizQuestions, randomizeQuestionOrder, allowedNumberOfAttempts, quizMode, duration);
+                    exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getAssessmentType(), exercise.isTeamMode(), testRunParticipationsExist,
+                    numberOfParticipations, exercise.getShortName(), projectKey, allowOfflineIde, allowOnlineEditor, allowOnlineIde, templateParticipation, solutionParticipation,
+                    diagramType, filePattern, quizQuestions, randomizeQuestionOrder, quizMode, duration);
         }
     }
 
@@ -285,15 +289,9 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
      * fed the {@code numberOfResultsOf{Template,Solution}Participation} signals, which are computed but never rendered on
      * this screen, so dropping it changes nothing observable.
      * <p>
-     * Like {@link ExamQuizQuestionDTO}, the stub deliberately carries the {@code type} discriminator because the client
-     * echoes this graph back on the write paths (create-test-run POST and exercise-groups-order PUT). On the wire
-     * {@link de.tum.cit.aet.artemis.exercise.domain.participation.Participation} is
-     * {@code @JsonTypeInfo(use = NAME, property = "type")}; the {@code templateParticipation} / {@code solutionParticipation}
-     * fields deserialize into the concrete {@code Template}/{@code Solution} participation types, so a stub without
-     * {@code type} fails polymorphic deserialization with a 400. {@code type} emits exactly the entity's
-     * {@code @JsonSubTypes} names ({@code "template"} / {@code "solution"}) so those echoes round-trip.
+     * The names of the types are the ones of all other responses with participations.
      *
-     * @param type        the polymorphic discriminator matching {@code Participation}'s {@code @JsonSubTypes} name
+     * @param type        the type of the participation: {@code "template"} or {@code "solution"}
      * @param buildPlanId the CI build-plan id of the participation
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -307,10 +305,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return null;
         }
 
-        /**
-         * Maps a concrete programming participation to the wire name declared in {@code Participation}'s
-         * {@code @JsonSubTypes}, so an echoed stub deserializes back into the same subtype.
-         */
         private static String typeOf(ProgrammingExerciseParticipation participation) {
             return switch (participation) {
                 case TemplateProgrammingExerciseParticipation ignored -> "template";
@@ -322,17 +316,10 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
 
     /**
      * Slim quiz-question stub carrying id + polymorphic type discriminator. The exercise-group quiz cell reads only
-     * {@code quizQuestions.length}, so no further question fields are serialized. The stub deliberately carries the
-     * {@code type} discriminator (not just the id) because the client echoes this graph back on write paths — the
-     * create-test-run POST ({@link de.tum.cit.aet.artemis.exam.web.StudentExamResource#createTestRun} takes a
-     * {@code StudentExam} whose exercises are these DTO objects) and the exercise-groups-order PUT
-     * ({@link de.tum.cit.aet.artemis.exam.web.ExamResource#updateOrderOfExerciseGroups} takes the echoed
-     * {@code ExerciseGroup}s). On the wire {@link QuizQuestion} is {@code @JsonTypeInfo(use = NAME, property = "type")};
-     * an id-only stub without {@code type} fails polymorphic deserialization with a 400. {@code type} therefore emits
-     * exactly the entity's {@code @JsonSubTypes} names so those echoes round-trip.
+     * {@code quizQuestions.length}, so no further question fields are serialized.
      *
      * @param id   the id of the quiz question
-     * @param type the polymorphic discriminator matching {@link QuizQuestion}'s {@code @JsonSubTypes} name
+     * @param type the type of the quiz question, as in all other responses with quiz questions
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ExamQuizQuestionDTO(long id, String type) {
@@ -341,10 +328,6 @@ public record ExamWithExerciseGroupsDTO(@JsonUnwrapped ExamDTO exam, boolean sta
             return new ExamQuizQuestionDTO(question.getId(), typeOf(question));
         }
 
-        /**
-         * Maps a concrete quiz question to the wire name declared in {@link QuizQuestion}'s {@code @JsonSubTypes}, so an
-         * echoed stub deserializes back into the same subtype.
-         */
         private static String typeOf(QuizQuestion question) {
             return switch (question) {
                 case MultipleChoiceQuestion ignored -> "multiple-choice";

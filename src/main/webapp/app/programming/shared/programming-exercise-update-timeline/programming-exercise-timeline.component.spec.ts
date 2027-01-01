@@ -34,9 +34,9 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
     const exampleSolutionPublicationDate = dayjs().add(9, 'days');
     let exercise: ProgrammingExercise;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         activatedRouteUrlSubject = new BehaviorSubject<UrlSegment[]>([{ path: 'programming-exercises' }] as UrlSegment[]);
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             imports: [ProgrammingExerciseTimelineComponent],
             providers: [
                 {
@@ -398,7 +398,7 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         createTestComponent();
 
         const req = httpTestingController.expectOne('api/localci/programming-exercises/timeline/automatic-after-due-date-preview');
-        expect(req.request.method).toBe('POST');
+        expect(req.request.method).toBe('QUERY');
         expect(req.request.body.programmingExerciseId).toBe(42);
         expect(req.request.body.dueDate).toBeTruthy();
 

@@ -10,14 +10,15 @@ import {
 } from 'app/communication/course-conversations-components/dialogs/conversation-detail-dialog/conversation-detail-dialog.component';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { of } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
 import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
-import { ChannelDTO, ChannelSubType } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelSubType } from 'app/openapi/model/channel-sub-type';
 import { CourseLectureDetailsComponent } from 'app/lecture/overview/course-lectures/details/course-lecture-details.component';
 import { CourseExerciseDetailsComponent } from 'app/course/overview/exercise-details/course-exercise-details.component';
 import { ExamDetailComponent } from 'app/exam/manage/exams/detail/exam-detail.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { MockCommunicationService } from '../../../../../../test/javascript/spec/helpers/mocks/service/mock-communication.service';
@@ -32,9 +33,9 @@ const examples: (() => ConversationDTO)[] = [
     () => generateOneToOneChatDTO({}),
     () => generateExampleGroupChatDTO({}),
     () => generateExampleChannelDTO({} as ChannelDTO),
-    () => generateExampleChannelDTO({ subType: ChannelSubType.EXERCISE, subTypeReferenceId: 1 } as ChannelDTO),
-    () => generateExampleChannelDTO({ subType: ChannelSubType.LECTURE, subTypeReferenceId: 1 } as ChannelDTO),
-    () => generateExampleChannelDTO({ subType: ChannelSubType.EXAM, subTypeReferenceId: 1 } as ChannelDTO),
+    () => generateExampleChannelDTO({ subType: ChannelSubType.Exercise, subTypeReferenceId: 1 } as ChannelDTO),
+    () => generateExampleChannelDTO({ subType: ChannelSubType.Lecture, subTypeReferenceId: 1 } as ChannelDTO),
+    () => generateExampleChannelDTO({ subType: ChannelSubType.Exam, subTypeReferenceId: 1 } as ChannelDTO),
 ];
 
 examples.forEach((conversation) => {
@@ -43,14 +44,14 @@ examples.forEach((conversation) => {
     describe('ConversationOptionsComponent with ' + (testDescription instanceof ChannelDTO ? testDescription.subType + ' ' : '') + testDescription.type, () => {
         let component: ConversationOptionsComponent;
         let fixture: ComponentFixture<ConversationOptionsComponent>;
-        let conversationService: ConversationService;
+        let conversationApi: ConversationApi;
         let updateIsFavoriteSpy: ReturnType<typeof vi.spyOn>;
         let updateIsHiddenSpy: ReturnType<typeof vi.spyOn>;
         let updateIsMutedSpy: ReturnType<typeof vi.spyOn>;
         const course = { id: 1 } as any;
 
-        beforeEach(() => {
-            TestBed.configureTestingModule({
+        beforeEach(async () => {
+            await TestBed.configureTestingModule({
                 imports: [MockComponent(FaIconComponent), MockPipe(ArtemisTranslatePipe), MockDirective(TranslateDirective)],
                 providers: [
                     provideRouter([
@@ -59,6 +60,7 @@ examples.forEach((conversation) => {
                         { path: 'courses/:courseId/exams/:examId', component: ExamDetailComponent },
                     ]),
                     MockProvider(ConversationService),
+                    MockProvider(ConversationApi),
                     MockProvider(CourseConversationsService),
                     MockProvider(AlertService),
                     MockProvider(TumAetUiDialogService),
@@ -68,10 +70,10 @@ examples.forEach((conversation) => {
             }).compileComponents();
 
             fixture = TestBed.createComponent(ConversationOptionsComponent);
-            conversationService = TestBed.inject(ConversationService);
-            updateIsFavoriteSpy = vi.spyOn(conversationService, 'updateIsFavorite').mockReturnValue(of(new HttpResponse<void>()));
-            updateIsHiddenSpy = vi.spyOn(conversationService, 'updateIsHidden').mockReturnValue(of(new HttpResponse<void>()));
-            updateIsMutedSpy = vi.spyOn(conversationService, 'updateIsMuted').mockReturnValue(of(new HttpResponse<void>()));
+            conversationApi = TestBed.inject(ConversationApi);
+            updateIsFavoriteSpy = vi.spyOn(conversationApi, 'updateIsFavorite').mockReturnValue(of(undefined));
+            updateIsHiddenSpy = vi.spyOn(conversationApi, 'updateIsHidden').mockReturnValue(of(undefined));
+            updateIsMutedSpy = vi.spyOn(conversationApi, 'updateIsMuted').mockReturnValue(of(undefined));
 
             component = fixture.componentInstance;
             fixture.componentRef.setInput('conversation', conversation());

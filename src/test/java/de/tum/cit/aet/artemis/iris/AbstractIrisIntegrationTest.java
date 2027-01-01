@@ -107,10 +107,6 @@ public abstract class AbstractIrisIntegrationTest extends AbstractSpringIntegrat
         // Global toggles have been removed; keeping this hook for backwards-compatible test setups.
     }
 
-    protected void disableIrisGlobally() {
-        // Global toggles have been removed; keeping this hook for backwards-compatible test setups.
-    }
-
     /**
      * Enables Iris for the provided course using the new course-level settings payload.
      *

@@ -11,6 +11,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.lang.ArchRule;
 
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 
 class FeedbackArchitectureTest extends AbstractArchitectureTest {
@@ -27,9 +28,9 @@ class FeedbackArchitectureTest extends AbstractArchitectureTest {
         final ArchRule getLongFeedbackTextUsage = noClasses().should().callMethod(Feedback.class, "getLongFeedbackText")
                 .because("this method should only be used by JPA. Use getLongFeedback instead.");
 
-        // internal usage for the Feedback and its tests okay, the service needs it for Hibernate lazy initialisation checks
-        final JavaClasses classesToCheck = allClasses
-                .that(are(not(assignableFrom(Feedback.class).or(assignableFrom("de.tum.cit.aet.artemis.assessment.FeedbackTest")).or(assignableFrom(FeedbackService.class)))));
+        // internal usage for the Feedback and its tests okay, the service and the DTO need it for Hibernate lazy initialisation checks
+        final JavaClasses classesToCheck = allClasses.that(are(not(assignableFrom(Feedback.class).or(assignableFrom("de.tum.cit.aet.artemis.assessment.FeedbackTest"))
+                .or(assignableFrom(FeedbackService.class)).or(assignableFrom(FeedbackItemDTO.class)))));
 
         getLongFeedbackTextUsage.check(classesToCheck);
     }

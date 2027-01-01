@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
@@ -63,9 +64,13 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseWithTeamExercisesDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionOverviewDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -75,6 +80,10 @@ import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.exercise.service.team.TeamService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Teams.
@@ -154,6 +163,11 @@ public class TeamResource {
      * @return the ResponseEntity with status 201 (Created) and with body the new team, or with status 400 (Bad Request) if the team already has an ID
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
+    @Operation(summary = "Create a team", description = "Adds the team to a team exercise. A tutor always becomes the owner of the new team. Only an instructor can name another owner.")
+    @ApiResponse(responseCode = "201", description = "The created team")
+    @ApiResponse(responseCode = "400", description = "The request contains a team ID, the exercise is not a team exercise, the short name is invalid or already used in the course, a user is not in the course with the expected role, or a student already has a team in the exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @PostMapping("exercises/{exerciseId}/teams")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<TeamResponseDTO> createTeam(@RequestBody TeamInputDTO dto, @PathVariable long exerciseId) throws URISyntaxException {
@@ -196,10 +210,10 @@ public class TeamResource {
 
         Team savedTeam = teamRepository.save(exercise, team);
         savedTeam.filterSensitiveInformation();
-        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, null, savedTeam);
         return ResponseEntity.created(new URI("/api/teams/" + savedTeam.getId()))
-                .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, savedTeam.getId().toString())).body(TeamResponseDTO.of(savedTeam));
+                .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, savedTeam.getId().toString()))
+                .body(TeamResponseDTO.ofWithRegistrationNumbers(savedTeam));
     }
 
     /**
@@ -238,6 +252,11 @@ public class TeamResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated team, or with status 400 (Bad Request) if the team is not valid, or with status 500 (Internal
      *         Server Error) if the team couldn't be updated
      */
+    @Operation(summary = "Update a team", description = "Replaces the name, the image, the students and the owner. The short name cannot change. A new owner also becomes the owner of the teams with the same short name in the course.")
+    @ApiResponse(responseCode = "200", description = "The updated team")
+    @ApiResponse(responseCode = "400", description = "The team ID in the request is missing or differs from the path, the team belongs to another exercise, the short name differs, a new user is not in the course with the expected role, or a student already has another team in the exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is neither an instructor of the course nor the tutor who owns the team, or a tutor tries to change the owner.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The team does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/teams/{teamId}")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<TeamResponseDTO> updateTeam(@RequestBody TeamInputDTO dto, @PathVariable long exerciseId, @PathVariable long teamId) {
@@ -320,7 +339,6 @@ public class TeamResource {
         }
 
         savedTeam.filterSensitiveInformation();
-        savedTeam.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber()));
         var participationsOfSavedTeam = studentParticipationRepository.findWithTeamStudentsAndSubmissionsAndResultsByExerciseIdAndTeamId(exercise.getId(), savedTeam.getId());
         // A membership change moves the existing team results without modifying their timestamps.
         if (!participationsOfSavedTeam.isEmpty() && (!addedStudentIds.isEmpty() || keptStudentIds.size() != existingTeamCopy.getStudents().size())) {
@@ -331,7 +349,8 @@ public class TeamResource {
         }
         participationsOfSavedTeam.forEach(exercise::filterResultsForStudents);
         teamWebsocketService.sendTeamAssignmentUpdate(exercise, existingTeamCopy, savedTeam, participationsOfSavedTeam);
-        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString())).body(TeamResponseDTO.of(savedTeam));
+        return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, dto.id().toString()))
+                .body(TeamResponseDTO.ofWithRegistrationNumbers(savedTeam));
     }
 
     /**
@@ -341,6 +360,11 @@ public class TeamResource {
      * @param teamId     the id of the team to retrieve
      * @return the ResponseEntity with status 200 (OK) and with body the team, or with status 404 (Not Found)
      */
+    @Operation(summary = "Get a team", description = "Returns the team without the registration numbers of its students.")
+    @ApiResponse(responseCode = "200", description = "The team")
+    @ApiResponse(responseCode = "400", description = "The team belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is neither at least a tutor in the course nor a student of the team.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The team does not exist.", content = @Content)
     @GetMapping("exercises/{exerciseId}/teams/{teamId}")
     @EnforceAtLeastStudent
     public ResponseEntity<TeamResponseDTO> getTeam(@PathVariable long exerciseId, @PathVariable long teamId) {
@@ -365,15 +389,19 @@ public class TeamResource {
      * @param teamOwnerId the user id of the team owner for which to filter the teams by (optional)
      * @return the ResponseEntity with status 200 (OK) and the list of teams in body
      */
+    @Operation(summary = "List the teams of an exercise")
+    @ApiResponse(responseCode = "200", description = "The teams of the exercise, or only those of the given owner")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @GetMapping("exercises/{exerciseId}/teams")
     @EnforceAtLeastTutorInExercise
-    public ResponseEntity<List<TeamResponseDTO>> getTeamsForExercise(@PathVariable long exerciseId, @RequestParam(value = "teamOwnerId", required = false) Long teamOwnerId) {
+    public ResponseEntity<List<TeamResponseDTO>> getTeamsForExercise(@PathVariable long exerciseId,
+            @Parameter(description = "Return only the teams that this user owns") @RequestParam(value = "teamOwnerId", required = false) Long teamOwnerId) {
         log.debug("REST request to get all Teams for the exercise with id : {}", exerciseId);
-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        List<Team> teams = teamRepository.findAllByExerciseIdWithEagerStudents(exercise, teamOwnerId);
-        teams.forEach(Team::filterSensitiveInformation);
-        teams.forEach(team -> team.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber())));
-        return ResponseEntity.ok().body(TeamResponseDTO.of(teams));
+        if (!exerciseRepository.existsById(exerciseId)) {
+            throw new EntityNotFoundException("Exercise", exerciseId);
+        }
+        return ResponseEntity.ok().body(teamRepository.findAllWithRegistrationNumbers(exerciseId, teamOwnerId));
     }
 
     /**
@@ -383,10 +411,15 @@ public class TeamResource {
      * @param correctionRound the requested assessment round
      * @return one queue entry per participating team
      */
+    @Operation(summary = "List the submissions of teams for the assessment dashboard", description = "Lists the teams with the submission to assess. Does not lock a submission.")
+    @ApiResponse(responseCode = "200", description = "The teams with their submissions")
+    @ApiResponse(responseCode = "400", description = "The exercise is not a team exercise of a course, or it does not have the correction round.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @GetMapping("exercises/{exerciseId}/assessment-queue-teams")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<AssessmentQueueTeamDTO>> getAssessmentQueueTeams(@PathVariable long exerciseId,
-            @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
+            @Parameter(description = "The first correction round is 0.") @RequestParam(value = "correction-round", defaultValue = "0") int correctionRound) {
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         if (!exercise.isTeamMode() || exercise.isExamExercise()) {
             throw new BadRequestAlertException("The exercise is not a course team exercise", "exercise", "notTeamExercise");
@@ -402,6 +435,11 @@ public class TeamResource {
      * @param teamId     the id of the team to delete
      * @return the ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Delete a team", description = "Also deletes the participations of the team.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The team belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The team does not exist.", content = @Content)
     @DeleteMapping("exercises/{exerciseId}/teams/{teamId}")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<Void> deleteTeam(@PathVariable long exerciseId, @PathVariable long teamId) {
@@ -433,6 +471,9 @@ public class TeamResource {
      * @param shortName the shortName of the team to check for existence
      * @return Response with status 200 (OK) and boolean flag in the body
      */
+    @Operation(summary = "Check whether a team short name is used in a course")
+    @ApiResponse(responseCode = "200", description = "True if a team in the course has the short name")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course.", content = @Content)
     @GetMapping("courses/{courseId}/teams/exists")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<Boolean> existsTeamByShortName(@PathVariable long courseId, @RequestParam("shortName") String shortName) {
@@ -448,10 +489,15 @@ public class TeamResource {
      * @param loginOrName the login or name by which to search users
      * @return the ResponseEntity with status 200 (OK) and with body all users
      */
+    @Operation(summary = "Search students for a team", description = "Searches the students of the course by login or name. A student who has a team in the exercise comes with the ID of that team.")
+    @ApiResponse(responseCode = "200", description = "The students found")
+    @ApiResponse(responseCode = "400", description = "The search text has fewer than three characters, or the exercise belongs to another course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course or the exercise does not exist.", content = @Content)
     @GetMapping("courses/{courseId}/exercises/{exerciseId}/team-search-users")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<TeamSearchUserDTO>> searchTeamInExercise(@PathVariable long courseId, @PathVariable long exerciseId,
-            @RequestParam("loginOrName") String loginOrName) {
+            @Parameter(description = "At least three characters") @RequestParam("loginOrName") String loginOrName) {
         log.debug("REST request to search Users for {} in course with id : {}", loginOrName, courseId);
         // restrict result size by only allowing reasonable searches
         if (loginOrName.length() < 3) {
@@ -474,6 +520,11 @@ public class TeamResource {
      * @param importStrategyType the import strategy to use when importing the teams
      * @return the ResponseEntity with status 200 (OK) and the list of created teams in body
      */
+    @Operation(summary = "Import teams from a list", description = "Finds each student by login or registration number.")
+    @ApiResponse(responseCode = "200", description = "All teams of the exercise after the import")
+    @ApiResponse(responseCode = "400", description = "The exercise is not a team exercise, a student has neither a login nor a registration number, a student is not found among the students of the course, or the same student is listed by login and by registration number.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/teams/import-from-list")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<List<TeamResponseDTO>> importTeamsFromList(@PathVariable long exerciseId, @RequestBody List<TeamImportDTO> teamDTOs,
@@ -487,10 +538,7 @@ public class TeamResource {
             throw new BadRequestAlertException("The exercise must be a team-based exercise.", ENTITY_NAME, "destinationExerciseNotTeamBased");
         }
 
-        // Convert DTOs to Team entities
-        List<Team> teams = teamDTOs.stream().map(TeamImportDTO::toTeam).toList();
-
-        List<Team> filledTeams = teamService.convertTeamsStudentsToUsersInDatabase(exercise.getCourseViaExerciseGroupOrCourseMember(), teams);
+        List<Team> filledTeams = teamService.convertToTeamsWithUsersInDatabase(exercise.getCourseViaExerciseGroupOrCourseMember(), teamDTOs);
 
         // Create audit event for team import action
         var logMessage = "Import teams from team list into exercise '" + exercise.getTitle() + "' (id: " + exercise.getId() + ") ";
@@ -500,12 +548,11 @@ public class TeamResource {
         // Import teams and return the teams that now belong to the destination exercise
         List<Team> destinationTeams = teamService.importTeamsFromTeamListIntoExerciseUsingStrategy(exercise, filledTeams, importStrategyType);
         destinationTeams.forEach(Team::filterSensitiveInformation);
-        destinationTeams.forEach(team -> team.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber())));
 
         // Send out team assignment update via websockets
         sendTeamAssignmentUpdates(exercise, destinationTeams);
 
-        return ResponseEntity.ok().body(TeamResponseDTO.of(destinationTeams));
+        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(destinationTeams));
     }
 
     /**
@@ -516,6 +563,11 @@ public class TeamResource {
      * @param importStrategyType    the import strategy to use when importing the teams
      * @return the ResponseEntity with status 200 (OK) and the list of created teams in body
      */
+    @Operation(summary = "Copy the teams of another exercise", description = "Both exercises must belong to the same course.")
+    @ApiResponse(responseCode = "200", description = "All teams of the destination exercise after the import")
+    @ApiResponse(responseCode = "400", description = "Both exercises are the same, one of them is not a team exercise, or they belong to different courses.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course of the destination exercise, or not at least a tutor in the course of the source exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "One of the exercises does not exist.", content = @Content)
     @PutMapping("exercises/{exerciseId}/teams/import-from-exercise")
     @EnforceAtLeastEditorInExercise(resourceIdFieldName = "destinationExerciseId")
     public ResponseEntity<List<TeamResponseDTO>> importTeamsFromSourceExercise(@PathVariable("exerciseId") long destinationExerciseId, @RequestParam long sourceExerciseId,
@@ -553,11 +605,10 @@ public class TeamResource {
         // Import teams and return the teams that now belong to the destination exercise
         List<Team> destinationTeams = teamService.importTeamsFromSourceExerciseIntoDestinationExerciseUsingStrategy(sourceExercise, destinationExercise, importStrategyType);
         destinationTeams.forEach(Team::filterSensitiveInformation);
-        destinationTeams.forEach(team -> team.getStudents().forEach(student -> student.setVisibleRegistrationNumber(student.getRegistrationNumber())));
         // Send out team assignment update via websockets
         sendTeamAssignmentUpdates(destinationExercise, destinationTeams);
 
-        return ResponseEntity.ok().body(TeamResponseDTO.of(destinationTeams));
+        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(destinationTeams));
     }
 
     /**
@@ -568,6 +619,10 @@ public class TeamResource {
      * @param teamShortName short name of the team (all teams with the short name in the course are seen as the same team)
      * @return Course with exercises and participations (and latest submissions) for the team
      */
+    @Operation(summary = "Get the exercises of a team for its students", description = "Returns the visible exercises of the course for which the team exists. Leaves out the submissions.")
+    @ApiResponse(responseCode = "200", description = "The course with the exercises and participations of the team")
+    @ApiResponse(responseCode = "403", description = "The caller is not a student of the team.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @GetMapping("courses/{courseId}/teams/{teamShortName}/with-exercises-and-participations")
     @EnforceAtLeastStudent
     public ResponseEntity<CourseWithTeamExercisesDTO> getCourseWithExercisesAndParticipationsForTeam(@PathVariable Long courseId, @PathVariable String teamShortName) {
@@ -581,6 +636,10 @@ public class TeamResource {
      * @param teamShortName the short name shared by the matching team instances
      * @return the course with matching team exercises and permitted participation details
      */
+    @Operation(summary = "Get the exercises of a team for course staff", description = "Returns all exercises of the course for which the team exists. Only instructors and the owner of the team get the latest submissions.")
+    @ApiResponse(responseCode = "200", description = "The course with the exercises and participations of the team")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     @GetMapping("courses/{courseId}/teams/{teamShortName}/with-exercises-and-participations/for-staff")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<CourseWithTeamExercisesDTO> getCourseWithExercisesAndParticipationsForTeamForStaff(@PathVariable Long courseId, @PathVariable String teamShortName) {
@@ -596,48 +655,29 @@ public class TeamResource {
         }
 
         // Get all team instances in course with the given team short name
-        Set<Exercise> exercises = exerciseRepository.findAllTeamExercisesByCourseId(course.getId());
         List<Team> teams = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), teamShortName);
         Map<Long, Team> exerciseTeamMap = teams.stream().collect(Collectors.toMap(team -> team.getExercise().getId(), team -> team));
 
-        // Filter course exercises by: team needs to exist for exercise
-        exercises = exercises.stream().filter(exercise -> exerciseTeamMap.containsKey(exercise.getId())).collect(Collectors.toSet());
-
-        // For students: Filter course exercises by their visibility to students
-        if (!staff) {
-            exercises = exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
-        }
-
-        // Set teams on exercises
-        exercises.forEach(exercise -> exercise.setTeams(Set.of(exerciseTeamMap.get(exercise.getId()))));
+        // Filter course exercises by: team needs to exist for exercise. For students, also filter them by their visibility to students
+        List<TeamExerciseRowDTO> exercises = exerciseRepository.findTeamExercisesByCourseId(course.getId()).stream()
+                .filter(exercise -> exerciseTeamMap.containsKey(exercise.id()) && (staff || exercise.isVisibleToStudents())).toList();
 
         // Fetch participations for team
-        List<StudentParticipation> participations;
-        if (staff && (authCheckService.isAtLeastInstructorInCourse(course, user) || teams.stream().map(Team::getOwner).allMatch(user::equals))) {
-            // fetch including submissions and results for team tutor and instructors
-            participations = studentParticipationRepository.findAllByCourseIdAndTeamShortNameWithEagerSubmissionsResult(course.getId(), teamShortName);
-            submissionService.reduceParticipationSubmissionsToLatest(participations, false);
-        }
-        else {
-            // for other tutors and for students: submissions not needed, hide results
-            participations = studentParticipationRepository.findAllByCourseIdAndTeamShortName(course.getId(), teamShortName);
-        }
+        List<ExerciseParticipationRowDTO> participations = studentParticipationRepository.findRowsByCourseIdAndTeamShortName(course.getId(), teamShortName);
+        // The team tutor and instructors also get the latest submissions with their results. Other tutors and students do not need the submissions.
+        boolean includeSubmissions = staff && (authCheckService.isAtLeastInstructorInCourse(course, user) || teams.stream().map(Team::getOwner).allMatch(user::equals));
+        Map<Long, SubmissionOverviewDTO> latestSubmissions = includeSubmissions
+                ? submissionService.findLatestSubmissions(participations.stream().map(row -> row.participation().id()).toList())
+                : Map.of();
+        Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
 
-        // Set the submission count for all participations
-        Map<Long, Integer> submissionCountMap = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
-        participations.forEach(participation -> participation.setSubmissionCount(submissionCountMap.get(participation.getId())));
+        Map<Long, TeamParticipationDTO> participationsByExercise = participations.stream().collect(Collectors.toMap(ExerciseParticipationRowDTO::exerciseId, row -> {
+            long participationId = row.participation().id();
+            SubmissionOverviewDTO latestSubmission = latestSubmissions.get(participationId);
+            return TeamParticipationDTO.of(row.participation(), submissionCounts.get(participationId), latestSubmission == null ? Set.of() : Set.of(latestSubmission));
+        }, (first, second) -> first));
 
-        // Set studentParticipations on all exercises
-        List<StudentParticipation> finalParticipations = participations;
-        exercises.forEach(exercise -> {
-            Optional<StudentParticipation> studentParticipation = finalParticipations.stream().filter(participation -> participation.getExercise().equals(exercise)).findAny();
-            studentParticipation.ifPresent(participation -> exercise.setStudentParticipations(Set.of(participation)));
-        });
-
-        // Filter sensitive information
-        exercises.forEach(Exercise::filterSensitiveInformation);
-
-        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises));
+        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(courseId, exercises, exerciseTeamMap, participationsByExercise));
     }
 
     /**

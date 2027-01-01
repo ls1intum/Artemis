@@ -47,9 +47,20 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if the build file cannot be read
      */
     public static Optional<String> aresVersion(Repository repository, RevTree tree) throws IOException {
-        String gradleBuild = readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null);
-        String mavenPom = readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null);
-        return TestRepositoryFiles.parseAresVersion(gradleBuild, mavenPom);
+        BuildFiles buildFiles = buildFiles(repository, tree);
+        return TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom());
+    }
+
+    /**
+     * Reads the build files at the root of a commit.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the build files of the commit
+     * @throws IOException if a build file cannot be read
+     */
+    public static BuildFiles buildFiles(Repository repository, RevTree tree) throws IOException {
+        return new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
     }
 
     /**
@@ -63,9 +74,8 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if a file of the commit cannot be read
      */
     public static SandboxState evaluate(Repository repository, RevTree tree) throws IOException {
-        BuildFiles buildFiles = new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
         JavaSources sources = readJavaSources(repository, tree);
-        return TestRepositoryFiles.evaluate(sources.read(), sources.oversized(), path -> readPolicyFile(repository, tree, path), buildFiles);
+        return TestRepositoryFiles.evaluate(sources.read(), sources.oversized(), path -> readPolicyFile(repository, tree, path), buildFiles(repository, tree));
     }
 
     /**
@@ -145,6 +155,45 @@ public final class TestRepositoryCommitFiles {
         catch (IOException _) {
             return PolicyFileContent.failed(PolicyFileProblem.UNPARSEABLE);
         }
+    }
+
+    /**
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of a commit
+     * @param path       a path relative to the root of the repository
+     * @return whether the commit has a file, a directory or a link at the path
+     * @throws IOException if the tree cannot be read
+     */
+    public static boolean exists(Repository repository, RevTree tree, String path) throws IOException {
+        try (TreeWalk entry = TreeWalk.forPath(repository, path, tree)) {
+            return entry != null;
+        }
+    }
+
+    /**
+     * Like {@link PolicyChangeRules#liesBelowAFile(java.nio.file.Path, String, Set)} for a checkout: whether a directory above the path is a file or a link
+     * of the commit, other than one of the given files, which the change deletes.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of a commit
+     * @param path       a path relative to the root of the repository
+     * @param deleted    the files the change deletes, which no longer block a path below them
+     * @return whether the path lies below a file of the commit
+     * @throws IOException if the tree cannot be read
+     */
+    public static boolean liesBelowAFile(Repository repository, RevTree tree, String path, Set<String> deleted) throws IOException {
+        for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+            String parentPath = path.substring(0, slash);
+            try (TreeWalk parent = TreeWalk.forPath(repository, parentPath, tree)) {
+                if (parent == null) {
+                    return false;
+                }
+                if ((parent.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_TREE && !deleted.contains(parentPath)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

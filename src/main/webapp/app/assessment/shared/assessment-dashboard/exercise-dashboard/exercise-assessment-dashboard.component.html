@@ -62,7 +62,7 @@
                     }
                 </tumaet-ui-panel>
 
-                <div class="min-w-0 overflow-x-auto rounded-md border border-border bg-surface-raised">
+                <div class="min-w-0 overflow-x-auto rounded-lg border border-border bg-surface-raised">
                     <table class="assessment-information-table w-full min-w-[30rem] table-fixed text-muted-color" tumAetUiTable data-testid="exercise-assessment-information">
                         <colgroup>
                             <col class="w-[60%]" />
@@ -154,6 +154,20 @@
             <jhi-collapsable-assessment-instructions data-testid="test-run-instructions" class="mb-6" [readOnly]="true" [exercise]="exercise()" [collapsed]="true" />
         }
 
+        @if (isAssessmentTrainingMissing()) {
+            <tumaet-ui-message class="mb-4" severity="info" data-testid="assessment-training-missing">
+                @if (exercise().isAtLeastEditor) {
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span jhiTranslate="artemisApp.exerciseAssessmentDashboard.trainingMissing.editor"></span>
+                        <a tumAetUiButton size="small" severity="secondary" variant="outlined" [routerLink]="exampleSubmissionsRoute()" data-testid="set-up-assessment-training">
+                            <span jhiTranslate="artemisApp.exerciseAssessmentDashboard.trainingMissing.setUp"></span>
+                        </a>
+                    </div>
+                } @else {
+                    <span jhiTranslate="artemisApp.exerciseAssessmentDashboard.trainingMissing.tutor"></span>
+                }
+            </tumaet-ui-message>
+        }
         @if (tutorParticipationStatus() === NOT_PARTICIPATED && !isTestRun()) {
             <div class="markdown-preview">
                 @if (exercise().problemStatement && exercise().problemStatement!.length > 0) {
@@ -338,7 +352,10 @@
                                                         severity="primary"
                                                         variant="text"
                                                     >
-                                                        {{ 'artemisApp.exerciseAssessmentDashboard.readExampleSubmission' | artemisTranslate }} {{ i + 1 }}
+                                                        {{
+                                                            exampleSubmission.title ||
+                                                                ('artemisApp.exerciseAssessmentDashboard.readExampleSubmission' | artemisTranslate) + ' ' + (i + 1)
+                                                        }}
                                                     </button>
                                                     @if (hasBeenCompletedByTutor(exampleSubmission.id!)) {
                                                         <fa-icon class="text-state-success" [icon]="faCheckCircle" />
@@ -386,7 +403,10 @@
                                                         severity="primary"
                                                         variant="text"
                                                     >
-                                                        {{ 'artemisApp.exerciseAssessmentDashboard.assessExampleSubmission' | artemisTranslate }} {{ i + 1 }}
+                                                        {{
+                                                            exampleSubmission.title ||
+                                                                ('artemisApp.exerciseAssessmentDashboard.assessExampleSubmission' | artemisTranslate) + ' ' + (i + 1)
+                                                        }}
                                                     </button>
                                                     @if (hasBeenCompletedByTutor(exampleSubmission.id!)) {
                                                         <fa-icon class="text-state-success" [icon]="faCheckCircle" />

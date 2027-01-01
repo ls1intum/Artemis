@@ -34,10 +34,10 @@ async function selectDateInPicker(page: Page, pickerId: string, monthsAhead: num
 }
 
 async function setMarkdownDescription(page: Page, text: string) {
-    await setMonacoEditorContent(page, 'jhi-markdown-editor-monaco#description', text);
+    await setMonacoEditorContent(page.locator('jhi-markdown-editor-monaco#description'), text);
 }
 
-const course = { id: SEED_COURSES.atlas1.id } as any;
+const course = SEED_COURSES.atlas1;
 
 test.describe('Competency Management', { tag: '@fast' }, () => {
     test('Creates a competency', async ({ login, page, competencyManagement }) => {

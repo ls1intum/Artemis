@@ -264,8 +264,8 @@ describe('ExamScoresComponent', () => {
     global.URL.createObjectURL = vi.fn(() => 'http://some.test.com');
     global.URL.revokeObjectURL = vi.fn(() => '');
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 MockProvider(GradingScaleApi, { getGradingScaleForExam: () => of(toGradingScaleResponse(new GradingScale())) }),
                 MockProvider(GradingService, {
@@ -344,10 +344,10 @@ describe('ExamScoresComponent', () => {
         expect(comp.studentResults()).toEqual([studentResult2]);
     });
 
-    it('posts the search and submission status in the request body without exposing the search in the URL', () => {
+    it('sends the search and submission status in the request body without exposing the search in the URL', () => {
         const http = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
-        const endpoint = { method: 'POST', url: '/api/exam/courses/123/exams/1/scores/page' };
+        const endpoint = { method: 'QUERY', url: '/api/exam/courses/123/exams/1/scores/page' };
         const first = http.expectOne(endpoint);
         first.flush({ rows: [studentResult1], total: 3, page: 0, snapshot: 'first', summary: examSummary(examScoreDTO) });
 
@@ -1184,7 +1184,10 @@ describe('ExamScoresComponent', () => {
             quoteStrings: true,
             decimalSeparator: CsvDecimalSeparator.PERIOD,
         };
+        const exportAsCsvSpy = vi.spyOn(comp, 'exportAsCsv');
         comp.exportExamResults(testOptions);
+
+        expect(exportAsCsvSpy).toHaveBeenCalledExactlyOnceWith(expect.any(Array), expect.any(Array), testOptions);
     });
 
     it('should set grading scale properties', () => {

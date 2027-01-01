@@ -9,7 +9,6 @@ import de.tum.cit.aet.artemis.account.util.UserUtilService;
 import de.tum.cit.aet.artemis.atlas.profile.util.LearnerProfileUtilService;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
-import de.tum.cit.aet.artemis.core.util.CourseTestService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
@@ -18,7 +17,7 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilServi
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.service.ConsistencyCheckTestService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseValidationService;
@@ -65,7 +64,7 @@ public abstract class AbstractProgrammingIntegrationJenkinsLocalVCBatchTest exte
     protected ExamTestRepository examRepository;
 
     @Autowired
-    protected PlagiarismCaseRepository plagiarismCaseRepository;
+    protected PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     protected PostTestRepository postRepository;
@@ -99,9 +98,6 @@ public abstract class AbstractProgrammingIntegrationJenkinsLocalVCBatchTest exte
 
     @Autowired
     protected ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
-
-    @Autowired
-    protected CourseTestService courseTestService;
 
     @Autowired
     protected CourseUtilService courseUtilService;

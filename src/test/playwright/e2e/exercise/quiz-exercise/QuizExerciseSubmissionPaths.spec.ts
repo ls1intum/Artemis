@@ -10,7 +10,7 @@ import dayjs from 'dayjs';
 import { QuizMode } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 
-const course = { id: SEED_COURSES.quizParticipation.id } as any;
+const course = SEED_COURSES.quizParticipation;
 
 /**
  * The answer options of a multiple choice question. `QuizExercise.quizQuestions` is typed as the abstract question,
@@ -178,7 +178,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
             // Create a second quiz on the OTHER seed course (quizAssessment) so we have a question id that genuinely
             // does not belong to the course we will pass in the training path below.
             await login(admin);
-            const courseOther = { id: SEED_COURSES.quizAssessment.id } as any;
+            const courseOther = SEED_COURSES.quizAssessment;
             const quizInOtherCourse = await exerciseAPIRequests.createQuizExercise({
                 body: { course: courseOther },
                 quizQuestions: [multipleChoiceQuizTemplate],
@@ -271,7 +271,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
                     },
                 ],
             };
-            const previewResponse = await page.request.post(`/api/quiz/exercises/${quizExercise.id}/submissions/preview`, { data: previewPayload });
+            const previewResponse = await page.request.fetch(`/api/quiz/exercises/${quizExercise.id}/submissions/preview`, { method: 'QUERY', data: previewPayload });
             expect(previewResponse.status(), 'preview submit must return 200 OK for an authorized tutor').toBe(200);
 
             const previewBody = await previewResponse.json();
@@ -346,7 +346,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
             expect(responseBody, 'exam submission must retain its answers and discriminator').toMatchObject(expectedSubmission);
             expect(responseBody, 'exam submission must contain exactly the selected options').toHaveProperty('submittedAnswers.0.selectedOptions.length', selectedOptions.length);
 
-            const reloadResponse = await page.request.get(conductionResponse.url());
+            const reloadResponse = await page.request.post(conductionResponse.url());
             expect(reloadResponse.status(), 'student must be able to reload the exam').toBe(200);
             const reloadedExam: unknown = await reloadResponse.json();
             expect(reloadedExam, 'reloaded exam must contain the saved quiz submission').toMatchObject({
@@ -358,10 +358,7 @@ test.describe('Quiz Exercise Submission Paths', { tag: '@fast' }, () => {
             );
         });
 
-        test.afterEach('Delete exam', async ({ login, examAPIRequests }) => {
-            await login(admin);
-            await examAPIRequests.deleteExam(exam);
-        });
+        test.afterEach('Delete exam', ({ cleanup }) => cleanup.deleteExam(exam));
     });
 
     test('Exam submission input validation returns 400 for a course quiz', async ({ login, page, exerciseAPIRequests }) => {

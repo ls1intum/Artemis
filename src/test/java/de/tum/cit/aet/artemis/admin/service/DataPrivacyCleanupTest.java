@@ -55,9 +55,9 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -127,7 +127,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
     private ExerciseUtilService exerciseUtilService;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private PlagiarismSubmissionRepository plagiarismSubmissionRepository;
@@ -186,8 +186,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         StudentParticipation heldParticipation = participationUtilService.createAndSaveParticipationForExercise(heldCourse.getExercises().iterator().next(),
                 TEST_PREFIX + "student1");
         attachConfig(heldCourse, now.minusDays(40), null);
-        heldCourse.getCourseConfiguration().setDataRetentionHold(true);
-        courseUtilService.saveWithConfigurations(heldCourse);
+        courseConfigurationRepository.updateDataRetentionHold(heldCourse.getId(), true);
 
         // The count preview and the actual selection must agree (both derive from findCoursesDueForReset).
         List<Course> dueForReset = courseDataRetentionService.findCoursesDueForReset();
@@ -257,12 +256,10 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         User enrolled = enrolledUser(TEST_PREFIX + "enrolled", longAgo); // enrolled -> keep
         User recent = notEnrolledUser(TEST_PREFIX + "recent", ZonedDateTime.now().toInstant()); // recently active -> keep
 
-        // The Iris bot is excluded from both query phases; set it up (already warned past grace) only if the deployment
-        // did not already seed it, so this test also verifies that it remains untouched.
-        User irisBot = userUtilService.userExistsWithLogin(User.IRIS_BOT_LOGIN) ? null : notEnrolledUser(User.IRIS_BOT_LOGIN, longAgo);
-        if (irisBot != null) {
-            userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, ZonedDateTime.now().minusDays(31).toInstant());
-        }
+        // The Iris bot is excluded from both phases. All tests share it, so remove a warning that another test recorded.
+        User irisBot = userUtilService.getOrCreateIrisBotUser();
+        userActivityService.recordLogin(User.IRIS_BOT_LOGIN, longAgo);
+        userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, null);
 
         // Phase 1 (warn): exactly the one candidate is counted (enrolled, recent, and the bot excluded).
         assertThat(dataCleanupService.countNotEnrolledUsersWarning().users()).isEqualTo(baselineWarnCount + 1);
@@ -276,8 +273,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         dataCleanupService.deleteNotEnrolledUsers();
         assertThat(userRepository.findById(toDeleteId)).get().extracting(User::isDeleted).isEqualTo(false);
 
-        // Backdate the warning past the 30-day grace; now the account is due for deletion.
+        // Backdate the warning past the 30-day grace; now the account is due for deletion. The bot stays even with such a warning.
         userActivityService.recordDeletionWarning(originalLogin, ZonedDateTime.now().minusDays(31).toInstant());
+        userActivityService.recordDeletionWarning(User.IRIS_BOT_LOGIN, ZonedDateTime.now().minusDays(31).toInstant());
         dataCleanupService.deleteNotEnrolledUsers();
 
         // The warned, past-grace account has no blocking references and is physically deleted.
@@ -286,11 +284,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         // Enrolled and recently-active users are untouched; the Iris bot is never deleted even when warned past grace.
         assertThat(userRepository.findById(enrolled.getId())).get().extracting(User::isDeleted).isEqualTo(false);
         assertThat(userRepository.findById(recent.getId())).get().extracting(User::isDeleted).isEqualTo(false);
-        if (irisBot != null) {
-            User irisBotAfter = userRepository.findById(irisBot.getId()).orElseThrow();
-            assertThat(irisBotAfter.isDeleted()).isFalse();
-            assertThat(irisBotAfter.getLogin()).isEqualTo(User.IRIS_BOT_LOGIN);
-        }
+        assertThat(userRepository.findById(irisBot.getId())).get().extracting(User::isDeleted).isEqualTo(false);
     }
 
     @Test
@@ -346,8 +340,7 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         CourseConfiguration configuration = new CourseConfiguration();
         configuration.setCourse(course);
         configuration.setGradeRelevant(false);
-        course.setCourseConfiguration(configuration);
-        course = courseUtilService.saveWithConfigurations(course);
+        course = courseUtilService.saveWithConfiguration(course, configuration);
         long courseId = course.getId();
         // so getInstructors() finds an eligible instructor: enrollment is a course role
         userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"), course, CourseRole.INSTRUCTOR);
@@ -516,14 +509,10 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         course.setStartDate(endDate.minusMonths(3));
         course.setEndDate(endDate);
         course.setTestCourse(testCourse);
-        if (gradeRelevant != null || warnedDate != null) {
-            CourseConfiguration configuration = new CourseConfiguration();
-            configuration.setCourse(course);
-            configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
-            configuration.setResetWarningSentDate(warnedDate);
-            course.setCourseConfiguration(configuration);
-        }
-        return courseUtilService.saveWithConfigurations(course);
+        CourseConfiguration configuration = new CourseConfiguration();
+        configuration.setGradeRelevant(gradeRelevant == null || gradeRelevant);
+        configuration.setResetWarningSentDate(warnedDate);
+        return courseUtilService.saveWithConfiguration(course, configuration);
     }
 
     /**
@@ -541,9 +530,8 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         configuration.setGradeRelevant(false);
         configuration.setResetWarningSentDate(warnedDate);
         configuration.setStudentDataResetDate(resetDate);
-        course.setCourseConfiguration(configuration);
         course.setEndDate(endDate);
-        courseUtilService.saveWithConfigurations(course);
+        courseUtilService.saveWithConfiguration(course, configuration);
     }
 
     private User notEnrolledUser(String login, Instant lastLoginDate) {

@@ -11,7 +11,7 @@ export const textExerciseRoute: Routes = [
         loadChildren: () => import('app/text/manage/assess/text-submission-assessment.route').then((m) => m.textSubmissionAssessmentRoutes),
     },
     textExerciseUpdateRoute('text-exercises/:exerciseId/edit'),
-    textExerciseUpdateRoute('text-exercises/:exerciseId/import', 'artemisApp.textExercise.home.importLabel'),
+    textExerciseUpdateRoute('text-exercises/:exerciseId/import', { pageTitle: 'artemisApp.textExercise.home.importLabel' }),
     {
         path: 'text-exercises/:exerciseId/plagiarism',
         loadComponent: () => import('app/plagiarism/manage/plagiarism-inspector/plagiarism-inspector.component').then((m) => m.PlagiarismInspectorComponent),
@@ -47,10 +47,6 @@ export const textExerciseRoute: Routes = [
             pageTitle: 'exercise-statistics.title',
         },
         canActivate: [UserRouteAccessService],
-    },
-    {
-        path: 'text-exercises/:exerciseId/tutor-effort-statistics',
-        loadChildren: () => import('../tutor-effort/tutor-effort-statistics.route').then((m) => m.tutorEffortStatisticsRoute),
     },
     {
         path: 'text-exercises/:exerciseId/example-submissions/:exampleSubmissionId',

@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis.athena.service;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
 
@@ -15,9 +15,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.scheduling.TaskScheduler;
 
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseLifecycle;
@@ -26,8 +27,8 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseLifecycleService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
- * The scheduler decides on {@code Exercise#areFeedbackSuggestionsEnabled()}, and neither caller hands over an exercise
- * whose course carries the lazy Athena configuration, so it has to resolve it before it asks.
+ * The scheduler decides on the Athena settings of the course. Neither caller hands them over, so it has to read them
+ * before it decides.
  */
 @ExtendWith(MockitoExtension.class)
 class AthenaScheduleServiceTest {
@@ -55,43 +56,37 @@ class AthenaScheduleServiceTest {
     @InjectMocks
     private AthenaScheduleService athenaScheduleService;
 
-    /** An exercise the way both callers hand it over: a course whose Athena configuration nobody resolved. */
-    private static Exercise exerciseWithUnresolvedConfiguration() {
+    /** An exercise the way both callers hand it over: without the Athena settings of its course. */
+    private static AthenaExerciseDTO exerciseOfCourse() {
         Course course = new Course();
         course.setId(7L);
         Exercise exercise = new TextExercise();
         exercise.setId(EXERCISE_ID);
         exercise.setCourse(course);
         exercise.setDueDate(ZonedDateTime.now().plusDays(1));
-        return exercise;
+        return AthenaExerciseDTO.of(exercise);
     }
 
     private void answerWithGradingFeedback(boolean enabled) {
-        doAnswer(invocation -> {
-            Exercise exercise = invocation.getArgument(0);
-            CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
-            athenaConfig.setGradingFeedbackEnabled(enabled);
-            exercise.getCourseViaExerciseGroupOrCourseMember().setAthenaConfig(athenaConfig);
-            return null;
-        }).when(courseAthenaConfigRepository).attachToCourseOf(any());
+        when(courseAthenaConfigRepository.findConfigForExerciseOfCourse(any())).thenReturn(new CourseAthenaConfigDTO(enabled, false, 0, 0));
     }
 
     @Test
     void shouldScheduleWhenTheCourseHasGradingFeedbackEnabled() {
         answerWithGradingFeedback(true);
-        Exercise exercise = exerciseWithUnresolvedConfiguration();
+        AthenaExerciseDTO exercise = exerciseOfCourse();
 
         athenaScheduleService.scheduleExerciseForAthenaIfRequired(exercise);
 
-        verify(exerciseLifecycleService).scheduleTask(eq(exercise), eq(ExerciseLifecycle.DUE), any(Runnable.class));
+        verify(exerciseLifecycleService).scheduleTask(eq(EXERCISE_ID), eq(exercise.title()), eq(exercise.dueDate()), eq(ExerciseLifecycle.DUE), any(Runnable.class));
     }
 
     @Test
     void shouldNotScheduleWhenTheCourseHasGradingFeedbackDisabled() {
         answerWithGradingFeedback(false);
 
-        athenaScheduleService.scheduleExerciseForAthenaIfRequired(exerciseWithUnresolvedConfiguration());
+        athenaScheduleService.scheduleExerciseForAthenaIfRequired(exerciseOfCourse());
 
-        verify(exerciseLifecycleService, never()).scheduleTask(any(Exercise.class), any(ExerciseLifecycle.class), any(Runnable.class));
+        verifyNoInteractions(exerciseLifecycleService);
     }
 }

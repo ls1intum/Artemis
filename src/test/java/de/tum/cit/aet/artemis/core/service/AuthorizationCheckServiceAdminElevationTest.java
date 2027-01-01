@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.hibernate.collection.spi.PersistentSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,28 @@ class AuthorizationCheckServiceAdminElevationTest {
         authenticate("student", Role.STUDENT);
         assertThat(authorizationCheckService.isAtLeastStudentInCourse(2L)).isFalse();
         verify(userRepository, times(2)).isAtLeastStudentInCourse("student", 2L);
+    }
+
+    @Test
+    void checksOfTheCurrentUserDoNotLoadTheAccount() {
+        authenticate("student", Role.STUDENT);
+        when(userRepository.existsByLoginInCourseWithMinRole("student", 2L, CourseRole.valuesAtLeast(CourseRole.STUDENT))).thenReturn(true);
+
+        assertThat(authorizationCheckService.isAtLeastStudentInCourse(course, null)).isTrue();
+        assertThat(authorizationCheckService.isAtLeastEditorInCourse(course, null)).isFalse();
+        verify(userRepository, never()).getUserWithAuthorities();
+    }
+
+    @Test
+    void administratorWithoutLoadedAuthoritiesStillNeedsElevation() {
+        admin.setAuthorities(new PersistentSet<>());
+        assertThat(authorizationCheckService.isAtLeastInstructorInCourse(course, admin)).isFalse();
+
+        authenticate("admin", Role.ADMIN);
+        when(userRepository.isAdmin("admin")).thenReturn(true);
+        assertThat(authorizationCheckService.isAtLeastInstructorInCourse(course, admin)).isTrue();
+        assertThat(authorizationCheckService.isAtLeastInstructorInCourse(course, null)).isTrue();
+        verify(userRepository, never()).getUserWithAuthorities("admin");
     }
 
     @Test
@@ -319,7 +342,8 @@ class AuthorizationCheckServiceAdminElevationTest {
     @Test
     void unreadMessagesRequireElevationAndAnActiveAdministratorWhenMembershipIsMissing() {
         when(userRepository.getCurrentUserLogin()).thenReturn("admin");
-        when(userRepository.findCourseViewer("admin", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT))).thenReturn(Optional.of(new CourseViewerDTO(1L, false, false)));
+        when(userRepository.findCourseViewer("admin", 2L, CourseRole.valuesAtLeast(CourseRole.TEACHING_ASSISTANT)))
+                .thenReturn(Optional.of(new CourseViewerDTO(1L, false, false, false)));
 
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.getCurrentCourseViewerElseThrow(2L));
         verify(userRepository, never()).isAdmin("admin");
@@ -327,6 +351,6 @@ class AuthorizationCheckServiceAdminElevationTest {
         authenticate("admin", Role.ADMIN);
         when(userRepository.isAdmin("admin")).thenReturn(false, true);
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> authorizationCheckService.getCurrentCourseViewerElseThrow(2L));
-        assertThat(authorizationCheckService.getCurrentCourseViewerElseThrow(2L)).isEqualTo(new CourseViewerDTO(1L, false, true));
+        assertThat(authorizationCheckService.getCurrentCourseViewerElseThrow(2L)).isEqualTo(new CourseViewerDTO(1L, false, true, true));
     }
 }

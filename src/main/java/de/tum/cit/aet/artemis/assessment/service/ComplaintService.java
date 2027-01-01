@@ -11,6 +11,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -22,8 +23,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -50,8 +51,6 @@ public class ComplaintService {
 
     private final ComplaintRepository complaintRepository;
 
-    private final ComplaintResponseRepository complaintResponseRepository;
-
     private final ResultRepository resultRepository;
 
     private final UserRepository userRepository;
@@ -62,10 +61,9 @@ public class ComplaintService {
 
     private final ExerciseRepository exerciseRepository;
 
-    public ComplaintService(ComplaintRepository complaintRepository, ComplaintResponseRepository complaintResponseRepository, ResultRepository resultRepository,
-            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository, TeamRepository teamRepository, ExerciseRepository exerciseRepository) {
+    public ComplaintService(ComplaintRepository complaintRepository, ResultRepository resultRepository, Optional<ExamRepositoryApi> examRepositoryApi,
+            UserRepository userRepository, TeamRepository teamRepository, ExerciseRepository exerciseRepository) {
         this.complaintRepository = complaintRepository;
-        this.complaintResponseRepository = complaintResponseRepository;
         this.resultRepository = resultRepository;
         this.examRepositoryApi = examRepositoryApi;
         this.userRepository = userRepository;
@@ -172,15 +170,11 @@ public class ComplaintService {
      * @return the number of unaccepted complaints
      */
     public long countUnacceptedComplaintsByParticipantAndCourseId(Participant participant, long courseId) {
-        Set<Long> exerciseIds = exerciseRepository.findExerciseIdsByCourseId(courseId);
-        if (exerciseIds.isEmpty()) {
-            return 0L;
-        }
         if (participant instanceof User) {
-            return complaintRepository.countUnacceptedComplaintsByStudentIdAndExerciseIds(participant.getId(), exerciseIds);
+            return complaintRepository.countUnacceptedComplaintsByStudentIdAndCourseId(participant.getId(), courseId);
         }
         else if (participant instanceof Team team) {
-            return complaintRepository.countUnacceptedComplaintsByTeamShortNameAndExerciseIds(team.getShortName(), exerciseIds);
+            return complaintRepository.countUnacceptedComplaintsByTeamShortNameAndCourseId(team.getShortName(), courseId);
         }
         else {
             throw new Error("Unknown participant type");
@@ -188,113 +182,31 @@ public class ComplaintService {
     }
 
     /**
-     * Counts the number of complaints for the given exercise ids
+     * Get the complaints of one type for a course.
      *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of complaints
-     */
-    public long countComplaintsByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintRepository.countByExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);
-    }
-
-    /**
-     * Counts the number of more feedback requests for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of more feedback requests
-     */
-    public long countMoreFeedbackRequestsByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintRepository.countByExerciseIdsAndComplaintType(exerciseIds, ComplaintType.MORE_FEEDBACK);
-    }
-
-    /**
-     * Counts the number of responses to complaints for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of responses
-     */
-    public long countComplaintResponsesByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.COMPLAINT);
-    }
-
-    /**
-     * Counts the number of responses to feedback requests for the given exercise ids
-     *
-     * @param exerciseIds the ids of the exercises
-     * @return the number of responses
-     */
-    public long countMoreFeedbackRequestResponsesByExerciseIds(Set<Long> exerciseIds) {
-        if (exerciseIds == null || exerciseIds.isEmpty()) {
-            return 0L;
-        }
-        return complaintResponseRepository.countComplaintResponsesForExerciseIdsAndComplaintType(exerciseIds, ComplaintType.MORE_FEEDBACK);
-    }
-
-    /**
-     * Get all complaints for a course.
-     * Uses optimized query that leverages the denormalized complaint.exerciseId instead of joining through submission -> participation -> exercise.
-     *
-     * @param courseId the id of the course
+     * @param courseId      the id of the course
+     * @param complaintType the type of complaint
+     * @param assessorId    the id of the tutor who assessed the results, or null for the results of all tutors
      * @return list of complaints for the course
      */
-    public List<Complaint> getAllComplaintsByCourseId(Long courseId) {
-        Set<Long> exerciseIds = exerciseRepository.findExerciseIdsByCourseId(courseId);
-        if (exerciseIds.isEmpty()) {
-            return List.of();
-        }
-        return complaintRepository.findAllByExerciseIdIn(exerciseIds);
+    public List<ComplaintRowDTO> getComplaintsByCourseId(long courseId, ComplaintType complaintType, @Nullable Long assessorId) {
+        return getComplaints(exerciseRepository.findExerciseIdsByCourseId(courseId), complaintType, assessorId);
     }
 
     /**
-     * Get all complaints for an exam.
-     * Uses optimized query that leverages the denormalized complaint.exerciseId instead of joining through submission -> participation -> exercise -> exerciseGroup -> exam.
+     * Get the complaints of one type for an exam.
      *
-     * @param examId the id of the exam
+     * @param examId        the id of the exam
+     * @param complaintType the type of complaint
      * @return list of complaints for the exam
      */
-    public List<Complaint> getAllComplaintsByExamId(Long examId) {
+    public List<ComplaintRowDTO> getComplaintsByExamId(long examId, ComplaintType complaintType) {
         ExamRepositoryApi api = examRepositoryApi.orElseThrow(() -> new ExamApiNotPresentException(ExamRepositoryApi.class));
-        Set<Long> exerciseIds = api.findExerciseIdsByExamId(examId);
-        if (exerciseIds.isEmpty()) {
-            return List.of();
-        }
-        return complaintRepository.findAllByExerciseIdIn(exerciseIds);
+        return getComplaints(api.findExerciseIdsByExamId(examId), complaintType, null);
     }
 
-    /**
-     * Get all complaints for a course made by a specific tutor (assessor).
-     * Uses optimized query that leverages the denormalized complaint.exerciseId.
-     *
-     * @param courseId the id of the course
-     * @param tutorId  the id of the tutor
-     * @return list of complaints for the course and tutor
-     */
-    public List<Complaint> getAllComplaintsByCourseIdAndTutorId(Long courseId, Long tutorId) {
-        Set<Long> exerciseIds = exerciseRepository.findExerciseIdsByCourseId(courseId);
-        if (exerciseIds.isEmpty()) {
-            return List.of();
-        }
-        return complaintRepository.findAllByResult_Assessor_IdAndExerciseIdIn(tutorId, exerciseIds);
-    }
-
-    /**
-     * Get all complaints for an exercise.
-     * Uses optimized query that leverages the denormalized complaint.exerciseId.
-     *
-     * @param exerciseId the id of the exercise
-     * @return list of complaints for the exercise
-     */
-    public List<Complaint> getAllComplaintsByExerciseId(Long exerciseId) {
-        return complaintRepository.findAllByExerciseIdIn(Set.of(exerciseId));
+    private List<ComplaintRowDTO> getComplaints(Set<Long> exerciseIds, ComplaintType complaintType, @Nullable Long assessorId) {
+        return exerciseIds.isEmpty() ? List.of() : complaintRepository.findRowsByExerciseIds(exerciseIds, complaintType, assessorId);
     }
 
     /**
@@ -306,18 +218,6 @@ public class ComplaintService {
      */
     public Integer getMaxComplaintsPerParticipant(Course course, Participant participant) {
         return participant instanceof Team ? course.getMaxTeamComplaints() : course.getMaxComplaints();
-    }
-
-    /**
-     * Get all complaints for an exercise made by a specific tutor (assessor).
-     * Uses optimized query that leverages the denormalized complaint.exerciseId.
-     *
-     * @param exerciseId the id of the exercise
-     * @param tutorId    the id of the tutor
-     * @return list of complaints for the exercise and tutor
-     */
-    public List<Complaint> getAllComplaintsByExerciseIdAndTutorId(Long exerciseId, Long tutorId) {
-        return complaintRepository.findAllByResult_Assessor_IdAndExerciseId(tutorId, exerciseId);
     }
 
     /**

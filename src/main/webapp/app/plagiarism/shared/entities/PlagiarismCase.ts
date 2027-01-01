@@ -19,12 +19,6 @@ export interface PlagiarismCase {
     hasStudentAnswer?: boolean;
 }
 
-export interface PlagiarismCaseDTO {
-    id: number;
-    verdict?: PlagiarismVerdict;
-    studentId?: number;
-}
-
 /**
  * The score-relevant information of a plagiarism case. A team case is resolved to one entry per team member.
  */
@@ -39,7 +33,6 @@ export interface PlagiarismCaseUser {
     id?: number;
     login?: string;
     name?: string;
-    visibleRegistrationNumber?: string;
 }
 
 export interface PlagiarismCaseExercise {
@@ -67,6 +60,6 @@ export interface PlagiarismCaseVerdictResponse {
     /** ISO 8601 date-time string as sent by the server. */
     verdictDate: string;
     verdictMessage?: string;
-    verdictBy: PlagiarismCaseUser;
+    verdictBy?: PlagiarismCaseUser;
     verdictPointDeduction: number;
 }

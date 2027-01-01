@@ -34,7 +34,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.dto.StruggleEpisodeDTO;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeWriteRepository.OutcomeWrite;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -46,6 +45,7 @@ import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisProactiveEpisodeService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisStruggleInterventionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisStruggleTriggerService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -75,7 +75,7 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
     private IrisProactiveEpisodeService proactiveEpisodeService;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private IrisMessageService irisMessageService;
@@ -328,7 +328,8 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
             var outcome = writer.submit(() -> proactiveEpisodeService.writeEpisodeOutcome("ep-lock", IrisProactiveOutcome.DISMISSED, userId, exerciseId));
 
             // The assertion that makes this a test about the lock: without it the write completes here.
-            assertThatThrownBy(() -> outcome.get(2, TimeUnit.SECONDS)).as("the outcome write must block while the episode row is locked").isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> outcome.get(500, TimeUnit.MILLISECONDS)).as("the outcome write must block while the episode row is locked")
+                    .isInstanceOf(TimeoutException.class);
 
             releaseHolder.countDown();
             assertThat(outcome.get(30, TimeUnit.SECONDS)).isTrue();
@@ -540,7 +541,7 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
             var close = closer.submit(() -> struggleInterventionService.handleConfirmClose(job, update));
 
             // Without the guarded write the close would sail past here and announce the episode as recovered.
-            assertThatThrownBy(() -> close.get(2, TimeUnit.SECONDS)).as("the close must wait for the row the dismiss is holding").isInstanceOf(TimeoutException.class);
+            assertThatThrownBy(() -> close.get(500, TimeUnit.MILLISECONDS)).as("the close must wait for the row the dismiss is holding").isInstanceOf(TimeoutException.class);
 
             releaseDismiss.countDown();
             close.get(30, TimeUnit.SECONDS);

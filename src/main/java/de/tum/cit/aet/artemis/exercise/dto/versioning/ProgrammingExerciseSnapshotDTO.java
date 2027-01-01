@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -24,6 +26,7 @@ import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildConfigAdvancedSettingsDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -54,18 +57,21 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
     /**
      * Creates a snapshot of the given programming exercise.
      *
-     * @param exercise     {@link ProgrammingExercise}
-     * @param commitHashes the pre-resolved git commit hashes of the exercise's repositories
+     * @param exercise         {@link ProgrammingExercise}
+     * @param buildConfig      the build configuration of the exercise
+     * @param submissionPolicy the submission policy of the exercise, or {@code null} if it has none
+     * @param commitHashes     the pre-resolved git commit hashes of the exercise's repositories
      * @return {@link ProgrammingExerciseSnapshotDTO}
      */
-    public static ProgrammingExerciseSnapshotDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig, CommitHashesDTO commitHashes) {
-        var templateParticipation = exercise.getTemplateParticipation() != null
-                ? new ParticipationSnapshotDTO(exercise.getTemplateParticipation().getId(), exercise.getTemplateRepositoryUri(), exercise.getTemplateBuildPlanId(),
-                        commitHashes.templateCommitHash())
+    public static ProgrammingExerciseSnapshotDTO of(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig, @Nullable SubmissionPolicy submissionPolicy,
+            CommitHashesDTO commitHashes) {
+        var template = exercise.getTemplateParticipation();
+        var templateParticipation = template != null
+                ? new ParticipationSnapshotDTO(template.getId(), exercise.getTemplateRepositoryUri(), exercise.getTemplateBuildPlanId(), commitHashes.templateCommitHash())
                 : null;
-        var solutionParticipation = exercise.getSolutionParticipation() != null
-                ? new ParticipationSnapshotDTO(exercise.getSolutionParticipation().getId(), exercise.getSolutionRepositoryUri(), exercise.getSolutionBuildPlanId(),
-                        commitHashes.solutionCommitHash())
+        var solution = exercise.getSolutionParticipation();
+        var solutionParticipation = solution != null
+                ? new ParticipationSnapshotDTO(solution.getId(), exercise.getSolutionRepositoryUri(), exercise.getSolutionBuildPlanId(), commitHashes.solutionCommitHash())
                 : null;
         var testCommitHash = commitHashes.testsCommitHash();
 
@@ -89,26 +95,28 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
         return new ProgrammingExerciseSnapshotDTO(exercise.getTestRepositoryUri(), auxiliaryRepositoriesDTO, exercise.isAllowOnlineEditor(), exercise.isAllowOfflineIde(),
                 exercise.isAllowOnlineIde(), exercise.isStaticCodeAnalysisEnabled(), exercise.getMaxStaticCodeAnalysisPenalty(), exercise.getProgrammingLanguage(),
                 exercise.getPackageName(), exercise.getShowTestNamesToStudents(), toUtc(exercise.getBuildAndTestStudentSubmissionsAfterDueDate()), exercise.getProjectKey(),
-                templateParticipation, solutionParticipation, testCases, tasks, analysisCategories, SubmissionPolicySnapshotDTO.of(exercise.getSubmissionPolicy()),
-                exercise.getProjectType(), exercise.isReleaseTestsWithExampleSolution(), ProgrammingExerciseBuildConfigSnapshotDTO.of(buildConfig), testCommitHash);
+                templateParticipation, solutionParticipation, testCases, tasks, analysisCategories, SubmissionPolicySnapshotDTO.of(submissionPolicy), exercise.getProjectType(),
+                exercise.isReleaseTestsWithExampleSolution(), ProgrammingExerciseBuildConfigSnapshotDTO.of(buildConfig), testCommitHash);
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record AuxiliaryRepositorySnapshotDTO(long id, String name, String checkoutDirectory, String description, String repositoryUri, String commitId)
+    public record AuxiliaryRepositorySnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String name, String checkoutDirectory, String description,
+            String repositoryUri, String commitId) implements Serializable {
+
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ParticipationSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String repositoryUri, String buildPlanId, String commitId)
             implements Serializable {
 
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ParticipationSnapshotDTO(long id, String repositoryUri, String buildPlanId, String commitId) implements Serializable {
-
-    }
-
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ProgrammingExerciseTaskSnapshotDTO(long id, String taskName, Set<ProgrammingExerciseTestCaseSnapshotDTO> testCases) implements Serializable {
+    public record ProgrammingExerciseTaskSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String taskName,
+            Set<ProgrammingExerciseTestCaseSnapshotDTO> testCases) implements Serializable {
 
         private static ProgrammingExerciseTaskSnapshotDTO of(ProgrammingExerciseTask task) {
             var testCases = CollectionUtil.nullIfEmpty(task.getTestCases().stream().map(ProgrammingExerciseTestCaseSnapshotDTO::of).collect(Collectors.toSet()));
@@ -118,7 +126,8 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record StaticCodeAnalysisCategorySnapshotDTO(long id, String name, Double penalty, Double maxPenalty, CategoryState state) implements Serializable {
+    public record StaticCodeAnalysisCategorySnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String name, Double penalty, Double maxPenalty,
+            CategoryState state) implements Serializable {
 
         private static StaticCodeAnalysisCategorySnapshotDTO of(StaticCodeAnalysisCategory category) {
             return new StaticCodeAnalysisCategorySnapshotDTO(category.getId(), category.getName(), category.getPenalty(), category.getMaxPenalty(), category.getState());
@@ -127,7 +136,9 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record SubmissionPolicySnapshotDTO(long id, int submissionLimit, boolean active, Double exceedingPenalty, String type) implements Serializable {
+    public record SubmissionPolicySnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int submissionLimit, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean active, Double exceedingPenalty,
+            String type) implements Serializable {
 
         private static SubmissionPolicySnapshotDTO of(SubmissionPolicy policy) {
             if (policy == null) {
@@ -138,19 +149,24 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
         }
     }
 
+    /**
+     * The build configuration. Only versions that were stored by an old version still contain a {@code buildScript}; it was replaced by the build phases of the build plan
+     * configuration.
+     */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProgrammingExerciseBuildConfigSnapshotDTO(Boolean sequentialTestRuns, String branch, String buildPlanConfiguration, String buildScript,
-            boolean checkoutSolutionRepository, String testCheckoutPath, String assignmentCheckoutPath, String solutionCheckoutPath, int timeoutSeconds, String dockerFlags,
-            String theiaImage, OnlineIdeExperienceLevel onlineIdeExperienceLevel, boolean allowBranching, String branchRegex, BuildConfigAdvancedSettingsDTO advancedSettings)
-            implements Serializable {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean checkoutSolutionRepository, String testCheckoutPath, String assignmentCheckoutPath,
+            String solutionCheckoutPath, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int timeoutSeconds, String dockerFlags, String theiaImage,
+            OnlineIdeExperienceLevel onlineIdeExperienceLevel, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean allowBranching, String branchRegex,
+            BuildConfigAdvancedSettingsDTO advancedSettings) implements Serializable {
 
         private static ProgrammingExerciseBuildConfigSnapshotDTO of(ProgrammingExerciseBuildConfig buildConfig) {
             if (buildConfig == null) {
                 return null;
             }
             return new ProgrammingExerciseBuildConfigSnapshotDTO(buildConfig.hasSequentialTestRuns() ? buildConfig.hasSequentialTestRuns() : null, buildConfig.getBranch(),
-                    buildConfig.getBuildPlanConfiguration(), buildConfig.getBuildScript(), buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
+                    buildConfig.getBuildPlanConfiguration(), null, buildConfig.getCheckoutSolutionRepository(), buildConfig.getTestCheckoutPath(),
                     buildConfig.getAssignmentCheckoutPath(), buildConfig.getSolutionCheckoutPath(), buildConfig.getTimeoutSeconds(), buildConfig.getDockerFlags(),
                     buildConfig.getTheiaImage(), buildConfig.getOnlineIdeExperienceLevel(), buildConfig.isAllowBranching(), buildConfig.getBranchRegex(),
                     BuildConfigAdvancedSettingsDTO.of(buildConfig.getBuildTimeWindow()));

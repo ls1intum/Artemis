@@ -1,7 +1,14 @@
 package de.tum.cit.aet.artemis.communication;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -9,16 +16,22 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 import jakarta.validation.Validator;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 
 import de.tum.cit.aet.artemis.communication.domain.Faq;
@@ -60,9 +73,8 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     void initTestCase() throws Exception {
         int numberOfTutors = 2;
         userUtilService.addUsers(TEST_PREFIX, 2, numberOfTutors, 0, 1);
-        List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, numberOfTutors);
-        this.course1 = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
-        this.course2 = courses.getLast();
+        this.course1 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        this.course2 = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         this.faq = FaqFactory.generateFaq(course1, FaqState.PROPOSED, "answer", "title");
         faqRepository.save(this.faq);
         // Add users that are not in the course
@@ -106,6 +118,7 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var rejected = FaqFactory.generateFaq(course1, FaqState.REJECTED, "rejected", "rejected");
         rejected.setCategories(Set.of("rejected-category"));
         rejected = faqRepository.save(rejected);
+        setCreationDatesOneSecondApart(faq, accepted, rejected);
         String base = "/api/communication/courses/" + course1.getId();
         assertThat(request.getList(base + "/faqs/for-management", HttpStatus.OK, FaqDTO.class)).extracting(FaqDTO::id).containsExactly(rejected.getId(), accepted.getId(),
                 faq.getId());
@@ -234,6 +247,56 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(returnedFaq.faqState()).isEqualTo(FaqState.ACCEPTED);
     }
 
+    /**
+     * Texts that the server has to refuse itself. The database cannot store a missing answer or more than 2000 characters, so without a check the caller gets a 500.
+     *
+     * @return the question, the answer, the field that is wrong and the constraint it violates
+     */
+    private static Stream<Arguments> invalidFaqTexts() {
+        String tooLong = "a".repeat(2001);
+        return Stream.of(Arguments.of("title", null, "questionAnswer", "NotBlank"), Arguments.of("title", "  ", "questionAnswer", "NotBlank"),
+                Arguments.of("title", tooLong, "questionAnswer", "Size"), Arguments.of(tooLong, "answer", "questionTitle", "Size"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFaqTexts")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createFaq_invalidText_shouldNameTheField(String question, String answer, String field, String constraint) throws Exception {
+        CreateFaqDTO dto = new CreateFaqDTO(course1.getId(), question, answer, Set.of(), FaqState.PROPOSED);
+        request.performMvcRequest(
+                post("/api/communication/courses/" + course1.getId() + "/faqs").contentType(MediaType.APPLICATION_JSON).content(request.getObjectMapper().writeValueAsString(dto)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.length()").value(1)).andExpect(jsonPath("$.fieldErrors[0].objectName").value("createFaq"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field)).andExpect(jsonPath("$.fieldErrors[0].message").value(constraint));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFaqTexts")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateFaq_invalidText_shouldNameTheField(String question, String answer, String field, String constraint) throws Exception {
+        UpdateFaqDTO dto = new UpdateFaqDTO(faq.getId(), question, answer, Set.of(), FaqState.PROPOSED);
+        request.performMvcRequest(put("/api/communication/courses/" + course1.getId() + "/faqs/" + faq.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsString(dto))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].objectName").value("updateFaq")).andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value(constraint));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createAndUpdateFaq_longestText_shouldBeSaved() throws Exception {
+        String base = "/api/communication/courses/" + course1.getId() + "/faqs";
+        CreateFaqDTO create = new CreateFaqDTO(course1.getId(), "q".repeat(2000), "a".repeat(2000), Set.of(), FaqState.PROPOSED);
+        FaqDTO created = request.postWithResponseBody(base, create, FaqDTO.class, HttpStatus.CREATED);
+        Faq saved = faqRepository.findById(created.id()).orElseThrow();
+        assertThat(saved.getQuestionTitle()).isEqualTo(create.questionTitle());
+        assertThat(saved.getQuestionAnswer()).isEqualTo(create.questionAnswer());
+
+        UpdateFaqDTO update = new UpdateFaqDTO(created.id(), "r".repeat(2000), "b".repeat(2000), Set.of(), FaqState.PROPOSED);
+        request.putWithResponseBody(base + "/" + update.id(), update, FaqDTO.class, HttpStatus.OK);
+        Faq updated = faqRepository.findById(created.id()).orElseThrow();
+        assertThat(updated.getQuestionTitle()).isEqualTo(update.questionTitle());
+        assertThat(updated.getQuestionAnswer()).isEqualTo(update.questionAnswer());
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFaqCategoriesByCourseId() throws Exception {
@@ -249,15 +312,15 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFaqByFaqId() throws Exception {
         Faq faq = faqRepository.findById(this.faq.getId()).orElseThrow(EntityNotFoundException::new);
-        Faq returnedFaq = request.get("/api/communication/courses/" + faq.getCourse().getId() + "/faqs/" + faq.getId() + "/for-management", HttpStatus.OK, Faq.class);
-        assertThat(faq).isEqualTo(returnedFaq);
+        FaqDTO returnedFaq = request.get("/api/communication/courses/" + faq.getCourse().getId() + "/faqs/" + faq.getId() + "/for-management", HttpStatus.OK, FaqDTO.class);
+        assertThat(returnedFaq.id()).isEqualTo(faq.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFaqByFaqId_shouldNotGet_IdMismatch() throws Exception {
         Faq faq = faqRepository.findById(this.faq.getId()).orElseThrow(EntityNotFoundException::new);
-        request.get("/api/communication/courses/" + course2.getId() + "/faqs/" + faq.getId(), HttpStatus.BAD_REQUEST, Faq.class);
+        request.get("/api/communication/courses/" + course2.getId() + "/faqs/" + faq.getId(), HttpStatus.BAD_REQUEST, FaqDTO.class);
     }
 
     @Test
@@ -319,22 +382,15 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         List<Faq> faqs = faqRepository.findAllByCourseIdAndFaqStateOrderByCreatedDateDesc(course1.getId(), FaqState.ACCEPTED);
         List<FaqDTO> returnedFaqs = request.getList("/api/communication/courses/" + course1.getId() + "/faqs", HttpStatus.OK, FaqDTO.class);
         assertThat(returnedFaqs).hasSize(faqs.size());
-        assertThat(returnedFaqs.size()).isEqualTo(faqs.size());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getFaqs_shouldReturnFaqsSortedByCreationDateDescending() throws Exception {
-        Faq faq1 = FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest1", "answer1");
-        faqRepository.save(faq1);
-        Thread.sleep(10);
-
-        Faq faq2 = FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest2", "answer2");
-        faqRepository.save(faq2);
-        Thread.sleep(10);
-
-        Faq faq3 = FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest3", "answer3");
-        faqRepository.save(faq3);
+        Faq faq1 = faqRepository.save(FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest1", "answer1"));
+        Faq faq2 = faqRepository.save(FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest2", "answer2"));
+        Faq faq3 = faqRepository.save(FaqFactory.generateFaq(course1, FaqState.ACCEPTED, "SortTest3", "answer3"));
+        setCreationDatesOneSecondApart(faq1, faq2, faq3);
 
         List<FaqDTO> returnedFaqs = request.getList("/api/communication/courses/" + course1.getId() + "/faqs/for-management", HttpStatus.OK, FaqDTO.class);
 
@@ -345,6 +401,18 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(createdFaqs.get(0).questionTitle()).isEqualTo("SortTest3"); // Newest
         assertThat(createdFaqs.get(1).questionTitle()).isEqualTo("SortTest2");
         assertThat(createdFaqs.get(2).questionTitle()).isEqualTo("SortTest1"); // Oldest
+    }
+
+    /**
+     * Sets the creation dates explicitly, because MySQL stores them only to the second and FAQs saved one after the other would have no defined order.
+     *
+     * @param faqs the FAQs from the oldest to the newest
+     */
+    private void setCreationDatesOneSecondApart(Faq... faqs) {
+        Instant oldest = Instant.now().minusSeconds(faqs.length);
+        for (int i = 0; i < faqs.length; i++) {
+            faqRepository.setCreationDate(faqs[i].getId(), oldest.plusSeconds(i));
+        }
     }
 
     @Test
@@ -405,6 +473,8 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     void importSelectedFaqs_limitsSelectionBeforeLoadingOrSaving() throws Exception {
         var maximumSelection = LongStream.rangeClosed(1, 500).boxed().collect(Collectors.toSet());
         assertThat(validator.validate(new ImportFaqsDTO(maximumSelection))).isEmpty();
+        assertThat(validator.validate(new ImportFaqsDTO(Set.of()))).singleElement().satisfies(violation -> assertThat(violation.getPropertyPath().toString()).isEqualTo("faqIds"));
+        assertThat(validator.validate(new ImportFaqsDTO(null))).singleElement().satisfies(violation -> assertThat(violation.getPropertyPath().toString()).isEqualTo("faqIds"));
         var oversizedSelection = LongStream.rangeClosed(1, 501).map(id -> Long.MAX_VALUE - id).boxed().collect(Collectors.toSet());
         assertThat(validator.validate(new ImportFaqsDTO(oversizedSelection))).singleElement()
                 .satisfies(violation -> assertThat(violation.getPropertyPath().toString()).isEqualTo("faqIds"));
@@ -500,6 +570,103 @@ class FaqIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(imported).hasSize(1);
         assertThat(imported.getFirst().id()).isNotEqualTo(faq.getId());
         assertThat(faqRepository.countByCourseId(course2.getId())).isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createFaq_returnsCreatedLocationAndOmitsEmptyCategories() throws Exception {
+        String body = """
+                {"courseId": %d, "questionTitle": "Wire question", "questionAnswer": "Wire answer", "faqState": "PROPOSED"}
+                """.formatted(course1.getId());
+        var result = request
+                .performMvcRequest(MockMvcRequestBuilders.post("/api/communication/courses/" + course1.getId() + "/faqs").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.questionTitle").value("Wire question")).andExpect(jsonPath("$.faqState").value("PROPOSED"))
+                .andExpect(jsonPath("$.questionAnswer").value("Wire answer")).andExpect(jsonPath("$.categories").doesNotExist()).andReturn();
+        FaqDTO created = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), FaqDTO.class);
+        assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION)).isEqualTo("/api/communication/courses/" + course1.getId() + "/faqs/" + created.id());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createFaq_missingBodyCourseId_returnsBadRequest() throws Exception {
+        long countBefore = faqRepository.countByCourseId(course1.getId());
+        request.performMvcRequest(MockMvcRequestBuilders.post("/api/communication/courses/" + course1.getId() + "/faqs").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"questionTitle\": \"No course\", \"questionAnswer\": \"Answer\", \"faqState\": \"PROPOSED\"}")).andExpect(status().isBadRequest());
+        assertThat(faqRepository.countByCourseId(course1.getId())).isEqualTo(countBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateFaq_nonPositiveBodyId_returnsBadRequest() throws Exception {
+        UpdateFaqDTO dto = new UpdateFaqDTO(0, "Changed title", "answer", Set.of(), FaqState.PROPOSED);
+        request.putWithResponseBody("/api/communication/courses/" + course1.getId() + "/faqs/" + faq.getId(), dto, FaqDTO.class, HttpStatus.BAD_REQUEST);
+        assertThat(faqRepository.findByIdElseThrow(faq.getId()).getQuestionTitle()).isEqualTo(faq.getQuestionTitle());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateFaq_returnsEncodedCategoriesAsStrings() throws Exception {
+        String category = "{\"category\":\"Exams\",\"color\":\"#123456\"}";
+        UpdateFaqDTO dto = new UpdateFaqDTO(faq.getId(), "Encoded", "answer", Set.of(category), FaqState.PROPOSED);
+        request.performMvcRequest(MockMvcRequestBuilders.put("/api/communication/courses/" + course1.getId() + "/faqs/" + faq.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsString(dto))).andExpect(status().isOk()).andExpect(jsonPath("$.categories[0]").value(category));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void deleteFaq_returnsAlertHeadersWithoutBody() throws Exception {
+        irisRequestMockProvider.mockFaqDeletionWebhookRunResponse(dto -> assertThat(dto.settings().authenticationToken()).isNotNull());
+        request.performMvcRequest(MockMvcRequestBuilders.delete("/api/communication/courses/" + course1.getId() + "/faqs/" + faq.getId())).andExpect(status().isOk())
+                .andExpect(header().string("X-artemisApp-alert", "artemisApp.faq.deleted")).andExpect(header().string("X-artemisApp-params", faq.getId().toString()))
+                .andExpect(content().string(""));
+        assertThat(faqRepository.findById(faq.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void searchFaqsForImport_emptyPageOmitsResultsAndSendsZeroTotals() throws Exception {
+        String path = "/api/communication/courses/" + course2.getId() + "/faqs/for-import";
+        request.performMvcRequest(MockMvcRequestBuilders.get(path).param("searchTerm", "no FAQ contains this text").param("page", "0")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultsOnPage").doesNotExist()).andExpect(jsonPath("$.numberOfPages").value(0)).andExpect(jsonPath("$.totalElements").value(0));
+        // An omitted page is the first page.
+        String uniqueTitle = "Wire search " + faq.getId();
+        faq.setQuestionTitle(uniqueTitle);
+        faqRepository.save(faq);
+        request.performMvcRequest(MockMvcRequestBuilders.get(path).param("searchTerm", uniqueTitle)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultsOnPage.length()").value(1)).andExpect(jsonPath("$.resultsOnPage[0].id").value(faq.getId()))
+                .andExpect(jsonPath("$.resultsOnPage[0].questionTitle").value(uniqueTitle)).andExpect(jsonPath("$.resultsOnPage[0].courseId").value(course1.getId()))
+                .andExpect(jsonPath("$.resultsOnPage[0].faqState").value("PROPOSED")).andExpect(jsonPath("$.numberOfPages").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1));
+        request.performMvcRequest(MockMvcRequestBuilders.get(path).param("searchTerm", "x".repeat(201))).andExpect(status().isBadRequest());
+        // An omitted search term matches every visible FAQ. A new user is needed, because instructor1 also sees the FAQs of the other tests.
+        userUtilService.addInstructorToCourse(TEST_PREFIX + "importer", course1);
+        userUtilService.addInstructorToCourse(TEST_PREFIX + "importer", course2);
+        userUtilService.changeUser(TEST_PREFIX + "importer");
+        request.performMvcRequest(MockMvcRequestBuilders.get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.resultsOnPage[0].id").value(faq.getId()))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importSelectedFaqs_returnsListLocationAndEncodedCategories() throws Exception {
+        String category = "{\"category\":\"Exams\",\"color\":\"#123456\"}";
+        faq.setCategories(Set.of(category));
+        faqRepository.save(faq);
+        String path = "/api/communication/courses/" + course2.getId() + "/faqs/import";
+        request.performMvcRequest(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content("{\"faqIds\": [%d, %d]}".formatted(faq.getId(), faq.getId())))
+                .andExpect(status().isCreated()).andExpect(header().string(HttpHeaders.LOCATION, "/api/communication/courses/" + course2.getId() + "/faqs"))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].categories[0]").value(category)).andExpect(jsonPath("$[0].faqState").value("PROPOSED"));
+        assertThat(faqRepository.countByCourseId(course2.getId())).isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importSelectedFaqs_rejectsNullAndZeroIds() throws Exception {
+        String path = "/api/communication/courses/" + course2.getId() + "/faqs/import";
+        for (String body : List.of("{\"faqIds\": [null]}", "{\"faqIds\": [0]}", "{}")) {
+            request.performMvcRequest(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        }
+        assertThat(faqRepository.countByCourseId(course2.getId())).isZero();
     }
 
 }

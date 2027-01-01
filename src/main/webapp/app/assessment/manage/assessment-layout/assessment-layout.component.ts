@@ -12,6 +12,7 @@ import { AssessmentNoteComponent } from '../assessment-note/assessment-note.comp
 import { ComplaintsForTutorComponent } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AssessmentLockLostDTO } from 'app/assessment/shared/entities/assessment-lock-lost.model';
+import type { ExampleSubmissionImportRequest } from 'app/openapi/model/example-submission-import-request';
 
 /** The server tells an assessor on this topic that someone else cancelled or took over the assessment they have open. */
 const ASSESSMENT_LOCK_LOST_TOPIC = '/user/topic/assessment/lock-lost';
@@ -78,7 +79,7 @@ export class AssessmentLayoutComponent {
     readonly onCancel = output();
     readonly nextSubmission = output();
     readonly updateAssessmentAfterComplaint = output<AssessmentAfterComplaint>();
-    readonly useAsExampleSubmission = output();
+    readonly useAsExampleSubmission = output<ExampleSubmissionImportRequest>();
 
     constructor() {
         effect((onCleanup) => {

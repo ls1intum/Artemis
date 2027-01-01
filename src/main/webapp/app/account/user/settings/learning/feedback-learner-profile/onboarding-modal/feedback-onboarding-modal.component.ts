@@ -2,8 +2,8 @@ import { Component, inject, model, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TextResultComponent } from 'app/text/overview/text-result/text-result.component';
 import { FEEDBACK_EXAMPLES } from 'app/account/user/settings/learning/feedback-learner-profile/onboarding-modal/feedback-examples';
-import { LearnerProfileApiService } from 'app/account/user/settings/learning/learner-profile-api.service';
-import { LearnerProfileDTO } from 'app/account/user/settings/learning/dto/learner-profile-dto.model';
+import { LearnerProfileApi } from 'app/openapi/api/learner-profile-api';
+import { firstValueFrom } from 'rxjs';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
@@ -21,7 +21,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     imports: [CommonModule, TextResultComponent, TranslateDirective, TumAetUiButtonComponent, TumAetUiDialogComponent, ArtemisTranslatePipe],
 })
 export class FeedbackOnboardingModalComponent {
-    private learnerProfileApiService = inject(LearnerProfileApiService);
+    private learnerProfileApi = inject(LearnerProfileApi);
     private alertService = inject(AlertService);
     protected translateService = inject(TranslateService);
     protected themeService = inject(ThemeService);
@@ -85,14 +85,10 @@ export class FeedbackOnboardingModalComponent {
      */
     async finish() {
         try {
-            const newProfile = new LearnerProfileDTO({
-                feedbackDetail: this.mapSelectionToFeedbackValue(this.selected()[0]),
-                feedbackFormality: this.mapSelectionToFeedbackValue(this.selected()[1]),
-                hasSetupFeedbackPreferences: true,
-            });
-            const profile = await this.learnerProfileApiService.getLearnerProfileForCurrentUser();
-            newProfile.id = profile.id;
-            await this.learnerProfileApiService.putUpdatedLearnerProfile(newProfile);
+            const feedbackDetail = this.mapSelectionToFeedbackValue(this.selected()[0]);
+            const feedbackFormality = this.mapSelectionToFeedbackValue(this.selected()[1]);
+            const { id } = await firstValueFrom(this.learnerProfileApi.getLearnerProfile());
+            await firstValueFrom(this.learnerProfileApi.updateLearnerProfile({ id, feedbackDetail, feedbackFormality, hasSetupFeedbackPreferences: true }));
             this.alertService.closeAll();
             this.alertService.addAlert({
                 type: AlertType.SUCCESS,

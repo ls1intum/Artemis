@@ -4,7 +4,7 @@ import { ImportCourseCompetenciesComponent } from 'app/atlas/manage/import/impor
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { CourseCompetency, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { PageableSearch } from 'app/foundation/pagination/pageable-table';
 import { Component } from '@angular/core';
 import { SortService } from 'app/foundation/service/sort.service';
@@ -28,8 +28,8 @@ describe('ImportCourseCompetenciesComponent', () => {
     let getCourseCompetenciesSpy: ReturnType<typeof vi.spyOn>;
     let getForImportSpy: ReturnType<typeof vi.spyOn>;
 
-    beforeEach(() => {
-        TestBed.configureTestingModule({
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
             providers: [
                 {
                     provide: ActivatedRoute,
@@ -41,17 +41,15 @@ describe('ImportCourseCompetenciesComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 provideHttpClient(),
             ],
-        })
-            .compileComponents()
-            .then(() => {
-                componentFixture = TestBed.createComponent(DummyImportComponent);
-                component = componentFixture.componentInstance;
+        }).compileComponents();
 
-                courseCompetencyService = TestBed.inject(CourseCompetencyService);
+        componentFixture = TestBed.createComponent(DummyImportComponent);
+        component = componentFixture.componentInstance;
 
-                getForImportSpy = vi.spyOn(courseCompetencyService, 'getForImport');
-                getCourseCompetenciesSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
-            });
+        courseCompetencyService = TestBed.inject(CourseCompetencyService);
+
+        getForImportSpy = vi.spyOn(courseCompetencyService, 'getForImport');
+        getCourseCompetenciesSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
     });
 
     afterEach(() => {
@@ -65,17 +63,12 @@ describe('ImportCourseCompetenciesComponent', () => {
 
     it('should initialize values correctly', async () => {
         getCourseCompetenciesSpy.mockReturnValue(
-            of(
-                new HttpResponse({
-                    body: <CourseCompetency[]>[
-                        { id: 1, type: CourseCompetencyType.COMPETENCY },
-                        { id: 2, type: CourseCompetencyType.COMPETENCY },
-                        { id: 3, type: CourseCompetencyType.PREREQUISITE, linkedCourseCompetency: { id: 11 } },
-                        { id: 4, type: CourseCompetencyType.PREREQUISITE, linkedCourseCompetency: { id: 12 } },
-                    ],
-                    status: 200,
-                }),
-            ),
+            of(<CourseCompetency[]>[
+                { id: 1, type: CourseCompetencyType.COMPETENCY },
+                { id: 2, type: CourseCompetencyType.COMPETENCY },
+                { id: 3, type: CourseCompetencyType.PREREQUISITE, linkedCourseCompetency: { id: 11 } },
+                { id: 4, type: CourseCompetencyType.PREREQUISITE, linkedCourseCompetency: { id: 12 } },
+            ]),
         );
         getForImportSpy.mockReturnValue(
             of({
@@ -86,6 +79,7 @@ describe('ImportCourseCompetenciesComponent', () => {
 
         componentFixture.detectChanges();
 
+        expect(getCourseCompetenciesSpy).toHaveBeenCalledExactlyOnceWith(1);
         expect(component.disabledIds()).toHaveLength(6);
         expect(component.disabledIds()).toEqual(expect.arrayContaining([1, 2, 3, 4, 11, 12]));
         expect(component.searchedCourseCompetencies().resultsOnPage).toHaveLength(3);

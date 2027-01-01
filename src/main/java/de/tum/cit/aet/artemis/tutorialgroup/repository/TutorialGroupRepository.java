@@ -122,26 +122,29 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
 
     boolean existsByTitleAndCourse(String title, Course course);
 
+    boolean existsByTitleAndCourseAndIdNot(String title, Course course, Long id);
+
     boolean existsByIdAndCourse_Id(Long id, Long courseId);
 
     /**
-     * Fetches the tutor, schedule, sessions and channel for all groups in an overview. Registration counts are read separately to avoid
-     * multiplying each session by every registered student.
+     * Reads the tutor, the schedule and the channel id of all groups in an overview. Sessions and registration counts are read separately to avoid
+     * multiplying the groups.
      *
      * @param courseId the ID of the course
-     * @return the groups in the course
+     * @return the groups in the course, ordered by title
      */
     @Query("""
-            SELECT tutorialGroup
+            SELECT tutorialGroup.id, tutorialGroup.title, tutorialGroup.capacity, tutorialGroup.campus, tutorialGroup.language, tutorialGroup.additionalInformation,
+                tutorialGroup.isOnline, tutor.id, tutor.login, tutor.firstName, tutor.lastName, tutor.imageUrl, tutorialGroup.tutorialGroupChannel.id,
+                schedule.id, schedule.dayOfWeek, schedule.startTime, schedule.endTime, schedule.repetitionFrequency, schedule.location,
+                schedule.validFromInclusive, schedule.validToInclusive
             FROM TutorialGroup tutorialGroup
-                LEFT JOIN FETCH tutorialGroup.teachingAssistant
-                LEFT JOIN FETCH tutorialGroup.tutorialGroupSessions
-                LEFT JOIN FETCH tutorialGroup.tutorialGroupSchedule
-                LEFT JOIN FETCH tutorialGroup.tutorialGroupChannel
+                LEFT JOIN tutorialGroup.teachingAssistant tutor
+                LEFT JOIN tutorialGroup.tutorialGroupSchedule schedule
             WHERE tutorialGroup.course.id = :courseId
             ORDER BY tutorialGroup.title
             """)
-    Set<TutorialGroup> findAllForCourseOverview(@Param("courseId") long courseId);
+    List<TutorialGroupOverviewRow> findAllForCourseOverview(@Param("courseId") long courseId);
 
     @Query("""
             SELECT tutorialGroup
@@ -237,7 +240,8 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
                         student.imageUrl,
                         student.login,
                         student.email,
-                        student.registrationNumber
+                        student.registrationNumber,
+                        registration.registrationDate
                     )
             FROM TutorialGroup tutorialGroup
                 JOIN tutorialGroup.registrations registration

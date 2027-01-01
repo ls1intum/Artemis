@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.actuate.audit.AuditEvent;
@@ -26,15 +27,13 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintResponseRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
@@ -52,14 +51,20 @@ import de.tum.cit.aet.artemis.core.dto.StatsForDashboardDTO;
 import de.tum.cit.aet.artemis.core.dto.TutorLeaderboardDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.api.ExamLiveEventsApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseScoringRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
@@ -84,6 +89,8 @@ public class ExerciseService {
 
     private static final Logger log = LoggerFactory.getLogger(ExerciseService.class);
 
+    private static final int MAX_PARTICIPANTS_IN_MESSAGE = 10;
+
     private final AuthorizationCheckService authCheckService;
 
     private final TeamRepository teamRepository;
@@ -91,6 +98,8 @@ public class ExerciseService {
     private final AuditEventRepository auditEventRepository;
 
     private final ExerciseRepository exerciseRepository;
+
+    private final ExerciseScoringRepository exerciseScoringRepository;
 
     private final SubmissionRepository submissionRepository;
 
@@ -106,8 +115,6 @@ public class ExerciseService {
 
     private final TutorLeaderboardService tutorLeaderboardService;
 
-    private final ComplaintResponseRepository complaintResponseRepository;
-
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
     private final GradingCriterionRepository gradingCriterionRepository;
@@ -116,7 +123,7 @@ public class ExerciseService {
 
     private final RatingService ratingService;
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
+    private final ExampleParticipationRepository exampleParticipationRepository;
 
     private final Optional<ExamLiveEventsApi> examLiveEventsApi;
 
@@ -133,13 +140,13 @@ public class ExerciseService {
     public ExerciseService(ExerciseRepository exerciseRepository, AuthorizationCheckService authCheckService, AuditEventRepository auditEventRepository,
             TeamRepository teamRepository, ProgrammingExerciseRepository programmingExerciseRepository, StudentParticipationRepository studentParticipationRepository,
             ResultRepository resultRepository, SubmissionRepository submissionRepository, Optional<LtiApi> ltiApi, UserRepository userRepository,
-            ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, ComplaintResponseRepository complaintResponseRepository,
-            GradingCriterionRepository gradingCriterionRepository, FeedbackRepository feedbackRepository, RatingService ratingService,
-            ExampleSubmissionRepository exampleSubmissionRepository, Optional<ExamLiveEventsApi> examLiveEventsApi,
-            GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
+            ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, GradingCriterionRepository gradingCriterionRepository,
+            FeedbackRepository feedbackRepository, RatingService ratingService, ExampleParticipationRepository exampleParticipationRepository,
+            Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
             ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, ExerciseScoringRepository exerciseScoringRepository) {
         this.exerciseRepository = exerciseRepository;
+        this.exerciseScoringRepository = exerciseScoringRepository;
         this.resultRepository = resultRepository;
         this.authCheckService = authCheckService;
         this.auditEventRepository = auditEventRepository;
@@ -150,12 +157,11 @@ public class ExerciseService {
         this.userRepository = userRepository;
         this.complaintRepository = complaintRepository;
         this.tutorLeaderboardService = tutorLeaderboardService;
-        this.complaintResponseRepository = complaintResponseRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.feedbackRepository = feedbackRepository;
         this.ratingService = ratingService;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.examLiveEventsApi = examLiveEventsApi;
         this.groupNotificationScheduleService = groupNotificationScheduleService;
         this.competencyRelationApi = competencyRelationApi;
@@ -262,27 +268,11 @@ public class ExerciseService {
         final DueDateStat numberOfAutomaticAssistedAssessments = resultRepository.countNumberOfAutomaticAssistedAssessmentsForExercise(exerciseId);
         stats.setNumberOfAutomaticAssistedAssessments(numberOfAutomaticAssistedAssessments);
 
-        final long numberOfMoreFeedbackRequests = complaintRepository.countComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.MORE_FEEDBACK);
-        stats.setNumberOfMoreFeedbackRequests(numberOfMoreFeedbackRequests);
-
-        long numberOfComplaints;
-        if (examMode) {
-            numberOfComplaints = complaintRepository.countByResultParticipationExerciseIdAndComplaintTypeIgnoreTestRuns(exerciseId, ComplaintType.COMPLAINT);
-        }
-        else {
-            numberOfComplaints = complaintRepository.countComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.COMPLAINT);
-        }
-        stats.setNumberOfComplaints(numberOfComplaints);
-
-        long numberOfComplaintResponses = complaintResponseRepository.countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(exerciseId,
-                ComplaintType.COMPLAINT);
-
-        stats.setNumberOfOpenComplaints(numberOfComplaints - numberOfComplaintResponses);
-
-        long numberOfMoreFeedbackComplaintResponses = complaintResponseRepository.countComplaintResponseByExerciseIdAndComplaintTypeAndSubmittedTimeIsNotNull(exerciseId,
-                ComplaintType.MORE_FEEDBACK);
-
-        stats.setNumberOfOpenMoreFeedbackRequests(numberOfMoreFeedbackRequests - numberOfMoreFeedbackComplaintResponses);
+        var counts = complaintRepository.countForDashboard(Set.of(exerciseId), examMode);
+        stats.setNumberOfComplaints(counts.complaints());
+        stats.setNumberOfOpenComplaints(counts.complaints() - counts.answeredComplaints());
+        stats.setNumberOfMoreFeedbackRequests(counts.feedbackRequests());
+        stats.setNumberOfOpenMoreFeedbackRequests(counts.feedbackRequests() - counts.answeredFeedbackRequests());
 
         stats.setNumberOfRatings(ratingService.countRatingsByExerciseId(exerciseId));
 
@@ -298,65 +288,45 @@ public class ExerciseService {
     }
 
     /**
-     * Loads exercises with all the necessary information to display them correctly in the Artemis dashboard
+     * Enrich already authorized lecture exercises with the same participation rows as the dashboard.
+     * The lecture owns the exercise details and competency links, so neither needs a second fetch.
      *
-     * @param exerciseIds exercises to load
-     * @param user        user to load exercise information for
-     * @return exercises with all the necessary information loaded for correct display in the Artemis dashboard
+     * @param exercises visible exercises keyed by ID
+     * @param user      lecture viewer
      */
-    public Set<Exercise> loadExercisesWithInformationForDashboard(Set<Long> exerciseIds, User user) {
-        if (exerciseIds == null || user == null) {
-            throw new IllegalArgumentException();
+    public void enrichLectureExercises(Map<Long, Exercise> exercises, User user) {
+        if (exercises.isEmpty()) {
+            return;
         }
-        if (exerciseIds.isEmpty()) {
-            return new HashSet<>();
-        }
-        Set<Exercise> exercises = exerciseRepository.findByExerciseIdsWithCategories(exerciseIds);
-        // Set is needed here to remove duplicates
-        Set<Course> courses = exercises.stream().map(Exercise::getCourseViaExerciseGroupOrCourseMember).collect(Collectors.toSet());
-        if (courses.size() != 1) {
-            throw new IllegalArgumentException("All exercises must be from the same course!");
-        }
-        Course course = courses.stream().findFirst().get();
-        var participationsOfUserInExercises = studentParticipationRepository.getAllParticipationsOfUserInExercises(user, exercises, false);
-        boolean isStudent = !authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
-        for (Exercise exercise : exercises) {
-            // add participation with submission and result to each exercise
-            filterExerciseForCourseDashboard(exercise, participationsOfUserInExercises, isStudent);
-            // remove sensitive information from the exercise for students
-            if (isStudent) {
+        enrichLectureExercises(exercises, user, !authCheckService.isAtLeastTeachingAssistantForExercise(exercises.values().iterator().next(), user));
+    }
+
+    private void enrichLectureExercises(Map<Long, Exercise> exercises, User user, boolean student) {
+        var categories = exerciseRepository.findCategoriesForCourseOverview(exercises.keySet()).stream()
+                .collect(Collectors.groupingBy(ExerciseCategoryDTO::exerciseId, Collectors.mapping(ExerciseCategoryDTO::category, Collectors.toSet())));
+        var participations = DashboardExerciseMapper.groupByExercise(studentParticipationRepository.findDashboardRows(user.getId(), exercises), exercises);
+        for (var exercise : exercises.values()) {
+            exercise.setCategories(categories.getOrDefault(exercise.getId(), Set.of()));
+            filterExerciseForCourseDashboard(exercise, participations.get(exercise.getId()), student);
+            if (student) {
                 exercise.filterSensitiveInformation();
             }
         }
-        setAssignedTeamIds(exercises, user.getId());
-        return exercises;
     }
 
     /**
-     * Filter all exercises for a given course based on the user role and course settings
-     * Assumes that the exercises are already been loaded (i.e. no proxy)
+     * Loads the exercise of a lecture unit as the lecture page shows it. The caller has to check that the user may see it.
      *
-     * @param course                      corresponding course: exercises
-     * @param user                        the user entity
-     * @param reloadOnlineCourseExercises this is only necessary when fetching a single course
-     * @return a set of all Exercises for the given course
+     * @param exerciseId            the id of the exercise
+     * @param allowFeedbackRequests whether the course allows students to request automatic feedback
+     * @param user                  the lecture viewer
+     * @return the exercise with the participations of the user
      */
-    public Set<Exercise> filterExercisesForCourse(Course course, User user, boolean reloadOnlineCourseExercises) {
-        Set<Exercise> exercises = course.getExercises();
-        if (authCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
-            // no need to filter for tutors/editors/instructors/admins because they can see all exercises of the course
-            return exercises;
-        }
-
-        if (reloadOnlineCourseExercises && course.isOnlineCourse()) {
-            // this case happens rarely, so we can reload the relevant exercises from the database
-            // students in online courses can only see exercises where the lti outcome url exists, otherwise the result cannot be reported later on
-            exercises = exerciseRepository.findByCourseIdWhereLtiResourceLaunchExists(course.getId(), user.getLogin());
-        }
-
-        // students for this course might not have the right to see it, so we have to
-        // filter out exercises that are not released (or explicitly made visible to students) yet
-        return exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
+    public ExerciseOverviewDTO findExerciseOfLectureUnit(long exerciseId, boolean allowFeedbackRequests, User user) {
+        var row = exerciseScoringRepository.findLectureExercise(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
+        var exercise = DashboardExerciseMapper.toDashboardExercise(row);
+        enrichLectureExercises(Map.of(exerciseId, exercise), user, !authCheckService.isAtLeastTeachingAssistantInCourse(row.courseId(), user));
+        return ExerciseOverviewDTO.of(exercise, allowFeedbackRequests, findAssignedTeamIds(List.of(exercise), user.getId()).get(exerciseId));
     }
 
     public void logDeletion(@NonNull Exercise exercise, @NonNull Course course, @NonNull User user) {
@@ -378,11 +348,11 @@ public class ExerciseService {
      */
     public void checkExampleSubmissions(Exercise exercise) {
         // Avoid recursions
-        if (!exercise.getExampleSubmissions().isEmpty()) {
-            Set<ExampleSubmission> exampleSubmissionsWithResults = exampleSubmissionRepository.findAllWithResultByExerciseId(exercise.getId());
-            exercise.setExampleSubmissions(exampleSubmissionsWithResults);
-            exercise.getExampleSubmissions().forEach(exampleSubmission -> exampleSubmission.setExercise(null));
-            exercise.getExampleSubmissions().forEach(exampleSubmission -> exampleSubmission.setTutorParticipations(null));
+        if (!exercise.getExampleParticipations().isEmpty()) {
+            Set<ExampleParticipation> exampleParticipationsWithResults = exampleParticipationRepository.findAllWithResultByExerciseId(exercise.getId());
+            exercise.setExampleParticipations(exampleParticipationsWithResults);
+            exercise.getExampleParticipations().forEach(exampleParticipation -> exampleParticipation.setExercise(null));
+            exercise.getExampleParticipations().forEach(exampleParticipation -> exampleParticipation.setTutorParticipations(null));
         }
     }
 
@@ -392,8 +362,8 @@ public class ExerciseService {
      * @param exercise the exercise for which example submissions should be found
      * @return the example submissions for the given exercise
      */
-    public Set<ExampleSubmission> findExampleSubmissionsForExercise(Exercise exercise) {
-        return exampleSubmissionRepository.findAllWithResultByExerciseId(exercise.getId());
+    public Set<ExampleParticipation> findExampleSubmissionsForExercise(Exercise exercise) {
+        return exampleParticipationRepository.findAllWithResultByExerciseId(exercise.getId());
     }
 
     /**
@@ -439,47 +409,44 @@ public class ExerciseService {
     }
 
     /**
-     * Load the exercise details before resolving the viewer's course access.
+     * Finds the team of a user in one exercise.
      *
-     * @param exerciseId the id of the exercise
-     * @return the exercise with its categories, submission policy and variant group
+     * @param exercise the exercise shown to the user
+     * @param userId   the user who views the exercise
+     * @return the id of the user's team, null if the user has no team or the exercise is no team exercise
      */
-    public Exercise findOneWithDetailsForStudents(Long exerciseId) {
-        return exerciseRepository.findByIdWithDetailsForStudent(exerciseId).orElseThrow(() -> new EntityNotFoundException("Exercise", exerciseId));
+    @Nullable
+    public Long findAssignedTeamId(ExerciseFieldsDTO exercise, long userId) {
+        if (!exercise.isTeamMode()) {
+            return null;
+        }
+        return teamRepository.findAssignmentsForCourseOverview(List.of(exercise.id()), userId).stream().map(ExerciseTeamAssignmentDTO::teamId).findFirst().orElse(null);
     }
 
     /**
-     * Resolve all team assignments together, including the computed but unassigned state.
+     * Finds the teams of a user in all given exercises with one query.
      *
-     * @param exercises exercises displayed to the user
-     * @param userId    the user viewing the exercises
+     * @param exercises the exercises shown to the user
+     * @param userId    the user who views the exercises
+     * @return the id of the user's team by exercise, without an entry for an exercise in which the user has no team
      */
-    public void setAssignedTeamIds(Collection<Exercise> exercises, long userId) {
-        var teamExercises = exercises.stream().filter(Exercise::isTeamMode).toList();
-        if (teamExercises.isEmpty()) {
-            return;
+    public Map<Long, Long> findAssignedTeamIds(Collection<? extends Exercise> exercises, long userId) {
+        var teamExerciseIds = exercises.stream().filter(Exercise::isTeamMode).map(Exercise::getId).toList();
+        if (teamExerciseIds.isEmpty()) {
+            return Map.of();
         }
-        var assignments = teamRepository.findAssignmentsForCourseOverview(teamExercises.stream().map(Exercise::getId).toList(), userId).stream()
+        return teamRepository.findAssignmentsForCourseOverview(teamExerciseIds, userId).stream()
                 .collect(Collectors.toMap(ExerciseTeamAssignmentDTO::exerciseId, ExerciseTeamAssignmentDTO::teamId));
-        for (var exercise : teamExercises) {
-            exercise.setStudentAssignedTeamId(assignments.get(exercise.getId()));
-            exercise.setStudentAssignedTeamIdComputed(true);
-        }
     }
 
     /**
-     * Checks the exercise structured grading instructions if any of them is associated with the feedback
-     * then, sets the corresponding exercise field
+     * Checks whether feedback already refers to one of the structured grading instructions of an exercise
      *
-     * @param gradingCriteria grading criteria list of exercise
-     * @param exercise        exercise to update *
+     * @param gradingCriteria the grading criteria of the exercise
+     * @return whether at least one grading instruction is in use
      */
-    public void checkExerciseIfStructuredGradingInstructionFeedbackUsed(Set<GradingCriterion> gradingCriteria, Exercise exercise) {
-        boolean hasFeedbackFromStructuredGradingInstructionUsed = feedbackRepository.hasFeedbackByExerciseGradingCriteria(gradingCriteria);
-
-        if (hasFeedbackFromStructuredGradingInstructionUsed) {
-            exercise.setGradingInstructionFeedbackUsed(true);
-        }
+    public boolean isGradingInstructionFeedbackUsed(Set<GradingCriterion> gradingCriteria) {
+        return feedbackRepository.hasFeedbackByExerciseGradingCriteria(gradingCriteria);
     }
 
     /**
@@ -488,9 +455,10 @@ public class ExerciseService {
      * 2. After updating feedback, result needs to be re-calculated
      *
      * @param exercise                                    exercise to re-evaluate
-     * @param deleteFeedbackAfterGradingInstructionUpdate boolean flag that indicates whether the associated feedback should be deleted or not *
+     * @param deleteFeedbackAfterGradingInstructionUpdate boolean flag that indicates whether the associated feedback should be deleted or not
+     * @return the results that could not be re-calculated; all others are saved
      */
-    public void reEvaluateExercise(Exercise exercise, boolean deleteFeedbackAfterGradingInstructionUpdate) {
+    public List<Result> reEvaluateExercise(Exercise exercise, @Nullable Boolean deleteFeedbackAfterGradingInstructionUpdate) {
         Set<GradingCriterion> gradingCriteria = exercise.getGradingCriteria();
         // retrieve the feedback associated with the structured grading instructions
         List<Feedback> feedbackToBeUpdated = feedbackRepository.findFeedbackByExerciseGradingCriteria(gradingCriteria);
@@ -509,7 +477,10 @@ public class ExerciseService {
         }
         feedbackRepository.saveAll(feedbackToBeUpdated);
 
-        List<Feedback> feedbackToBeDeleted = getFeedbackToBeDeletedAfterGradingInstructionUpdate(deleteFeedbackAfterGradingInstructionUpdate, gradingInstructions, exercise);
+        // Delete the feedback before the scores are calculated, so that a result whose score cannot be updated now gets the right one when its assessment is submitted again
+        List<Feedback> feedbackToBeDeleted = getFeedbackToBeDeletedAfterGradingInstructionUpdate(Boolean.TRUE.equals(deleteFeedbackAfterGradingInstructionUpdate),
+                gradingInstructions, exercise);
+        feedbackRepository.deleteAllByIdInBatch(feedbackToBeDeleted.stream().map(Feedback::getId).toList());
 
         // update the grading criteria to re-calculate the results considering the updated usage limits
         List<GradingCriterion> savedCriteria = gradingCriterionRepository.saveAll(exercise.getGradingCriteria());
@@ -519,51 +490,77 @@ public class ExerciseService {
         exercise.getGradingCriteria().addAll(savedCriteria);
 
         // This includes imported example results. Loading them again would reapply feedback changes to a stale copy.
-        List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId());
+        List<Result> results = resultRepository.findWithEagerSubmissionAndFeedbackByExerciseId(exercise.getId()).stream().filter(result -> hasScoreFromFeedback(result, exercise))
+                .toList();
 
         // programming results need their (lazy) typed automatic feedback for the score re-calculation below
         if (exercise instanceof ProgrammingExercise) {
             programmingFeedbackSynthesizerService.hydrateTypedFeedback(results);
         }
 
-        // the derived points map is identical for all results of the exercise (except for the solution
-        // participation), so compute each variant at most once instead of loading the test cases per result
-        Map<Long, Double> pointsForStudentResults = null;
-        Map<Long, Double> pointsForSolutionResults = null;
+        // the derived points are identical for all results, so load the test cases only once
+        Map<Long, Double> pointsByTestCaseId = exercise instanceof ProgrammingExercise programmingExercise
+                ? testCasePointsService.calculateTestCasePoints(programmingExercise, false)
+                : Map.of();
 
+        List<Result> failedResults = new ArrayList<>();
         // re-calculate the results after updating the feedback
         for (Result result : results) {
-            if (!feedbackToBeDeleted.isEmpty()) {
-                Set<Feedback> existingFeedback = result.getFeedbacks();
-                if (!existingFeedback.isEmpty()) {
-                    feedbackToBeDeleted.forEach(existingFeedback::remove);
-                }
-                // first save the feedback (that is not yet in the database) to prevent null index exception
-                List<Feedback> savedFeedback = feedbackRepository.saveFeedbacks(new ArrayList<>(existingFeedback));
-                result.updateAllFeedbackItems(savedFeedback, exercise instanceof ProgrammingExercise);
-            }
-
-            if (!(exercise instanceof ProgrammingExercise programmingExercise)) {
-                resultRepository.submitResult(result, exercise);
-            }
-            else {
-                Map<Long, Double> pointsByTestCaseId;
-                if (TestCasePointsService.isForSolutionParticipation(result)) {
-                    if (pointsForSolutionResults == null) {
-                        pointsForSolutionResults = testCasePointsService.calculateTestCasePoints(programmingExercise, true);
-                    }
-                    pointsByTestCaseId = pointsForSolutionResults;
+            try {
+                if (!(exercise instanceof ProgrammingExercise programmingExercise)) {
+                    // not submitted: an unfinished assessment stays a draft, and a finished one keeps its completion date
+                    resultRepository.calculateScoreFromFeedback(result, exercise);
+                    resultRepository.saveAssessmentWithFeedback(result);
                 }
                 else {
-                    if (pointsForStudentResults == null) {
-                        pointsForStudentResults = testCasePointsService.calculateTestCasePoints(programmingExercise, false);
-                    }
-                    pointsByTestCaseId = pointsForStudentResults;
+                    result.calculateScoreForProgrammingExercise(programmingExercise, pointsByTestCaseId);
+                    resultRepository.save(result);
                 }
-                result.calculateScoreForProgrammingExercise(programmingExercise, pointsByTestCaseId);
-                resultRepository.save(result);
+            }
+            catch (RuntimeException e) {
+                // One broken result must not keep the other results from getting their new score
+                log.error("Could not re-evaluate result {} of exercise {}", result.getId(), exercise.getId(), e);
+                failedResults.add(result);
             }
         }
+        return failedResults;
+    }
+
+    /**
+     * Results without a score that comes from feedback with grading instructions stay as they are: an external submission has the score the instructor entered, AI feedback is no
+     * assessment, and the automatic results of programming exercises are graded by their tests.
+     */
+    private static boolean hasScoreFromFeedback(Result result, Exercise exercise) {
+        if (result.isAthenaBased() || (exercise instanceof ProgrammingExercise && !result.isManual())) {
+            return false;
+        }
+        boolean external = result.getSubmission() != null && result.getSubmission().getType() == SubmissionType.EXTERNAL;
+        return !external || result.getFeedbacks().stream().anyMatch(feedback -> feedback.getGradingInstruction() != null);
+    }
+
+    /**
+     * Reports results that could not be re-evaluated. Call it only after the exercise is saved, so that everything else is finished.
+     *
+     * @param failedResults the results returned by {@link #reEvaluateExercise}
+     * @param exercise      the exercise with its course, or with its exam and the course of the exam
+     */
+    public void throwIfReEvaluationIncomplete(List<Result> failedResults, Exercise exercise) {
+        if (failedResults.isEmpty()) {
+            return;
+        }
+        // editors may re-evaluate as well, but must not see who was assessed while the assessment is anonymous
+        boolean showNames = authCheckService.isAtLeastInstructorForExercise(exercise);
+        List<String> participants = failedResults.stream().map(result -> result.getSubmission().getParticipation())
+                .map(participation -> showNames && participation instanceof StudentParticipation studentParticipation
+                        ? studentParticipation.getParticipantName() + " (" + studentParticipation.getParticipantIdentifier() + ")"
+                        : "ID " + participation.getId())
+                .distinct().toList();
+        String affected = participants.stream().limit(MAX_PARTICIPANTS_IN_MESSAGE).collect(Collectors.joining(", "));
+        if (participants.size() > MAX_PARTICIPANTS_IN_MESSAGE) {
+            affected += ", ...";
+        }
+        throw new InternalServerErrorAlertException("The exercise was saved, but some results could not be re-evaluated", "exercise", "reEvaluationIncomplete",
+                Map.of("count", failedResults.size(), "participants", affected));
     }
 
     /**

@@ -26,6 +26,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentConfigDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -177,85 +179,49 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
     }
 
     @Test
-    void attachingTheConfigurationsOfSeveralExercisesCostsOneQuery() throws Exception {
+    void loadingTheConfigurationsOfSeveralExercisesCostsOneQuery() throws Exception {
         List<Exercise> exercises = List.of(exerciseRepository.findByIdElseThrow(textExerciseId), exerciseRepository.findByIdElseThrow(modelingExerciseId),
                 exerciseRepository.findByIdElseThrow(fileUploadExerciseId), exerciseRepository.findByIdElseThrow(programmingExerciseId));
 
-        assertThatDb(() -> {
-            teamAssignmentConfigRepository.attachTo(exercises);
-            return exercises;
-        }).hasBeenCalledTimes(1);
+        var configurations = assertThatDb(() -> teamAssignmentConfigRepository.loadAllFor(exercises)).hasBeenCalledTimes(1);
 
-        assertThat(exercises).allSatisfy(exercise -> assertThat(exercise.getStoredTeamAssignmentConfig()).isNotNull());
+        assertThat(configurations).containsOnlyKeys(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId);
     }
 
     @Test
-    void attachingTheConfigurationOfOnePersistedExerciseReadsItInOneQuery() throws Exception {
+    void loadingTheConfigurationOfOneTeamExerciseReadsItInOneQuery() throws Exception {
         Exercise exercise = exerciseRepository.findByIdElseThrow(textExerciseId);
-        assertThat(exercise.getStoredTeamAssignmentConfig()).as("an exercise read from the database carries no configuration").isNull();
         TeamAssignmentConfig stored = teamAssignmentConfigRepository.findByExerciseId(textExerciseId).orElseThrow();
 
-        assertThatDb(() -> {
-            teamAssignmentConfigRepository.attachTo(exercise);
-            return exercise;
-        }).hasBeenCalledTimes(1);
+        var configuration = assertThatDb(() -> teamAssignmentConfigRepository.loadFor(exercise)).hasBeenCalledTimes(1);
 
-        assertThat(exercise.getStoredTeamAssignmentConfig()).isNotNull();
-        assertThat(exercise.getStoredTeamAssignmentConfig().getId()).isEqualTo(stored.getId());
-        assertThat(exercise.getStoredTeamAssignmentConfig().getExerciseId()).isEqualTo(textExerciseId);
-        assertThat(exercise.getStoredTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
-        assertThat(exercise.getStoredTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(4);
+        assertThat(stored.getExerciseId()).isEqualTo(textExerciseId);
+        assertThat(configuration).isEqualTo(new TeamAssignmentConfigDTO(stored.getId(), 2, 4));
     }
 
     @Test
-    void attachingTheConfigurationOfAnExerciseThatIsNotPersistedYetReadsNothingAndLeavesTheSlotUntouched() throws Exception {
-        TextExercise unsaved = new TextExercise();
-        TeamAssignmentConfig placeholder = new TeamAssignmentConfig();
-        placeholder.setMinTeamSize(3);
-        placeholder.setMaxTeamSize(5);
-        unsaved.setTeamAssignmentConfig(placeholder);
-        assertThat(unsaved.getId()).isNull();
+    void loadingTheConfigurationOfAnIndividualExerciseReadsNothing() throws Exception {
+        Exercise individualExercise = examExercise();
+        assertThat(teamAssignmentConfigRepository.findByExerciseId(examExerciseId)).as("the exercise has its row, although it does not use it").isPresent();
 
-        assertThatDb(() -> {
-            teamAssignmentConfigRepository.attachTo(unsaved);
-            return unsaved;
-        }).hasBeenCalledTimes(0);
+        var configuration = assertThatDb(() -> teamAssignmentConfigRepository.loadFor(individualExercise)).hasBeenCalledTimes(0);
 
-        assertThat(unsaved.getStoredTeamAssignmentConfig()).isSameAs(placeholder);
-        assertThat(unsaved.getStoredTeamAssignmentConfig().getMinTeamSize()).isEqualTo(3);
-        assertThat(unsaved.getStoredTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(5);
+        assertThat(configuration).isNull();
     }
 
     @Test
-    void attachingTheConfigurationOfAnExerciseWithoutAStoredRowEmptiesTheSlot() {
-        Exercise exercise = exerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(examExercise().getExerciseGroup()));
+    void loadingTheConfigurationOfATeamExerciseWithoutAStoredRowReturnsNone() {
+        Exercise exercise = TextExerciseFactory.generateTextExerciseForExam(examExercise().getExerciseGroup());
+        exercise.setMode(ExerciseMode.TEAM);
+        exercise = exerciseRepository.save(exercise);
         assertThat(teamAssignmentConfigRepository.findByExerciseId(exercise.getId())).isEmpty();
-        exercise.setTeamAssignmentConfig(new TeamAssignmentConfig());
 
-        teamAssignmentConfigRepository.attachTo(exercise);
-
-        assertThat(exercise.getStoredTeamAssignmentConfig()).as("a stale slot must not survive when nothing is stored").isNull();
+        assertThat(teamAssignmentConfigRepository.loadFor(exercise)).isNull();
     }
 
     @Test
-    void attachingTheConfigurationReplacesWhatTheSlotCarried() {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(modelingExerciseId);
-        TeamAssignmentConfig stale = new TeamAssignmentConfig();
-        stale.setMinTeamSize(7);
-        stale.setMaxTeamSize(8);
-        exercise.setTeamAssignmentConfig(stale);
-
-        teamAssignmentConfigRepository.attachTo(exercise);
-
-        assertThat(exercise.getStoredTeamAssignmentConfig()).isNotSameAs(stale);
-        assertThat(exercise.getStoredTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
-        assertThat(exercise.getStoredTeamAssignmentConfig().getMaxTeamSize()).isEqualTo(4);
-        assertThat(exercise.getStoredTeamAssignmentConfig().getExerciseId()).isEqualTo(modelingExerciseId);
-    }
-
-    @Test
-    void attachingTheConfigurationOfNoExerciseIsRejected() {
-        assertThatThrownBy(() -> teamAssignmentConfigRepository.attachTo((Exercise) null)).isInstanceOf(NullPointerException.class);
+    void loadingTheConfigurationOfNoExerciseIsRejected() {
+        assertThatThrownBy(() -> teamAssignmentConfigRepository.loadFor(null)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -271,31 +237,26 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
 
     @Test
     void updatingTheSettingsKeepsTheSameRow() {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(textExerciseId);
         long idBefore = teamAssignmentConfigRepository.findByExerciseId(textExerciseId).orElseThrow().getId();
 
-        TeamAssignmentConfig replacement = new TeamAssignmentConfig();
-        replacement.setMinTeamSize(3);
-        replacement.setMaxTeamSize(6);
-        teamAssignmentConfigRepository.applyTo(exercise, replacement);
-        teamAssignmentConfigRepository.applyTo(exercise, replacement);
+        var replacement = new TeamAssignmentConfigDTO(null, 3, 6);
+        teamAssignmentConfigRepository.applyTo(textExerciseId, replacement);
+        teamAssignmentConfigRepository.applyTo(textExerciseId, replacement);
 
-        List<TeamAssignmentConfig> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
+        List<ExerciseTeamAssignmentConfigDTO> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
         assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst().getId()).as("the permanent row is updated in place, never replaced").isEqualTo(idBefore);
-        assertThat(rows.getFirst().getMinTeamSize()).isEqualTo(3);
-        assertThat(rows.getFirst().getMaxTeamSize()).isEqualTo(6);
-        assertThat(exercise.getStoredTeamAssignmentConfig().getId()).isEqualTo(idBefore);
+        assertThat(rows.getFirst().id()).as("the permanent row is updated in place, never replaced").isEqualTo(idBefore);
+        assertThat(rows.getFirst().minTeamSize()).isEqualTo(3);
+        assertThat(rows.getFirst().maxTeamSize()).isEqualTo(6);
     }
 
     @Test
     void requestingNoSettingsKeepsTheStoredOnes() {
-        Exercise exercise = exerciseRepository.findByIdElseThrow(textExerciseId);
+        teamAssignmentConfigRepository.applyTo(textExerciseId, null);
 
-        TeamAssignmentConfig reported = teamAssignmentConfigRepository.applyTo(exercise, null);
-
-        assertThat(reported.getMinTeamSize()).isEqualTo(2);
-        assertThat(reported.getMaxTeamSize()).isEqualTo(4);
+        TeamAssignmentConfig stored = teamAssignmentConfigRepository.findByExerciseId(textExerciseId).orElseThrow();
+        assertThat(stored.getMinTeamSize()).isEqualTo(2);
+        assertThat(stored.getMaxTeamSize()).isEqualTo(4);
     }
 
     @Test
@@ -305,10 +266,10 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
         exerciseConfigurationService.initialize(exerciseRepository.findByIdElseThrow(textExerciseId));
         exerciseConfigurationService.initialize(exerciseRepository.findByIdElseThrow(textExerciseId));
 
-        List<TeamAssignmentConfig> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
+        List<ExerciseTeamAssignmentConfigDTO> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
         assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst().getId()).isEqualTo(idBefore);
-        assertThat(rows.getFirst().getMinTeamSize()).as("the stored settings are not reset by the idempotent insert").isEqualTo(2);
+        assertThat(rows.getFirst().id()).isEqualTo(idBefore);
+        assertThat(rows.getFirst().minTeamSize()).as("the stored settings are not reset by the idempotent insert").isEqualTo(2);
     }
 
     @Test
@@ -316,13 +277,14 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
         Exercise exercise = exerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(examExercise().getExerciseGroup()));
         assertThat(teamAssignmentConfigRepository.findByExerciseId(exercise.getId())).isEmpty();
 
-        var repaired = teamAssignmentConfigRepository.applyTo(exercise, null);
+        teamAssignmentConfigRepository.applyTo(exercise.getId(), null);
 
+        var repaired = teamAssignmentConfigRepository.findByExerciseId(exercise.getId()).orElseThrow();
         assertThat(repaired.getMinTeamSize()).isEqualTo(1);
-        var requested = new TeamAssignmentConfig();
-        requested.setMinTeamSize(2);
-        requested.setMaxTeamSize(4);
-        var updated = teamAssignmentConfigRepository.applyTo(exercise, requested);
+
+        teamAssignmentConfigRepository.applyTo(exercise.getId(), new TeamAssignmentConfigDTO(null, 2, 4));
+
+        var updated = teamAssignmentConfigRepository.findByExerciseId(exercise.getId()).orElseThrow();
         assertThat(updated.getId()).as("the repaired row is updated in place, not replaced").isEqualTo(repaired.getId());
         assertThat(updated.getMaxTeamSize()).isEqualTo(4);
         assertThat(teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(exercise.getId()))).hasSize(1);
@@ -354,7 +316,7 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
     void anExerciseOfAnotherTypeHasItsOwnConfiguration() {
         // one row per exercise, matched through the key on the configuration
         assertThat(teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId))).hasSize(4)
-                .extracting(TeamAssignmentConfig::getExerciseId).containsExactlyInAnyOrder(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId);
+                .extracting(ExerciseTeamAssignmentConfigDTO::exerciseId).containsExactlyInAnyOrder(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId);
         assertThat(exerciseRepository.findByIdElseThrow(textExerciseId)).isInstanceOf(TextExercise.class);
     }
 

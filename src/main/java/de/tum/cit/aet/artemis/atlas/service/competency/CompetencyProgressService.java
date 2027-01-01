@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLearningObjectLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyProgress;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
@@ -101,15 +102,17 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Refresh the learner's progress for competencies linked to the lecture unit after a completion change.
+     * Refresh all other linked competencies after completion or undo.
      *
-     * @param lectureUnitId the changed lecture unit
-     * @param userId        the affected learner
+     * @param lectureUnitId the unit whose completion changed
+     * @param userId        the learner whose progress changed
+     * @param refreshedId   competency already refreshed for the response, or null to update all of them
      */
     @Async
-    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId) {
+    public void updateProgressForLectureUnitAsync(long lectureUnitId, long userId, @Nullable Long refreshedId) {
         SecurityUtils.setAuthorizationObject();
-        refreshForUserIds(courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId), Set.of(userId));
+        var ids = courseCompetencyRepository.findAllIdsByLectureUnitId(lectureUnitId);
+        refreshForUserIds(ids.stream().filter(id -> !id.equals(refreshedId)).collect(Collectors.toSet()), Set.of(userId));
     }
 
     /**
@@ -247,7 +250,13 @@ public class CompetencyProgressService {
         refreshForUserIds(competencyIds, users.stream().map(User::getId).collect(Collectors.toSet()));
     }
 
-    private void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
+    /**
+     * Refresh the specified learners, including those without existing progress.
+     *
+     * @param competencyIds competencies to update
+     * @param userIds       learners to update
+     */
+    public void refreshForUserIds(Set<Long> competencyIds, Set<Long> userIds) {
         if (competencyIds.isEmpty() || userIds.isEmpty()) {
             return;
         }
@@ -469,15 +478,15 @@ public class CompetencyProgressService {
     /**
      * Recalculate a single learner's competency on request.
      *
-     * @param competencyId competency being refreshed
-     * @param user         learner whose progress is requested
+     * @param competency competency being refreshed
+     * @param user       learner whose progress is requested
      * @return the current progress, or null if the competency or learner is missing
      */
-    public CompetencyProgress updateCompetencyProgress(Long competencyId, User user) {
+    public CompetencyProgress updateCompetencyProgress(CourseCompetency competency, User user) {
         if (user == null) {
             return null;
         }
-        return courseCompetencyRepository.findById(competencyId).map(competency -> updateProgressForLearningPath(Set.of(competency), user).get(competencyId)).orElse(null);
+        return updateProgressForLearningPath(Set.of(competency), user).get(competency.getId());
     }
 
     private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed, Set<Long> changed) {
@@ -901,16 +910,6 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Calculates a user's mastery progress scaled to the mastery threshold of the corresponding competency.
-     *
-     * @param competencyProgress The user's progress
-     * @return The progress to the mastery between 0 and 1
-     */
-    public static double getMasteryProgress(@NonNull CompetencyProgress competencyProgress) {
-        return calculateMasteryProgress(competencyProgress.getProgress(), competencyProgress.getConfidence(), competencyProgress.getCompetency().getMasteryThreshold());
-    }
-
-    /**
      * Scales capped mastery to the competency threshold for both graph nodes and recommendations.
      *
      * @param progress         progress percentage, absent when there is no progress row
@@ -943,16 +942,16 @@ public class CompetencyProgressService {
      * @param competency the competency to check
      * @return true if the competency can be mastered without completing any exercises, false otherwise
      */
-    public static boolean canBeMasteredWithoutExercises(@NonNull CourseCompetency competency) {
-        double numberOfLectureUnits = competency.getLectureUnitLinks().size();
-        double numberOfLearningObjects = numberOfLectureUnits + competency.getExerciseLinks().size();
+    public static boolean canBeMasteredWithoutExercises(@NonNull CompetencyLearningObjectsDTO competency) {
+        double numberOfLectureUnits = competency.lectureUnits().size();
+        double numberOfLearningObjects = numberOfLectureUnits + competency.exercises().size();
         if (numberOfLearningObjects == 0) {
             return true;
         }
 
         double achievableProgressScore = numberOfLectureUnits / numberOfLearningObjects * 100;
         // Without exercises, the confidence score is 1 and the mastery is equal to the progress
-        return achievableProgressScore >= competency.getMasteryThreshold();
+        return achievableProgressScore >= competency.competency().masteryThreshold();
     }
 
     /**
@@ -967,17 +966,18 @@ public class CompetencyProgressService {
     /**
      * Gets the progress for the whole course.
      *
-     * @param competency The competency for which to get the progress
-     * @param course     The course for which to get the progress
+     * @param competencyId     The id of the competency for which to get the progress
+     * @param masteryThreshold The progress from which on a student has mastered the competency
+     * @param course           The course for which to get the progress
      * @return The progress for the course
      */
-    public CourseCompetencyProgressDTO getCompetencyCourseProgress(@NonNull CourseCompetency competency, @NonNull Course course) {
-        var numberOfStudents = competencyProgressRepository.countByCompetency(competency.getId());
-        var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competency.getId(), competency.getMasteryThreshold());
-        var exercises = competency.getExerciseLinks().stream().map(link -> link.getExercise().getId()).collect(Collectors.toSet());
+    public CourseCompetencyProgressDTO getCompetencyCourseProgress(long competencyId, int masteryThreshold, @NonNull Course course) {
+        var numberOfStudents = competencyProgressRepository.countByCompetency(competencyId);
+        var numberOfMasteredStudents = competencyProgressRepository.countByCompetencyAndMastered(competencyId, masteryThreshold);
+        var exercises = courseCompetencyRepository.findExerciseIdsByCompetencyId(competencyId);
         var averageStudentScore = RoundingUtil
                 .roundScoreSpecifiedByCourseSettings(exerciseAverages(exercises).values().stream().mapToDouble(Double::doubleValue).average().orElse(0.0), course);
-        return new CourseCompetencyProgressDTO(competency.getId(), numberOfStudents, numberOfMasteredStudents, averageStudentScore);
+        return new CourseCompetencyProgressDTO(competencyId, numberOfStudents, numberOfMasteredStudents, averageStudentScore);
     }
 
     /** Each exercise contributes equally, regardless of the number of attempts. */

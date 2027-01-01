@@ -10,9 +10,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_SCHEDULING;
 
-import java.io.IOException;
-import java.net.ServerSocket;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -29,6 +26,7 @@ import de.tum.cit.aet.artemis.aiworker.service.WorkerRegistryService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerClientService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.localci.service.TestBuildAgentConfiguration;
+import de.tum.cit.aet.artemis.shared.TestPorts;
 import de.tum.cit.aet.artemis.shared.WeaviateTestConfiguration;
 
 // Must start up an actual web server such that the tests can communicate with the ArtemisGitServlet using JGit.
@@ -54,9 +52,9 @@ import de.tum.cit.aet.artemis.shared.WeaviateTestConfiguration;
         // The docker image cleanup info is refreshed from the database by a scheduled task that clears the shared map first. Tests that fill that map themselves must not
         // race with it, so the task never fires on its own here (tests call pushDockerImageCleanupInfo() directly).
         "artemis.continuous-integration.image-cleanup.info-push-interval-seconds=31536000", "artemis.continuous-integration.image-cleanup.info-push-delay-seconds=31536000",
-        "spring.liquibase.enabled=true", "artemis.iris.enabled=true", "artemis.iris.health-ttl=500", "info.contact=test@localhost",
-        "artemis.version-control.build-agent-use-ssh=true", "artemis.version-control.ssh-private-key-folder-path=local/server-integration-test-localci/ssh-keys",
-        "artemis.hyperion.enabled=true", "artemis.deimos.enabled=true", "artemis.metis.enabled=true", "artemis.atlas.enabled=true", "artemis.atlas.atlasllm.enabled=true",
+        "artemis.iris.enabled=true", "artemis.iris.health-ttl=500", "info.contact=test@localhost", "artemis.version-control.build-agent-use-ssh=true",
+        "artemis.version-control.ssh-private-key-folder-path=local/server-integration-test-localci/ssh-keys", "artemis.hyperion.enabled=true", "artemis.deimos.enabled=true",
+        "artemis.metis.enabled=true", "artemis.sandbox.enabled=true", "artemis.atlas.enabled=true", "artemis.atlas.atlasllm.enabled=true",
         // Use separate repo paths for LocalCI/LocalVC tests to isolate from other test buckets
         "artemis.failed-build-logs-path=./local/server-integration-test-localci/failed-build-logs", "artemis.repo-clone-path=./local/server-integration-test-localci/repos",
         "artemis.version-control.local-vcs-repo-path=./local/server-integration-test-localci/local-vcs-repos", "artemis.lti.enabled=true",
@@ -89,8 +87,8 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTest extends Abstra
 
     // Static initializer runs before @DynamicPropertySource, ensuring ports are available when Spring context starts
     static {
-        serverPort = findAvailableTcpPort();
-        sshPort = findAvailableTcpPort();
+        serverPort = TestPorts.findFreePort();
+        sshPort = TestPorts.findFreePort();
     }
 
     @DynamicPropertySource
@@ -101,15 +99,5 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTest extends Abstra
         registry.add("artemis.version-control.ssh-template-clone-url", () -> "ssh://git@localhost:" + sshPort + "/");
 
         WeaviateTestConfiguration.registerWeaviateProperties(registry, weaviateContainer, "LocalCILocalVC_");
-    }
-
-    private static int findAvailableTcpPort() {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            socket.setReuseAddress(true);
-            return socket.getLocalPort();
-        }
-        catch (IOException e) {
-            throw new IllegalStateException("Could not find an available TCP port", e);
-        }
     }
 }

@@ -500,7 +500,7 @@
             "editInEditor": "In Editor bearbeiten",
             "editBuildPlan": "Build-Plan bearbeiten",
             "editEntity": "{{entity}} bearbeiten",
-            "exampleSubmissions": "Beispielabgaben",
+            "exampleSubmissions": "Bewertungstraining",
             "generate": "Generieren",
             "open": "Öffnen",
             "save": "Speichern",
@@ -520,7 +520,6 @@
             "submitSuccessfulAlert": "Deine Abgabe war erfolgreich! Du kannst deine Abgabe nun ändern oder auf Feedback warten.",
             "submitDueDateMissedAlert": "Deine Abgabe war erfolgreich! Du kannst deine Abgabe nun ändern oder auf Feedback warten. Da du die Einreichungsfrist verpasst hast, wird deine Abgabe nicht gewertet.",
             "retry": "Erneut versuchen",
-            "re-evaluate": "Überarbeiten",
             "close": "Schließen",
             "dismiss": "Ausblenden",
             "done": "Fertig",
@@ -610,7 +609,7 @@
             "number": "Dieses Feld muss eine Zahl sein.",
             "datetimelocal": "Dieses Feld muss eine Datums- und Zeitangabe enthalten.",
             "patternLogin": "Dieses Feld darf nur Buchstaben, Ziffern und E-Mail-Adressen enthalten.",
-            "invalidPattern": "Dieses Feld beinhaltet ein ungültiges E-Mail Muster."
+            "invalidPattern": "Das ist kein gültiges Muster. Gib einen regulären Ausdruck ein, zum Beispiel .*@example\\.org"
         },
         "timeZoneWarning": "Du befindest dich aktuell in der {{ timeZone }} Zeitzone.",
         "dateMissingOrNotValid": "'{{labelName}}' fehlt/ungültig",
@@ -648,6 +647,7 @@
         "archive": "Kursarchiv",
         "faq": "FAQ",
         "plagiarismCases": "Plagiatsfälle",
+        "presentations": "Präsentationen",
         "settings": "Einstellungen",
         "calendar": "Kalender"
     },

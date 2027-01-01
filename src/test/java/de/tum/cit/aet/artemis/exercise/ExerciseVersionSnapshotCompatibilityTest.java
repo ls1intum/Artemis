@@ -11,6 +11,8 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO;
+import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO.CompetencyExerciseLinkSnapshotDTO;
+import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO.CompetencyIdSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionTestRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
@@ -71,13 +73,20 @@ class ExerciseVersionSnapshotCompatibilityTest extends AbstractSpringIntegration
         ExerciseSnapshotDTO snapshot = request.get("/api/exercise/exercises/" + textExercise.getId() + "/versions/" + version.getId(), HttpStatus.OK, ExerciseSnapshotDTO.class);
 
         assertThat(snapshot.title()).isEqualTo("Legacy title");
+        assertThat(snapshot.competencyLinks()).containsExactlyInAnyOrder(new CompetencyExerciseLinkSnapshotDTO(new CompetencyIdSnapshotDTO(null), 0.5),
+                new CompetencyExerciseLinkSnapshotDTO(new CompetencyIdSnapshotDTO(7L), 0));
+
+        // The client has no defaults for the weight and the build configuration. The request compares the answer with the specification, so a missing field fails there.
+        assertThat(snapshot.programmingData().buildConfig().checkoutSolutionRepository()).isFalse();
+        assertThat(snapshot.programmingData().buildConfig().allowBranching()).isFalse();
     }
 
     /**
      * Writes a snapshot of an older shape. It carries {@code allowFeedbackRequests}, which really did sit on the
-     * exercise until Athena's feedback configuration moved to the course, and an unknown key on a nested record, which
-     * stands for the next such removal at depth. The record writes only what it declares today, so a snapshot of an
-     * older shape can only be put into the column as raw json.
+     * exercise until Athena's feedback configuration moved to the course, a competency link without the id of the
+     * competency, as versions before 10.11 stored it, a link without a weight, an empty build configuration, and an
+     * unknown key on a nested record, which stands for the next such removal at depth. The record writes only what it
+     * declares today, so a snapshot of an older shape can only be put into the column as raw json.
      *
      * @param exerciseVersionId the version whose snapshot is replaced
      */
@@ -87,6 +96,8 @@ class ExerciseVersionSnapshotCompatibilityTest extends AbstractSpringIntegration
                   "id": %d,
                   "title": "Legacy title",
                   "allowFeedbackRequests": true,
+                  "competencyLinks": [{"competencyId": {}, "weight": 0.5}, {"competencyId": {"competencyId": 7}}],
+                  "programmingData": {"buildConfig": {}},
                   "teamAssignmentConfig": {"id": 1, "minTeamSize": 2, "maxTeamSize": 3, "assignmentStrategy": "RANDOM"}
                 }
                 """.formatted(textExercise.getId()));

@@ -98,7 +98,7 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         var submission = submissionRepository.findAllByParticipationId(participation.getId()).getFirst();
         storeScore(submission, 80.0, completed);
         run.setSubmitted(true);
-        studentExamRepository.save(run);
+        studentExamRepository.saveWithStartAndHandIn(run);
 
         var grade = request.get(examPath() + "/student-exams/" + run.getId() + (suffix == null ? "" : suffix), HttpStatus.OK, StudentExamWithGradeDTO.class);
 
@@ -119,12 +119,13 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         var testParticipation = participationRepository.findByExerciseIdAndStudentId(quiz.getId(), run.getUser().getId()).getFirst();
         storeScore(submissionRepository.findAllByParticipationId(testParticipation.getId()).getFirst(), 80.0, completed);
         run.setSubmitted(true);
-        studentExamRepository.save(run);
+        studentExamRepository.saveWithStartAndHandIn(run);
 
         StudentParticipation regularParticipation = new StudentParticipation();
         regularParticipation.setExercise(quiz);
         regularParticipation.setParticipant(run.getUser());
         regularParticipation.setTestRun(false);
+        regularParticipation.setAttempt(testParticipation.getAttempt() + 1);
         regularParticipation = participationRepository.save(regularParticipation);
         QuizSubmission regularSubmission = new QuizSubmission();
         regularSubmission.setParticipation(regularParticipation);
@@ -157,7 +158,7 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         var participation = participationRepository.findByExerciseIdAndStudentId(quiz.getId(), run.getUser().getId()).getFirst();
         storeScore(submissionRepository.findAllByParticipationId(participation.getId()).getFirst(), 80.0, true);
         run.setSubmitted(true);
-        studentExamRepository.save(run);
+        studentExamRepository.saveWithStartAndHandIn(run);
 
         var scores = request.get(examPath() + "/scores", HttpStatus.OK, ExamScoresDTO.class);
 
@@ -185,7 +186,7 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         draft.setAssessor(run.getUser());
         resultRepository.saveAndFlush(draft);
         run.setSubmitted(true);
-        studentExamRepository.save(run);
+        studentExamRepository.saveWithStartAndHandIn(run);
 
         assertGrade(run, suffix, text.getId(), 80.0, 8.0);
     }
@@ -199,7 +200,7 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         var first = storeScore(submissionRepository.findAllByParticipationId(participation.getId()).getFirst(), 80.0, false);
         storeResult(first.getSubmission(), 40.0, false);
         run.setSubmitted(true);
-        studentExamRepository.save(run);
+        studentExamRepository.saveWithStartAndHandIn(run);
 
         assertGrade(run, suffix, quiz.getId(), 40.0, 4.0);
     }
@@ -215,7 +216,7 @@ class ExamTestRunResultConsistencyTest extends AbstractSpringIntegrationIndepend
         second.setCompletionDate(first.getCompletionDate());
         resultRepository.saveAndFlush(second);
         run.setSubmitted(true);
-        studentExamRepository.save(run);
+        studentExamRepository.saveWithStartAndHandIn(run);
 
         assertGrade(run, suffix, quiz.getId(), 40.0, 4.0);
     }

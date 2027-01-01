@@ -30,13 +30,14 @@ import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.admin.repository.PersistenceAuditEventRepository;
 import de.tum.cit.aet.artemis.admin.repository.StatisticsRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.core.config.audit.AuditEventConstants;
 import de.tum.cit.aet.artemis.core.domain.SpanType;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -155,38 +156,40 @@ class StatisticsRepositoryTest extends AbstractSpringIntegrationIndependentTest 
     }
 
     /**
-     * Tests that example results (from example submissions) are excluded from the created-results statistics.
-     * The rewritten queries filter the denormalized {@code r.exerciseId} directly, so example results must be
-     * excluded explicitly to preserve the previous behaviour, where the submission → participation → exercise join
-     * dropped them (example submissions have no participation).
+     * The assessment of an example belongs to the exercise like the assessment of a student, so every query has to leave it out explicitly.
      */
     @Test
-    void testCreatedResultsForCourseExcludesExampleResults() {
+    void shouldLeaveOutExamplesInTheStatisticsOfCoursesAndExercises() {
         SecurityUtils.setAuthorizationObject();
-        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0);
-        Course course = textExerciseUtilService.addCourseWithOneReleasedTextExercise();
-        TextExercise exercise = (TextExercise) course.getExercises().iterator().next();
-        var now = ZonedDateTime.now();
-        var completionDate = now.minusMinutes(30);
+        userUtilService.addUsers(TEST_PREFIX, 1, 1, 0, 1);
+        TextExercise exercise = getReleasedTextExercise();
+        var from = ZonedDateTime.now().minusDays(1);
+        var to = from.plusDays(2);
+        var completionDate = from.plusHours(23);
 
-        // a normal (student-participation-backed) result -> must be counted
-        var normalSubmission = new TextSubmission();
-        normalSubmission.setSubmissionDate(now.minusHours(1));
-        var savedNormalSubmission = participationUtilService.addSubmission(exercise, normalSubmission, TEST_PREFIX + "student1");
-        participationUtilService.addResultToSubmission(AssessmentType.MANUAL, completionDate, savedNormalSubmission);
+        var submission = new TextSubmission();
+        submission.setSubmissionDate(from.plusHours(22));
+        participationUtilService.addSubmission(exercise, submission, TEST_PREFIX + "student1");
+        addAssessment(submission, exercise, TEST_PREFIX + "tutor1", completionDate);
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", exercise));
+        addAssessment(example.getSubmission(), exercise, TEST_PREFIX + "instructor1", completionDate);
 
-        // a real example submission has no participation; its flagged result must be excluded, exactly as the previous
-        // submission -> participation -> exercise join excluded it
-        ExampleSubmission exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", exercise, true));
-        assertThat(exampleSubmission.getSubmission().getParticipation()).as("example submissions have no participation").isNull();
-        Result exampleResult = submissionService.saveNewEmptyResult(exampleSubmission.getSubmission(), exercise.getId());
-        exampleResult.setExampleResult(true);
-        exampleResult.setCompletionDate(completionDate);
-        resultTestRepository.save(exampleResult);
+        long exerciseId = exercise.getId();
+        assertThat(statisticsRepository.getCreatedResultsForCourse(from, to, List.of(exerciseId))).singleElement().returns(1L, StatisticsEntry::getAmount);
+        assertThat(statisticsRepository.getCreatedResultsForExercise(from, to, exerciseId)).singleElement().returns(1L, StatisticsEntry::getAmount);
+        assertThat(statisticsRepository.getResultFeedbacksForCourse(from, to, List.of(exerciseId))).singleElement().returns(1L, StatisticsEntry::getAmount);
+        assertThat(statisticsRepository.getResultFeedbacksForExercise(from, to, exerciseId)).singleElement().returns(1L, StatisticsEntry::getAmount);
+        assertThat(statisticsRepository.getActiveTutorsForCourse(from, to, List.of(exerciseId))).singleElement().returns(TEST_PREFIX + "tutor1", StatisticsEntry::getUsername);
+        assertThat(statisticsRepository.getActiveTutorsForExercise(from, to, exerciseId)).singleElement().returns(TEST_PREFIX + "tutor1", StatisticsEntry::getUsername);
+    }
 
-        List<StatisticsEntry> createdResults = statisticsRepository.getCreatedResultsForCourse(now.minusDays(1), now.plusDays(1), List.of(exercise.getId()));
-        long total = createdResults.stream().mapToLong(StatisticsEntry::getAmount).sum();
-        assertThat(total).as("example results are excluded from the created-results statistics").isEqualTo(1);
+    private void addAssessment(Submission submission, TextExercise exercise, String assessorLogin, ZonedDateTime completionDate) {
+        Result result = submissionService.saveNewEmptyResult(submission, exercise.getId());
+        result.setAssessmentType(AssessmentType.MANUAL);
+        result.setAssessor(userTestRepository.findOneByLogin(assessorLogin).orElseThrow());
+        result.setCompletionDate(completionDate);
+        result.addFeedback(new Feedback().detailText("Good job").credits(1.0));
+        resultTestRepository.save(result);
     }
 
     /**

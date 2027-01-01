@@ -23,10 +23,6 @@ import jakarta.persistence.Table;
 
 import org.jspecify.annotations.NonNull;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AbstractAuditingEntity;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -35,10 +31,10 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 
 @Entity
 @Table(name = "student_exam")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class StudentExam extends AbstractAuditingEntity {
 
-    @Column(name = "submitted")
+    // The columns with the start and the hand-in are written only by queries of the repository. Saving a student exam that was loaded earlier must not reset them.
+    @Column(name = "submitted", updatable = false)
     private Boolean submitted;
 
     /**
@@ -48,13 +44,13 @@ public class StudentExam extends AbstractAuditingEntity {
     @Column(name = "working_time")
     private Integer workingTime;
 
-    @Column(name = "started")
+    @Column(name = "started", updatable = false)
     private Boolean started;
 
-    @Column(name = "started_date")
+    @Column(name = "started_date", updatable = false)
     private ZonedDateTime startedDate;
 
-    @Column(name = "submission_date")
+    @Column(name = "submission_date", updatable = false)
     private ZonedDateTime submissionDate;
 
     // The unique index on real attempts needs the mode on this row. The composite foreign key verifies it against the exam.
@@ -88,13 +84,15 @@ public class StudentExam extends AbstractAuditingEntity {
     private List<Exercise> exercises = new ArrayList<>();
 
     @OneToMany(mappedBy = "studentExam", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JsonIgnoreProperties("studentExam")
     private Set<ExamSession> examSessions = new HashSet<>();
 
-    @ManyToMany
-    @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id"))
-    @OrderColumn(name = "participation_order")
-    private List<StudentParticipation> studentParticipations = new ArrayList<>();
+    /**
+     * The participations of a practice attempt. Each attempt has its own, so a participation belongs to at most one student exam. The link is in its own table, because
+     * participations of courses have no student exam. Only practice attempts use it.
+     */
+    @OneToMany
+    @JoinTable(name = "student_exam_participation", joinColumns = @JoinColumn(name = "student_exam_id", referencedColumnName = "id"), inverseJoinColumns = @JoinColumn(name = "participation_id", referencedColumnName = "id", unique = true))
+    private Set<StudentParticipation> studentParticipations = new HashSet<>();
 
     public Boolean isSubmitted() {
         return submitted;
@@ -104,7 +102,6 @@ public class StudentExam extends AbstractAuditingEntity {
         return Boolean.TRUE.equals(testRun);
     }
 
-    @JsonIgnore
     public ExamMode getExamMode() {
         return examMode;
     }
@@ -199,15 +196,11 @@ public class StudentExam extends AbstractAuditingEntity {
         return examSessions;
     }
 
-    public void setExamSessions(Set<ExamSession> examSessions) {
-        this.examSessions = examSessions;
-    }
-
-    public List<StudentParticipation> getStudentParticipations() {
+    public Set<StudentParticipation> getStudentParticipations() {
         return studentParticipations;
     }
 
-    public void setStudentParticipations(List<StudentParticipation> studentParticipations) {
+    public void setStudentParticipations(Set<StudentParticipation> studentParticipations) {
         this.studentParticipations = studentParticipations;
     }
 
@@ -247,16 +240,33 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the exam has finished, false if not, null if this cannot be determined
      */
     public static Boolean isEnded(Exam exam, Boolean testRun, Boolean started, ZonedDateTime startedDate, Integer workingTime) {
-        if (exam == null || exam.getStartDate() == null || workingTime == null) {
+        return exam == null ? null : isEnded(exam.getExamMode(), exam.getStartDate(), exam.getWorkingTime(), testRun, started, startedDate, workingTime);
+    }
+
+    /**
+     * Form of {@link #isEnded()} for callers that read the exam as a projection, too.
+     *
+     * @param examMode        the exam mode
+     * @param examStartDate   the start date of the exam
+     * @param examWorkingTime the working time of the exam in seconds, which is the length of a supervised session
+     * @param testRun         whether the student exam is an instructor test run
+     * @param started         whether the student has started the exam
+     * @param startedDate     when the student started, only relevant for practice exams
+     * @param workingTime     the working time of the student in seconds
+     * @return true if the exam has finished, false if not, null if this cannot be determined
+     */
+    public static Boolean isEnded(ExamMode examMode, ZonedDateTime examStartDate, int examWorkingTime, Boolean testRun, Boolean started, ZonedDateTime startedDate,
+            Integer workingTime) {
+        if (examStartDate == null || workingTime == null) {
             return null;
         }
         if (Boolean.TRUE.equals(testRun)) {
             return false;
         }
-        if (!exam.getExamMode().isReal() && !Boolean.TRUE.equals(started) && startedDate == null) {
+        if (!examMode.isReal() && !Boolean.TRUE.equals(started) && startedDate == null) {
             return false;
         }
-        return ZonedDateTime.now().isAfter(individualEndDate(exam, startedDate, workingTime));
+        return ZonedDateTime.now().isAfter(individualEndDate(examMode, Exam.supervisedSessionEndDate(examStartDate, examWorkingTime), examStartDate, startedDate, workingTime));
     }
 
     /**
@@ -266,7 +276,11 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return true if the exam is finished, otherwise false
      */
     public boolean isFinished() {
-        return Boolean.TRUE.equals(this.isStarted()) && (Boolean.TRUE.equals(this.isEnded()) || Boolean.TRUE.equals(this.isSubmitted()));
+        return isFinished(isStarted(), isEnded(), isSubmitted());
+    }
+
+    public static boolean isFinished(Boolean started, Boolean ended, Boolean submitted) {
+        return Boolean.TRUE.equals(started) && (Boolean.TRUE.equals(ended) || Boolean.TRUE.equals(submitted));
     }
 
     /**
@@ -275,7 +289,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for practice exams with undefined startedDate
      */
-    @JsonIgnore
     public ZonedDateTime getIndividualEndDate() {
         return individualEndDate(exam, startedDate, workingTime);
     }
@@ -323,16 +336,34 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true if the content is withheld until the submission overview is visible
      */
-    @JsonIgnore
     public boolean isContentWithheldUntilSummary() {
-        if (Boolean.TRUE.equals(testRun) || exam == null || !exam.getExamMode().isReal() || exam.isExamSummaryPublished()) {
+        return exam != null && isContentWithheldUntilSummary(testRun, submitted, workingTime, exam.getExamMode(), exam.isExamSummaryPublished(), exam.getStartDate(),
+                exam.getGracePeriod(), startedDate);
+    }
+
+    /**
+     * Scalar form of {@link #isContentWithheldUntilSummary()} for callers that read the student exam as a projection.
+     *
+     * @param testRun          whether the student exam is an instructor test run
+     * @param submitted        whether the student has handed the exam in
+     * @param workingTime      the working time of the student exam in seconds, may be null
+     * @param examMode         the exam mode
+     * @param summaryPublished whether the summary of the exam is published
+     * @param examStartDate    the start date of the exam
+     * @param gracePeriod      the grace period of the exam in seconds, may be null
+     * @param startedDate      the date the student started the exam
+     * @return true if the content is withheld until the submission overview is visible
+     */
+    public static boolean isContentWithheldUntilSummary(Boolean testRun, Boolean submitted, Integer workingTime, ExamMode examMode, boolean summaryPublished,
+            ZonedDateTime examStartDate, Integer gracePeriod, ZonedDateTime startedDate) {
+        if (Boolean.TRUE.equals(testRun) || !examMode.isReal() || summaryPublished) {
             return false;
         }
         if (Boolean.TRUE.equals(submitted)) {
             return true;
         }
-        ZonedDateTime end = workingTime == null ? null : getIndividualEndDateWithGracePeriod();
-        return end != null && ZonedDateTime.now().isAfter(end);
+        // Only a real exam gets here, and its end does not depend on a supervised session.
+        return workingTime != null && ZonedDateTime.now().isAfter(individualEndDateWithGracePeriod(examMode, null, examStartDate, gracePeriod, startedDate, workingTime));
     }
 
     /**
@@ -340,7 +371,6 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return the ZonedDateTime that marks the exam end for this student, including the exam's grace period, or null for practice exams with undefined startedDate
      */
-    @JsonIgnore
     public ZonedDateTime getIndividualEndDateWithGracePeriod() {
         return individualEndDateWithGracePeriod(exam, startedDate, workingTime);
     }
@@ -390,14 +420,12 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true the results are published
      */
-    @JsonIgnore
     public boolean areResultsPublishedYet() {
-        if (!this.exam.getExamMode().isReal()) {
-            return (this.submitted != null && this.submitted);
-        }
-        else {
-            return exam.resultsPublished();
-        }
+        return areResultsPublishedYet(exam.getExamMode(), submitted, exam.getPublishResultsDate());
+    }
+
+    private static boolean areResultsPublishedYet(ExamMode examMode, Boolean submitted, ZonedDateTime publishResultsDate) {
+        return examMode.isReal() ? Exam.resultsPublished(publishResultsDate) : Boolean.TRUE.equals(submitted);
     }
 
     /**
@@ -407,9 +435,21 @@ public class StudentExam extends AbstractAuditingEntity {
      *
      * @return true if quiz solutions may be revealed
      */
-    @JsonIgnore
     public boolean shouldRevealQuizSolutions() {
         return isTestRun() || areResultsPublishedYet();
+    }
+
+    /**
+     * Scalar form of {@link #shouldRevealQuizSolutions()} for callers that read the student exam as a projection.
+     *
+     * @param testRun            whether the student exam is an instructor test run
+     * @param examMode           the mode of the exam
+     * @param submitted          whether the student has handed the exam in
+     * @param publishResultsDate when the results of the exam are published
+     * @return true if quiz solutions may be revealed
+     */
+    public static boolean shouldRevealQuizSolutions(boolean testRun, ExamMode examMode, Boolean submitted, ZonedDateTime publishResultsDate) {
+        return testRun || areResultsPublishedYet(examMode, submitted, publishResultsDate);
     }
 
 }

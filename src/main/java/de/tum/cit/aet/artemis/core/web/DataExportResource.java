@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,10 +31,12 @@ import de.tum.cit.aet.artemis.admin.dto.DataExportDTO;
 import de.tum.cit.aet.artemis.admin.dto.RequestDataExportDTO;
 import de.tum.cit.aet.artemis.admin.repository.DataExportRepository;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 
 /**
@@ -105,6 +108,7 @@ public class DataExportResource {
      * If this is the case, we return a resource containing the data export zip file.
      * The file name is set to the name of the zip file.
      * The content disposition header is set to attachment so that the browser will download the file instead of displaying it.
+     * The client records the download with {@link #markDataExportAsDownloaded(long)}.
      *
      * @param dataExportId the id of the data export to download
      * @return the ResponseEntity with status 200 (OK) and with body the resource containing the data export zip file
@@ -122,6 +126,22 @@ public class DataExportResource {
         headers.setContentDisposition(contentDisposition);
         return ResponseEntity.ok().contentLength(finalZipFile.length()).headers(headers).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", finalZipFile.getName())
                 .body(resource);
+    }
+
+    /**
+     * PUT /data-exports/{dataExportId}/mark-as-downloaded: Store that the logged-in user downloaded the data export with the given id.
+     *
+     * @param dataExportId the id of the downloaded data export
+     * @return the ResponseEntity with status 200 (OK)
+     */
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @PutMapping("data-exports/{dataExportId}/mark-as-downloaded")
+    @EnforceAtLeastStudent
+    public ResponseEntity<Void> markDataExportAsDownloaded(@PathVariable long dataExportId) {
+        DataExport dataExport = dataExportRepository.findByIdElseThrow(dataExportId);
+        currentlyLoggedInUserIsOwnerOfDataExportElseThrow(dataExport);
+        dataExportService.recordDownload(dataExport);
+        return ResponseEntity.ok().build();
     }
 
     /**

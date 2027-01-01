@@ -46,8 +46,8 @@ import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisChatSessionResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -68,7 +68,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
     private IrisChatSessionRepository irisChatSessionRepository;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private ExamUtilService examUtilService;
@@ -335,7 +335,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
     void getCurrent_invokesCitationService() throws Exception {
         request.postWithResponseBody(currentUrl(IrisChatMode.COURSE_CHAT, course.getId()), null, IrisChatSessionResponseDTO.class, HttpStatus.OK);
 
-        verify(irisCitationService).enrichSessionWithCitationInfo(any());
+        verify(irisCitationService).resolveCitationInfoFromSession(any());
     }
 
     @Test
@@ -357,7 +357,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
     void createSession_doesNotInvokeCitationService() throws Exception {
         request.postWithResponseBody(createUrl(course.getId()), null, IrisChatSessionResponseDTO.class, HttpStatus.CREATED);
 
-        verify(irisCitationService, never()).enrichSessionWithCitationInfo(any());
+        verify(irisCitationService, never()).resolveCitationInfoFromSession(any());
     }
 
     // =========================================================================

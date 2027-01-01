@@ -567,7 +567,7 @@ public class ProgrammingExerciseRepositoryService {
 
         final Map<String, Boolean> sectionsMap = new HashMap<>();
         // Keep or delete static code analysis configuration in the build configuration file
-        sectionsMap.put("static-code-analysis", Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled()));
+        sectionsMap.put("static-code-analysis", programmingExercise.isStaticCodeAnalysisEnabled());
         // Keep or delete the Maven Central mirror declarations, depending on whether this instance configured one
         mavenCentralMirrorService.addTemplateSections(sectionsMap);
 
@@ -655,7 +655,7 @@ public class ProgrammingExerciseRepositoryService {
         }
 
         // Copy static code analysis config files
-        if (Boolean.TRUE.equals(programmingExercise.isStaticCodeAnalysisEnabled())) {
+        if (programmingExercise.isStaticCodeAnalysisEnabled()) {
             setupStaticCodeAnalysisConfigFiles(resources, templatePath, repoLocalPath);
         }
     }
@@ -755,8 +755,27 @@ public class ProgrammingExerciseRepositoryService {
         final Optional<Resource> stagePomXml = getStagePomXml(templatePath, projectTemplatePath, isMaven);
 
         // This is done to prepare for a feature where instructors/tas can add multiple build stages.
-        setupBuildStage(resources.prefix, templatePath, projectTemplatePath, projectType, repoLocalPath, stagePomXml, BuildStage.STRUCTURAL);
-        setupBuildStage(resources.prefix, templatePath, projectTemplatePath, projectType, repoLocalPath, stagePomXml, BuildStage.BEHAVIOR);
+        Resource stagePolicy = resourceLoaderService.getResource(templatePath.resolve("stageSecurityPolicy.yaml"));
+        for (BuildStage stage : BuildStage.values()) {
+            setupBuildStage(resources.prefix, templatePath, projectTemplatePath, projectType, repoLocalPath, stagePomXml, stage);
+            if (stagePolicy.exists()) {
+                setupStagePolicy(repoLocalPath, stagePolicy, stage, isMaven);
+            }
+        }
+        if (stagePolicy.exists()) {
+            Files.deleteIfExists(repoLocalPath.resolve("SecurityPolicy.yaml"));
+        }
+    }
+
+    // Ares 2.2.2 verifies every listed class before running a test. The next stage has not been compiled yet.
+    private static void setupStagePolicy(Path repository, Resource template, BuildStage stage, boolean isMaven) throws IOException {
+        Path stageDirectory = repository.resolve(stage.getTemplateDirectory());
+        Path policy = stageDirectory.resolve("SecurityPolicy.yaml");
+        FileUtils.copyInputStreamToFile(template.getInputStream(), policy.toFile());
+        FileUtil.replacePlaceholderSections(policy, Map.of("structural", stage == BuildStage.STRUCTURAL, "behavior", stage == BuildStage.BEHAVIOR));
+        FileUtil.replaceVariablesInFile(policy, Map.of("${buildTool}", isMaven ? "MAVEN" : "GRADLE"));
+        FileUtil.replaceVariablesInFileRecursive(stageDirectory.resolve(TEST_DIR),
+                Map.of("\"SecurityPolicy.yaml\"", "\"" + stage.getTemplateDirectory() + "/SecurityPolicy.yaml\""));
     }
 
     private Optional<Resource> getStagePomXml(final Path templatePath, final Path projectTemplatePath, final boolean isMaven) {
@@ -779,10 +798,7 @@ public class ProgrammingExerciseRepositoryService {
         STRUCTURAL, BEHAVIOR;
 
         Path getTemplateDirectory() {
-            return switch (this) {
-                case STRUCTURAL -> Path.of("structural");
-                case BEHAVIOR -> Path.of("behavior");
-            };
+            return Path.of(name().toLowerCase(Locale.ROOT));
         }
     }
 
@@ -933,23 +949,25 @@ public class ProgrammingExerciseRepositoryService {
      * @param programmingExercise The programming exercise for which the repositories should be deleted.
      */
     void deleteRepositories(final ProgrammingExercise programmingExercise) {
-        if (programmingExercise.getTemplateRepositoryUri() != null) {
-            final var templateRepositoryUriAsUrl = programmingExercise.getVcsTemplateRepositoryUri();
-            versionControlService.orElseThrow().deleteRepository(templateRepositoryUriAsUrl);
+        // The URIs are null if there is no repository or if the stored value is malformed. Deleting the project below also removes what is left in its directory.
+        final var templateRepositoryUri = programmingExercise.getVcsTemplateRepositoryUri();
+        if (templateRepositoryUri != null) {
+            versionControlService.orElseThrow().deleteRepository(templateRepositoryUri);
         }
-        if (programmingExercise.getSolutionRepositoryUri() != null) {
-            final var solutionRepositoryUriAsUrl = programmingExercise.getVcsSolutionRepositoryUri();
-            versionControlService.orElseThrow().deleteRepository(solutionRepositoryUriAsUrl);
+        final var solutionRepositoryUri = programmingExercise.getVcsSolutionRepositoryUri();
+        if (solutionRepositoryUri != null) {
+            versionControlService.orElseThrow().deleteRepository(solutionRepositoryUri);
         }
-        if (programmingExercise.getTestRepositoryUri() != null) {
-            final var testRepositoryUriAsUrl = programmingExercise.getVcsTestRepositoryUri();
-            versionControlService.orElseThrow().deleteRepository(testRepositoryUriAsUrl);
+        final var testRepositoryUri = programmingExercise.getVcsTestRepositoryUri();
+        if (testRepositoryUri != null) {
+            versionControlService.orElseThrow().deleteRepository(testRepositoryUri);
         }
 
         // We also want to delete any auxiliary repositories
         programmingExercise.getAuxiliaryRepositories().forEach(repo -> {
-            if (repo.getRepositoryUri() != null) {
-                versionControlService.orElseThrow().deleteRepository(repo.getVcsRepositoryUri());
+            final var auxiliaryRepositoryUri = repo.getVcsRepositoryUri();
+            if (auxiliaryRepositoryUri != null) {
+                versionControlService.orElseThrow().deleteRepository(auxiliaryRepositoryUri);
             }
         });
 

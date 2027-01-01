@@ -2,25 +2,25 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import dayjs from 'dayjs';
 
 import { admin, instructor, studentFour, studentOne, studentThree, studentTwo, tutor } from '../../../support/users';
+import { showModuleFeatures } from '../../../support/moduleFeatures';
 import { test } from '../../../support/fixtures';
 import { generateUUID, readResponseJson } from '../../../support/utils';
 import { expect } from '@playwright/test';
-import { Exercise, ExerciseMode, ProgrammingLanguage } from '../../../support/constants';
+import { Exercise, ExerciseMode, ExerciseType, ProgrammingLanguage } from '../../../support/constants';
 import { SEED_COURSES } from '../../../support/seedData';
 import { expectExerciseFormLayout } from '../../../support/exerciseFormLayoutAssertions';
 import { TIMELINE_DATE_FORMAT } from '../../../support/pageobjects/exercises/programming/ProgrammingExerciseCreationPage';
 import { expectInside, expectNoOverlap, forEachViewport, measure } from '../../../support/layout';
 
-const course = { id: SEED_COURSES.programmingManagement.id } as any;
+const course = SEED_COURSES.programmingManagement;
 
 test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
     test.describe('Programming exercise creation', () => {
         let createdExerciseId: number | undefined;
 
-        test.afterEach('Delete created exercise', async ({ login, exerciseAPIRequests }) => {
+        test.afterEach('Delete created exercise', ({ cleanup }) => {
             if (createdExerciseId) {
-                await login(admin);
-                await exerciseAPIRequests.deleteProgrammingExercise(createdExerciseId);
+                cleanup.deleteExercise(ExerciseType.PROGRAMMING, createdExerciseId);
                 createdExerciseId = undefined;
             }
         });
@@ -34,7 +34,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             exerciseForm,
             programmingExerciseCreation,
         }) => {
-            await login(admin, '/');
+            await login(admin);
             await navigationBar.openCourseManagement();
             await courseManagement.openExercisesOfCourse(course.id!);
             await courseManagementExercises.createProgrammingExercise();
@@ -63,9 +63,10 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             const releaseDate = dayjs().add(1, 'day').startOf('minute');
             const dueDate = releaseDate.add(1, 'day');
             await programmingExerciseCreation.setTitle(title);
-            // The simple mode derives the short name from the title and hides its field, so the footer names the next field that is visible.
-            await expect(page.getByTestId('form-footer-hint')).toContainText('Package Name');
-            await programmingExerciseCreation.setPackageName('de.test');
+            // The simple mode derives the short name and the package name from the title, so the footer names the points as the next empty field.
+            const packageName = `de.tum.cit.aet.${course.shortName.toLowerCase()}.${title.replace(/[^0-9a-z]/gi, '').toLowerCase()}`;
+            await expect(programmingExerciseCreation.getPackageName()).toHaveValue(packageName);
+            await expect(page.getByTestId('form-footer-hint')).toContainText('Points');
             await programmingExerciseCreation.setReleaseDate(releaseDate);
             await programmingExerciseCreation.setDueDate(dueDate);
             await programmingExerciseCreation.setPoints(10);
@@ -76,7 +77,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             createdExerciseId = exercise.id;
             expect(exercise.title).toBe(title);
             expect(exercise.programmingLanguage).toBe(ProgrammingLanguage.JAVA);
-            expect(exercise.packageName).toBe('de.test');
+            expect(exercise.packageName).toBe(packageName);
             expect(exercise.maxPoints).toBe(10);
             expect(dayjs(exercise.releaseDate).isSame(releaseDate)).toBe(true);
             expect(dayjs(exercise.dueDate).isSame(dueDate)).toBe(true);
@@ -87,7 +88,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await expectExerciseFormLayout(page, page.locator('#jhi-programming-exercise-heading-create'));
         });
 
-        test('Scrolls the other sections out of view when a section is opened', async ({ login, exerciseForm }) => {
+        test('Scrolls the other sections out of view when a section is opened', async ({ login, page, exerciseForm }) => {
             await login(admin, `/course-management/${course.id}/programming-exercises/new`);
             await exerciseForm.switchMode('Advanced');
 
@@ -100,6 +101,15 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             await exerciseForm.openSection('General');
             await exerciseForm.expectSectionInView('General');
             await expect(exerciseForm.getSectionHeading('Grading')).not.toBeInViewport();
+
+            // The line below a section shows which part of it is visible.
+            await expect.poll(() => exerciseForm.getVisiblePart('General')).toEqual({ start: 0, end: 1 });
+            expect(await exerciseForm.getVisiblePart('Grading')).toEqual({ start: 0, end: 0 });
+            await exerciseForm.getSectionHeading('General').hover();
+            await page.mouse.wheel(0, 100);
+            await expect.poll(async () => (await exerciseForm.getVisiblePart('General')).start).toBeGreaterThan(0.1);
+            expect(await exerciseForm.getVisiblePart('General')).toEqual({ start: expect.any(Number), end: 1 });
+            expect((await exerciseForm.getVisiblePart('General')).start).toBeLessThan(0.9);
         });
     });
 
@@ -111,10 +121,7 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
             exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
         });
 
-        test.afterEach('Delete programming exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin);
-            await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
-        });
+        test.afterEach('Delete programming exercise', ({ cleanup }) => cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id));
 
         test('Keeps a start date that the simple mode hides', async ({ page, exerciseForm, programmingExerciseCreation }) => {
             const editUrl = `/course-management/${course.id}/programming-exercises/${exercise.id}/edit`;
@@ -135,15 +142,9 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
         });
     });
 
-    test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ login, page, exerciseAPIRequests }) => {
-        // The layout must also hold when a deployment exposes generation. This exercises the visible,
-        // configuration-disabled C variant action without requiring a generation worker or changing server settings.
-        await page.route('**/management/info', async (route) => {
-            const response = await route.fetch();
-            const info = await response.json();
-            info.activeModuleFeatures = [...new Set([...(info.activeModuleFeatures ?? []), 'hyperion', 'hyperion-exercise-generation'])];
-            await route.fulfill({ response, json: info });
-        });
+    test('Keeps detail buttons compact and editing actions readable at every screen width', async ({ cleanup, login, page, exerciseAPIRequests }) => {
+        // Keep the C variant action visible even on a server without a worker, where the capability lookup can offer a retry.
+        await showModuleFeatures(page, 'hyperion', 'hyperion-exercise-generation');
         await login(admin);
         const exercise = await exerciseAPIRequests.createProgrammingExercise({
             course,
@@ -198,12 +199,14 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
                     .toBe(1);
             };
             await forEachViewport(page, checkDetails);
-            await test.step('390px phone with the management sidebar', async () => {
-                await page.setViewportSize({ width: 390, height: 844 });
-                await checkDetails();
-            });
+            for (const width of [540, 390, 360]) {
+                await test.step(`${width}px phone with the management sidebar`, async () => {
+                    await page.setViewportSize({ width, height: 844 });
+                    await checkDetails();
+                });
+            }
         } finally {
-            await exerciseAPIRequests.deleteProgrammingExercise(exercise.id!);
+            cleanup.deleteExercise(ExerciseType.PROGRAMMING, exercise.id);
         }
     });
 
@@ -211,17 +214,15 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
         let exercise: ProgrammingExercise;
 
         test.beforeEach('Create programming exercise', async ({ login, exerciseAPIRequests }) => {
-            await login(admin, '/');
+            await login(admin);
             exercise = await exerciseAPIRequests.createProgrammingExercise({ course, programmingLanguage: ProgrammingLanguage.C });
         });
 
-        test('Deletes an existing programming exercise', async ({ login, navigationBar, courseManagement, courseManagementExercises }) => {
+        test('Deletes an existing programming exercise', async ({ login, courseManagementExercises }) => {
             // The beforeEach creates a C exercise (triggers builds). Under CI load,
             // the setup + deletion + verification exceeds the 60s fast-test timeout.
             test.setTimeout(180000);
-            await login(admin, '/');
-            await navigationBar.openCourseManagement();
-            await courseManagement.openExercisesOfCourse(course.id!);
+            await login(admin, `/course-management/${course.id}/exercises`);
             await courseManagementExercises.deleteProgrammingExercise(exercise);
             // Deletion of a C programming exercise can take > 30s under CI parallel load
             // (LocalCI must process pending builds and clean up repositories).

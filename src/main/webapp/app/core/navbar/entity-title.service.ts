@@ -3,10 +3,11 @@ import { OnDestroy, Service, inject } from '@angular/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { EMPTY, Observable, ReplaySubject, Subject, Subscription, map } from 'rxjs';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
 import { ExamApi } from 'app/openapi/api/exam-api';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { LectureApi } from 'app/openapi/api/lecture-api';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
-import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
 import { AccountService } from 'app/core/auth/account.service';
 
 export enum EntityType {
@@ -14,7 +15,6 @@ export enum EntityType {
     EXERCISE = 'EXERCISE',
     LECTURE = 'LECTURE',
     COMPETENCY = 'COMPETENCY',
-    DIAGRAM = 'DIAGRAM',
     ORGANIZATION = 'ORGANIZATION',
     EXAM = 'EXAM',
     TUTORIAL_GROUP = 'TUTORIAL_GROUP',
@@ -31,8 +31,9 @@ export class EntityTitleService implements OnDestroy {
     private http = inject(HttpClient);
     private readonly tutorialGroupApi = inject(TutorialGroupApi);
     private readonly lectureApi = inject(LectureApi);
-    private readonly apollonDiagramApi = inject(ApollonDiagramApi);
     private readonly examApi = inject(ExamApi);
+    private readonly exerciseApi = inject(ExerciseApi);
+    private readonly courseCompetencyApi = inject(CourseCompetencyApi);
     private readonly accountService = inject(AccountService);
 
     private readonly titleSubjects = new Map<string, { subject: Subject<string>; revision: number; timeout?: ReturnType<typeof setTimeout> }>();
@@ -165,10 +166,12 @@ export class EntityTitleService implements OnDestroy {
                 return this.tutorialGroupApi.getTitle(id);
             case EntityType.LECTURE:
                 return this.lectureApi.getLectureTitle(id);
-            case EntityType.DIAGRAM:
-                return this.apollonDiagramApi.getDiagramTitle(id);
             case EntityType.EXAM:
                 return this.examApi.getExamTitle(id);
+            case EntityType.EXERCISE:
+                return this.exerciseApi.getExerciseTitle(id);
+            case EntityType.COMPETENCY:
+                return this.courseCompetencyApi.getCompetencyTitle(id);
             default:
                 return this.http.get(`${resourceUrl}/${id}/title`, { observe: 'response', responseType: 'text' }).pipe(map((response: HttpResponse<string>) => response.body));
         }
@@ -182,12 +185,6 @@ export class EntityTitleService implements OnDestroy {
         switch (type) {
             case EntityType.COURSE:
                 resourceUrl += 'course/courses';
-                break;
-            case EntityType.EXERCISE:
-                resourceUrl += 'exercise/exercises';
-                break;
-            case EntityType.COMPETENCY:
-                resourceUrl += 'atlas/competencies';
                 break;
             case EntityType.ORGANIZATION:
                 resourceUrl += 'core/organizations';

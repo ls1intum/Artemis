@@ -2,17 +2,18 @@ package de.tum.cit.aet.artemis.exercise.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 
 /**
  * Gives every newly stored exercise its permanent configuration rows.
@@ -46,57 +47,67 @@ public class ExerciseConfigurationService {
     }
 
     /**
-     * Creates the default configuration rows of a newly stored exercise and leaves them on the exercise's slots.
+     * Creates the configuration rows of a newly stored exercise with the defaults.
      *
      * @param stored the exercise that was just stored
      */
     public void initialize(Exercise stored) {
-        initialize(stored, null, null);
+        initialize(stored, ExerciseSettingsDTO.NONE);
     }
 
     /**
-     * Creates the default configuration rows of a newly stored exercise, applies the settings the creating request carried to
-     * them in place, and leaves the stored rows on the exercise's slots. The Metis configuration of a programming exercise is
-     * created with its defaults; no request carries Metis settings, and the exercise has no slot for them.
+     * Creates the configuration rows of a newly stored exercise and applies the settings the creating request carried to them
+     * in place. The team settings of an exercise that is not in team mode keep the defaults, whatever the request carried. The
+     * Metis configuration of a programming exercise is created with its defaults; no request carries Metis settings. The
+     * channel name is not stored here: the caller creates the channel.
      *
-     * @param stored              the exercise that was just stored
-     * @param requestedTeam       the team settings the request carried, or null for the defaults
-     * @param requestedPlagiarism the plagiarism detection settings the request carried, or null for the defaults
+     * @param stored    the exercise that was just stored
+     * @param requested the settings the request carried; a missing one keeps the defaults
      */
-    public void initialize(Exercise stored, @Nullable TeamAssignmentConfig requestedTeam, @Nullable PlagiarismDetectionConfig requestedPlagiarism) {
-        teamAssignmentConfigRepository.initializeFor(stored, requestedTeam);
-        plagiarismDetectionConfigRepository.initializeFor(stored, requestedPlagiarism);
+    public void initialize(Exercise stored, ExerciseSettingsDTO requested) {
+        teamAssignmentConfigRepository.applyTo(stored.getId(), stored.isTeamMode() ? requested.teamAssignmentConfig() : null);
+        plagiarismDetectionConfigRepository.applyTo(stored.getId(), requested.plagiarismDetectionConfig());
         exerciseDefaultConfigurationsRepository.ensureDefaultConfigurations(stored);
     }
 
     /**
-     * Hands the stored settings on the slots of one instance of an exercise to another instance of the same exercise, for the
-     * case that a second save returned a merged copy, which does not carry them.
+     * Creates the configuration rows of a newly stored import like {@link #initialize(Exercise, ExerciseSettingsDTO)}, but
+     * takes a setting that the import does not carry from the source exercise.
      *
-     * @param from the instance that carries the stored settings
-     * @param to   the instance of the same exercise that should carry them too
+     * @param stored    the imported exercise that was just stored
+     * @param source    the stored exercise it was imported from
+     * @param requested the settings the import carried
      */
-    public void carryOver(Exercise from, Exercise to) {
-        to.setTeamAssignmentConfig(from.getStoredTeamAssignmentConfig());
-        to.setPlagiarismDetectionConfig(from.getPlagiarismDetectionConfig());
+    public void initializeImport(Exercise stored, Exercise source, ExerciseSettingsDTO requested) {
+        TeamAssignmentConfigDTO team = requested.teamAssignmentConfig();
+        if (team == null && stored.isTeamMode()) {
+            team = TeamAssignmentConfigDTO.of(teamAssignmentConfigRepository.findByExerciseId(source.getId()).orElse(null));
+        }
+        PlagiarismDetectionConfigDTO plagiarism = requested.plagiarismDetectionConfig();
+        if (plagiarism == null) {
+            plagiarism = plagiarismDetectionConfigRepository.loadFor(source.getId());
+        }
+        initialize(stored, new ExerciseSettingsDTO(team, plagiarism, requested.channelName()));
     }
 
     /**
-     * Reads the stored team settings of an exercise onto its slot; the exercise is left without them if it has none.
+     * Reads the stored configurations of an exercise, for a response that reports them.
      *
-     * @param exercise the exercise, which does not carry its settings after being loaded
+     * @param exercise the stored exercise
+     * @return the team settings of a team exercise and the plagiarism detection settings, without a channel name
      */
-    public void attachTeamAssignmentConfig(Exercise exercise) {
-        teamAssignmentConfigRepository.attachTo(exercise);
+    public ExerciseSettingsDTO loadConfigurations(Exercise exercise) {
+        return loadConfigurations(exercise.getId(), exercise.getMode());
     }
 
     /**
-     * Reads the stored plagiarism detection settings of an exercise onto its slot; the exercise is left without them if it
-     * has none.
+     * Form of {@link #loadConfigurations(Exercise)} for a caller that does not hold the exercise.
      *
-     * @param exercise the exercise, which does not carry its settings after being loaded
+     * @param exerciseId the id of the stored exercise
+     * @param mode       the mode of the exercise
+     * @return the team settings of a team exercise and the plagiarism detection settings, without a channel name
      */
-    public void attachPlagiarismDetectionConfig(Exercise exercise) {
-        plagiarismDetectionConfigRepository.attachTo(exercise);
+    public ExerciseSettingsDTO loadConfigurations(Long exerciseId, ExerciseMode mode) {
+        return new ExerciseSettingsDTO(teamAssignmentConfigRepository.loadFor(exerciseId, mode), plagiarismDetectionConfigRepository.loadFor(exerciseId), null);
     }
 }

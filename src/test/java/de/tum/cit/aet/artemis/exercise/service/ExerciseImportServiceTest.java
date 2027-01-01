@@ -1,17 +1,21 @@
 package de.tum.cit.aet.artemis.exercise.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
@@ -23,10 +27,14 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDefaultConfigurationsRepository;
+import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
+import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
 /**
@@ -51,7 +59,17 @@ class ExerciseImportServiceTest {
         }
     }
 
+    private static final TeamAssignmentConfigDTO TEAM_SETTINGS = new TeamAssignmentConfigDTO(77L, 2, 4);
+
     private final TestableExerciseImport service = new TestableExerciseImport();
+
+    private final TeamAssignmentConfigRepository teamAssignmentConfigRepository = mock();
+
+    private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository = mock();
+
+    /** Stores the settings of an imported exercise, which the exercise does not carry by itself. */
+    private final ExerciseConfigurationService configurationService = new ExerciseConfigurationService(teamAssignmentConfigRepository, plagiarismDetectionConfigRepository,
+            mock(ExerciseDefaultConfigurationsRepository.class));
 
     private TextExercise sourceWithContent() {
         Course course = new Course();
@@ -162,107 +180,69 @@ class ExerciseImportServiceTest {
     }
 
     @Test
-    void clearsTheTeamAssignmentConfigUnlessTheExerciseIsATeamCourseExercise() {
-        TextExercise source = sourceWithContent();
-        // A client-supplied body may carry a team assignment config that must not be cascaded onto an individual exercise.
-        TextExercise individualExercise = new TextExercise();
-        individualExercise.setCourse(source.getCourseViaExerciseGroupOrCourseMember());
+    void appliesTheTeamSettingsOnlyToATeamCourseExercise() {
+        // A client-supplied body may carry team settings that must not be stored for an individual exercise.
+        TextExercise individualExercise = exerciseWithId(21L);
         individualExercise.setMode(ExerciseMode.INDIVIDUAL);
-        individualExercise.setTeamAssignmentConfig(teamAssignmentConfigWithId());
 
-        service.copyBasis(individualExercise, source);
+        configurationService.initializeImport(individualExercise, exerciseWithId(11L), new ExerciseSettingsDTO(TEAM_SETTINGS, null, null));
 
-        assertThat(individualExercise.getTeamAssignmentConfig()).isNull();
+        verify(teamAssignmentConfigRepository).applyTo(21L, null);
 
         // The same holds for an exam exercise, which is always individual.
-        TextExercise examExercise = new TextExercise();
+        TextExercise examExercise = exerciseWithId(22L);
         examExercise.setExerciseGroup(new ExerciseGroup());
         examExercise.setMode(ExerciseMode.TEAM);
-        examExercise.setTeamAssignmentConfig(teamAssignmentConfigWithId());
 
-        service.copyBasis(examExercise, source);
+        service.copyBasis(examExercise, sourceWithContent());
+        configurationService.initializeImport(examExercise, exerciseWithId(11L), new ExerciseSettingsDTO(TEAM_SETTINGS, null, null));
 
         assertThat(examExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(examExercise.getTeamAssignmentConfig()).isNull();
+        verify(teamAssignmentConfigRepository).applyTo(22L, null);
     }
 
     @Test
-    void copiesTheTeamAssignmentConfigAsAFreshEntityForTeamCourseExercises() {
-        TextExercise source = sourceWithContent();
-        TextExercise newExercise = new TextExercise();
-        newExercise.setCourse(source.getCourseViaExerciseGroupOrCourseMember());
+    void appliesTheRequestedTeamSettingsToATeamCourseExercise() {
+        TextExercise newExercise = exerciseWithId(21L);
         newExercise.setMode(ExerciseMode.TEAM);
-        TeamAssignmentConfig callerConfig = teamAssignmentConfigWithId();
-        newExercise.setTeamAssignmentConfig(callerConfig);
 
-        service.copyBasis(newExercise, source);
+        configurationService.initializeImport(newExercise, exerciseWithId(11L), new ExerciseSettingsDTO(TEAM_SETTINGS, null, null));
 
-        assertThat(newExercise.getTeamAssignmentConfig()).isNotNull().isNotSameAs(callerConfig);
-        assertThat(newExercise.getTeamAssignmentConfig().getId()).as("the copy must not reuse the caller's id").isNull();
-        assertThat(newExercise.getTeamAssignmentConfig().getMinTeamSize()).isEqualTo(2);
-    }
-
-    private static PlagiarismDetectionConfig storedPlagiarismConfig(TextExercise exercise, long id, int similarityThreshold) {
-        PlagiarismDetectionConfig config = PlagiarismDetectionConfig.createDefault();
-        config.setSimilarityThreshold(similarityThreshold);
-        config.setMinimumSize(77);
-        config.setId(id);
-        config.setExercise(exercise);
-        ReflectionTestUtils.setField(config, "exerciseId", exercise.getId());
-        return config;
+        verify(teamAssignmentConfigRepository).applyTo(21L, TEAM_SETTINGS);
     }
 
     @Test
-    void copiesThePlagiarismDetectionConfigOfTheSourceAsAConfigurationOfNoExercise() {
-        TextExercise source = sourceWithContent();
-        source.setId(11L);
-        PlagiarismDetectionConfig sourceConfig = storedPlagiarismConfig(source, 500L, 66);
-        source.setPlagiarismDetectionConfig(sourceConfig);
-        TextExercise newExercise = new TextExercise();
-        newExercise.setCourse(source.getCourseViaExerciseGroupOrCourseMember());
+    void takesThePlagiarismDetectionSettingsOfTheSourceWhenTheCallerCarriesNone() {
+        var sourceSettings = new PlagiarismDetectionConfigDTO(500L, false, false, 7, 66, 0, 77);
+        when(plagiarismDetectionConfigRepository.loadFor(11L)).thenReturn(sourceSettings);
 
-        service.copyBasis(newExercise, source);
+        configurationService.initializeImport(exerciseWithId(21L), exerciseWithId(11L), ExerciseSettingsDTO.NONE);
 
-        PlagiarismDetectionConfig copy = newExercise.getPlagiarismDetectionConfig();
-        assertThat(copy).isNotNull().isNotSameAs(sourceConfig);
-        assertThat(copy.getSimilarityThreshold()).isEqualTo(66);
-        assertThat(copy.getMinimumSize()).isEqualTo(77);
-        assertThat(copy.getId()).as("the imported exercise gets a new row").isNull();
-        assertThat(copy.getExercise()).as("the copy is not attached to the source's exercise").isNull();
-        assertThat(copy.getExerciseId()).isNull();
-        assertThat(sourceConfig.getId()).as("the source's configuration is left alone").isEqualTo(500L);
-        assertThat(sourceConfig.getExercise()).isSameAs(source);
+        verify(plagiarismDetectionConfigRepository).applyTo(21L, sourceSettings);
+        verify(plagiarismDetectionConfigRepository, never().description("the source's settings are left alone")).applyTo(eq(11L), any());
     }
 
     @Test
-    void copiesTheCallersOwnPlagiarismDetectionConfigInsteadOfTheSourcesOne() {
-        TextExercise source = sourceWithContent();
-        source.setId(11L);
-        source.setPlagiarismDetectionConfig(storedPlagiarismConfig(source, 500L, 66));
-        TextExercise newExercise = new TextExercise();
-        newExercise.setCourse(source.getCourseViaExerciseGroupOrCourseMember());
-        PlagiarismDetectionConfig callerConfig = PlagiarismDetectionConfig.createDefault();
-        callerConfig.setSimilarityThreshold(31);
-        newExercise.setPlagiarismDetectionConfig(callerConfig);
+    void appliesTheCallersOwnPlagiarismDetectionSettingsInsteadOfTheSourcesOnes() {
+        when(plagiarismDetectionConfigRepository.loadFor(11L)).thenReturn(new PlagiarismDetectionConfigDTO(500L, false, false, 7, 66, 0, 77));
+        var callerSettings = new PlagiarismDetectionConfigDTO(null, false, false, 7, 31, 0, 50);
 
-        service.copyBasis(newExercise, source);
+        configurationService.initializeImport(exerciseWithId(21L), exerciseWithId(11L), new ExerciseSettingsDTO(null, callerSettings, null));
 
-        PlagiarismDetectionConfig copy = newExercise.getPlagiarismDetectionConfig();
-        assertThat(copy).isNotSameAs(callerConfig);
-        assertThat(copy.getSimilarityThreshold()).as("the edited settings win over the source's").isEqualTo(31);
-        assertThat(copy.getExercise()).isNull();
-        assertThat(copy.getExerciseId()).isNull();
+        verify(plagiarismDetectionConfigRepository).applyTo(21L, callerSettings);
     }
 
     @Test
-    void leavesThePlagiarismDetectionConfigEmptyWhenNeitherSideHasOne() {
-        TextExercise source = sourceWithContent();
-        TextExercise newExercise = new TextExercise();
-        newExercise.setCourse(source.getCourseViaExerciseGroupOrCourseMember());
+    void keepsTheDefaultPlagiarismDetectionSettingsWhenNeitherSideHasAny() {
+        configurationService.initializeImport(exerciseWithId(21L), exerciseWithId(11L), ExerciseSettingsDTO.NONE);
 
-        service.copyBasis(newExercise, source);
+        verify(plagiarismDetectionConfigRepository).applyTo(21L, null);
+    }
 
-        assertThat(newExercise.getPlagiarismDetectionConfig()).isNull();
+    private static TextExercise exerciseWithId(long id) {
+        TextExercise exercise = new TextExercise();
+        exercise.setId(id);
+        return exercise;
     }
 
     @Test
@@ -273,7 +253,7 @@ class ExerciseImportServiceTest {
         // empty collections a fresh entity already carries.
         newExercise.setStudentParticipations(new HashSet<>(Set.of(new StudentParticipation())));
         newExercise.setTutorParticipations(new HashSet<>(Set.of(new TutorParticipation())));
-        newExercise.setExampleSubmissions(new HashSet<>(Set.of(new ExampleSubmission())));
+        newExercise.setExampleParticipations(new HashSet<>(Set.of(new ExampleParticipation())));
         newExercise.setPlagiarismCases(new HashSet<>(Set.of(new PlagiarismCase())));
         newExercise.setTeams(new HashSet<>(Set.of(new Team())));
 
@@ -282,7 +262,7 @@ class ExerciseImportServiceTest {
         assertThat(newExercise.getId()).isNull();
         assertThat(newExercise.getStudentParticipations()).isEmpty();
         assertThat(newExercise.getTutorParticipations()).isEmpty();
-        assertThat(newExercise.getExampleSubmissions()).isEmpty();
+        assertThat(newExercise.getExampleParticipations()).isEmpty();
         assertThat(newExercise.getPlagiarismCases()).isEmpty();
         // teams has orphanRemoval enabled, so a carried-over team would fail to persist under the new owner.
         assertThat(newExercise.getTeams()).isEmpty();
@@ -303,13 +283,5 @@ class ExerciseImportServiceTest {
 
         assertThat(newExercise.getSecondCorrectionEnabled()).isTrue();
         assertThat(newExercise.getAllowComplaintsForAutomaticAssessments()).isTrue();
-    }
-
-    private static TeamAssignmentConfig teamAssignmentConfigWithId() {
-        TeamAssignmentConfig config = new TeamAssignmentConfig();
-        config.setId(77L);
-        config.setMinTeamSize(2);
-        config.setMaxTeamSize(4);
-        return config;
     }
 }

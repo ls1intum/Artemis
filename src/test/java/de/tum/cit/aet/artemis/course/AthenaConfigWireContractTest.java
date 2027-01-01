@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.util.LinkedMultiValueMap;
 
 import tools.jackson.databind.JsonNode;
 
@@ -78,8 +77,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
         CourseAthenaConfig athenaConfig = new CourseAthenaConfig();
         athenaConfig.setGradingFeedbackEnabled(true);
         athenaConfig.setFormativeFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        course = courseUtilService.saveWithConfigurations(course);
+        course = courseUtilService.saveWithAthenaConfig(course, athenaConfig);
 
         textExercise = textExerciseUtilService.createIndividualTextExercise(course, ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(3),
                 ZonedDateTime.now().plusDays(5));
@@ -106,12 +104,6 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
         assertThat(course).as("the response has to carry the course").isNotNull();
         assertThat(course.get("athenaGradingFeedbackEnabled").asBoolean())
                 .as("athenaGradingFeedbackEnabled must reach the client; the assessment views gate feedback suggestions on it").isTrue();
-    }
-
-    private static LinkedMultiValueMap<String, String> lockParams() {
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("lock", "true");
-        return params;
     }
 
     @Test
@@ -151,7 +143,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void textAssessmentEditorCarriesTheAthenaFlags() throws Exception {
         TextSubmission submission = assessableTextSubmission();
-        JsonNode response = request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, JsonNode.class);
+        JsonNode response = request.postWithoutBody("/api/text/text-submissions/" + submission.getId() + "/lock", HttpStatus.OK, JsonNode.class);
         assertBothFlagsPresent(response.get("exercise").get("course"));
     }
 
@@ -161,7 +153,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
         TextExercise exercise = (TextExercise) assessableTextSubmission().getParticipation().getExercise();
         // Athena is asked for the next submission and does not answer, so the server picks one itself
         athenaRequestMockProvider.mockGetSelectedSubmissionAndExpectNetworkingException("text");
-        JsonNode response = request.get("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment", HttpStatus.OK, JsonNode.class, lockParams());
+        JsonNode response = request.postWithoutBody("/api/text/exercises/" + exercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, JsonNode.class);
         assertBothFlagsPresent(response.get("participation").get("exercise").get("course"));
     }
 
@@ -169,7 +161,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void modelingAssessmentEditorCarriesTheAthenaFlags() throws Exception {
         ModelingSubmission submission = assessableModelingSubmission();
-        JsonNode response = request.get("/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, JsonNode.class);
+        JsonNode response = request.postWithoutBody("/api/modeling/modeling-submissions/" + submission.getId() + "/lock", HttpStatus.OK, JsonNode.class);
         assertBothFlagsPresent(response.get("participation").get("exercise").get("course"));
     }
 
@@ -177,7 +169,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void nextModelingSubmissionToAssessCarriesTheAthenaFlags() throws Exception {
         ModelingExercise exercise = (ModelingExercise) assessableModelingSubmission().getParticipation().getExercise();
-        JsonNode response = request.get("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment", HttpStatus.OK, JsonNode.class, lockParams());
+        JsonNode response = request.postWithoutBody("/api/modeling/exercises/" + exercise.getId() + "/modeling-submission-without-assessment/lock", HttpStatus.OK, JsonNode.class);
         assertBothFlagsPresent(response.get("participation").get("exercise").get("course"));
     }
 
@@ -185,7 +177,7 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void programmingAssessmentEditorCarriesTheAthenaFlags() throws Exception {
         ProgrammingSubmission submission = assessableProgrammingSubmission();
-        JsonNode response = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, JsonNode.class);
+        JsonNode response = request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, JsonNode.class);
         assertGradingFlagPresent(response.get("participation").get("exercise").get("course"));
     }
 
@@ -195,8 +187,8 @@ class AthenaConfigWireContractTest extends AbstractSpringIntegrationIndependentT
         ProgrammingExercise exercise = (ProgrammingExercise) assessableProgrammingSubmission().getParticipation().getExercise();
         // Athena is asked for the next submission and does not answer, so the server picks one itself
         athenaRequestMockProvider.mockGetSelectedSubmissionAndExpectNetworkingException("programming");
-        JsonNode response = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK, JsonNode.class,
-                lockParams());
+        JsonNode response = request.postWithoutBody("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock", HttpStatus.OK,
+                JsonNode.class);
         assertGradingFlagPresent(response.get("participation").get("exercise").get("course"));
     }
 

@@ -41,8 +41,10 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
+import de.tum.cit.aet.artemis.exam.util.StudentExamTestUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
@@ -54,7 +56,7 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.api.ProgrammingDemoApi;
 import de.tum.cit.aet.artemis.quiz.api.QuizDemoApi;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.api.TextDemoApi;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -64,7 +66,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
  * Like {@link DemoDataSeedingIntegrationTest}, every test seeds first and stays correct regardless of what ran before it, because seeding is idempotent and the demo course
  * persists in the shared test database. The methods must not run in parallel, which the resource lock of the base class prevents.
  */
-class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     // The title identifies the demo exam on every startup, so it is spelled out here: renaming it would create the exam a second time on existing demo instances.
     private static final String DEMO_EXAM_TITLE = "Practice Exam: Software Engineering Fundamentals";
@@ -246,17 +248,18 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
                 .contains(tuple(exam.getId(), ExamMode.PRACTICE));
 
         // The requests of the exam page of the client: opening the exam generates the attempt of the student, starting it sets up their participations.
-        StudentExam attempt = request.get(examUrl + "/own-student-exam", HttpStatus.OK, StudentExam.class);
-        assertThat(attempt.isSubmitted()).as("the attempt is open").isFalse();
-        StudentExam startedAttempt = request.get(examUrl + "/student-exams/" + attempt.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
+        var attempt = StudentExamTestUtil.openOwnStudentExam(request, courseId, exam.getId());
+        assertThat(attempt.submitted()).as("the attempt is open").isFalse();
+        StudentExamForConductionDTO startedAttempt = request.postWithResponseBody(examUrl + "/student-exams/" + attempt.id() + "/conduction", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
-        assertThat(startedAttempt.isStarted()).as("the attempt has started").isTrue();
-        assertThat(startedAttempt.getWorkingTime()).as("the attempt has the working time of the exam").isEqualTo(exam.getWorkingTime());
-        assertThat(startedAttempt.getExercises()).as("the attempt contains the exercise of every group, in the order of the groups").extracting(DomainObject::getId)
+        assertThat(startedAttempt.started()).as("the attempt has started").isTrue();
+        assertThat(startedAttempt.workingTime()).as("the attempt has the working time of the exam").isEqualTo(exam.getWorkingTime());
+        assertThat(startedAttempt.exercises()).as("the attempt contains the exercise of every group, in the order of the groups").extracting(exercise -> exercise.base().id())
                 .containsExactlyElementsOf(exercisesOf(exam).stream().map(DomainObject::getId).toList());
-        assertThat(startedAttempt.getExercises()).as("the demo student can work on every exercise right away")
-                .allSatisfy(exercise -> assertThat(exercise.getStudentParticipations()).as("%s has a participation", exercise.getTitle()).isNotEmpty()
-                        .allSatisfy(participation -> assertThat(participation.getSubmissions()).as("%s has a submission to work in", exercise.getTitle()).isNotEmpty()));
+        assertThat(startedAttempt.exercises()).as("the demo student can work on every exercise right away")
+                .allSatisfy(exercise -> assertThat(exercise.base().studentParticipations()).as("%s has a participation", exercise.base().title()).isNotEmpty()
+                        .allSatisfy(participation -> assertThat(participation.base().submissions()).as("%s has a submission to work in", exercise.base().title()).isNotEmpty()));
     }
 
     @Test

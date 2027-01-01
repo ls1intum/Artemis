@@ -99,10 +99,7 @@
             />
         }
     </div>
-    <!-- The simple mode only hides the sandbox card; the card reloads when it is shown again -->
-    @if (showSandbox()) {
-        <div class="mt-4" [hidden]="isSimpleMode()" data-testid="sandbox-card-container">
-            <jhi-sandbox-configuration-card [programmingExercise]="programmingExercise()" [visible]="!isSimpleMode()" />
-        </div>
+    @if (showSandbox() && !isSimpleMode()) {
+        <jhi-sandbox-summary class="mt-4 block" [exerciseId]="programmingExercise().id!" />
     }
 </jhi-form-section>

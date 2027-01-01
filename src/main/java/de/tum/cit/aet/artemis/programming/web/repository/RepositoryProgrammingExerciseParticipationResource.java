@@ -64,13 +64,13 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
-import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository.SubmissionOfResult;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
@@ -98,17 +98,14 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
 
     private final ParticipationRepository participationRepository;
 
-    private final SubmissionPolicyRepository submissionPolicyRepository;
-
     private final RepositoryParticipationService repositoryParticipationService;
 
     public RepositoryProgrammingExerciseParticipationResource(UserRepository userRepository, AuthorizationCheckService authCheckService,
             ParticipationAuthorizationCheckService participationAuthCheckService, GitService gitService, RepositoryService repositoryService,
             ProgrammingExerciseParticipationService participationService, ProgrammingExerciseRepository programmingExerciseRepository,
             ParticipationRepository participationRepository, BuildLogEntryService buildLogService, ProgrammingSubmissionRepository programmingSubmissionRepository,
-            SubmissionPolicyRepository submissionPolicyRepository, RepositoryAccessService repositoryAccessService,
-            Optional<LocalVCPushProcessingService> localVCPushProcessingService, RepositoryParticipationService repositoryParticipationService,
-            ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard) {
+            RepositoryAccessService repositoryAccessService, Optional<LocalVCPushProcessingService> localVCPushProcessingService,
+            RepositoryParticipationService repositoryParticipationService, ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard) {
         super(userRepository, authCheckService, gitService, repositoryService, programmingExerciseRepository, repositoryAccessService, localVCPushProcessingService,
                 programmingExerciseMutationGuard);
         this.participationAuthCheckService = participationAuthCheckService;
@@ -116,7 +113,6 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         this.buildLogService = buildLogService;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.participationRepository = participationRepository;
-        this.submissionPolicyRepository = submissionPolicyRepository;
         this.repositoryParticipationService = repositoryParticipationService;
     }
 
@@ -143,9 +139,6 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         if (programmingExercise == null) {
             throw new IllegalArgumentException();
         }
-
-        // Add submission policy to the programming exercise.
-        programmingExercise.setSubmissionPolicy(submissionPolicyRepository.findByProgrammingExerciseId(programmingExercise.getId()));
 
         repositoryAccessService.checkAccessRepositoryElseThrow(programmingParticipation, userRepository.getUserWithAuthorities(), programmingExercise, repositoryActionType);
 
@@ -630,13 +623,14 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         // If a resultId is specified and the ID does not belong to the latest result, find the corresponding submission. Otherwise use the latest submission.
         if (resultId.isPresent() && (programmingSubmission == null || programmingSubmission.getResults().stream().noneMatch(r -> resultId.get().equals(r.getId())))) {
             // Note: if the submission was null, this will fail with a good message.
-            programmingSubmission = programmingSubmissionRepository.findByResultIdElseThrow(resultId.get());
-            if (!Objects.equals(participation.getId(), programmingSubmission.getParticipation().getId())) {
+            SubmissionOfResult submissionOfResult = programmingSubmissionRepository.findSubmissionOfResult(resultId.get())
+                    .orElseThrow(() -> new EntityNotFoundException("ProgrammingSubmission"));
+            if (!Objects.equals(participation.getId(), submissionOfResult.participationId())) {
                 // The result of the given ID must belong to the participation
-                log.warn("Participation ID {} tried to access the build logs of another participation's submission with ID {}.", participation.getId(),
-                        programmingSubmission.getId());
+                log.warn("Participation ID {} tried to access the build logs of another participation's submission with ID {}.", participation.getId(), submissionOfResult.id());
                 throw new AccessForbiddenException("No permission to access the build log of another participation's submission");
             }
+            return ResponseEntity.ok(toBuildLogEntries(buildLogService.getBuildLogs(submissionOfResult, resultId.get()), participation));
         }
         else if (programmingSubmission == null) {
             // Can't return build logs if a submission doesn't exist yet
@@ -649,12 +643,15 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
             return ResponseEntity.ok(List.of());
         }
 
-        ProgrammingSubmission selectedSubmission = programmingSubmission;
-        List<BuildLogEntry> buildLogs = resultId.map(id -> buildLogService.getBuildLogs(selectedSubmission, id))
-                .orElseGet(() -> buildLogService.getLatestBuildLogs(selectedSubmission));
+        List<BuildLogLine> buildLogs = resultId.map(id -> buildLogService.getBuildLogs(programmingSubmission, id))
+                .orElseGet(() -> buildLogService.getLatestBuildLogs(programmingSubmission));
+        return ResponseEntity.ok(toBuildLogEntries(buildLogs, participation));
+    }
+
+    private List<BuildLogEntryDTO> toBuildLogEntries(List<BuildLogLine> buildLogs, ProgrammingExerciseParticipation participation) {
         // Owners can read their logs, but only course staff may see the internal build plan. Single-container logs need no extra role check.
-        boolean includeContainerNames = buildLogs.stream().anyMatch(entry -> entry.getContainerName() != null)
+        boolean includeContainerNames = buildLogs.stream().anyMatch(line -> line.containerName() != null)
                 && authCheckService.isAtLeastTeachingAssistantInExercise(programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation).getId());
-        return ResponseEntity.ok(buildLogs.stream().map(entry -> BuildLogEntryDTO.of(entry, includeContainerNames)).toList());
+        return buildLogs.stream().map(line -> BuildLogEntryDTO.of(line, includeContainerNames)).toList();
     }
 }

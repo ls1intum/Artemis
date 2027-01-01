@@ -6,8 +6,11 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -22,7 +25,11 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamMemberDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamMemberRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamStudentDTO;
 import de.tum.cit.aet.artemis.exercise.exception.StudentsAlreadyAssignedException;
 
 /**
@@ -55,14 +62,15 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
     Integer getNumberOfTeamsForExercise(@Param("exerciseId") Long exerciseId);
 
     @Query("""
-            SELECT DISTINCT team
+            SELECT team.shortName
             FROM Team team
-                LEFT JOIN team.students student
+                JOIN team.students student
             WHERE team.exercise.course.id = :courseId
                 AND student.id = :userId
             ORDER BY team.id DESC
+            LIMIT 1
             """)
-    List<Team> findAllByCourseIdAndUserIdOrderByIdDesc(@Param("courseId") long courseId, @Param("userId") long userId);
+    Optional<String> findLatestTeamShortName(long courseId, long userId);
 
     boolean existsByExerciseCourseIdAndShortName(Long courseId, String shortName);
 
@@ -132,39 +140,66 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
     List<TeamSearchUserDTO> searchStudentsWithTeam(@Param("courseId") long courseId, @Param("exerciseId") long exerciseId, @Param("loginOrName") String loginOrName);
 
     @Query("""
-            SELECT DISTINCT team
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO(team.id, team.name, team.shortName, team.image, team.createdBy, team.createdDate, team.lastModifiedBy,
+                team.lastModifiedDate, owner.id, owner.login, owner.firstName, owner.lastName, owner.email)
             FROM Team team
-                LEFT JOIN FETCH team.students
+                LEFT JOIN team.owner owner
             WHERE team.exercise.id = :exerciseId
+                AND (:teamOwnerId IS NULL OR owner.id = :teamOwnerId)
+            ORDER BY team.id
             """)
-    List<Team> findAllByExerciseIdWithEagerStudents(@Param("exerciseId") Long exerciseId);
+    List<TeamResponseDTO> findResponsesWithoutStudents(@Param("exerciseId") long exerciseId, @Param("teamOwnerId") @Nullable Long teamOwnerId);
 
     @Query("""
-            SELECT DISTINCT team
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.TeamStudentDTO(team.id, student.id, student.login, student.firstName, student.lastName, student.email,
+                student.registrationNumber)
             FROM Team team
-                LEFT JOIN FETCH team.students
+                JOIN team.students student
             WHERE team.exercise.id = :exerciseId
-                AND team.owner.id = :teamOwnerId
+                AND (:teamOwnerId IS NULL OR team.owner.id = :teamOwnerId)
+            ORDER BY student.id
             """)
-    List<Team> findAllByExerciseIdAndTeamOwnerIdWithEagerStudents(@Param("exerciseId") long exerciseId, @Param("teamOwnerId") long teamOwnerId);
+    List<TeamStudentDTO> findStudentsOfTeams(@Param("exerciseId") long exerciseId, @Param("teamOwnerId") @Nullable Long teamOwnerId);
+
+    /**
+     * Selects the members of teams.
+     *
+     * @param teamIds the team ids
+     * @return one row per member, ordered by user
+     */
+    @Query("""
+            SELECT team.id, student.id, student.login, student.firstName, student.lastName
+            FROM Team team
+                JOIN team.students student
+            WHERE team.id IN :teamIds
+            ORDER BY student.id
+            """)
+    List<TeamMemberRowDTO> findMembersByTeamIds(@Param("teamIds") Collection<Long> teamIds);
 
     @EntityGraph(type = LOAD, attributePaths = "students")
     Optional<Team> findWithStudentsById(Long teamId);
 
+    @Query("""
+            SELECT COUNT(student) > 0
+            FROM Team team
+                JOIN team.students student
+            WHERE team.id = :teamId
+                AND student.login = :login
+            """)
+    boolean isMemberOfTeam(@Param("teamId") long teamId, @Param("login") String login);
+
     /**
-     * Returns all teams for an exercise (optionally filtered for a specific tutor who owns the teams)
+     * Returns all teams for an exercise (optionally filtered for a specific tutor who owns the teams), with the registration numbers of the members, which only course staff may
+     * see.
      *
-     * @param exercise    Exercise for which to return all teams
+     * @param exerciseId  the id of the exercise for which to return all teams
      * @param teamOwnerId Optional user id by which to filter teams on their owner
-     * @return List of teams
+     * @return the teams with their members, both ordered by id
      */
-    default List<Team> findAllByExerciseIdWithEagerStudents(Exercise exercise, Long teamOwnerId) {
-        if (teamOwnerId != null) {
-            return findAllByExerciseIdAndTeamOwnerIdWithEagerStudents(exercise.getId(), teamOwnerId);
-        }
-        else {
-            return findAllByExerciseIdWithEagerStudents(exercise.getId());
-        }
+    default List<TeamResponseDTO> findAllWithRegistrationNumbers(long exerciseId, @Nullable Long teamOwnerId) {
+        Map<Long, List<TeamMemberDTO>> studentsByTeam = findStudentsOfTeams(exerciseId, teamOwnerId).stream()
+                .collect(Collectors.groupingBy(TeamStudentDTO::teamId, Collectors.mapping(TeamStudentDTO::student, Collectors.toCollection(ArrayList::new))));
+        return findResponsesWithoutStudents(exerciseId, teamOwnerId).stream().map(team -> team.withStudents(studentsByTeam.getOrDefault(team.id(), List.of()))).toList();
     }
 
     /**

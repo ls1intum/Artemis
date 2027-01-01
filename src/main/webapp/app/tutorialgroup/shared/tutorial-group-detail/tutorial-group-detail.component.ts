@@ -176,7 +176,7 @@ export class TutorialGroupDetailComponent {
     onDeleteGroup = output<DeleteTutorialGroupEvent>();
     nextSession = computed<TutorialGroupDetailSession | undefined>(() => this.computeNextSessionDataUsing());
     teachingAssistantImageUrl = computed(() => addPublicFilePrefix(this.tutorialGroup().tutorImageUrl));
-    tutorialGroupLanguage = computed<string>(() => this.tutorialGroup().language);
+    tutorialGroupLanguage = computed<string | undefined>(() => this.tutorialGroup().language);
     tutorialGroupCapacity = computed<string>(() => String(this.tutorialGroup().capacity ?? '-'));
     tutorialGroupMode = computed<string>(() => (this.tutorialGroup().isOnline ? 'artemisApp.generic.online' : 'artemisApp.generic.offline'));
     tutorialGroupCampus = computed<string>(() => this.tutorialGroup().campus ?? '-');
@@ -205,8 +205,8 @@ export class TutorialGroupDetailComponent {
         const tutorLogin = this.tutorialGroup().tutorLogin;
         if (courseId) {
             this.oneToOneChatService.create(courseId, tutorLogin).subscribe({
-                next: (response) => {
-                    const chatId = response.body?.id;
+                next: (chat) => {
+                    const chatId = chat.id;
                     if (chatId) {
                         void this.router.navigate(['/courses', courseId, 'communication'], { queryParams: { conversationId: chatId } });
                     } else {

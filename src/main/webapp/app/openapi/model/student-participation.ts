@@ -15,14 +15,13 @@ import type { Team } from './team';
 import type { UserPublicInfo } from './user-public-info';
 
 export interface StudentParticipation {
-    id?: number;
+    id: number;
     initializationState?: InitializationState;
     initializationDate?: string;
     individualDueDate?: string;
     presentationScore?: number;
-    testRun?: boolean;
-    type?: string;
-    submissionCount?: number;
+    testRun: boolean;
+    type: StudentParticipationTypeEnum;
     participantName?: string;
     participantIdentifier?: string;
     student?: UserPublicInfo;
@@ -33,3 +32,12 @@ export interface StudentParticipation {
     buildPlanId?: string;
     branch?: string;
 }
+
+export type StudentParticipationTypeEnum = 'student' | 'programming';
+
+export const StudentParticipationTypeEnum = {
+    Student: 'student' as const,
+    Programming: 'programming' as const,
+} as const;
+
+export const StudentParticipationTypeEnumValues = ['student', 'programming'] as const;

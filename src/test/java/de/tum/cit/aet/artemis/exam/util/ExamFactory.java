@@ -9,6 +9,8 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamImportDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 
 /**
  * Factory for creating Exams and related objects.
@@ -42,18 +44,7 @@ public class ExamFactory {
     }
 
     /**
-     * Creates an Exam with a Channel and without student review dates set
-     *
-     * @param course      The associated course
-     * @param channelName The channel name
-     * @return The newly created Exam
-     */
-    public static Exam generateExam(Course course, String channelName) {
-        return generateExamHelper(course, false, channelName);
-    }
-
-    /**
-     * Creates an Exam without a Channel
+     * Creates an Exam
      *
      * @param course       The associated course
      * @param visibleDate  The visible date of the Exam
@@ -63,21 +54,6 @@ public class ExamFactory {
      * @return The newly created Exam
      */
     public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean practiceExam) {
-        return generateExam(course, visibleDate, startDate, endDate, practiceExam, null);
-    }
-
-    /**
-     * Creates an Exam with a Channel
-     *
-     * @param course       The associated course
-     * @param visibleDate  The visible date of the Exam
-     * @param startDate    The start date of the Exam
-     * @param endDate      The end date of the Exam
-     * @param practiceExam True, if the Exam is a test exam
-     * @param channelName  The channel name
-     * @return The newly created Exam
-     */
-    public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean practiceExam, String channelName) {
         Exam exam = new Exam();
         exam.setTitle((practiceExam ? "Test" : "Real") + " exam 1");
         exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
@@ -94,8 +70,35 @@ public class ExamFactory {
         exam.setRandomizeExerciseOrder(false);
         exam.setNumberOfCorrectionRoundsInExam(practiceExam ? 0 : 1);
         exam.setCourse(course);
-        exam.setChannelName(channelName);
         return exam;
+    }
+
+    /**
+     * Creates the request that creates or updates an Exam and gives its Channel a name
+     *
+     * @param exam        The Exam with the values to send
+     * @param channelName The name of the Channel
+     * @return The request
+     */
+    public static ExamUpdateDTO createRequest(Exam exam, String channelName) {
+        var values = ExamUpdateDTO.of(exam);
+        return new ExamUpdateDTO(values.id(), values.title(), values.examMode(), values.examWithAttendanceCheck(), values.visibleDate(), values.startDate(), values.endDate(),
+                values.publishResultsDate(), values.examStudentReviewStart(), values.examStudentReviewEnd(), values.gracePeriod(), values.workingTime(), values.startText(),
+                values.endText(), values.confirmationStartText(), values.confirmationEndText(), values.examMaxPoints(), values.randomizeExerciseOrder(),
+                values.numberOfExercisesInExam(), values.numberOfCorrectionRoundsInExam(), values.examiner(), values.moduleNumber(), values.courseName(),
+                values.exampleSolutionPublicationDate(), values.examSummaryPublicationDate(), channelName, values.exampleSolutionsVisibleToTutors());
+    }
+
+    /**
+     * Creates the request that imports an Exam and gives the Channel of the new Exam a name
+     *
+     * @param exam        The Exam to import
+     * @param course      The course that receives the new Exam
+     * @param channelName The name of the Channel
+     * @return The request
+     */
+    public static ExamImportDTO createImportRequest(Exam exam, Course course, String channelName) {
+        return new ExamImportDTO(createRequest(exam, channelName).withoutId(), course.getId(), ExamImportDTO.of(exam, course.getId()).exerciseGroups());
     }
 
     /**
@@ -109,26 +112,15 @@ public class ExamFactory {
     }
 
     /**
-     * Creates an exam without a Channel
+     * Creates an Exam
      *
      * @param course       The associated course
      * @param practiceExam True, if the Exam is a test exam
      * @return The newly created Exam
      */
     private static Exam generateExamHelper(Course course, boolean practiceExam) {
-        return generateExamHelper(course, practiceExam, null);
-    }
-
-    /**
-     * Creates an Exam with a Channel
-     *
-     * @param course       The associated course
-     * @param practiceExam True, if the Exam is a test exam
-     * @return The newly created Exam
-     */
-    private static Exam generateExamHelper(Course course, boolean practiceExam, String channelName) {
         ZonedDateTime currentTime = now();
-        return generateExam(course, currentTime, currentTime.plusMinutes(10), currentTime.plusMinutes(practiceExam ? 80 : 60), practiceExam, channelName);
+        return generateExam(course, currentTime, currentTime.plusMinutes(10), currentTime.plusMinutes(practiceExam ? 80 : 60), practiceExam);
     }
 
     /**

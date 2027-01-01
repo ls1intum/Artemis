@@ -80,9 +80,10 @@ class CourseHomeServiceTest {
         when(visits.read(COURSE, user.getId())).thenReturn(new CourseHomeVisitService.VisitState(null, null, 0));
         when(learning.load(anyLong(), any(), any(), any())).thenReturn(new CourseHomeLearningDTO(new CourseHomeDTO.ProgressDTO(0, 0, 0, 0), List.of(), List.of()));
         when(team.load(COURSE, 0, 3)).thenReturn(new CourseHomeTeachingTeamDTO(List.of(), false, 0));
-        when(communication.load(anyLong(), any(), any(), any()))
+        when(communication.load(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
-        when(tabs.getAvailableTabs(COURSE, user.getLogin(), false)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), false))
+                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false, false));
     }
 
     @Test
@@ -100,7 +101,7 @@ class CourseHomeServiceTest {
         when(visits.read(COURSE, user.getId())).thenReturn(new CourseHomeVisitService.VisitState(baseline, baseline, 1));
         var announcement = new CourseHomeDTO.ItemDTO("Pinned course information", new CourseHomeTargetDTO(CourseHomeTargetKind.THREAD, 10L, 11L, null),
                 baseline.plusSeconds(secondsFromBaseline), null, "IMPORTANT_ANNOUNCEMENT");
-        when(communication.load(anyLong(), any(), any(), any()))
+        when(communication.load(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), announcement, List.of()));
         var result = service(Optional.empty()).load(COURSE, user, new CourseHomeQueryDTO(baseline), NOW);
         assertThat(result.announcement()).isEqualTo(announcement);
@@ -157,12 +158,13 @@ class CourseHomeServiceTest {
                 .thenReturn(new de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
         when(sections.exams(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true)))
                 .thenReturn(new de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO(CourseHomeSectionStatus.DISABLED, List.of()));
-        when(sections.discussions(anyLong(), any(), any(), any()))
+        when(sections.discussions(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
         var history = new IrisCourseHomeSessionsDTO(CourseHomeSectionStatus.AVAILABLE,
                 List.of(new IrisCourseHomeSessionsDTO.ItemDTO(10L, "Weather question", "COURSE", COURSE, "Course", NOW.minusSeconds(3600))));
         when(sections.chats(anyLong(), any(), any(), any(), org.mockito.ArgumentMatchers.eq(true))).thenReturn(new IrisCourseHomeDTO(true, history));
-        when(tabs.getAvailableTabs(COURSE, user.getLogin(), true)).thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false));
+        when(tabs.getAvailableTabs(COURSE, user.getLogin(), true))
+                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, true, false, false, true, false, false, false));
         var home = new CourseHomeService(courses, configurations, visits, learning, team, tabs, new CourseHomeContextService(), authorization, sections,
                 mock(CourseHomeAiPolicyService.class));
 
@@ -200,7 +202,7 @@ class CourseHomeServiceTest {
         when(learning.load(anyLong(), any(), any(), any())).thenReturn(new CourseHomeLearningDTO(new CourseHomeDTO.ProgressDTO(1, 0, 1, 0),
                 List.of(new CourseHomeLearningDTO.CandidateDTO(CourseHomeWelcomeCase.DEADLINE_SOON, item, true)), List.of()));
         var question = new CourseHomeQuestionsDTO.ItemDTO(19, 5, "Private question", 1, CourseHomeQuestionState.ANSWERED, 1L, NOW, 20L);
-        when(communication.load(anyLong(), any(), any(), any()))
+        when(communication.load(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of(question)), null, List.of()));
         var home = service(Optional.empty());
         var result = home.load(COURSE, user, new CourseHomeQueryDTO(null), NOW);

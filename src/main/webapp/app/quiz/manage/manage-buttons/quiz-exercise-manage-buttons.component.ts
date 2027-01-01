@@ -14,6 +14,7 @@ import { EntityDeletionService } from 'app/shared-ui/delete-dialog/service/entit
 import { exerciseDeletionTarget, isDeletionCompleted, isDeletionOutcomeUnknown, trackAlive } from 'app/shared-ui/delete-dialog/entity-deletion-target.util';
 import { EntityDeletionProgress } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
@@ -65,6 +66,7 @@ export class QuizExerciseManageButtonsComponent implements OnInit {
     private eventManager = inject(EventManager);
     private alertService = inject(AlertService);
     private exerciseService = inject(ExerciseService);
+    private readonly exerciseApi = inject(ExerciseApi);
     private featureToggleService = inject(FeatureToggleService);
     private entityDeletionService = inject(EntityDeletionService);
     private route = inject(ActivatedRoute);
@@ -222,7 +224,7 @@ export class QuizExerciseManageButtonsComponent implements OnInit {
      * Resets quiz exercise
      */
     resetQuizExercise() {
-        this.exerciseService.reset(this.quizExercise().id!).subscribe({
+        this.exerciseApi.reset(this.quizExercise().id!).subscribe({
             next: () => {
                 this.eventManager.broadcast({
                     name: 'quizExerciseListModification',

@@ -97,8 +97,8 @@ describe('Exercise Update Warning Service', () => {
             expectedMessage: 'artemisApp.exercise.noReleaseDateWarning',
         },
         { newExercise: { id: 1, releaseDate: dayjs() } as ProgrammingExercise, oldExercise: { id: 1, releaseDate: dayjs() } as ProgrammingExercise, expectedMessage: '' },
-    ])('should correctly ask user about exercise without release date', ({ newExercise, oldExercise, expectedMessage }) => {
-        updateWarningService.checkExerciseBeforeUpdate(newExercise, oldExercise, false);
+    ])('should correctly ask user about exercise without release date', async ({ newExercise, oldExercise, expectedMessage }) => {
+        await updateWarningService.checkExerciseBeforeUpdate(newExercise, oldExercise, false);
 
         expect(updateWarningService.immediateReleaseWarning).toBe(expectedMessage);
     });
@@ -121,13 +121,13 @@ describe('Exercise Update Warning Service', () => {
         expect(openSpy).not.toHaveBeenCalled();
     });
 
-    it('should not check in test course', () => {
+    it('should not check in test course', async () => {
         exercise.gradingCriteria = [gradingCriterionUsageCountChanged];
         exercise.releaseDate = undefined;
         exercise.course = { testCourse: true };
         backupExercise.gradingCriteria = [gradingCriterion];
         backupExercise.releaseDate = dayjs();
-        updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, false);
+        await updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, false);
 
         expect(updateWarningService.usageCountChanged).toBe(false);
         expect(updateWarningService.immediateReleaseWarning).toBe('');
@@ -161,12 +161,12 @@ describe('Exercise Update Warning Service', () => {
         expect(updateWarningService.usageCountChanged).toBe(true);
     });
 
-    it('should not check releaseDate but grading criteria in exam', () => {
+    it('should not check releaseDate but grading criteria in exam', async () => {
         exercise.gradingCriteria = [gradingCriterionUsageCountChanged];
         exercise.releaseDate = undefined;
         backupExercise.gradingCriteria = [gradingCriterion];
         backupExercise.releaseDate = dayjs();
-        updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, true);
+        await updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, true);
 
         expect(updateWarningService.usageCountChanged).toBe(true);
         expect(updateWarningService.immediateReleaseWarning).toBe('');
@@ -180,10 +180,10 @@ describe('Exercise Update Warning Service', () => {
         expect(updateWarningService.immediateReleaseWarning).toBe('');
     });
 
-    it('should loadExercise and not open warning modal', () => {
+    it('should loadExercise and not open warning modal', async () => {
         exercise.gradingCriteria = [gradingCriterion];
         backupExercise.gradingCriteria = [gradingCriterion];
-        updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, false);
+        await updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, false);
 
         expect(updateWarningService.instructionDeleted).toBe(false);
         expect(updateWarningService.creditChanged).toBe(false);
@@ -195,10 +195,10 @@ describe('Exercise Update Warning Service', () => {
         expect(openSpy).not.toHaveBeenCalled();
     });
 
-    it('should loadExercise and open warning model', () => {
+    it('should loadExercise and open warning model', async () => {
         exercise.gradingCriteria = undefined;
         backupExercise.gradingCriteria = [gradingCriterion];
-        updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, false);
+        await updateWarningService.checkExerciseBeforeUpdate(exercise, backupExercise, false);
 
         expect(loadExerciseSpy).toHaveBeenCalledTimes(1);
         expect(loadExerciseSpy).toHaveBeenCalledWith(exercise, backupExercise);

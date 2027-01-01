@@ -5,8 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,13 +17,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
@@ -40,12 +39,12 @@ import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
-import de.tum.cit.aet.artemis.quiz.domain.QuizBatch;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
@@ -177,21 +176,14 @@ public class QuizExerciseRetrievalResource {
         if (forExam ? !quizExercise.isExamExercise() : !quizExercise.isCourseExercise()) {
             throw new AccessForbiddenException("The exercise does not belong to the requested course or exam context");
         }
-        if (quizExercise.isExamExercise()) {
-            studentParticipationRepository.checkTestRunsExist(quizExercise);
-        }
-        if (quizExercise.isCourseExercise()) {
-            String channelName = channelRepository.findChannelNameByExerciseId(quizExercise.getId());
-            if (channelName != null) {
-                quizExercise.setChannelName(channelName);
-            }
-        }
-        setQuizBatches(user, quizExercise);
+        boolean testRunsExist = quizExercise.isExamExercise() && studentParticipationRepository.hasTestRuns(quizExerciseId);
+        String channelName = quizExercise.isCourseExercise() ? channelRepository.findChannelNameByExerciseId(quizExerciseId) : null;
+        quizExerciseService.setVisibleQuizBatches(user, quizExercise);
         boolean isEditable = quizExerciseService.isEditable(quizExercise);
         boolean effectiveQuizEnded = computeEffectiveQuizEnded(quizExercise);
         // practice exams have no common end and are evaluated when each attempt is handed in, so only real exams can be evaluated for all students at once
         boolean canBeEvaluated = effectiveQuizEnded && !quizExercise.isPracticeExamExercise();
-        QuizExerciseDetailsDTO quizExerciseDTO = QuizExerciseDetailsDTO.of(quizExercise, isEditable, effectiveQuizEnded, canBeEvaluated);
+        QuizExerciseDetailsDTO quizExerciseDTO = QuizExerciseDetailsDTO.of(quizExercise, channelName, isEditable, effectiveQuizEnded, canBeEvaluated, testRunsExist);
         return ResponseEntity.ok(quizExerciseDTO);
     }
 
@@ -206,15 +198,14 @@ public class QuizExerciseRetrievalResource {
     @EnforceAtLeastStudent
     public ResponseEntity<QuizExerciseForStudentResponseDTO> getQuizExerciseForStudent(@PathVariable long quizExerciseId) {
         log.info("REST request to get quiz exercise : {}", quizExerciseId);
-        QuizExercise quizExercise = quizExerciseRepository.findByIdWithQuestionsElseThrow(quizExerciseId);
-        User user = userRepository.getUserWithAuthorities();
-        if (!authCheckService.isAllowedToSeeCourseExercise(quizExercise, user)) {
+        QuizExerciseHeaderDTO quizExercise = quizExerciseRepository.findStudentHeaderById(quizExerciseId)
+                .orElseThrow(() -> new EntityNotFoundException("QuizExercise", quizExerciseId));
+        if (quizExercise.examExercise()) {
             throw new AccessForbiddenException();
         }
-        quizExercise.setQuizBatches(null);
-        var batch = quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.getLogin());
-        log.info("Found batch {} for user {}", batch.orElse(null), user.getLogin());
-        quizExercise.setQuizBatches(batch.stream().collect(Collectors.toSet()));
+        var viewer = authCheckService.getCurrentUserWithCourseAccessElseThrow(quizExercise.course().id(),
+                quizExercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT);
+        var batch = quizBatchService.findTimingForStudent(quizExerciseId, quizExercise.quizMode(), viewer.login());
         QuizExerciseForStudentResponseDTO dto = quizExerciseService.createQuizExerciseDTOForStudent(quizExercise, batch);
         return ResponseEntity.ok(dto);
     }
@@ -254,16 +245,5 @@ public class QuizExerciseRetrievalResource {
             return latestEnd != null && ZonedDateTime.now().isAfter(latestEnd);
         }
         return quizExercise.isQuizEnded();
-    }
-
-    private void setQuizBatches(User user, QuizExercise quizExercise) {
-        if (quizExercise.getQuizMode() != null) {
-            Set<QuizBatch> batches = switch (quizExercise.getQuizMode()) {
-                case SYNCHRONIZED -> quizBatchRepository.findAllByQuizExercise(quizExercise);
-                case BATCHED -> quizBatchRepository.findAllByQuizExerciseAndCreator(quizExercise, user.getId());
-                case INDIVIDUAL -> Set.of();
-            };
-            quizExercise.setQuizBatches(batches);
-        }
     }
 }

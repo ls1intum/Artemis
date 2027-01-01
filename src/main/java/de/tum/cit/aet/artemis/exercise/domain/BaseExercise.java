@@ -13,7 +13,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.MappedSuperclass;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -70,8 +70,8 @@ public abstract class BaseExercise extends ExerciseTimeline {
      */
     public void validateTitle() {
         // Check if exercise title is set
-        if (getTitle() == null || getTitle().isBlank() || getTitle().length() < 3) {
-            throw new BadRequestAlertException("The title is not set or is too short.", "Exercise", "titleLengthInvalid");
+        if (getTitle() == null || getTitle().isBlank() || getTitle().length() < 3 || getTitle().length() > 255) {
+            throw new BadRequestAlertException("The title is not set, too short or too long.", "Exercise", "titleLengthInvalid");
         }
         // Check if the exercise title matches regex
         Matcher titleMatcher = EXERCISE_DISPLAY_TITLE_PATTERN.matcher(getTitle());
@@ -186,11 +186,15 @@ public abstract class BaseExercise extends ExerciseTimeline {
         if (isExamExercise()) {
             return false;
         }
-        ZonedDateTime releaseDate = getReleaseDate();
-        if (releaseDate == null) {  // no release date means the exercise is visible to students for course exercises
-            return true;
-        }
-        return releaseDate.isBefore(ZonedDateTime.now());
+        return isReleased(getReleaseDate());
+    }
+
+    /**
+     * @param releaseDate the release date of a course exercise
+     * @return true if students can see the course exercise, which is also the case without a release date
+     */
+    public static boolean isReleased(@Nullable ZonedDateTime releaseDate) {
+        return releaseDate == null || releaseDate.isBefore(ZonedDateTime.now());
     }
 
     public abstract boolean isExamExercise();
@@ -201,14 +205,24 @@ public abstract class BaseExercise extends ExerciseTimeline {
      *
      * @return the sanitized exercise title
      **/
-    @JsonIgnore
     public String getSanitizedExerciseTitle() {
+        return sanitizeExerciseTitle(getId(), title);
+    }
+
+    /**
+     * Derives the title for a filename like {@link #getSanitizedExerciseTitle()}, for a caller that does not hold the exercise.
+     *
+     * @param exerciseId the id of the exercise, may be null
+     * @param title      its title, may be null
+     * @return the sanitized exercise title
+     */
+    public static String sanitizeExerciseTitle(@Nullable Long exerciseId, @Nullable String title) {
         String sanitizedTitle = title == null ? "" : StringUtil.sanitizeStringForFileName(title);
         if (sanitizedTitle.isBlank()) {
             // The title may sanitize to an empty string when it consists only of non-ASCII letters (e.g. "テスト"),
             // because sanitizeStringForFileName reduces the input to ASCII. Fall back to a stable, unique name so that
             // exercise export directories derived from the title cannot collide.
-            return getId() != null ? "exercise_" + getId() : "exercise";
+            return exerciseId != null ? "exercise_" + exerciseId : "exercise";
         }
         return sanitizedTitle;
     }
@@ -218,7 +232,6 @@ public abstract class BaseExercise extends ExerciseTimeline {
      *
      * @return a non-empty title for the exercise
      **/
-    @JsonIgnore
     public String getExerciseNotificationTitle() {
         if (title == null || title.isBlank()) {
             return "unnamed exercise";

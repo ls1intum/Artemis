@@ -51,9 +51,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
 import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
-import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository.SubmissionOfResult;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -110,9 +110,6 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     private ProgrammingSubmissionTestRepository programmingSubmissionRepository;
 
     @Mock
-    private SubmissionPolicyRepository submissionPolicyRepository;
-
-    @Mock
     private RepositoryAccessService repositoryAccessService;
 
     @Mock
@@ -135,8 +132,8 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     @BeforeEach
     void setUp() {
         resource = new RepositoryProgrammingExerciseParticipationResource(userRepository, authCheckService, participationAuthCheckService, gitService, repositoryService,
-                participationService, programmingExerciseRepository, participationRepository, buildLogService, programmingSubmissionRepository, submissionPolicyRepository,
-                repositoryAccessService, Optional.of(localVCPushProcessingService), repositoryParticipationService,
+                participationService, programmingExerciseRepository, participationRepository, buildLogService, programmingSubmissionRepository, repositoryAccessService,
+                Optional.of(localVCPushProcessingService), repositoryParticipationService,
                 org.mockito.Mockito.mock(de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService.class));
         exercise = new ProgrammingExercise();
         exercise.setId(EXERCISE_ID);
@@ -162,16 +159,12 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     }
 
     @Test
-    void getRepository_attachesTheSubmissionPolicyBeforeTheAccessIsChecked() throws Exception {
-        // The number of allowed submissions is part of the access decision, so it has to be on the exercise before the check.
+    void getRepository_checksTheAccess() throws Exception {
         withAccessibleParticipation();
-        var policy = new de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepositoryPolicy();
-        when(submissionPolicyRepository.findByProgrammingExerciseId(EXERCISE_ID)).thenReturn(policy);
 
         var found = resource.getRepository(PARTICIPATION_ID, RepositoryActionType.READ, true, false);
 
         assertThat(found).isSameAs(repository);
-        assertThat(exercise.getSubmissionPolicy()).isSameAs(policy);
         verify(repositoryAccessService).checkAccessRepositoryElseThrow(participation, user, exercise, RepositoryActionType.READ);
     }
 
@@ -560,41 +553,37 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void getBuildLogs_forAFailedBuild_returnsTheLogs() {
         var submission = submissionWithResult(50L, 90L, true);
         participation.setSubmissions(Set.of(submission));
-        var logs = List.of(new BuildLogEntry(java.time.ZonedDateTime.now(), "compilation failed"));
+        var logs = List.of(new BuildLogLine(java.time.ZonedDateTime.now(), "compilation failed"));
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
         when(buildLogService.getLatestBuildLogs(submission)).thenReturn(logs);
 
-        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody()).isEqualTo(logs.stream().map(BuildLogEntryDTO::of).toList());
+        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody()).isEqualTo(logs.stream().map(line -> BuildLogEntryDTO.of(line, false)).toList());
     }
 
     @Test
     void getBuildLogs_onlyCourseStaffReceiveContainerNames() {
         var submission = submissionWithResult(50L, 90L, true);
         participation.setSubmissions(Set.of(submission));
-        var log = new BuildLogEntry(java.time.ZonedDateTime.now(), "compilation failed");
-        log.setContainerName("private_checks");
+        var log = new BuildLogLine(null, java.time.ZonedDateTime.now(), "compilation failed", "private_checks");
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
         when(buildLogService.getLatestBuildLogs(submission)).thenReturn(List.of(log));
 
         when(programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation)).thenReturn(exercise);
         var studentLogs = resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody();
-        assertThat(studentLogs).containsExactly(new BuildLogEntryDTO(null, log.getTime(), log.getLog(), null));
+        assertThat(studentLogs).containsExactly(new BuildLogEntryDTO(null, log.time(), log.log(), null));
 
         when(authCheckService.isAtLeastTeachingAssistantInExercise(EXERCISE_ID)).thenReturn(true);
         var staffLogs = resource.getBuildLogs(PARTICIPATION_ID, Optional.empty()).getBody();
-        assertThat(staffLogs).containsExactly(new BuildLogEntryDTO(null, log.getTime(), log.getLog(), "private_checks"));
+        assertThat(staffLogs).containsExactly(new BuildLogEntryDTO(null, log.time(), log.log(), "private_checks"));
     }
 
     @Test
     void getBuildLogs_forAResultOfAnotherParticipation_isRefused() {
         // The result id is a request parameter, so without this check a student could read the build log of any submission.
         participation.setSubmissions(Set.of(submissionWithResult(50L, 90L, true)));
-        var otherParticipation = new ProgrammingExerciseStudentParticipation();
-        otherParticipation.setId(999L);
-        var otherSubmission = submissionWithResult(60L, 91L, true);
-        otherSubmission.setParticipation(otherParticipation);
+        var otherSubmission = new SubmissionOfResult(60L, 999L, EXERCISE_ID, true);
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
-        when(programmingSubmissionRepository.findByResultIdElseThrow(91L)).thenReturn(otherSubmission);
+        when(programmingSubmissionRepository.findSubmissionOfResult(91L)).thenReturn(Optional.of(otherSubmission));
 
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> resource.getBuildLogs(PARTICIPATION_ID, Optional.of(91L)));
     }
@@ -603,28 +592,26 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void getBuildLogs_forAnEarlierResultOfTheSameParticipation_returnsThatSubmissionsLogs() {
         // A student can open an older result, whose submission is not the latest one on the participation.
         participation.setSubmissions(Set.of(submissionWithResult(50L, 90L, true)));
-        var earlier = submissionWithResult(40L, 80L, true);
-        earlier.setParticipation(participation);
-        var logs = List.of(new BuildLogEntry(java.time.ZonedDateTime.now(), "an older failure"));
+        var earlier = new SubmissionOfResult(40L, PARTICIPATION_ID, EXERCISE_ID, true);
+        var logs = List.of(new BuildLogLine(java.time.ZonedDateTime.now(), "an older failure"));
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
-        when(programmingSubmissionRepository.findByResultIdElseThrow(80L)).thenReturn(earlier);
+        when(programmingSubmissionRepository.findSubmissionOfResult(80L)).thenReturn(Optional.of(earlier));
         when(buildLogService.getBuildLogs(earlier, 80L)).thenReturn(logs);
 
-        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.of(80L)).getBody()).isEqualTo(logs.stream().map(BuildLogEntryDTO::of).toList());
+        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.of(80L)).getBody()).isEqualTo(logs.stream().map(line -> BuildLogEntryDTO.of(line, false)).toList());
     }
 
     @Test
     void getBuildLogs_forAFailedResultAfterASuccessfulRebuild_returnsTheFailedResultLogs() {
         // A successful rebuild changes the submission's current flag, but an explicit result request still addresses the retained failed-result log.
         participation.setSubmissions(Set.of(submissionWithResult(50L, 90L, false)));
-        var submissionWithFailedResult = submissionWithResult(50L, 80L, false);
-        submissionWithFailedResult.setParticipation(participation);
-        var logs = List.of(new BuildLogEntry(java.time.ZonedDateTime.parse("2026-09-19T10:15:30+02:00"), "the earlier build failed"));
+        var submissionWithFailedResult = new SubmissionOfResult(50L, PARTICIPATION_ID, EXERCISE_ID, false);
+        var logs = List.of(new BuildLogLine(java.time.ZonedDateTime.parse("2026-09-19T10:15:30+02:00"), "the earlier build failed"));
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
-        when(programmingSubmissionRepository.findByResultIdElseThrow(80L)).thenReturn(submissionWithFailedResult);
+        when(programmingSubmissionRepository.findSubmissionOfResult(80L)).thenReturn(Optional.of(submissionWithFailedResult));
         when(buildLogService.getBuildLogs(submissionWithFailedResult, 80L)).thenReturn(logs);
 
-        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.of(80L)).getBody()).isEqualTo(logs.stream().map(BuildLogEntryDTO::of).toList());
+        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.of(80L)).getBody()).isEqualTo(logs.stream().map(line -> BuildLogEntryDTO.of(line, false)).toList());
     }
 
     @Test
@@ -634,11 +621,11 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
         earlierResult.setId(80L);
         submission.setResults(Set.of(earlierResult, submission.getLatestResult()));
         participation.setSubmissions(Set.of(submission));
-        var logs = List.of(new BuildLogEntry(java.time.ZonedDateTime.now(), "the earlier failure of the same submission"));
+        var logs = List.of(new BuildLogLine(java.time.ZonedDateTime.now(), "the earlier failure of the same submission"));
         when(participationService.findProgrammingExerciseParticipationWithLatestSubmissionAndResult(PARTICIPATION_ID)).thenReturn(participation);
         when(buildLogService.getBuildLogs(submission, 80L)).thenReturn(logs);
 
-        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.of(80L)).getBody()).isEqualTo(logs.stream().map(BuildLogEntryDTO::of).toList());
+        assertThat(resource.getBuildLogs(PARTICIPATION_ID, Optional.of(80L)).getBody()).isEqualTo(logs.stream().map(line -> BuildLogEntryDTO.of(line, false)).toList());
     }
 
     @Test

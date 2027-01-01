@@ -190,7 +190,7 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
                 ps.errorKey = NULL, ps.retryEligibleAt = NULL, ps.revivalCount = 0, ps.unsettledAttempts = 0,
                 ps.currentStage = NULL, ps.stageStartedAt = NULL, ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL,
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL,
-                ps.ingestionJobToken = NULL, ps.claimToken = NULL, ps.confirmedFingerprint = ps.contentFingerprint, ps.forceReingest = NULL
+                ps.ingestionJobToken = NULL, ps.claimToken = NULL, ps.confirmedFingerprint = ps.contentFingerprint, ps.forceReingest = FALSE
             WHERE ps.id = :id
                 AND ps.ingestionJobToken = :token
                 AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING)
@@ -213,20 +213,6 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
             WHERE l.course.id = :courseId
             """)
     List<LectureUnitProcessingState> findWithLectureUnitByCourseId(@Param("courseId") long courseId);
-
-    /**
-     * Find all processing states for a lecture.
-     *
-     * @param lectureId the ID of the lecture
-     * @return list of processing states for all units in the lecture
-     */
-    @Query("""
-            SELECT ps
-            FROM LectureUnitProcessingState ps
-                JOIN FETCH ps.lectureUnit lu
-            WHERE lu.lecture.id = :lectureId
-            """)
-    List<LectureUnitProcessingState> findByLectureId(@Param("lectureId") Long lectureId);
 
     /**
      * Find all processing states currently in active processing phases.

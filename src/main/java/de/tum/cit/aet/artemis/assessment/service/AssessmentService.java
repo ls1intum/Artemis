@@ -22,10 +22,13 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentUpdateBaseDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
@@ -38,9 +41,14 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ExampleSubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ResultWithFeedbackDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
@@ -112,21 +120,6 @@ public class AssessmentService {
     }
 
     /**
-     * Attaches the synthesized legacy views of a programming result's typed automatic feedback, so that a
-     * response serializing the result still carries the test-case and static code analysis feedback. The
-     * typed collections themselves are JSON-ignored, so without this the automatic feedback is dropped. The
-     * programming subclass ({@code ProgrammingAssessmentService}) overrides this with the real synthesis;
-     * the base implementation is only reached for non-programming exercises (the programming complaint flow
-     * always goes through the subclass bean).
-     *
-     * @param exercise the programming exercise the result belongs to
-     * @param result   the result about to be serialized
-     */
-    protected void attachSynthesizedAutomaticFeedback(ProgrammingExercise exercise, Result result) {
-        // no-op, see the programming subclass
-    }
-
-    /**
      * Handles an assessment update after a complaint. It first saves the corresponding complaint response and then updates the Result that was complaint about.
      *
      * @param originalResult   the original assessment that was complained about
@@ -166,12 +159,8 @@ public class AssessmentService {
             newResult.copyProgrammingExerciseBuildOutcome(originalResult);
 
             Result savedResult = resultRepository.save(newResult);
-            // Reload the complete editor response once, before attaching the transient automatic feedback.
-            Result reloadedResult = resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(savedResult.getId());
-            // the copied automatic test-case and SCA feedback lives in JSON-ignored typed collections - attach
-            // the synthesized legacy views (after all persistence) so the complaint response keeps it
-            attachSynthesizedAutomaticFeedback(programmingExercise, reloadedResult);
-            return reloadedResult;
+            // Reload the complete editor response once.
+            return resultRepository.findWithBidirectionalSubmissionAndFeedbackAndAssessorAndAssessmentNoteAndTeamStudentsByIdElseThrow(savedResult.getId());
         }
         else {
             return resultRepository.submitResult(newResult, exercise);
@@ -294,14 +283,23 @@ public class AssessmentService {
     /**
      * Gets an example submission with the given submissionId and returns the result of the submission.
      *
+     * @param exercise     the exercise of the example
      * @param submissionId the id of the example modeling submission
-     * @return the result of the submission
+     * @return the latest result of the submission without its assessor, or null if the example is not assessed yet
      * @throws EntityNotFoundException when no submission can be found for the given id
      */
-    public Result getExampleAssessment(long submissionId) {
-        Optional<Submission> optionalSubmission = submissionRepository.findExampleSubmissionByIdWithEagerResult(submissionId);
-        Submission submission = optionalSubmission.orElseThrow(() -> new EntityNotFoundException("Example Submission with id \"" + submissionId + "\" does not exist"));
-        return submission.getLatestResult();
+    public @Nullable ResultDTO getExampleAssessment(Exercise exercise, long submissionId) {
+        ExampleSubmissionRowDTO example = submissionRepository.findExampleRowById(submissionId)
+                .orElseThrow(() -> new EntityNotFoundException("Example Submission with id \"" + submissionId + "\" does not exist"));
+        List<SubmissionResultRowDTO> results = submissionRepository.findResultRowsBySubmissionIds(List.of(submissionId));
+        if (results.isEmpty()) {
+            return null;
+        }
+        SubmissionResultRowDTO latestResult = results.getLast();
+        var feedbacks = feedbackRepository.findStoredByResultIds(List.of(latestResult.id())).stream().map(StoredFeedbackDTO::item).toList();
+        var participation = new ParticipationDTO(example.participationId(), false, ExampleParticipation.TYPE, example.initializationState(), null,
+                ParticipationMapper.exercise(exercise));
+        return ResultDTO.of(new ResultWithFeedbackDTO(latestResult.withoutAssessor(), feedbacks, null), example.submission().toSubmissionDTO(participation), participation);
     }
 
     /**
@@ -368,7 +366,6 @@ public class AssessmentService {
             result.setHasComplaint(false);
         }
 
-        result.setExampleResult(submission.isExampleSubmission());
         result.setAssessmentType(AssessmentType.MANUAL);
         User user = userRepository.getUser();
         Long previousAssessorId = result.getAssessor() != null ? result.getAssessor().getId() : null;
@@ -426,8 +423,9 @@ public class AssessmentService {
         if (feedbackList == null) {
             return;
         }
-        List<Feedback> outOfBounds = feedbackList.stream().filter(feedback -> feedback.getCredits() != null
-                && (!Double.isFinite(feedback.getCredits()) || Math.abs(feedback.getCredits()) > Feedback.MAX_MANUAL_CREDITS) && !isScoredByServer(feedback)).toList();
+        List<Feedback> outOfBounds = feedbackList.stream()
+                .filter(feedback -> feedback.getCredits() != null && (!Double.isFinite(feedback.getCredits()) || Math.abs(feedback.getCredits()) > Feedback.MAX_MANUAL_CREDITS))
+                .toList();
         if (outOfBounds.isEmpty()) {
             return;
         }
@@ -440,17 +438,6 @@ public class AssessmentService {
             throw new BadRequestAlertException("The points of a feedback must be between -" + Feedback.MAX_MANUAL_CREDITS + " and " + Feedback.MAX_MANUAL_CREDITS, "Feedback",
                     "feedbackCreditsOutOfBounds", true); // every assessment editor shows this error itself, so the global alert would repeat it
         }
-    }
-
-    /**
-     * Whether the server computes the points of this feedback itself, so that the credits the client sends for it are not counted. No feedback of a non-programming exercise
-     * is, see the programming subclass.
-     *
-     * @param feedback a feedback sent by the client
-     * @return true if its credits do not count towards the score
-     */
-    protected boolean isScoredByServer(Feedback feedback) {
-        return false;
     }
 
     private static boolean hasStoredInstructionCredits(Feedback feedback, Map<Long, Double> instructionCredits) {
@@ -477,7 +464,7 @@ public class AssessmentService {
         }
         // a result that does not exist yet owns no feedback, so any stored feedback id is foreign
         final Set<Long> ownFeedbackIds = result == null ? Set.of() : result.getFeedbacks().stream().map(Feedback::getId).filter(Objects::nonNull).collect(Collectors.toSet());
-        // a negative id belongs to a synthesized view of the typed automatic feedback of a programming exercise and not to a stored row
+        // a negative id names the automatic feedback of a programming exercise and not a row of the feedback table
         if (feedbackList.stream().map(Feedback::getId).anyMatch(id -> id != null && id > 0 && !ownFeedbackIds.contains(id))) {
             throw new BadRequestAlertException("The assessment contains feedback of another result", "Feedback", "feedbackIdMismatch");
         }

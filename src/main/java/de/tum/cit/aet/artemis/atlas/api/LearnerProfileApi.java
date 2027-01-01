@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.api;
 
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -9,7 +8,7 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.LearnerProfileDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.LearnerProfileExportDTO;
 import de.tum.cit.aet.artemis.atlas.dto.export.UserLearnerProfileExportDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
@@ -66,10 +65,6 @@ public class LearnerProfileApi extends AbstractAtlasApi {
         courseLearnerProfileService.createCourseLearnerProfile(course, user);
     }
 
-    public void createCourseLearnerProfiles(Course course, Set<User> students) {
-        courseLearnerProfileService.createCourseLearnerProfiles(course, students);
-    }
-
     public void deleteCourseLearnerProfile(Course course, User user) {
         courseLearnerProfileService.deleteCourseLearnerProfile(course, user);
     }
@@ -79,13 +74,13 @@ public class LearnerProfileApi extends AbstractAtlasApi {
     }
 
     /**
-     * Get or create a learner profile for a user
+     * Get the feedback preferences of a user, which are the default ones if the user has no profile yet.
      *
-     * @param user the user for which the profile is retrieved or created
-     * @return Saved LearnerProfile
+     * @param userId the user whose preferences are read
+     * @return the stored or default preferences
      */
-    public LearnerProfile getOrCreateLearnerProfile(User user) {
-        return learnerProfileService.getOrCreateLearnerProfile(user);
+    public LearnerProfileDTO getLearnerProfile(long userId) {
+        return learnerProfileService.getLearnerProfile(userId);
     }
 
     /**

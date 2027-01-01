@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
+import de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO;
 
 /**
  * Spring Data JPA repository for the ApollonDiagram entity.
@@ -21,7 +22,13 @@ import de.tum.cit.aet.artemis.modeling.domain.ApollonDiagram;
 @Repository
 public interface ApollonDiagramRepository extends ArtemisJpaRepository<ApollonDiagram, Long> {
 
-    List<ApollonDiagram> findDiagramsByCourseId(Long courseId);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.modeling.dto.ApollonDiagramDTO(diagram.id, diagram.title, diagram.jsonRepresentation, diagram.diagramType, diagram.course.id)
+            FROM ApollonDiagram diagram
+            WHERE diagram.course.id = :courseId
+            ORDER BY diagram.id
+            """)
+    List<ApollonDiagramDTO> findDiagramsByCourseId(@Param("courseId") Long courseId);
 
     Optional<ApollonDiagram> findByIdAndCourseId(long apollonDiagramId, long courseId);
 
@@ -38,24 +45,4 @@ public interface ApollonDiagramRepository extends ArtemisJpaRepository<ApollonDi
     default ApollonDiagram findByIdAndCourseIdElseThrow(long apollonDiagramId, long courseId) {
         return getValueElseThrow(findByIdAndCourseId(apollonDiagramId, courseId), apollonDiagramId);
     }
-
-    /**
-     * Returns the title of the diagram with the given id.
-     *
-     * @param diagramId the id of the diagram
-     * @return the name/title of the diagram or null if the diagram does not exist
-     */
-    @Query("""
-            SELECT ad.title
-            FROM ApollonDiagram ad
-            WHERE ad.id = :diagramId
-            """)
-    String getDiagramTitle(@Param("diagramId") Long diagramId);
-
-    @Query("""
-            SELECT ad.courseId
-            FROM ApollonDiagram ad
-            WHERE ad.id = :diagramId
-            """)
-    Long findCourseIdById(@Param("diagramId") Long diagramId);
 }

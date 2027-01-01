@@ -180,7 +180,6 @@ export class CourseManagementService implements OnDestroy {
                     startDate: convertDateStringFromServer(course.startDate),
                     endDate: convertDateStringFromServer(course.endDate),
                     description: course.description,
-                    numberOfStudents: course.numberOfStudents,
                 })),
             ),
         );
@@ -449,7 +448,7 @@ export class CourseManagementService implements OnDestroy {
     }
 
     getCourseScorePage(courseId: number, query: ScorePageRequest): Observable<ScorePage<CourseScoreRow, CourseScoreSummary>> {
-        return this.http.post<ScorePage<CourseScoreRow, CourseScoreSummary>>(`api/assessment/courses/${courseId}/grade-scores/page`, query);
+        return this.http.request<ScorePage<CourseScoreRow, CourseScoreSummary>>('QUERY', `api/assessment/courses/${courseId}/grade-scores/page`, { body: query });
     }
 
     /**

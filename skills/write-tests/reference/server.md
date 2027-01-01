@@ -29,6 +29,13 @@ with `userUtilService.enrollUserInCourse` or use `courseUtilService.addEnrolledE
 For an expected `403`, verify the denied user's course membership so the request fails for the intended
 reason. Check the allowed role too.
 
+## Requests and responses
+
+Pass `RequestUtilService` the DTO of the endpoint, never an entity: `request.get(url, HttpStatus.OK, TextExerciseResponseDTO.class)`.
+Load the entity from its repository if the test needs it afterwards. `EntityJsonArchitectureTest` checks this.
+`RequestUtilService` compares each successful JSON response with `config/openapi/openapi.yaml`. If a response does not match, correct the
+annotations of the DTO and [generate the specification again](../../../documentation/docs/developer/openapi.mdx#check-of-the-test-responses).
+
 ## Dates
 
 PostgreSQL stores timestamps as UTC and does not preserve the offset through a round-trip. Compare
@@ -45,8 +52,18 @@ Comparing the `ZonedDateTime` values directly passes locally in one timezone and
 The integration tests of a base class run one after the other, and most of their time is setup and database access. Before you add
 to a `@BeforeEach`, check how many of the test methods need it, and create the rest in the tests that do.
 
+- Create only the records that the test compares or counts. To reach a limit, request a small page or let a mocked repository return a full
+  one instead of storing more records than the page size. `createEnrolledCoursesWithExercisesAndLectures` stores exercises of every type;
+  use `addEnrolledEmptyCourse` if the test does not look at them.
 - Create users with `userUtilService.addUsers` and `addStudents`, and enrol them by login prefix. These work in batches and hash the
-  test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each.
+  test password once. Calling `PasswordService.hashPassword` per user costs tens of milliseconds each. `addUsers` resets the existing users
+  of the prefix and removes all course roles. Give people outside the course their own prefix, and create them with `addFurtherUsers`,
+  which keeps the roles of the first group.
+- Set all values of a course or an exercise first, then store it once with `testEntityStore.store(...)`. It creates the configuration rows as
+  well. Several repository calls of a helper can share a transaction with `testEntityStore.inOneTransaction(...)`, but never the operation
+  under test.
+- A new programming exercise with its template and solution participations takes one call of
+  `ProgrammingExerciseParticipationUtilService.storeWithParticipations`.
 - `ProgrammingExerciseTestService.setup` creates a course, an exam and Git repositories. Use `connect` if the test only calls helpers of
   the service with its own exercises.
 - The `@ResourceLock` of the base class already runs its tests one after the other. Do not add `@Execution(SAME_THREAD)`, which queues
@@ -57,6 +74,13 @@ to a `@BeforeEach`, check how many of the test methods need it, and create the r
 - To check that something did not happen, call `awaitAsyncWork()` and then `verify(mock, never())`. A fixed time such as
   `after(1000).never()` always costs that time, and it can end too early on a busy machine. The fixed time remains necessary if the work
   starts on a scheduler or thread that `awaitAsyncWork()` does not cover.
+- Do not wait with `Thread.sleep`. Pass a `MutableClock` to a class that takes a clock, or set one with `TimeUtil.setClock`. The latter affects
+  only code that calls `TimeUtil.now()` on the thread of the test, and needs `TimeUtil.resetClock()` in `@AfterEach`. Use a latch in the mock if
+  the test has to observe an intermediate state, such as a running build.
+- A LocalCI test that needs a build calls `startIdleBuildAgent()` of `AbstractProgrammingIntegrationLocalCILocalVCTest` in its setup, because
+  other classes of the context stop the shared agent.
+- `@Disabled` needs a reason that says what has to happen before the test can run (`ArchitectureTest.testDisabledTestsStateTheReason`). Fix the
+  test, or delete it if another test covers the behavior.
 - Migration tests share two database containers through `MigrationTestDatabases`. Do not write another `jdbc:tc:` URL.
 - An architecture test takes its classes from `AbstractArchitectureTest`. Importing them again takes more than ten seconds.
 

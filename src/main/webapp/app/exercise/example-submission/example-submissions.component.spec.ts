@@ -41,7 +41,7 @@ describe('Example Submission Component', () => {
         exampleSubmissions: [{ id: 1 } as ExampleSubmission, { id: 2 } as ExampleSubmission],
     });
 
-    beforeEach(() => {
+    beforeEach(async () => {
         exercise = createExercise();
         const route = { data: of({ exercise }), children: [] } as any as ActivatedRoute;
         dialogCloseSubject = new Subject<Submission | undefined>();
@@ -50,7 +50,7 @@ describe('Example Submission Component', () => {
             onClose: dialogCloseSubject.asObservable(),
         } as unknown as TumAetUiDialogRef;
 
-        TestBed.configureTestingModule({
+        await TestBed.configureTestingModule({
             providers: [
                 { provide: ActivatedRoute, useValue: route },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -81,6 +81,17 @@ describe('Example Submission Component', () => {
         component.ngOnInit();
 
         expect(component.exercise()).toBeDefined();
+    });
+
+    it('should show for which example submissions an assessment exists', () => {
+        exercise.exampleSubmissions = [
+            { id: 1, submission: { id: 3, results: [{ id: 5 }] } },
+            { id: 2, submission: { id: 4 } },
+        ] as ExampleSubmission[];
+
+        component.ngOnInit();
+
+        expect(component.createdExampleAssessment()).toEqual([true, false]);
     });
 
     it('should delete an example submission', () => {
@@ -152,7 +163,7 @@ describe('Example Submission Component', () => {
         component.openImportModal();
         dialogCloseSubject.next({ id: 42 } as Submission);
 
-        expect(importStub).toHaveBeenCalledWith(exercise.id, 42);
+        expect(importStub).toHaveBeenCalledWith(exercise.id, 42, { usedForTutorial: false });
         expect(errorSpy).toHaveBeenCalledWith('error.http.404');
     });
 });
@@ -161,11 +172,11 @@ describe('Example Submission Component toolbar', () => {
     let fixture: ComponentFixture<ExampleSubmissionsComponent>;
     let dialogService: TumAetUiDialogService;
 
-    function setup(isAtLeastEditor: boolean) {
+    function setup(isAtLeastEditor: boolean, isAtLeastInstructor = false) {
         const exercise = {
             id: 1,
             type: ExerciseType.TEXT,
-            course: { id: 5, isAtLeastEditor },
+            course: { id: 5, isAtLeastEditor, isAtLeastInstructor },
             exampleSubmissions: [],
         } as unknown as Exercise;
         const route = { data: of({ exercise }), children: [] } as any as ActivatedRoute;
@@ -191,8 +202,8 @@ describe('Example Submission Component toolbar', () => {
         vi.restoreAllMocks();
     });
 
-    it('should label the icon-only toolbar actions and open the import dialog for editors', () => {
-        setup(true);
+    it('should label the icon-only toolbar actions and open the import dialog for instructors', () => {
+        setup(true, true);
         const toolbar = fixture.nativeElement.querySelector('[tumAetUiTableToolbar]') as HTMLElement;
 
         expect(toolbar.querySelector('a[aria-label="artemisApp.modelingExercise.createExampleSubmission"]')).not.toBeNull();
@@ -202,6 +213,13 @@ describe('Example Submission Component toolbar', () => {
         importButton.click();
 
         expect(dialogService.open).toHaveBeenCalledOnce();
+    });
+
+    it('should let editors create examples, but not search the submissions of named students', () => {
+        setup(true);
+
+        expect(fixture.nativeElement.querySelector('a[aria-label="artemisApp.modelingExercise.createExampleSubmission"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="import-example-submission"]')).toBeNull();
     });
 
     it('should not offer creating or importing example submissions to non-editors', () => {

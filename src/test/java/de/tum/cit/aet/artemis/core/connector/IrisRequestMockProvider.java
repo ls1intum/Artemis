@@ -176,6 +176,10 @@ public class IrisRequestMockProvider {
         mockPostRequest("/competency-extraction/run", PyrisCompetencyExtractionPipelineExecutionDTO.class, responseConsumer);
     }
 
+    public void mockRunCompetencyExtractionError(HttpStatus status) {
+        mockPostError(pipelinesApiURL.toString(), "/competency-extraction/run", status.value());
+    }
+
     public void mockFaqIngestionWebhookError(HttpStatus status) {
         mockPostError(webhooksApiURL.toString(), "/faqs/ingest", status.value());
     }
@@ -240,7 +244,7 @@ public class IrisRequestMockProvider {
     }
 
     public void mockRunError(int httpStatus) {
-        mockPostError(pipelinesApiURL.toString(), "/programming-exercise-chat/run", httpStatus);
+        mockPostError(pipelinesApiURL.toString(), "/chat/run", httpStatus);
     }
 
     /**

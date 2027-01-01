@@ -56,17 +56,6 @@ export function getCalendarEventSubscriptionFileResource(courseId: Signal<number
 }
 
 /**
- *
- *
- * Creates a reactive HTTP resource that automatically refetches when signals change.
- */
-export function getCalendarEventSubscriptionTokenResource(): HttpResourceRef<string | undefined> {
-    return httpResource.text(() => {
-        return `${BASE_PATH}/api/calendar/subscription-token`;
-    });
-}
-
-/**
  * Query parameters for getCalendarEventsOverlappingMonths
  */
 export interface GetCalendarEventsOverlappingMonthsParams {

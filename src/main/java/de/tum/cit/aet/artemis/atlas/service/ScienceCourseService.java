@@ -40,10 +40,12 @@ import de.tum.cit.aet.artemis.atlas.domain.science.ScienceEventType;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceResearchExportAudit;
 import de.tum.cit.aet.artemis.atlas.domain.science.ScienceResearchExportFilter;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentSettingsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceEnabledCourseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceResearchExportAuditDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ScienceResearchExportRequestDTO;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceCourseConsentRepository;
+import de.tum.cit.aet.artemis.atlas.repository.ScienceCourseConsentRepository.ConsentState;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceEnabledCourseRepository;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceEventRepository;
 import de.tum.cit.aet.artemis.atlas.repository.ScienceResearchExportAuditRepository;
@@ -100,7 +102,7 @@ public class ScienceCourseService {
      * @return the science-enabled course history
      */
     public List<ScienceEnabledCourseDTO> getEnabledCourseHistory() {
-        return scienceEnabledCourseRepository.findAllByOrderByLastModifiedDateDesc().stream().map(ScienceEnabledCourseDTO::of).toList();
+        return scienceEnabledCourseRepository.findHistory();
     }
 
     /**
@@ -145,23 +147,25 @@ public class ScienceCourseService {
      *
      * @return the current user's course consent states
      */
-    public List<ScienceCourseConsentDTO> getConsentsForCurrentUser() {
+    public List<ScienceCourseConsentSettingsDTO> getConsentsForCurrentUser() {
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        List<ScienceEnabledCourse> enabledCourses = scienceEnabledCourseRepository.findAllByOrderByLastModifiedDateDesc();
-        Set<Long> courseIds = enabledCourses.stream().map(enabledCourse -> enabledCourse.getCourse().getId()).collect(Collectors.toSet());
+        List<ScienceEnabledCourseDTO> enabledCourses = scienceEnabledCourseRepository.findHistory();
+        Set<Long> courseIds = enabledCourses.stream().map(ScienceEnabledCourseDTO::courseId).collect(Collectors.toSet());
         if (courseIds.isEmpty()) {
             return List.of();
         }
-        Map<Long, ScienceCourseConsent> consentsByCourseId = scienceCourseConsentRepository.findAllByUserIdAndCourseIdIn(user.getId(), courseIds).stream()
-                .collect(Collectors.toMap(consent -> consent.getCourse().getId(), consent -> consent));
+        Map<Long, Boolean> consentsByCourseId = scienceCourseConsentRepository.findConsentStates(user.getId(), courseIds).stream()
+                .collect(Collectors.toMap(ConsentState::courseId, ConsentState::active));
+        Set<Long> coursesWithDataToDelete = scienceEventRepository.findCourseIdsWithDeletableInteractionEvents(user.getLogin(), courseIds, ScienceEventType.AUDIT_EVENT_TYPES);
         Set<Long> historicalCourseIds = scienceEventRepository.findDecisionCourseIds(user.getLogin(), ScienceEventType.CONSENT_DECISION_EVENT_TYPES);
         return enabledCourses.stream().map(enabledCourse -> {
-            Course course = enabledCourse.getCourse();
-            ScienceCourseConsent consent = consentsByCourseId.get(course.getId());
-            if (consent == null && !historicalCourseIds.contains(course.getId()) && !authorizationCheckService.isAtLeastStudentInCourse(course, user)) {
+            long courseId = enabledCourse.courseId();
+            Boolean consent = consentsByCourseId.get(courseId);
+            if (consent == null && !historicalCourseIds.contains(courseId) && !authorizationCheckService.isAtLeastStudentInCourse(courseId, user)) {
                 return null;
             }
-            return new ScienceCourseConsentDTO(course.getId(), course.getTitle(), course.getShortName(), consent == null ? null : consent.isActive(), enabledCourse.isActive());
+            return new ScienceCourseConsentSettingsDTO(courseId, enabledCourse.courseTitle(), enabledCourse.courseShortName(), consent, enabledCourse.active(),
+                    coursesWithDataToDelete.contains(courseId));
         }).filter(Objects::nonNull).toList();
     }
 
@@ -179,7 +183,7 @@ public class ScienceCourseService {
             throw new AccessForbiddenException("Course", courseId);
         }
         boolean scienceEnabled = scienceEnabledCourseRepository.existsByCourseIdAndActiveTrue(courseId);
-        return new ScienceCourseConsentDTO(courseId, null, null, consent == null ? null : consent.isActive(), scienceEnabled);
+        return new ScienceCourseConsentDTO(courseId, consent == null ? null : consent.isActive(), scienceEnabled);
     }
 
     private boolean hasHistoricalDecision(long courseId, User user) {
@@ -206,21 +210,15 @@ public class ScienceCourseService {
      *
      * @param courseId the id of the course
      * @param active   whether the user consents to science data collection
-     * @return the updated consent state
      */
-    public ScienceCourseConsentDTO saveConsentForCurrentUser(long courseId, boolean active) {
+    public void saveConsentForCurrentUser(long courseId, boolean active) {
         User user = userRepository.getUser();
         Course course = courseRepository.findByIdElseThrow(courseId);
         ScienceCourseConsent consent = scienceCourseConsentRepository.findByUserIdAndCourseId(user.getId(), courseId).orElse(null);
         boolean scienceEnabled = scienceEnabledCourseRepository.existsByCourseIdAndActiveTrue(courseId);
         checkMayCreateOrActivateConsent(course, user, consent, active, scienceEnabled);
         // The consent and the marker recording it are stored as one unit, one decision of the course after the other.
-        ScienceCourseConsent savedConsent = scienceCourseConsentRepository.saveDecision(user, course, active, scienceEventRepository::save);
-        return toConsentDTO(courseId, course, savedConsent, scienceEnabled);
-    }
-
-    private static ScienceCourseConsentDTO toConsentDTO(long courseId, Course course, ScienceCourseConsent consent, boolean scienceEnabled) {
-        return new ScienceCourseConsentDTO(courseId, course.getTitle(), course.getShortName(), consent.isActive(), scienceEnabled);
+        scienceCourseConsentRepository.saveDecision(user, course, active, scienceEventRepository::save);
     }
 
     /**
@@ -268,7 +266,7 @@ public class ScienceCourseService {
      * @return the export audit history
      */
     public List<ScienceResearchExportAuditDTO> getResearchExportAudits() {
-        return scienceResearchExportAuditRepository.findAllByOrderByCreatedDateDesc().stream().map(ScienceResearchExportAuditDTO::of).toList();
+        return scienceResearchExportAuditRepository.findHistory();
     }
 
     /**

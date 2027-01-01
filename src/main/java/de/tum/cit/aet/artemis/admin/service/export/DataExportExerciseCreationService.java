@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
@@ -159,7 +161,7 @@ public class DataExportExerciseCreationService {
         RepositoryExportOptionsDTO repositoryExportOptions = new RepositoryExportOptionsDTO();
         var listOfProgrammingExerciseParticipations = programmingExercise.getStudentParticipations().stream()
                 .filter(studentParticipation -> studentParticipation instanceof ProgrammingExerciseStudentParticipation)
-                .map(studentParticipation -> (ProgrammingExerciseStudentParticipation) studentParticipation).toList();
+                .map(studentParticipation -> StudentRepositoryExportDTO.of((ProgrammingExerciseStudentParticipation) studentParticipation)).toList();
 
         // NOTE: repositoryExportOptions.filterLateSubmissions must be false here because we do not want to filter any submissions for the data export.
         // The export asks for the history: a data export is the student's own copy of their work, so their commits belong in it.
@@ -241,13 +243,10 @@ public class DataExportExerciseCreationService {
         boolean includeResults = (exercise.isExamExercise() && exercise.getExam().resultsPublished())
                 || (exercise.isCourseExercise() && ExerciseDateService.isAfterAssessmentDueDate(exercise) && !(exercise instanceof QuizExercise))
                 || (exercise.isCourseExercise() && exercise instanceof QuizExercise quizExercise && quizExercise.isQuizEnded()) || isInstructor;
-        if (exercise instanceof ProgrammingExercise) {
-            // attach the automatic test-case and SCA feedback (stored in compact typed tables) as legacy
-            // views for all exported results at once - two grouped queries instead of two per result
-            var allResults = exercise.getStudentParticipations().stream().flatMap(participation -> participation.getSubmissions().stream())
-                    .flatMap(submission -> submission.getResults().stream()).filter(Objects::nonNull).toList();
-            programmingFeedbackSynthesizerService.attachSynthesizedFeedback(allResults);
-        }
+        // loaded for all exported results at once - for programming exercises these are two grouped queries instead of two per result
+        var allResults = exercise.getStudentParticipations().stream().flatMap(participation -> participation.getSubmissions().stream())
+                .flatMap(submission -> submission.getResults().stream()).filter(Objects::nonNull).toList();
+        Map<Long, List<FeedbackItemDTO>> feedbackByResultId = programmingFeedbackSynthesizerService.loadFeedbackItems(allResults);
         for (var participation : exercise.getStudentParticipations()) {
             for (var submission : participation.getSubmissions()) {
                 createSubmissionCsvFile(submission, exerciseDir);
@@ -267,7 +266,7 @@ public class DataExportExerciseCreationService {
                 boolean programmingResultsVisibleEarly = exercise instanceof ProgrammingExercise && (exercise.isCourseExercise() || !exercise.getExam().getExamMode().isReal());
                 if (includeResults || programmingResultsVisibleEarly) {
                     boolean programmingExerciseBeforeAssessmentDueDate = exercise instanceof ProgrammingExercise && !ExerciseDateService.isAfterAssessmentDueDate(exercise);
-                    createResultsAndComplaintFiles(submission, exerciseDir, user, programmingExerciseBeforeAssessmentDueDate, isInstructor);
+                    createResultsAndComplaintFiles(submission, feedbackByResultId, exerciseDir, user, programmingExerciseBeforeAssessmentDueDate, isInstructor);
                 }
             }
         }
@@ -342,14 +341,15 @@ public class DataExportExerciseCreationService {
      * and the feedbacks (both manual and automatic).
      *
      * @param submission                                 the submission for which the results should be stored
+     * @param feedbackByResultId                         all feedback items of the results
      * @param outputDir                                  the directory in which the results should be stored
      * @param user                                       the user for which the export should be created
      * @param programmingExerciseBeforeAssessmentDueDate whether the programming exercise is before the assessment due date
      * @param isInstructor                               whether the user is an instructor in the course the exercise belongs to
      * @throws IOException if the file cannot be written
      */
-    private void createResultsAndComplaintFiles(Submission submission, Path outputDir, User user, boolean programmingExerciseBeforeAssessmentDueDate, boolean isInstructor)
-            throws IOException {
+    private void createResultsAndComplaintFiles(Submission submission, Map<Long, List<FeedbackItemDTO>> feedbackByResultId, Path outputDir, User user,
+            boolean programmingExerciseBeforeAssessmentDueDate, boolean isInstructor) throws IOException {
         StringBuilder resultScoreAndFeedbacks = new StringBuilder();
         for (var result : submission.getResults()) {
             if (result != null) {
@@ -358,7 +358,7 @@ public class DataExportExerciseCreationService {
                 if (programmingExerciseBeforeAssessmentDueDate && result.getAssessmentType() != AssessmentType.AUTOMATIC && !isInstructor) {
                     continue;
                 }
-                resultService.filterSensitiveInformationIfNecessary(submission.getParticipation(), List.of(result), Optional.of(user));
+                var visibleFeedback = resultService.filterSensitiveInformation(submission.getParticipation(), List.of(result), feedbackByResultId, user);
                 var score = result.getScore();
                 if (score != null) {
                     resultScoreAndFeedbacks.append("Score of submission: ").append(score).append("%").append(" ")
@@ -370,28 +370,26 @@ public class DataExportExerciseCreationService {
                 if (submission instanceof ProgrammingSubmission programmingSubmission && programmingSubmission.isBuildFailed()) {
                     resultScoreAndFeedbacks.append("Build failed").append("\n");
                 }
-                for (var feedback : result.getFeedbacks()) {
-                    if (feedback != null) {
-                        resultScoreAndFeedbacks.append("- Feedback: ");
+                for (var feedback : visibleFeedback.feedbackByResultId().getOrDefault(result.getId(), List.of())) {
+                    resultScoreAndFeedbacks.append("- Feedback: ");
 
-                        // getTestCase() is null if it's manual feedback or if the test name was filtered out above
-                        if (feedback.getTestCase() != null && feedback.getTestCase().getTestName() != null) {
-                            resultScoreAndFeedbacks.append(feedback.getTestCase().getTestName()).append("\t");
-                        }
-                        // getText() contains, e.g., the file and line number for programming exercises
-                        if (feedback.getText() != null) {
-                            resultScoreAndFeedbacks.append(feedback.getText()).append("\t");
-                        }
-                        // getDetailText() contains the text message produced by the test case or written by the assessor.
-                        // Usually null if the test case passes
-                        if (feedback.getDetailText() != null) {
-                            resultScoreAndFeedbacks.append(feedback.getDetailText()).append("\t");
-                        }
-                        if (feedback.getCredits() != null) {
-                            resultScoreAndFeedbacks.append(feedback.getCredits());
-                        }
-                        resultScoreAndFeedbacks.append("\n");
+                    // manual feedback has no test case, and the name of a test case is missing if it was filtered out above
+                    if (feedback.testCase() != null && feedback.testCase().testName() != null) {
+                        resultScoreAndFeedbacks.append(feedback.testCase().testName()).append("\t");
                     }
+                    // text() contains, e.g., the file and line number for programming exercises
+                    if (feedback.text() != null) {
+                        resultScoreAndFeedbacks.append(feedback.text()).append("\t");
+                    }
+                    // detailText() contains the text message produced by the test case or written by the assessor.
+                    // Usually null if the test case passes
+                    if (feedback.detailText() != null) {
+                        resultScoreAndFeedbacks.append(feedback.detailText()).append("\t");
+                    }
+                    if (feedback.credits() != null) {
+                        resultScoreAndFeedbacks.append(feedback.credits());
+                    }
+                    resultScoreAndFeedbacks.append("\n");
                 }
                 FileUtils.writeStringToFile(outputDir.resolve("submission_" + submission.getId() + "_result_" + result.getId() + TXT_FILE_EXTENSION).toFile(),
                         resultScoreAndFeedbacks.toString(), StandardCharsets.UTF_8);

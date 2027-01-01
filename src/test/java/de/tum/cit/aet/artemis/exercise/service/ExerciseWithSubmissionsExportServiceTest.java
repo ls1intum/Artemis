@@ -27,9 +27,11 @@ import de.tum.cit.aet.artemis.core.service.ZipFileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
+import de.tum.cit.aet.artemis.text.dto.TextExerciseResponseDTO;
 import de.tum.cit.aet.artemis.text.service.TextExerciseWithSubmissionsExportService;
 import de.tum.cit.aet.artemis.text.service.TextSubmissionExportService;
 
@@ -49,11 +51,16 @@ class ExerciseWithSubmissionsExportServiceTest {
         service = new TextExerciseWithSubmissionsExportService(mock(TextSubmissionExportService.class), JsonObjectMapper.get(), mock(TeamAssignmentConfigRepository.class),
                 mock(PlagiarismDetectionConfigRepository.class), fileService, mock(ZipFileService.class));
         Course course = new Course();
+        course.setId(1L);
         course.setShortName("export");
         exercise = new TextExercise();
         exercise.setId(1L);
         exercise.setTitle("Code examples");
         exercise.setCourse(course);
+    }
+
+    private void exportForDownload() throws IOException {
+        service.exportExerciseForDownload(ExerciseDataDTO.of(exercise, null), settings -> TextExerciseResponseDTO.forExport(exercise, settings));
     }
 
     @ParameterizedTest
@@ -68,7 +75,7 @@ class ExerciseWithSubmissionsExportServiceTest {
         try (MockedStatic<FilePathConverter> paths = Mockito.mockStatic(FilePathConverter.class)) {
             paths.when(FilePathConverter::getTempFilePath).thenReturn(exportDir);
             paths.when(FilePathConverter::getMarkdownFilePath).thenReturn(exportDir);
-            service.exportExerciseForDownload(exercise);
+            exportForDownload();
         }
 
         assertThat(Files.readString(exportDir.resolve("Problem-Statement-Code_examples.md"))).isEqualTo(statement);
@@ -97,7 +104,7 @@ class ExerciseWithSubmissionsExportServiceTest {
         try (MockedStatic<FilePathConverter> paths = Mockito.mockStatic(FilePathConverter.class)) {
             paths.when(FilePathConverter::getMarkdownFilePath).thenReturn(uploads);
             paths.when(FilePathConverter::getTempFilePath).thenReturn(exportDir);
-            service.exportExerciseForDownload(exercise);
+            exportForDownload();
         }
 
         assertThat(Files.readString(exportDir.resolve("Problem-Statement-Code_examples.md"))).isEqualTo(statement);
@@ -117,7 +124,7 @@ class ExerciseWithSubmissionsExportServiceTest {
             paths.when(FilePathConverter::getMarkdownFilePath).thenReturn(exportDir);
             paths.when(FilePathConverter::getTempFilePath).thenReturn(exportDir);
 
-            assertThatThrownBy(() -> service.exportExerciseForDownload(exercise)).isInstanceOf(IOException.class).hasMessageContaining("Failed to copy embedded files");
+            assertThatThrownBy(() -> exportForDownload()).isInstanceOf(IOException.class).hasMessageContaining("Failed to copy embedded files");
         }
     }
 }

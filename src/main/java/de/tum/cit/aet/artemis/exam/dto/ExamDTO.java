@@ -19,8 +19,8 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
  * The field set is the read side of the edit round-trip: the plain {@code GET} feeds
  * {@code toExamUpdateDTO(exam)} which the edit form {@code PUT}s back. Every field the client maps in that request
  * builder is present here (the {@link de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO} mirror), so a load → save cycle
- * loses nothing. In particular {@code channelName} — the one non-column field, injected on the plain path from the
- * exam's channel — must survive, or the next save silently blanks the exam's communication channel.
+ * loses nothing. In particular {@code channelName} — the name of the exam's channel, which the plain path
+ * reads in addition — must survive, or the next save silently blanks the exam's communication channel.
  * <p>
  * {@code numberOfExamUsers} and the exercise groups are deliberately not part of this core: no fetch path behind these
  * four endpoints hydrates them, and folding them into a single canonical superset would falsely imply they are always
@@ -66,20 +66,29 @@ public record ExamDTO(long id, @Nullable String title, ExamMode examMode, boolea
         @Nullable String examArchivePath, boolean exampleSolutionsVisibleToTutors) implements ExamResponseDTO {
 
     /**
-     * Builds the scalar-core response DTO from an exam. Reads only stored scalar columns, the eager course, and the
-     * (transient) channel name, so it is safe to call on the detached entity returned by the resource outside a
-     * transaction. {@code channelName} reflects whatever the entity carries on the current path (set on the plain get,
-     * null otherwise), matching today's behaviour.
+     * Builds the scalar-core response DTO from an exam without the name of its channel.
      *
      * @param exam the exam to convert (with its eager course loaded)
      * @return the scalar-core DTO
      */
     public static ExamDTO of(Exam exam) {
+        return of(exam, null);
+    }
+
+    /**
+     * Builds the scalar-core response DTO from an exam. Reads only stored scalar columns and the eager course, so it is
+     * safe to call on the detached entity returned by the resource outside a transaction.
+     *
+     * @param exam        the exam to convert (with its eager course loaded)
+     * @param channelName the name of the exam's channel, or null if the response does not report it
+     * @return the scalar-core DTO
+     */
+    public static ExamDTO of(Exam exam, @Nullable String channelName) {
         return new ExamDTO(exam.getId(), exam.getTitle(), exam.getExamMode(), exam.isExamWithAttendanceCheck(), exam.getVisibleDate(), exam.getStartDate(), exam.getEndDate(),
                 exam.getPublishResultsDate(), exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getGracePeriod(), exam.getWorkingTime(), exam.getStartText(),
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
                 exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(),
-                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), CourseForExamDTO.of(exam.getCourse()), exam.getChannelName(),
+                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), CourseForExamDTO.of(exam.getCourse()), channelName,
                 exam.getExamArchivePath(), exam.isExampleSolutionsVisibleToTutors());
     }
 }

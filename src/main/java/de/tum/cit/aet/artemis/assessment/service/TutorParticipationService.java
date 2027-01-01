@@ -23,13 +23,13 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission;
+import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.dto.ExampleSubmissionRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ExampleSubmissionRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ExampleParticipationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TutorParticipationRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -53,7 +53,7 @@ public class TutorParticipationService {
 
     private static final String ENTITY_NAME = "TutorParticipation";
 
-    private final ExampleSubmissionRepository exampleSubmissionRepository;
+    private final ExampleParticipationRepository exampleParticipationRepository;
 
     private final TutorParticipationRepository tutorParticipationRepository;
 
@@ -65,10 +65,10 @@ public class TutorParticipationService {
     record FeedbackCorrectionError(String reference, FeedbackCorrectionErrorType type) {
     }
 
-    public TutorParticipationService(TutorParticipationRepository tutorParticipationRepository, ExampleSubmissionRepository exampleSubmissionRepository,
+    public TutorParticipationService(TutorParticipationRepository tutorParticipationRepository, ExampleParticipationRepository exampleParticipationRepository,
             ExampleSubmissionService exampleSubmissionService) {
         this.tutorParticipationRepository = tutorParticipationRepository;
-        this.exampleSubmissionRepository = exampleSubmissionRepository;
+        this.exampleParticipationRepository = exampleParticipationRepository;
         this.exampleSubmissionService = exampleSubmissionService;
     }
 
@@ -102,7 +102,7 @@ public class TutorParticipationService {
      */
     public TutorParticipation createNewParticipation(Exercise exercise, User tutor) {
         TutorParticipation tutorParticipation = new TutorParticipation();
-        Long exampleSubmissionsCount = exampleSubmissionRepository.countAllByExerciseId(exercise.getId());
+        Long exampleSubmissionsCount = exampleParticipationRepository.countAllByExerciseId(exercise.getId());
         tutorParticipation.setStatus(exampleSubmissionsCount == 0 ? TRAINED : REVIEWED_INSTRUCTIONS);
         tutorParticipation.setTutor(tutor);
         tutorParticipation.setAssessedExercise(exercise);
@@ -211,7 +211,7 @@ public class TutorParticipationService {
         if (tutorFeedback == null) {
             throw new BadRequestAlertException("The training does not contain an assessment", ENTITY_NAME, "invalid_assessment");
         }
-        var instructorFeedback = exampleSubmissionRepository.getFeedbackForExampleSubmission(exampleSubmissionId);
+        var instructorFeedback = exampleParticipationRepository.getFeedbackForExampleSubmission(exampleSubmissionId);
         boolean equalFeedbackCount = instructorFeedback.size() == tutorFeedback.size();
 
         var unreferencedInstructorFeedbackCount = instructorFeedback.stream().filter(feedback -> feedback.getType() == MANUAL_UNREFERENCED).toList().size();
@@ -255,15 +255,15 @@ public class TutorParticipationService {
             throws EntityNotFoundException, BadRequestAlertException {
         TutorParticipation existingTutorParticipation = this.findByExerciseAndTutor(exercise, user);
         // Do not trust the user input
-        Optional<ExampleSubmission> exampleSubmissionFromDatabase = tutorExampleSubmission.id() == null ? Optional.empty()
-                : exampleSubmissionRepository.findByIdWithResultsAndTutorParticipations(tutorExampleSubmission.id());
+        Optional<ExampleParticipation> exampleParticipationFromDatabase = tutorExampleSubmission.id() == null ? Optional.empty()
+                : exampleParticipationRepository.findByIdWithResultsAndTutorParticipations(tutorExampleSubmission.id());
 
-        if (existingTutorParticipation == null || exampleSubmissionFromDatabase.isEmpty()) {
+        if (existingTutorParticipation == null || exampleParticipationFromDatabase.isEmpty()) {
             throw new EntityNotFoundException("There isn't such example submission, or there isn't any tutor participation for this exercise");
         }
 
-        ExampleSubmission originalExampleSubmission = exampleSubmissionFromDatabase.get();
-        if (originalExampleSubmission.getExercise() == null || !exercise.getId().equals(originalExampleSubmission.getExercise().getId())) {
+        ExampleParticipation originalExampleParticipation = exampleParticipationFromDatabase.get();
+        if (originalExampleParticipation.getExercise() == null || !exercise.getId().equals(originalExampleParticipation.getExercise().getId())) {
             throw new BadRequestAlertException("The example submission does not belong to this exercise", ENTITY_NAME, "exampleSubmissionExerciseMismatch");
         }
 
@@ -273,28 +273,26 @@ public class TutorParticipationService {
         }
 
         // Check if it is a tutorial or not
-        boolean isTutorial = Boolean.TRUE.equals(originalExampleSubmission.isUsedForTutorial());
+        boolean isTutorial = originalExampleParticipation.isUsedForTutorial();
 
         // If it is a tutorial we check the assessment
         if (isTutorial) {
-            validateTutorialExampleSubmission(originalExampleSubmission.getId(), tutorFeedbackFrom(tutorExampleSubmission), exercise instanceof ModelingExercise);
+            validateTutorialExampleSubmission(originalExampleParticipation.getId(), tutorFeedbackFrom(tutorExampleSubmission), exercise instanceof ModelingExercise);
         }
 
-        Set<ExampleSubmission> alreadyAssessedSubmissions = new HashSet<>(existingTutorParticipation.getTrainedExampleSubmissions());
+        Set<ExampleParticipation> alreadyAssessedSubmissions = new HashSet<>(existingTutorParticipation.getTrainedExampleParticipations());
 
         // If the example submission was already assessed, we do not assess it again, we just return the current participation
-        if (alreadyAssessedSubmissions.contains(originalExampleSubmission)) {
+        if (alreadyAssessedSubmissions.contains(originalExampleParticipation)) {
             return existingTutorParticipation;
         }
 
-        long numberOfExampleSubmissionsForTutor = exampleSubmissionRepository.findAllWithResultByExerciseId(exercise.getId()).stream()
+        long numberOfExampleSubmissionsForTutor = exampleParticipationRepository.findAllWithResultByExerciseId(exercise.getId()).stream()
                 // We are only interested in example submissions with an assessment as these are the ones that can be reviewed/assessed by tutors.
                 // Otherwise, the tutor could not reach the total number of example submissions, if there are example submissions without assessment.
                 // In this case the tutor could not reach status "TRAINED" in the if statement below and would not be allowed
                 // to assess student submissions in the assessment dashboard.
-                .filter(exSub -> exSub.getSubmission() != null && exSub.getSubmission().getLatestResult() != null
-                        && Boolean.TRUE.equals(exSub.getSubmission().getLatestResult().isExampleResult()))
-                .count();
+                .filter(exSub -> exSub.getSubmission() != null && exSub.getSubmission().getLatestResult() != null).count();
         int numberOfAlreadyAssessedSubmissions = alreadyAssessedSubmissions.size() + 1;  // +1 because we haven't added yet the one we just did
 
         /*
@@ -305,14 +303,14 @@ public class TutorParticipationService {
         }
 
         // keep example submission set reference with loaded submission.results to reconnect after save response from DB
-        var exampleSubmissionSet = existingTutorParticipation.getTrainedExampleSubmissions();
+        var exampleParticipationSet = existingTutorParticipation.getTrainedExampleParticipations();
 
-        existingTutorParticipation = existingTutorParticipation.addTrainedExampleSubmissions(originalExampleSubmission);
-        exampleSubmissionService.save(originalExampleSubmission);
+        existingTutorParticipation = existingTutorParticipation.addTrainedExampleParticipation(originalExampleParticipation);
+        exampleSubmissionService.save(originalExampleParticipation);
         existingTutorParticipation = tutorParticipationRepository.saveAndFlush(existingTutorParticipation);
 
-        existingTutorParticipation.setTrainedExampleSubmissions(exampleSubmissionSet);
-        existingTutorParticipation.getTrainedExampleSubmissions().add(originalExampleSubmission);
+        existingTutorParticipation.setTrainedExampleParticipations(exampleParticipationSet);
+        existingTutorParticipation.getTrainedExampleParticipations().add(originalExampleParticipation);
 
         return existingTutorParticipation;
     }

@@ -19,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -26,7 +27,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.test_repository.ExampleSubmissionTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -60,8 +61,8 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -84,7 +85,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     private TextSubmissionTestRepository testSubmissionTestRepository;
 
     @Autowired
-    private ExampleSubmissionTestRepository exampleSubmissionRepository;
+    private ExampleParticipationTestRepository exampleParticipationRepository;
 
     @Autowired
     private SubmissionVersionRepository submissionVersionRepository;
@@ -108,7 +109,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     private StudentExamTestRepository studentExamRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private PostTestRepository postRepository;
@@ -327,6 +328,65 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
     }
 
+    private TextSubmission saveSubmissionOfTeam() {
+        finishedTextExercise.setMode(ExerciseMode.TEAM);
+        exerciseRepository.save(finishedTextExercise);
+        var team = new Team().name("Team").shortName(TEST_PREFIX + "team").exercise(finishedTextExercise)
+                .students(Set.of(userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1")));
+        team = teamRepository.save(team);
+        var participation = participationUtilService.addTeamParticipationForExercise(finishedTextExercise, team.getId());
+        return (TextSubmission) participationUtilService.addSubmission(participation, textSubmission);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void getTextSubmissionOfTeam_notAMember_notAllowed() throws Exception {
+        request.get("/api/text/text-submissions/" + saveSubmissionOfTeam().getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextSubmissionOfTeam_memberWithoutPlagiarismCase_notAllowed() throws Exception {
+        request.get("/api/text/text-submissions/" + saveSubmissionOfTeam().getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void getTextSubmissionForStaff_teamHiddenForTutor() throws Exception {
+        var submission = request.get("/api/text/text-submissions/" + saveSubmissionOfTeam().getId() + "/for-staff", HttpStatus.OK, TextSubmissionResponseDTO.class);
+
+        assertThat(submission.participation().team()).isNull();
+        assertThat(submission.participation().participantName()).isNull();
+        assertThat(submission.participation().participantIdentifier()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getTextSubmissionForStaff_teamVisibleForInstructor() throws Exception {
+        var submission = request.get("/api/text/text-submissions/" + saveSubmissionOfTeam().getId() + "/for-staff", HttpStatus.OK, TextSubmissionResponseDTO.class);
+
+        assertThat(submission.participation().team().shortName()).isEqualTo(TEST_PREFIX + "team");
+        assertThat(submission.participation().participantIdentifier()).isEqualTo(TEST_PREFIX + "team");
+        assertThat(submission.participation().student()).isNull();
+        assertThat(submission.participation().exercise().id()).isEqualTo(finishedTextExercise.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextSubmissionOfExam_requiresEndOfTheIndividualWorkingPeriod(boolean over) throws Exception {
+        var examExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        var exam = examExercise.getExam();
+        exam.setStartDate(ZonedDateTime.now().minusHours(2));
+        exam.setEndDate(ZonedDateTime.now().minusHours(1));
+        examRepository.save(exam);
+        examUtilService.addStudentExamWithUserAndWorkingTime(exam, TEST_PREFIX + "student1", over ? 60 * 60 : 3 * 60 * 60);
+        textSubmission = textExerciseUtilService.saveTextSubmission(examExercise, textSubmission, TEST_PREFIX + "student1");
+        compareWithSubmissionOf(examExercise, TEST_PREFIX + "student1", true);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), over ? HttpStatus.OK : HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
     /**
      * Compares the text submission of student 1 with a submission of another student, whose plagiarism case is optionally communicated to that student.
      *
@@ -369,6 +429,21 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     void getTextSubmissionWithResult_notInvolved_notAllowed() throws Exception {
         textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
         request.get("/api/text/text-submissions/" + this.textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextSubmissionWithResult_ownTeamSubmissionWithoutPlagiarismCase_notAllowed() throws Exception {
+        Team team = new Team();
+        team.setName("Team");
+        team.setShortName("teamsubmission");
+        team.setExercise(finishedTextExercise);
+        team.addStudents(userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow());
+        team = teamRepository.save(finishedTextExercise, team);
+        textSubmission.setParticipation(participationUtilService.addTeamParticipationForExercise(finishedTextExercise, team.getId()));
+        textSubmission = testSubmissionTestRepository.save(textSubmission);
+
+        request.get("/api/text/text-submissions/" + textSubmission.getId(), HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
     }
 
     @Test
@@ -470,8 +545,8 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         textSubmission = textExerciseUtilService.saveTextSubmission(finishedTextExercise, textSubmission, TEST_PREFIX + "student1");
 
-        TextSubmissionWithoutAssessmentDTO storedSubmission = request.get("/api/text/exercises/" + finishedTextExercise.getId() + "/text-submission-without-assessment?lock=true",
-                HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class);
+        TextSubmissionWithoutAssessmentDTO storedSubmission = request.postWithoutBody(
+                "/api/text/exercises/" + finishedTextExercise.getId() + "/text-submission-without-assessment/lock", HttpStatus.OK, TextSubmissionWithoutAssessmentDTO.class);
 
         assertThat(storedSubmission).as("submission was found").isNotNull();
         assertThat(storedSubmission.id()).as("submission id is correct").isEqualTo(textSubmission.getId());
@@ -1016,7 +1091,7 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void submitExercise_submissionIsAlreadyCreated_badRequest() throws Exception {
-        textSubmission = testSubmissionTestRepository.save(textSubmission);
+        textSubmission = textExerciseUtilService.saveTextSubmission(releasedTextExercise, textSubmission, TEST_PREFIX + "student1");
         request.post("/api/text/exercises/" + releasedTextExercise.getId() + "/text-submissions", toRequestDTO(textSubmission), HttpStatus.BAD_REQUEST);
     }
 
@@ -1040,16 +1115,6 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     private static TextSubmissionRequestDTO toRequestDTO(TextSubmission submission) {
         return new TextSubmissionRequestDTO(submission.getId(), submission.getText(), submission.getLanguage(), submission.isSubmitted());
-    }
-
-    private void checkDetailsHidden(TextSubmission submission, boolean isStudent) {
-        assertThat(participationUtilService.getResultsForParticipation(submission.getParticipation())).as("results are hidden in participation").isNullOrEmpty();
-        if (isStudent) {
-            assertThat(submission.getLatestResult()).as("result is hidden").isNull();
-        }
-        else {
-            assertThat(((StudentParticipation) submission.getParticipation()).getStudent()).as(TEST_PREFIX + "student of participation is hidden").isEmpty();
-        }
     }
 
     @Test
@@ -1153,18 +1218,17 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void staffReadRejectsExerciseLinkedTextExampleWithoutParticipation() throws Exception {
-        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", finishedTextExercise, true));
+    void readingTextSubmissionOfExample_rejected() throws Exception {
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Example text", finishedTextExercise));
         var submissionId = example.getSubmission().getId();
-        assertThat(example.getSubmission().getParticipation()).isNull();
         request.get("/api/text/text-submissions/" + submissionId, HttpStatus.FORBIDDEN, TextSubmissionResponseDTO.class);
         request.get("/api/text/text-submissions/" + submissionId + "/for-staff", HttpStatus.NOT_FOUND, TextSubmissionResponseDTO.class);
-        var storedExample = exampleSubmissionRepository.findById(example.getId()).orElseThrow();
+        var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(finishedTextExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
-        var storedSubmission = testSubmissionTestRepository.findWithEagerResultsAssessorByIdElseThrow(submissionId);
+        var storedSubmission = testSubmissionTestRepository.findByIdWithEagerResultsAndFeedbackAndTextBlocksElseThrow(submissionId);
         assertThat(storedSubmission.isExampleSubmission()).isTrue();
-        assertThat(storedSubmission.getParticipation()).isNull();
+        assertThat(storedSubmission.getParticipation().getId()).isEqualTo(example.getId());
         assertThat(storedSubmission.getResults()).isEmpty();
         assertThat(storedSubmission.getText()).isEqualTo("Example text");
     }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -760,6 +760,14 @@ describe('NavbarComponent', () => {
             expect(component.breadcrumbs()[3]).toEqual(importCrumb);
         });
 
+        it.each(['/course-management/1/grading', '/course-management/1/exams/2/grading'])('grading key at %s', (url) => {
+            router.setUrl(url);
+
+            fixture.detectChanges();
+
+            expect(component.breadcrumbs().at(-1)).toEqual({ label: 'artemisApp.gradingSystem.title', translate: true, uri: `${url}/` } as MockBreadcrumb);
+        });
+
         it('programming exercise grading', () => {
             const testUrl = '/course-management/1/programming-exercises/2/grading/test-cases';
             router.setUrl(testUrl);
@@ -875,9 +883,7 @@ describe('NavbarComponent', () => {
 
         it('should show the exercise title and correct exercise link for generic exercise routes', () => {
             const exerciseService = TestBed.inject(ExerciseService);
-            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(
-                of(new HttpResponse({ body: { title: 'Programming Exercise', type: ExerciseType.PROGRAMMING } as Exercise })),
-            );
+            vi.spyOn(exerciseService, 'findForStaff').mockReturnValue(of({ title: 'Programming Exercise', type: ExerciseType.PROGRAMMING } as Exercise));
             const testUrl = '/course-management/1/exercises/2';
             router.setUrl(testUrl);
 
@@ -1011,32 +1017,6 @@ describe('NavbarComponent', () => {
             } as MockBreadcrumb);
             expect(component.breadcrumbs()[4]).toEqual(unitManagementCrumb);
             expect(component.breadcrumbs()[5]).toEqual(createCrumb);
-        });
-
-        it('apollon diagrams', () => {
-            const testUrl = '/course-management/1/apollon-diagrams/2';
-            router.setUrl(testUrl);
-
-            fixture.detectChanges();
-
-            expect(entityTitleServiceStub).toHaveBeenCalledTimes(2);
-            expect(entityTitleServiceStub).toHaveBeenCalledWith(EntityType.COURSE, [1]);
-            expect(entityTitleServiceStub).toHaveBeenCalledWith(EntityType.DIAGRAM, [2]);
-
-            expect(component.breadcrumbs()).toHaveLength(4);
-
-            expect(component.breadcrumbs()[0]).toEqual(courseOverviewCrumb);
-            expect(component.breadcrumbs()[1]).toEqual(testCourseCrumb);
-            expect(component.breadcrumbs()[2]).toEqual({
-                label: 'artemisApp.apollonDiagram.home.title',
-                translate: true,
-                uri: '/course-management/1/apollon-diagrams/',
-            } as MockBreadcrumb);
-            expect(component.breadcrumbs()[3]).toEqual({
-                label: 'Test Diagram',
-                translate: false,
-                uri: '/course-management/1/apollon-diagrams/2/',
-            } as MockBreadcrumb);
         });
 
         it('exam exercise groups', () => {

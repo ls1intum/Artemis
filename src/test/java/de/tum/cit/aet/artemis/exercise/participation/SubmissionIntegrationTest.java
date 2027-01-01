@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exercise.participation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -24,9 +25,11 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
@@ -77,8 +80,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     void addMultipleResultsToOneSubmission() {
         AssessmentType assessmentType = AssessmentType.MANUAL;
 
-        Submission submission = new TextSubmission();
-        submission = submissionRepository.save(submission);
+        Submission submission = participationUtilService.addSubmission(textExercise, new TextSubmission(), TEST_PREFIX + "student1");
 
         Result result1 = new Result().assessmentType(assessmentType).score(100D).rated(true).exerciseId(textExercise.getId());
         result1.setSubmission(submission);
@@ -105,8 +107,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     void addMultipleResultsToOneSubmissionSavedSequentially() {
         AssessmentType assessmentType = AssessmentType.MANUAL;
 
-        Submission submission = new TextSubmission();
-        submission = submissionRepository.save(submission);
+        Submission submission = participationUtilService.addSubmission(textExercise, new TextSubmission(), TEST_PREFIX + "student1");
 
         Result result1 = new Result().assessmentType(assessmentType).score(100D).rated(true).exerciseId(textExercise.getId());
         result1.setSubmission(submission);
@@ -135,8 +136,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     void updateMultipleResultsFromOneSubmission() {
         AssessmentType assessmentType = AssessmentType.MANUAL;
 
-        Submission submission = new TextSubmission();
-        submission = submissionRepository.save(submission);
+        Submission submission = participationUtilService.addSubmission(textExercise, new TextSubmission(), TEST_PREFIX + "student1");
 
         Result result1 = new Result().assessmentType(assessmentType).score(100D).rated(true).exerciseId(textExercise.getId());
         result1.setSubmission(submission);
@@ -173,8 +173,24 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetLockedSubmissionsAndResultsWithoutExercises() {
-        assertThat(submissionRepository.getLockedSubmissionsAndResultsByExerciseIds(Set.of())).isEmpty();
+    void testFindLockedSubmissionsWithoutExercises() {
+        assertThat(submissionRepository.findLockedSubmissionsByExerciseIds(Set.of())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void shouldNotCountTheUnfinishedAssessmentOfAnExampleAsLockedSubmission() {
+        Course course = textExerciseUtilService.addCourseWithOneReleasedTextExercise();
+        Exercise exercise = course.getExercises().iterator().next();
+        var submission = participationUtilService.addSubmission(exercise, ParticipationFactory.generateTextSubmission("text", Language.ENGLISH, true), TEST_PREFIX + "student1");
+        var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("example text", exercise));
+        for (var assessed : List.of(submission, example.getSubmission())) {
+            participationUtilService.addResultToSubmission(AssessmentType.MANUAL, null, assessed, TEST_PREFIX + "tutor1", new ArrayList<>());
+        }
+
+        Set<Long> exerciseIds = Set.of(exercise.getId());
+        assertThat(submissionRepository.countLockedSubmissionsByExerciseIds(exerciseIds)).isEqualTo(1);
+        assertThat(submissionRepository.findLockedSubmissionsByExerciseIds(exerciseIds)).extracting(LockedSubmissionRowDTO::submissionId).containsExactly(submission.getId());
     }
 
     @Test
@@ -310,11 +326,10 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         Course course = courseUtilService.addEnrolledCourseWithModelingAndTextExercise(TEST_PREFIX);
         TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         TextSubmission submission = ParticipationFactory.generateTextSubmission("submissionText", Language.ENGLISH, true);
-        submission = submissionRepository.save(submission);
         participationUtilService.addSubmission(textExercise, submission, TEST_PREFIX + "student1");
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         userUtilService.unenrollUserFromCourseByRole(instructor, course, CourseRole.INSTRUCTOR);
-        request.getList("/api/exercise/submissions/" + submission.getId() + "/versions", HttpStatus.FORBIDDEN, Submission.class);
+        request.getList("/api/exercise/submissions/" + submission.getId() + "/versions", HttpStatus.FORBIDDEN, SubmissionVersionDTO.class);
     }
 
     @Test
@@ -324,12 +339,11 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         TextExercise textExercise = ExerciseUtilService.getFirstExerciseWithType(course, TextExercise.class);
         TextSubmission submission = ParticipationFactory.generateTextSubmission("submissionText", Language.ENGLISH, true);
-        submission = submissionRepository.save(submission);
+        participationUtilService.addSubmission(textExercise, submission, TEST_PREFIX + "student1");
         SubmissionVersion submissionVersion1 = ParticipationFactory.generateSubmissionVersion("test1", submission, student);
         submissionVersion1 = submissionVersionRepository.save(submissionVersion1);
         SubmissionVersion submissionVersion2 = ParticipationFactory.generateSubmissionVersion("test2", submission, student);
         submissionVersion2 = submissionVersionRepository.save(submissionVersion2);
-        participationUtilService.addSubmission(textExercise, submission, TEST_PREFIX + "student1");
         var reference = SubmissionWithParticipationDTO.of(submission);
         var expected1 = new SubmissionVersionDTO(submissionVersion1.getId(), submissionVersion1.getCreatedDate(), "test1", reference);
         var expected2 = new SubmissionVersionDTO(submissionVersion2.getId(), submissionVersion2.getCreatedDate(), "test2", reference);
@@ -344,7 +358,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetSubmissionVersionsBySubmissionId_submissionNotFound() throws Exception {
         long randomSubmissionId = UUID.nameUUIDFromBytes("test".getBytes()).getMostSignificantBits();
-        request.getList("/api/exercise/submissions/" + randomSubmissionId + "/versions", HttpStatus.NOT_FOUND, Submission.class);
+        request.getList("/api/exercise/submissions/" + randomSubmissionId + "/versions", HttpStatus.NOT_FOUND, SubmissionVersionDTO.class);
     }
 
 }

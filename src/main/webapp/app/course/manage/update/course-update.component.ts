@@ -43,7 +43,7 @@ import { base64StringToBlob } from 'app/foundation/util/blob-util';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { CompetencyOrchestrationApiService } from 'app/atlas/shared/services/competency-orchestration-api.service';
+import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
 import { AccountService } from 'app/core/auth/account.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -92,12 +92,12 @@ export interface CourseFormIssue {
  */
 const CONTROL_ISSUES: readonly (Required<CourseFormIssue> & { control: string })[] = [
     { section: 'general', control: 'title', labelKey: 'artemisApp.course.title', targetId: 'field_title' },
-    { section: 'general', control: 'shortName', labelKey: 'artemisApp.course.shortName', targetId: 'field_shortName' },
-    { section: 'general', control: 'description', labelKey: 'artemisApp.course.description', targetId: 'field_description' },
+    { section: 'general', control: 'shortName', labelKey: 'artemisApp.course.form.fields.shortName', targetId: 'field_shortName' },
+    { section: 'general', control: 'description', labelKey: 'artemisApp.course.form.fields.description', targetId: 'field_description' },
     { section: 'schedule', control: 'semester', labelKey: 'artemisApp.course.semester', targetId: 'semester' },
     { section: 'schedule', control: 'startDate', labelKey: 'artemisApp.course.startDate', targetId: 'field_startDate_input' },
     { section: 'schedule', control: 'endDate', labelKey: 'artemisApp.course.endDate', targetId: 'field_endDate_input' },
-    { section: 'schedule', control: 'timeZone', labelKey: 'artemisApp.forms.configurationForm.timeZoneInput.label', targetId: 'timeZone' },
+    { section: 'schedule', control: 'timeZone', labelKey: 'artemisApp.course.form.fields.timeZone', targetId: 'timeZone' },
     { section: 'exercises', control: 'maxPoints', labelKey: 'artemisApp.course.form.fields.maxPoints', targetId: 'field_maxPoints' },
     { section: 'exercises', control: 'accuracyOfScores', labelKey: 'artemisApp.course.form.fields.accuracyOfScores', targetId: 'field_accuracyOfScores' },
     { section: 'exercises', control: 'initialCommitAuthor.name', labelKey: 'artemisApp.course.initialCommitAuthor.name.label', targetId: 'initialCommitAuthorName' },
@@ -130,16 +130,16 @@ const CONTROL_ISSUES: readonly (Required<CourseFormIssue> & { control: string })
         labelKey: 'artemisApp.course.autoOrchestration.maxDailyOrchestrationOverride.label',
         targetId: 'field_maxDailyOrchestrationOverride',
     },
-    { section: 'features', control: 'courseInformationSharingMessagingCodeOfConduct', labelKey: 'artemisApp.codeOfConduct.title', targetId: 'field_codeOfConduct' },
-    { section: 'enrollment', control: 'enrollmentStartDate', labelKey: 'artemisApp.course.enrollmentStartDate', targetId: 'field_enrollmentStartDate_input' },
-    { section: 'enrollment', control: 'enrollmentEndDate', labelKey: 'artemisApp.course.enrollmentEndDate', targetId: 'field_enrollmentEndDate_input' },
+    { section: 'features', control: 'courseInformationSharingMessagingCodeOfConduct', labelKey: 'artemisApp.course.form.fields.codeOfConduct', targetId: 'field_codeOfConduct' },
+    { section: 'enrollment', control: 'enrollmentStartDate', labelKey: 'artemisApp.course.form.fields.enrollmentStartDate', targetId: 'field_enrollmentStartDate_input' },
+    { section: 'enrollment', control: 'enrollmentEndDate', labelKey: 'artemisApp.course.form.fields.enrollmentEndDate', targetId: 'field_enrollmentEndDate_input' },
     {
         section: 'enrollment',
         control: 'enrollmentConfirmationMessage',
         labelKey: 'artemisApp.course.form.fields.enrollmentConfirmationMessage',
         targetId: 'field_enrollmentConfirmationMessage',
     },
-    { section: 'enrollment', control: 'unenrollmentEndDate', labelKey: 'artemisApp.course.unenrollmentEndDate', targetId: 'field_unenrollmentEndDate_input' },
+    { section: 'enrollment', control: 'unenrollmentEndDate', labelKey: 'artemisApp.course.form.fields.unenrollmentEndDate', targetId: 'field_unenrollmentEndDate_input' },
 ];
 
 @Component({
@@ -199,7 +199,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
     private readonly router = inject(Router);
     private readonly accountService = inject(AccountService);
-    private readonly competencyOrchestrationApiService = inject(CompetencyOrchestrationApiService);
+    private readonly competencyOrchestrationApi = inject(CompetencyOrchestrationApi);
     private readonly destroyRef = inject(DestroyRef);
     private courseStorageService = inject(CourseStorageService);
 
@@ -414,7 +414,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
                     if (!atlasAgentActive) {
                         return undefined;
                     }
-                    return this.competencyOrchestrationApiService.getDefaults().then((defaults) => {
+                    return firstValueFrom(this.competencyOrchestrationApi.getDefaults()).then((defaults) => {
                         this.debounceWindowSecondsDefault.set(defaults.debounceWindowSeconds);
                         this.maxDailyOrchestrationDefault.set(defaults.maxDailyOrchestrations);
                     });

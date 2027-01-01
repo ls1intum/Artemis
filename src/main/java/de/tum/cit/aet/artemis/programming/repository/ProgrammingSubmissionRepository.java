@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,11 +24,14 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationCommitHashDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionIdAndSubmissionDateDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO;
 
 /**
  * Spring Data JPA repository for the ProgrammingSubmission entity.
@@ -36,6 +40,24 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionIdAndSubmissi
 @Lazy
 @Repository
 public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<ProgrammingSubmission, Long> {
+
+    record BuildStatus(Long id, Boolean submitted, SubmissionType type, ZonedDateTime submissionDate, String commitHash, boolean buildFailed, boolean pending) {
+    }
+
+    // Decide whether the latest submission is pending, never return an older unfinished build.
+    @Query("""
+            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.submissionDate, s.commitHash, s.buildFailed,
+                (r.id IS NULL OR (r.assessmentType IS NOT NULL AND r.assessmentType = AUTOMATIC AND r.completionDate IS NULL))
+            FROM ProgrammingSubmission s
+                JOIN s.participation p
+                LEFT JOIN p.exercise e
+                LEFT JOIN s.results r ON r.id = (SELECT MAX(last.id) FROM Result last WHERE last.submission = s)
+            WHERE p.id = :participationId AND (:graded = FALSE OR (e.id IS NOT NULL AND
+                (s.type IN (INSTRUCTOR, TEST) OR e.dueDate IS NULL OR s.submissionDate <= e.dueDate)))
+            ORDER BY s.submissionDate DESC
+            LIMIT 1
+            """)
+    Optional<BuildStatus> findLatestBuildStatus(long participationId, boolean graded);
 
     @Query("""
             SELECT s
@@ -105,6 +127,13 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             """)
     Optional<Long> findExerciseIdBySubmissionId(@Param("submissionId") long submissionId);
 
+    @Query("""
+            SELECT submission.participation.id
+            FROM ProgrammingSubmission submission
+            WHERE submission.id = :submissionId
+            """)
+    Optional<Long> findParticipationIdById(@Param("submissionId") long submissionId);
+
     /**
      * Reads the id of the submission's newest result straight from the database, deliberately not from an in-memory collection: a submission loaded by result id carries only
      * that one result, which would make any "is this the newest result" check trivially true.
@@ -140,8 +169,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO(
                 submission.id, submission.buildFailed, submission.commitHash, submission.type, submission.submissionDate,
-                submission.submitted, submission.exampleSubmission,
-                latestResult.id, latestResult.assessmentType, latestResult.completionDate, latestResult.correctionRound)
+                submission.submitted, latestResult.id, latestResult.assessmentType, latestResult.completionDate, latestResult.correctionRound)
             FROM ProgrammingSubmission submission
                 LEFT JOIN submission.results latestResult
                     ON latestResult.id = (SELECT MAX(otherResult.id)
@@ -201,8 +229,8 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @Query("""
             SELECT COUNT(s) > 0
             FROM ProgrammingSubmission s
-                JOIN ProgrammingExercise e ON e.solutionParticipation.id = s.participation.id
-            WHERE e.id = :exerciseId AND s.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
+                JOIN SolutionProgrammingExerciseParticipation p ON p.id = s.participation.id
+            WHERE p.exercise.id = :exerciseId AND s.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
                 AND s.commitHash = :testsCommitHash
                 AND s.commitHash <> (
                     SELECT latest.commitHash
@@ -270,33 +298,25 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "results" })
     List<ProgrammingSubmission> findSubmissionsWithResultsByIdIn(List<Long> ids);
 
-    /**
-     * Returns the id of the latest submission (by submission date) for every student participation of the given
-     * programming exercise. This allows callers to fetch only the latest submission per participation (e.g. via
-     * {@link #findSubmissionsWithResultsByIdIn}) instead of loading the exercise's entire submission and result history,
-     * which for large exercises meant transferring tens of thousands of rows.
-     * <p>
-     * Ordering is by {@code submissionDate} (not by id) to match the previous behavior: a submission created out of
-     * order (e.g. a delayed fallback submission) can have the newest id but an older submission date, and must not be
-     * treated as the latest. Ties on the same latest date are broken by the higher id.
-     * <p>
-     * Implemented as a {@code LEFT JOIN} anti-join (select the submission for which no strictly later submission of the
-     * same participation exists) rather than a correlated subquery, following the project's "avoid subqueries" rule.
-     * This returns exactly one id per participation.
-     *
-     * @param exerciseId the id of the programming exercise
-     * @return the latest submission id per participation
-     */
+    record ParticipationBuild(long participationId, Long submissionId, String commitHash, ZonedDateTime submissionDate, boolean pending) {
+    }
+
+    // Keep participations without a submission so the client can subscribe to their first build.
+    // A delayed submission may have a newer ID but an older submission date.
     @Query("""
-            SELECT s.id
-            FROM ProgrammingSubmission s
-                LEFT JOIN ProgrammingSubmission s2
-                    ON s2.participation.id = s.participation.id
-                AND (s2.submissionDate > s.submissionDate OR (s2.submissionDate = s.submissionDate AND s2.id > s.id))
-            WHERE s.participation.exercise.id = :exerciseId
-                AND s2.id IS NULL
+            SELECT p.id, s.id, s.commitHash, s.submissionDate,
+                (s.id IS NOT NULL AND (r.id IS NULL OR (r.assessmentType IS NOT NULL AND r.assessmentType = AUTOMATIC AND r.completionDate IS NULL)))
+            FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN ProgrammingSubmission s ON s.id = (
+                    SELECT candidate.id FROM ProgrammingSubmission candidate
+                    WHERE candidate.participation = p
+                    ORDER BY candidate.submissionDate DESC, candidate.id DESC
+                    LIMIT 1
+                )
+                LEFT JOIN s.results r ON r.id = (SELECT MAX(last.id) FROM Result last WHERE last.submission = s)
+            WHERE p.exercise.id = :exerciseId
             """)
-    List<Long> findLatestSubmissionIdsByExerciseId(@Param("exerciseId") long exerciseId);
+    List<ParticipationBuild> findLatestBuildsByExerciseId(long exerciseId);
 
     /**
      * Provide a list of graded submissions. To be graded a submission must:
@@ -333,13 +353,18 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "buildLogEntries" })
     Optional<ProgrammingSubmission> findWithEagerBuildLogEntriesById(long submissionId);
 
+    /** What reading the build logs of a result needs to know about its submission. */
+    record SubmissionOfResult(long id, long participationId, long exerciseId, boolean buildFailed) {
+    }
+
     @Query("""
-            SELECT s
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository$SubmissionOfResult(s.id, p.id, p.exercise.id, s.buildFailed)
             FROM ProgrammingSubmission s
-                LEFT JOIN FETCH s.results r
+                JOIN s.results r
+                JOIN s.participation p
             WHERE r.id = :resultId
             """)
-    Optional<ProgrammingSubmission> findByResultId(@Param("resultId") long resultId);
+    Optional<SubmissionOfResult> findSubmissionOfResult(@Param("resultId") long resultId);
 
     /**
      * Get the programming submission with the given id from the database. The submission is loaded together with exercise it belongs to, its result, the feedback of the result and
@@ -363,11 +388,6 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @NonNull
     default ProgrammingSubmission findByIdWithResultsFeedbacksAssessorAndAssessmentNote(long submissionId) {
         return getValueElseThrow(findWithEagerResultsFeedbacksAssessorAndAssessmentNoteById(submissionId), submissionId);
-    }
-
-    @NonNull
-    default ProgrammingSubmission findByResultIdElseThrow(long resultId) {
-        return getValueElseThrow(findByResultId(resultId));
     }
 
     /**
@@ -449,11 +469,59 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             @Param("baselineLatestResultId") Long baselineLatestResultId);
 
     @Query("""
-            SELECT s
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO(s.id, s.type, s.commitHash, s.submissionDate)
             FROM ProgrammingSubmission s
             WHERE s.participation.id = :participationId
                 AND s.commitHash IS NOT NULL
             ORDER BY s.submissionDate ASC, s.id ASC
             """)
-    List<ProgrammingSubmission> findByParticipationIdOrderBySubmissionDateAsc(@Param("participationId") long participationId);
+    List<ProgrammingSubmissionCommitHashDTO> findByParticipationIdOrderBySubmissionDateAsc(@Param("participationId") long participationId);
+
+    /** The start of the queries that select submissions {@code s} as rows. */
+    String SELECT_SUBMISSION_ROWS = """
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO(
+                s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed)
+            FROM ProgrammingSubmission s
+            """;
+
+    /**
+     * Selects all submissions of some participations.
+     *
+     * @param participationIds the ids of the participations
+     * @return the submissions, oldest first
+     */
+    @Query(SELECT_SUBMISSION_ROWS + """
+            WHERE s.participation.id IN :participationIds
+            ORDER BY s.id
+            """)
+    List<ProgrammingSubmissionRowDTO> findRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
+
+    /**
+     * Selects the latest submission of each of some participations.
+     *
+     * @param participationIds the ids of the participations
+     * @return one submission for every participation that has any
+     */
+    @Query(SELECT_SUBMISSION_ROWS + """
+            WHERE s.participation.id IN :participationIds
+                AND s.id = (SELECT MAX(latest.id) FROM Submission latest WHERE latest.participation.id = s.participation.id)
+            """)
+    List<ProgrammingSubmissionRowDTO> findLatestRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
+
+    /**
+     * Selects all results of the submissions of some participations.
+     *
+     * @param participationIds the ids of the participations
+     * @return the results, oldest first
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO(
+                s.id, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount,
+                r.codeIssueCount)
+            FROM ProgrammingSubmission s
+                JOIN s.results r
+            WHERE s.participation.id IN :participationIds
+            ORDER BY r.id
+            """)
+    List<ProgrammingResultRowDTO> findResultRowsByParticipationIds(@Param("participationIds") Collection<Long> participationIds);
 }

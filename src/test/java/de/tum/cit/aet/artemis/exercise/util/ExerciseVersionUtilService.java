@@ -25,14 +25,14 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionTestRepository;
-import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
-import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionCommitHashResolver;
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -87,10 +87,10 @@ public class ExerciseVersionUtilService {
     private ChannelRepository channelRepository;
 
     @Autowired
-    private TeamAssignmentConfigRepository teamAssignmentConfigRepository;
+    private ExerciseConfigurationService exerciseConfigurationService;
 
     @Autowired
-    private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
+    private SubmissionPolicyRepository submissionPolicyRepository;
 
     @Autowired
     private GitService gitService;
@@ -131,23 +131,13 @@ public class ExerciseVersionUtilService {
      *         or null if the exercise does not exist
      */
     private Exercise findExerciseForVersioning(Long exerciseId, ExerciseType exerciseType) {
-        Exercise fetchedExercise = switch (exerciseType) {
+        return switch (exerciseType) {
             case PROGRAMMING -> programmingExerciseRepository.findForVersioningById(exerciseId).orElse(null);
             case QUIZ -> quizExerciseTestRepository.findForVersioningById(exerciseId).orElse(null);
             case TEXT -> textExerciseRepository.findForVersioningById(exerciseId).orElse(null);
             case MODELING -> modelingExerciseRepository.findForVersioningById(exerciseId).orElse(null);
             case FILE_UPLOAD -> fileUploadExerciseRepository.findForVersioningById(exerciseId).orElse(null);
         };
-        if (fetchedExercise != null) {
-            // The snapshot records the configurations, which an exercise does not carry by itself.
-            teamAssignmentConfigRepository.attachTo(fetchedExercise);
-            plagiarismDetectionConfigRepository.attachTo(fetchedExercise);
-            var channel = channelRepository.findChannelByExerciseId(fetchedExercise.getId());
-            if (channel != null) {
-                fetchedExercise.setChannelName(channel.getName());
-            }
-        }
-        return fetchedExercise;
     }
 
     /**
@@ -182,7 +172,11 @@ public class ExerciseVersionUtilService {
         // The build configuration is a row of its own that names the exercise, so the expected snapshot reads it here.
         var buildConfig = savedExercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(savedExercise.getId())
                 : null;
-        ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(savedExercise, buildConfig, ExerciseVersionCommitHashResolver.resolveForExercise(savedExercise, gitService));
+        var submissionPolicy = submissionPolicyRepository.findByProgrammingExerciseId(savedExercise.getId());
+        var channel = channelRepository.findChannelByExerciseId(savedExercise.getId());
+        var settings = exerciseConfigurationService.loadConfigurations(savedExercise).withChannelName(channel == null ? null : channel.getName());
+        ExerciseSnapshotDTO expectedSnapshot = ExerciseSnapshotDTO.of(savedExercise, buildConfig, submissionPolicy, settings,
+                ExerciseVersionCommitHashResolver.resolveForExercise(savedExercise, gitService));
         ExerciseSnapshotDTO actualSnapshot = version.getExerciseSnapshot();
         assertThat(actualSnapshot).usingRecursiveComparison().withEqualsForType(zonedDateTimeBiPredicate, ZonedDateTime.class).isEqualTo(expectedSnapshot);
 

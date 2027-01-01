@@ -936,7 +936,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             const http = TestBed.inject(HttpTestingController);
             const error = vi.spyOn(TestBed.inject(AlertService), 'error');
             fixture.componentInstance.resumeProgrammingExercise(false);
-            http.expectOne('api/exercise/exercises/7/participations/10/resume-programming-participation').flush(
+            http.expectOne('/api/exercise/exercises/7/participations/10/resume-programming-participation').flush(
                 { entityName: 'programmingExercise', errorKey: 'unavailable' },
                 { status: 500, statusText: 'Failure' },
             );
@@ -947,7 +947,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             expect(button).not.toBeNull();
             expect(button.disabled).toBe(false);
             button.click();
-            const retry = http.expectOne('api/exercise/exercises/7/participations/10/resume-programming-participation');
+            const retry = http.expectOne('/api/exercise/exercises/7/participations/10/resume-programming-participation');
             fixture.destroy();
             expect(retry.cancelled).toBe(true);
             http.verify();
@@ -1002,7 +1002,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
 
             fixture.componentInstance.resumeProgrammingExercise(false);
-            http.expectOne('api/exercise/exercises/7/participations/10/resume-programming-participation').error(new ProgressEvent('error'));
+            http.expectOne('/api/exercise/exercises/7/participations/10/resume-programming-participation').error(new ProgressEvent('error'));
 
             expect(errorSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.startError');
             expect(fixture.componentInstance.isLoading()).toBe(false);

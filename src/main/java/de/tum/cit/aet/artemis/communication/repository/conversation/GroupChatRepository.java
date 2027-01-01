@@ -7,11 +7,12 @@ import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -19,29 +20,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface GroupChatRepository extends ArtemisJpaRepository<GroupChat, Long> {
-
-    /**
-     * Reads every member and their roles in this course, including chats that have no messages yet.
-     *
-     * @param courseId the ID of the course
-     * @param userId   the ID of the requesting participant
-     * @return rows for the user's group chats in descending last-message date order
-     */
-    @Query("""
-            SELECT chat.id, chat.creationDate, chat.lastMessageDate,
-                creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
-                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role,
-                TRUE, chat.name
-            FROM GroupChat chat
-                JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
-                JOIN chat.conversationParticipants participant
-                JOIN participant.user chatMember
-                LEFT JOIN chatMember.courseRoles memberRole ON memberRole.course.id = :courseId
-                LEFT JOIN chat.creator creator
-            WHERE chat.course.id = :courseId
-            ORDER BY chat.lastMessageDate DESC
-            """)
-    List<ChatListEntry> findVisibleChatListEntries(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     /**
      * Find an existing group chat in a given course with the exact set of participants.
@@ -78,4 +56,20 @@ public interface GroupChatRepository extends ArtemisJpaRepository<GroupChat, Lon
             @Param("participantCount") long participantCount);
 
     Integer countByCreatorIdAndCourseId(Long creatorId, Long courseId);
+
+    /**
+     * Renames a group chat without writing any other column.
+     *
+     * @param groupChatId the group chat
+     * @param name        the new name
+     * @return the number of updated rows, 0 if the group chat no longer exists
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE GroupChat groupChat
+            SET groupChat.name = :name
+            WHERE groupChat.id = :groupChatId
+            """)
+    int updateName(@Param("groupChatId") long groupChatId, @Param("name") String name);
 }

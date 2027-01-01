@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mockStatic;
 
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,16 +26,11 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.ListBranchCommand;
-import org.eclipse.jgit.api.MergeResult;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.lib.Ref;
-import org.eclipse.jgit.merge.MergeStrategy;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -67,7 +61,6 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
-import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -77,12 +70,13 @@ import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogLine;
+import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
+import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTOType;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
 import de.tum.cit.aet.artemis.programming.web.repository.FileSubmission;
@@ -127,11 +121,11 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
 
     private LocalVCTestRepository testsRepository;
 
-    private final List<BuildLogEntry> logs = new ArrayList<>();
+    private final List<BuildLogLine> logs = new ArrayList<>();
 
-    private final BuildLogEntry buildLogEntry = new BuildLogEntry(ZonedDateTime.now(), "Checkout to revision e65aa77cc0380aeb9567ccceb78aca416d86085b has failed.");
+    private final BuildLogLine buildLogLine = new BuildLogLine(ZonedDateTime.now(), "Checkout to revision e65aa77cc0380aeb9567ccceb78aca416d86085b has failed.");
 
-    private final BuildLogEntry largeBuildLogEntry = new BuildLogEntry(ZonedDateTime.now(),
+    private final BuildLogLine largeBuildLogLine = new BuildLogLine(ZonedDateTime.now(),
             "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-checkstyle-plugin:3.1.1:checkstyle (default-cli)"
                     + "on project testPluginSCA-Tests: An error has occurred in Checkstyle report generation. Failed during checkstyle"
                     + "configuration: Exception was thrown while processing C:\\Users\\Stefan\\jenkins-home\\xml-data\\build-dir\\STCTES"
@@ -169,19 +163,8 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         initializeInstructorRepositories();
         initializeStudentParticipation();
 
-        logs.add(buildLogEntry);
-        logs.add(largeBuildLogEntry);
-
-        // Following setup is to check log messages see: https://stackoverflow.com/a/51812144
-        // Get Logback Logger
-        Logger logger = (Logger) LoggerFactory.getLogger(ProgrammingExerciseParticipationService.class);
-
-        // Create and start a ListAppender
-        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
-        listAppender.start();
-
-        // Add the appender to the logger, the addAppender is outdated now
-        logger.addAppender(listAppender);
+        logs.add(buildLogLine);
+        logs.add(largeBuildLogLine);
     }
 
     @AfterEach
@@ -417,11 +400,11 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         request.getMap(participationsBaseUrl + participation.getId() + "/repository/files-change", HttpStatus.FORBIDDEN, String.class, Boolean.class);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetFilesWithContentAtCommit() throws Exception {
         prepareRepository();
+        studentRepository.workingCopy().push().setRemote("origin").call();
         String commitHash = getCommitHash(studentRepository.workingCopy());
         var files = request.getMap(filesContentBaseUrl + commitHash + "&participationId=" + participation.getId(), HttpStatus.OK, String.class, String.class);
         assertThat(files).isNotEmpty();
@@ -593,27 +576,15 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetFilesWithInfoAboutChange_withNewFile() throws Exception {
-        var newSubmission = new FileSubmission();
         String newFileName = "newFile";
-        newSubmission.setFileName(newFileName);
-        newSubmission.setFileContent(currentLocalFileContent + "test1");
+        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("file", newFileName);
         userUtilService.changeUser(TEST_PREFIX + "student1");
-        request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=false", List.of(newSubmission), HttpStatus.OK);
+        request.postWithoutResponseBody(participationsBaseUrl + participation.getId() + "/repository/file", HttpStatus.OK, params);
         userUtilService.changeUser(TEST_PREFIX + "tutor1");
 
         var files = request.getMap(participationsBaseUrl + participation.getId() + "/repository/files-change", HttpStatus.OK, String.class, Boolean.class);
-        assertThat(files).isNotEmpty();
-
-        synchronizeWithRemote(studentRepository);
-
-        // Check if all files exist
-        for (String key : files.keySet()) {
-            assertThat(Path.of(studentRepository.workingCopyPath().toFile() + "/" + key)).exists();
-            if (newFileName.equals(key)) {
-                assertThat(files.get(key)).isTrue();
-            }
-
-        }
+        assertThat(files).hasSizeGreaterThan(1).containsEntry(newFileName, true).containsEntry(currentLocalFileName, false);
     }
 
     /**
@@ -774,7 +745,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         request.getMap(commitUrl(commit, "/files-change"), HttpStatus.FORBIDDEN, String.class, Boolean.class);
         String selectedFilesUrl = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/files-content-commit-details/selected?commitId=" + commit
                 + "&participationId=" + participation.getId();
-        request.postWithResponseBody(selectedFilesUrl, Set.of(currentLocalFileName), Map.class, HttpStatus.FORBIDDEN);
+        request.queryWithResponseBody(selectedFilesUrl, Set.of(currentLocalFileName), Map.class, HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -1283,56 +1254,52 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         assertThat(files).doesNotContainKey(currentLocalFileName);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCommitChanges() throws Exception {
-        var receivedStatusBeforeCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
+        request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=false", getFileSubmissions("updatedFileContent"), HttpStatus.OK);
+        assertRepositoryStatus(RepositoryStatusDTOType.UNCOMMITTED_CHANGES);
+
         request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/commit", null, HttpStatus.OK, null);
-        var receivedStatusAfterCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
-        var testRepoCommits = studentRepository.workingCopyCommits();
-        assertThat(testRepoCommits).hasSize(1);
-        assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getName()).isEqualTo(testRepoCommits.getFirst().getAuthorIdent().getName());
+
+        assertRepositoryStatus(RepositoryStatusDTOType.CLEAN);
+        assertThat(studentRepository.bareRepositoryCommits().getFirst().getAuthorIdent().getName()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getName());
+    }
+
+    private void assertRepositoryStatus(RepositoryStatusDTOType expectedStatus) throws Exception {
+        var status = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
+        assertThat(status.repositoryStatus()).isEqualTo(expectedStatus);
+    }
+
+    private void assertContentOfCurrentFile(String expectedContent) throws Exception {
+        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("file", currentLocalFileName);
+        var file = request.get(participationsBaseUrl + participation.getId() + "/repository/file", HttpStatus.OK, byte[].class, params);
+        assertThat(new String(file, StandardCharsets.UTF_8)).isEqualTo(expectedContent);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSaveFiles() throws Exception {
-        assertThat(Path.of(studentRepository.workingCopyPath().toFile() + "/" + currentLocalFileName)).exists();
         request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=false", getFileSubmissions("updatedFileContent"), HttpStatus.OK);
-        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("file", currentLocalFileName);
-        var updatedFile = request.get(participationsBaseUrl + participation.getId() + "/repository/file", HttpStatus.OK, byte[].class, params);
-        assertThat(new String(updatedFile, StandardCharsets.UTF_8)).isEqualTo("updatedFileContent");
+
+        assertContentOfCurrentFile("updatedFileContent");
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSaveFilesAndCommit() throws Exception {
-        assertThat(Path.of(studentRepository.workingCopyPath().toFile() + "/" + currentLocalFileName)).exists();
-
-        var receivedStatusBeforeCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
+        int commitsBefore = studentRepository.bareRepositoryCommits().size();
 
         request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=true", getFileSubmissions("updatedFileContent"), HttpStatus.OK);
 
-        var receivedStatusAfterCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
-
-        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("file", currentLocalFileName);
-        var updatedFile = request.get(participationsBaseUrl + participation.getId() + "/repository/file", HttpStatus.OK, byte[].class, params);
-        assertThat(new String(updatedFile, StandardCharsets.UTF_8)).isEqualTo("updatedFileContent");
-
-        var testRepoCommits = studentRepository.workingCopyCommits();
-        assertThat(testRepoCommits).hasSize(1);
-        assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getName()).isEqualTo(testRepoCommits.getFirst().getAuthorIdent().getName());
+        assertRepositoryStatus(RepositoryStatusDTOType.CLEAN);
+        assertContentOfCurrentFile("updatedFileContent");
+        var commits = studentRepository.bareRepositoryCommits();
+        assertThat(commits).hasSize(commitsBefore + 1);
+        assertThat(commits.getFirst().getAuthorIdent().getName()).isEqualTo(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getName());
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testSaveFilesAfterDueDateAsInstructor() throws Exception {
@@ -1345,7 +1312,6 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         request.put(participationsBaseUrl + instructorAssignmentParticipation.getId() + "/repository/files?commit=true", List.of(), HttpStatus.OK);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testUpdateParticipationFiles_cannotAccessParticipation() throws Exception {
@@ -1353,126 +1319,31 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         request.put(participationsBaseUrl + participation.getId() + "/repository/files", List.of(), HttpStatus.FORBIDDEN);
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testPullChanges() throws Exception {
-        String fileName = "remoteFile";
+        assertContentOfCurrentFile(currentLocalFileContent);
+        FileUtils.writeStringToFile(studentRepository.workingCopyPath().resolve(currentLocalFileName).toFile(), "pushed from the IDE", StandardCharsets.UTF_8);
+        studentRepository.workingCopy().add().addFilepattern(".").call();
+        GitService.commit(studentRepository.workingCopy()).setMessage("Pushed from the IDE").call();
+        studentRepository.workingCopy().push().setRemote("origin").call();
 
-        // Create a commit for the local and the remote repository
-        request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/commit", null, HttpStatus.OK, null);
-        LocalVCRepositoryUri repositoryUri = new LocalVCRepositoryUri(participation.getRepositoryUri());
-        Path remoteClonePath = tempFileUtilService.createTempDirectory("repositoryintegration-remote-clone");
-        try (Repository remoteRepository = gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, remoteClonePath, true, true);
-                Git remoteGit = Git.wrap(remoteRepository)) {
+        request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/pull", null, HttpStatus.OK, null);
 
-            // Create file in the remote repository clone
-            Path filePath = remoteRepository.getWorkTree().toPath().resolve(fileName);
-            Files.createFile(filePath);
-
-            // Check if the file exists in the remote repository clone and that it doesn't yet exist in the local repository
-            assertThat(filePath).exists();
-            assertThat(studentRepository.workingCopyPath().resolve(fileName)).doesNotExist();
-
-            // Stage all changes, make a second commit and push it to origin from the remote clone
-            remoteGit.add().setUpdate(true).addFilepattern(".").call();
-            remoteGit.add().addFilepattern(".").call();
-            GitService.commit(remoteGit).setMessage("TestCommit").setAllowEmpty(true).setCommitter("testname", "test@email").call();
-            remoteGit.push().setRemote("origin").call();
-
-            // Checks if the current commit is not equal on the local and the remote repository
-            assertThat(studentRepository.workingCopyCommits().getFirst()).isNotEqualTo(studentRepository.bareRepositoryCommits().getFirst());
-
-            // Execute the Rest call
-            request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/pull", null, HttpStatus.OK, null);
-
-            // Check if the current commit is the same on the local and the remote repository and if the file exists on the local repository
-            assertThat(studentRepository.workingCopyCommits().getFirst()).isEqualTo(studentRepository.bareRepositoryCommits().getFirst());
-            assertThat(studentRepository.workingCopyPath().resolve(fileName)).exists();
-        }
-        finally {
-            FileUtils.deleteQuietly(remoteClonePath.toFile());
-        }
+        // Read the working copy directly, because the endpoint that returns a file pulls as well.
+        assertThat(checkoutPathOf(participation).resolve(currentLocalFileName)).hasContent("pushed from the IDE");
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testResetToLastCommit() throws Exception {
-        String fileName = "testFile";
-        LocalVCRepositoryUri repositoryUri = new LocalVCRepositoryUri(participation.getRepositoryUri());
-        Path remoteClonePath = tempFileUtilService.createTempDirectory("repositoryintegration-reset-remote");
-        try (Repository remoteRepository = gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, remoteClonePath, true, true);
-                Git remoteGit = Git.wrap(remoteRepository)) {
+        request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=false", getFileSubmissions("updatedFileContent"), HttpStatus.OK);
+        assertRepositoryStatus(RepositoryStatusDTOType.UNCOMMITTED_CHANGES);
 
-            // Check status of git before the commit
-            var receivedStatusBeforeCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-            assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
+        request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/reset", null, HttpStatus.OK, null);
 
-            // Create a commit for the local and the remote repository
-            request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/commit", null, HttpStatus.OK, null);
-
-            // Check status of git after the commit
-            var receivedStatusAfterCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-            assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
-
-            // Create file in the local repository and commit it
-            Path localFilePath = studentRepository.workingCopyPath().resolve(fileName);
-            var localFile = Files.createFile(localFilePath).toFile();
-            // write content to the created file
-            FileUtils.write(localFile, "local", Charset.defaultCharset());
-            studentRepository.workingCopy().add().setUpdate(true).addFilepattern(".").call();
-            studentRepository.workingCopy().add().addFilepattern(".").call();
-            GitService.commit(studentRepository.workingCopy()).setMessage("local").call();
-
-            // Create file in the remote repository clone and commit it
-            Path remoteFilePath = remoteRepository.getWorkTree().toPath().resolve(fileName);
-            var remoteFile = Files.createFile(remoteFilePath).toFile();
-            // write content to the created file
-            FileUtils.write(remoteFile, "remote", Charset.defaultCharset());
-            remoteGit.add().setUpdate(true).addFilepattern(".").call();
-            remoteGit.add().addFilepattern(".").call();
-            GitService.commit(remoteGit).setMessage("remote").call();
-            remoteGit.push().setRemote("origin").call();
-
-            // Merge the two and a conflict will occur
-            studentRepository.workingCopy().fetch().setRemote("origin").call();
-            List<Ref> refs = studentRepository.workingCopy().branchList().setListMode(ListBranchCommand.ListMode.REMOTE).call();
-            var result = studentRepository.workingCopy().merge().include(refs.getFirst().getObjectId()).setStrategy(MergeStrategy.RESOLVE).call();
-            var status = studentRepository.workingCopy().status().call();
-            assertThat(status.getConflicting()).isNotEmpty();
-            assertThat(result.getMergeStatus()).isEqualTo(MergeResult.MergeStatus.CONFLICTING);
-
-            // Execute the reset Rest call
-            request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/reset", null, HttpStatus.OK, null);
-
-            // Check the git status after the reset
-            status = studentRepository.workingCopy().status().call();
-            assertThat(status.getConflicting()).isEmpty();
-            assertThat(studentRepository.workingCopyCommits().getFirst()).isEqualTo(studentRepository.bareRepositoryCommits().getFirst());
-            var receivedStatusAfterReset = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-            assertThat(receivedStatusAfterReset.repositoryStatus()).hasToString("CLEAN");
-        }
-        finally {
-            FileUtils.deleteQuietly(remoteClonePath.toFile());
-        }
-    }
-
-    @Disabled
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStatus() throws Exception {
-        var receivedStatusBeforeCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-
-        // The current status is "uncommited changes", since we added files and folders, but we didn't commit yet
-        assertThat(receivedStatusBeforeCommit.repositoryStatus()).hasToString("UNCOMMITTED_CHANGES");
-
-        // Perform a commit to check if the status changes
-        request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/commit", null, HttpStatus.OK, null);
-
-        // Check if the status of git is "clean" after the commit
-        var receivedStatusAfterCommit = request.get(participationsBaseUrl + participation.getId() + "/repository", HttpStatus.OK, RepositoryStatusDTO.class);
-        assertThat(receivedStatusAfterCommit.repositoryStatus()).hasToString("CLEAN");
+        assertRepositoryStatus(RepositoryStatusDTOType.CLEAN);
+        assertContentOfCurrentFile(currentLocalFileContent);
     }
 
     @Test
@@ -1496,7 +1367,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.SEMI_AUTOMATIC);
         var storedLogs = buildLogEntryService.saveBuildLogs(logs, submission, submission.getLatestResult());
-        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
+        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
         assertThat(receivedLogs).hasSize(2);
         assertLogsContent(receivedLogs, storedLogs);
     }
@@ -1507,7 +1378,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var storedLogs = buildLogEntryService.saveBuildLogs(logs, submission, submission.getLatestResult());
-        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
+        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
         assertThat(receivedLogs).hasSize(2);
         assertLogsContent(receivedLogs, storedLogs);
     }
@@ -1518,25 +1389,25 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var firstResult = submission.getLatestResult();
-        var firstLog = new BuildLogEntry(ZonedDateTime.now(), "first failed result");
-        firstLog.setContainerName("first_private_checks");
+        var firstLog = new BuildLogLine(null, ZonedDateTime.now(), "first failed result", "first_private_checks");
         buildLogEntryService.saveBuildLogs(List.of(firstLog), submission, firstResult);
 
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var secondResult = submission.getLatestResult();
-        var secondLogs = List.of(new BuildLogEntry(ZonedDateTime.now().plusSeconds(1), "second failed result"));
+        var secondLogs = List.of(new BuildLogLine(ZonedDateTime.now().plusSeconds(1), "second failed result"));
         buildLogEntryService.saveBuildLogs(secondLogs, submission, secondResult);
 
         String firstResponse = request.get(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + firstResult.getId(), HttpStatus.OK, String.class);
         assertThat(firstResponse).doesNotContain("containerName", "first_private_checks");
-        List<BuildLogEntry> firstReceivedLogs = objectMapper.readValue(firstResponse, new TypeReference<>() {
+        List<BuildLogEntryDTO> firstReceivedLogs = objectMapper.readValue(firstResponse, new TypeReference<>() {
         });
-        var secondReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + secondResult.getId(), HttpStatus.OK, BuildLogEntry.class);
-        var latestReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
+        var secondReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs?resultId=" + secondResult.getId(), HttpStatus.OK,
+                BuildLogEntryDTO.class);
+        var latestReceivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
 
-        assertThat(firstReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("first failed result");
-        assertThat(secondReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("second failed result");
-        assertThat(latestReceivedLogs).extracting(BuildLogEntry::getLog).containsExactly("second failed result");
+        assertThat(firstReceivedLogs).extracting(BuildLogEntryDTO::log).containsExactly("first failed result");
+        assertThat(secondReceivedLogs).extracting(BuildLogEntryDTO::log).containsExactly("second failed result");
+        assertThat(latestReceivedLogs).extracting(BuildLogEntryDTO::log).containsExactly("second failed result");
     }
 
     @Test
@@ -1545,8 +1416,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
         var result = submission.getLatestResult();
-        var entry = new BuildLogEntry(ZonedDateTime.now(), "compilation failed");
-        entry.setContainerName("private_checks");
+        var entry = new BuildLogLine(null, ZonedDateTime.now(), "compilation failed", "private_checks");
         buildLogEntryService.saveBuildLogs(List.of(entry), submission, result);
 
         var url = participationsBaseUrl + participation.getId() + "/buildlogs";
@@ -1561,8 +1431,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
     void testBuildLogsKeepContainerNamesForStaff() throws Exception {
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true);
         participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC);
-        var entry = new BuildLogEntry(ZonedDateTime.now(), "compilation failed");
-        entry.setContainerName("private_checks");
+        var entry = new BuildLogLine(null, ZonedDateTime.now(), "compilation failed", "private_checks");
         buildLogEntryService.saveBuildLogs(List.of(entry), submission, submission.getLatestResult());
 
         String response = request.get(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, String.class);
@@ -1593,22 +1462,31 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
     void testGetBuildLogs_cannotAccessParticipation() throws Exception {
         // student2 should not have access to student1's participation.
-        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntry.class);
+        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntryDTO.class);
     }
 
     /**
      * Asserts against what the store actually wrote rather than against the fixtures: a stored entry is truncated, and a multi-line one is written as several entries, so the
      * fixtures are no longer what a read returns.
      */
-    private void assertLogsContent(List<BuildLogEntry> receivedLogs, List<BuildLogEntry> expectedLogs) {
+    private void assertLogsContent(List<BuildLogEntryDTO> receivedLogs, List<BuildLogLine> expectedLogs) {
         for (int i = 0; i < receivedLogs.size(); i++) {
-            assertThat(receivedLogs.get(i).getLog()).isEqualTo(expectedLogs.get(i).getLog());
-            // When serializing and deserializing the logs, the time of each BuildLogEntry is converted to UTC.
+            assertThat(receivedLogs.get(i).log()).isEqualTo(expectedLogs.get(i).log());
+            // When serializing and deserializing the logs, the time of each line is converted to UTC.
             // Convert the time in the logs set up above to UTC and round it to milliseconds for comparison.
-            ZonedDateTime expectedTime = ZonedDateTime.ofInstant(expectedLogs.get(i).getTime().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC"));
-            ZonedDateTime actualTime = receivedLogs.get(i).getTime().truncatedTo(ChronoUnit.MILLIS);
+            ZonedDateTime expectedTime = ZonedDateTime.ofInstant(expectedLogs.get(i).time().truncatedTo(ChronoUnit.MILLIS).toInstant(), ZoneId.of("UTC"));
+            ZonedDateTime actualTime = receivedLogs.get(i).time().truncatedTo(ChronoUnit.MILLIS);
             assertThat(actualTime).isCloseTo(expectedTime, within(1, ChronoUnit.MILLIS));
         }
+    }
+
+    private void assertStoredLogs(List<BuildLogEntryDTO> receivedLogs, List<BuildLogLine> storedLogs) {
+        assertThat(receivedLogs).extracting(BuildLogEntryDTO::id).containsExactlyElementsOf(storedLogs.stream().map(BuildLogLine::id).toList());
+        assertLogsContent(receivedLogs, storedLogs);
+    }
+
+    private static List<BuildLogLine> linesOf(List<BuildLogEntry> rows) {
+        return rows.stream().map(row -> new BuildLogLine(row.getId(), row.getTime(), row.getLog(), null)).toList();
     }
 
     @Test
@@ -1628,8 +1506,9 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         submission.setBuildLogEntries(new java.util.LinkedHashSet<>(buildLogEntries));
         programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
 
-        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
-        assertThat(receivedLogs).hasSize(3).isEqualTo(buildLogEntries);
+        var receivedLogs = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
+        assertThat(receivedLogs).hasSize(3);
+        assertStoredLogs(receivedLogs, linesOf(buildLogEntries));
     }
 
     @Test
@@ -1668,18 +1547,18 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var result2 = participationUtilService.addResultToSubmission(submission2, AssessmentType.AUTOMATIC).getFirstResult();
 
         // Specify to use result1
-        var receivedLogs1 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class,
+        var receivedLogs1 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class,
                 parameters(Map.of("resultId", result1.getId())));
-        assertThat(receivedLogs1).isEqualTo(submission1Logs);
+        assertStoredLogs(receivedLogs1, linesOf(submission1Logs));
 
         // Specify to use result2
-        var receivedLogs2 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class,
+        var receivedLogs2 = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class,
                 parameters(Map.of("resultId", result2.getId())));
-        assertThat(receivedLogs2).isEqualTo(submission2Logs);
+        assertStoredLogs(receivedLogs2, linesOf(submission2Logs));
 
         // Without parameters, the latest submission must be used
-        var receivedLogsLatest = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntry.class);
-        assertThat(receivedLogsLatest).isEqualTo(submission2Logs);
+        var receivedLogsLatest = request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.OK, BuildLogEntryDTO.class);
+        assertStoredLogs(receivedLogsLatest, linesOf(submission2Logs));
     }
 
     @Test
@@ -1688,10 +1567,9 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         var result = participationUtilService.addProgrammingParticipationWithResultForExercise(programmingExercise, TEST_PREFIX + "tutor1");
         programmingExerciseUtilService.addProgrammingSubmissionToResultAndParticipation(result, (StudentParticipation) result.getSubmission().getParticipation(), "xyz");
 
-        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntry.class, parameters(Map.of("resultId", result.getId())));
+        request.getList(participationsBaseUrl + participation.getId() + "/buildlogs", HttpStatus.FORBIDDEN, BuildLogEntryDTO.class, parameters(Map.of("resultId", result.getId())));
     }
 
-    @Disabled
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCommitChangesAllowedForPracticeModeAfterDueDate() throws Exception {
@@ -1802,8 +1680,7 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
     }
 
     private void initializeInstructorRepositories() throws Exception {
-        programmingExercise = programmingExerciseParticipationUtilService.addTemplateParticipationForProgrammingExercise(programmingExercise);
-        programmingExercise = programmingExerciseParticipationUtilService.addSolutionParticipationForProgrammingExercise(programmingExercise);
+        programmingExercise = programmingExerciseParticipationUtilService.addTemplateAndSolutionParticipation(programmingExercise);
         programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExercise.getId());
 
         var templateSlug = programmingExercise.generateRepositoryName(RepositoryType.TEMPLATE);

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.communication.repository.conversation;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,8 +18,10 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.domain.conversation.ChatListEntry;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
+import de.tum.cit.aet.artemis.communication.dto.PostingConversationRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -33,6 +36,52 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
 
     @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);
+
+    @Query("""
+            SELECT conversation.id, conversation.course.id,
+                CASE WHEN channel.id IS NOT NULL THEN 'channel' WHEN groupChat.id IS NOT NULL THEN 'groupChat' ELSE 'oneToOneChat' END,
+                COALESCE(channel.name, groupChat.name), channel.isPublic, channel.isAnnouncementChannel, channel.isArchived, channel.isCourseWide,
+                conversation.lastMessageDate, exercise.id, exercise.releaseDate, exercise.exerciseGroup.id IS NOT NULL, exam.id, exam.visibleDate
+            FROM Conversation conversation
+                LEFT JOIN Channel channel ON channel.id = conversation.id
+                LEFT JOIN channel.exercise exercise
+                LEFT JOIN channel.exam exam
+                LEFT JOIN GroupChat groupChat ON groupChat.id = conversation.id
+            WHERE conversation.id IN :conversationIds
+            """)
+    List<PostingConversationRowDTO> findPostingConversations(@Param("conversationIds") Collection<Long> conversationIds);
+
+    /**
+     * What decides whether a user may read a conversation. The caller adds the role of the user in the course.
+     *
+     * @param courseId          the id of the course of the conversation
+     * @param courseWide        whether the conversation is a course-wide channel, which every member of the course may read
+     * @param visibleToStudents false for a channel whose exercise or exam is not visible to students yet, see {@link Channel#isVisibleToStudents()}
+     * @param member            whether the user is a participant of the conversation
+     */
+    record ConversationAccess(Long courseId, boolean courseWide, boolean visibleToStudents, boolean member) {
+    }
+
+    @Query("""
+            SELECT conversation.course.id,
+                COALESCE(channel.isCourseWide, FALSE),
+                CASE WHEN exercise.id IS NOT NULL
+                    THEN CASE WHEN exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now) THEN TRUE ELSE FALSE END
+                    ELSE CASE WHEN exam.id IS NULL OR exam.visibleDate < :now THEN TRUE ELSE FALSE END
+                END,
+                CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM ConversationParticipant participant
+                    WHERE participant.conversation.id = conversation.id
+                        AND participant.user.login = :login
+                ) THEN TRUE ELSE FALSE END
+            FROM Conversation conversation
+                LEFT JOIN Channel channel ON channel.id = conversation.id
+                LEFT JOIN channel.exercise exercise
+                LEFT JOIN channel.exam exam
+            WHERE conversation.id = :conversationId
+            """)
+    Optional<ConversationAccess> findAccess(@Param("conversationId") long conversationId, @Param("login") String login, @Param("now") ZonedDateTime now);
 
     /**
      * Checks whether the conversation belongs to the given course and the user takes part in it, or the conversation is a course-wide channel.
@@ -105,27 +154,46 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
             """)
     List<GeneralConversationInfo> getGeneralInformationForConversations(@Param("conversationIds") Iterable<Long> conversationIds);
 
+    // A reply can raise the unread counter without creating a new top-level post.
     @Query("""
-            SELECT COUNT(p.id) > 0
-            FROM Conversation c
-                JOIN c.posts p
-                LEFT JOIN ConversationParticipant cp ON c.id = cp.conversation.id AND cp.user.id = :userId
-                LEFT JOIN Channel ch ON c.id = ch.id
-                LEFT JOIN ch.exercise exercise
-                LEFT JOIN ch.exam exam
-            WHERE c.course.id = :courseId
-                AND p.author.id <> :userId
-                AND (cp.id IS NULL OR cp.isMuted = FALSE)
-                AND (
-                    p.creationDate > cp.lastRead OR
-                    (ch.isCourseWide = TRUE AND cp.id IS NULL)
+            SELECT EXISTS (
+                SELECT 1 FROM Conversation c
+                    LEFT JOIN c.conversationParticipants cp ON cp.user.id = :userId
+                    LEFT JOIN Channel ch ON c.id = ch.id
+                    LEFT JOIN ch.exercise exercise
+                    LEFT JOIN ch.exam exam
+                WHERE c.course.id = :courseId
+                    AND (cp.id IS NULL OR cp.isMuted = FALSE)
+                    AND (:isTutor = TRUE OR (
+                        (exercise.id IS NULL OR (exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now)))
+                        AND (exercise.id IS NOT NULL OR exam.id IS NULL OR exam.visibleDate < :now)
+                    ))
+                    AND (cp.unreadMessagesCount > 0 OR EXISTS (
+                        SELECT 1 FROM c.posts p
+                        WHERE p.author.id <> :userId
+                            AND (p.creationDate > cp.lastRead OR (ch.isCourseWide = TRUE AND cp.id IS NULL))
+                    ))
             )
-                AND (:isTutor = TRUE OR (
-                    (exercise.id IS NULL OR (exercise.exerciseGroup IS NULL AND (exercise.releaseDate IS NULL OR exercise.releaseDate < :now)))
-                    AND (exercise.id IS NOT NULL OR exam.id IS NULL OR exam.visibleDate < :now)
-            ))
             """)
-    boolean userHasUnreadMessageInCourse(@Param("courseId") Long courseId, @Param("userId") Long userId, @Param("isTutor") boolean isTutor, @Param("now") ZonedDateTime now);
+    boolean userHasUnreadMessageInCourse(long courseId, long userId, boolean isTutor, ZonedDateTime now);
+
+    // Empty direct chats are only visible to the creator. Keep direct chats first as in the two separate lists.
+    @Query("""
+            SELECT chat.id, chat.creationDate, chat.lastMessageDate,
+                creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role,
+                (TYPE(chat) = GroupChat), TREAT(chat AS GroupChat).name
+            FROM Conversation chat
+                JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
+                JOIN chat.conversationParticipants participant
+                JOIN participant.user chatMember
+                LEFT JOIN chatMember.courseRoles memberRole ON memberRole.course.id = :courseId
+                LEFT JOIN chat.creator creator
+            WHERE chat.course.id = :courseId
+                AND (TYPE(chat) = GroupChat OR (TYPE(chat) = OneToOneChat AND (chat.lastMessageDate IS NOT NULL OR chat.creator.id = :userId)))
+            ORDER BY CASE WHEN TYPE(chat) = OneToOneChat THEN 0 ELSE 1 END, chat.lastMessageDate DESC
+            """)
+    List<ChatListEntry> findVisibleChatListEntries(long courseId, long userId);
 
     @Query("""
             SELECT DISTINCT c

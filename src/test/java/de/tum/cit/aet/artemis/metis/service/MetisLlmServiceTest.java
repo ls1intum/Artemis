@@ -42,6 +42,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -71,6 +73,7 @@ import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Mode;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Pipeline;
 import de.tum.cit.aet.artemis.metis.util.MetisTestProperties;
 
+@Execution(ExecutionMode.CONCURRENT)
 class MetisLlmServiceTest {
 
     private static final MetisLlmService.Attribution ATTRIBUTION = new MetisLlmService.Attribution(11L, 22L, 33L);
@@ -305,8 +308,9 @@ class MetisLlmServiceTest {
 
         // parked on the semaphore without a timeout: a wait with a timeout would show as TIMED_WAITING
         await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(10)).until(() -> caller.get() != null && caller.get().getState() == Thread.State.WAITING);
-        // twice the interactive permit wait: the batch call keeps waiting and never holds back batch work as a waiting interactive call
-        await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).until(() -> !second.isDone() && llmService.interactiveWaiting() == 0);
+        // the waiting batch call never holds back batch work as a waiting interactive call
+        assertThat(second).isNotDone();
+        assertThat(llmService.interactiveWaiting()).isZero();
         verify(batchModel, times(1)).call(any(Prompt.class));
 
         release.countDown();

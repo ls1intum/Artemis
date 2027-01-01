@@ -8,8 +8,6 @@ import java.util.Set;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-
 /**
  * A MultipleChoiceSubmittedAnswer.
  * <p>
@@ -20,7 +18,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @Entity
 @DiscriminatorValue(value = "MC")
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class MultipleChoiceSubmittedAnswer extends SubmittedAnswer {
 
     private MultipleChoiceSubmittedAnswerSelection mcSelection() {
@@ -43,21 +40,8 @@ public class MultipleChoiceSubmittedAnswer extends SubmittedAnswer {
      * @return the resolved selected answer options
      */
     public Set<AnswerOption> getSelectedOptions() {
-        Set<AnswerOption> result = new HashSet<>();
-        if (!(getSelection() instanceof MultipleChoiceSubmittedAnswerSelection selection)) {
-            return result;
-        }
         MultipleChoiceQuestion question = multipleChoiceQuestion();
-        if (question == null) {
-            return result;
-        }
-        for (Long optionId : selection.getSelectedOptionIds()) {
-            AnswerOption option = question.findAnswerOptionById(optionId);
-            if (option != null) {
-                result.add(option);
-            }
-        }
-        return result;
+        return question != null ? question.resolveSelectedOptions(getSelection()) : new HashSet<>();
     }
 
     /**

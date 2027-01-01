@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.lecture.repository;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Slide;
 import de.tum.cit.aet.artemis.lecture.dto.SlideDTO;
+import de.tum.cit.aet.artemis.lecture.dto.SlideFileDTO;
 import de.tum.cit.aet.artemis.lecture.dto.SlideUnhideDTO;
 
 /**
@@ -27,7 +29,35 @@ import de.tum.cit.aet.artemis.lecture.dto.SlideUnhideDTO;
 @Repository
 public interface SlideRepository extends ArtemisJpaRepository<Slide, Long> {
 
-    Slide findSlideByAttachmentVideoUnitIdAndSlideNumberAndSupersededIsFalse(long attachmentVideoUnitId, int slideNumber);
+    record HiddenSlide(long unitId, int slideNumber) {
+    }
+
+    @Query("""
+            SELECT s.attachmentVideoUnit.id, s.slideNumber
+            FROM Slide s
+            WHERE s.attachmentVideoUnit.id IN :unitIds AND s.hidden IS NOT NULL AND s.superseded = FALSE AND s.slideNumber IS NOT NULL
+            """)
+    List<HiddenSlide> findHiddenSlideNumbers(Set<Long> unitIds);
+
+    @Query("""
+            SELECT s.attachmentVideoUnit.id, s.slideNumber, s.hidden, s.slideImagePath
+            FROM Slide s
+            WHERE s.attachmentVideoUnit.id = :attachmentVideoUnitId
+                AND s.slideNumber = :slideNumber
+                AND s.superseded = FALSE
+            """)
+    Optional<SlideFileDTO> findFileOfCurrentSlide(@Param("attachmentVideoUnitId") long attachmentVideoUnitId, @Param("slideNumber") int slideNumber);
+
+    @Query("""
+            SELECT s.attachmentVideoUnit.id, s.slideNumber, s.hidden, s.slideImagePath
+            FROM Slide s
+            WHERE s.id = :slideId
+            """)
+    Optional<SlideFileDTO> findFileById(@Param("slideId") long slideId);
+
+    default SlideFileDTO findFileByIdElseThrow(long slideId) {
+        return getArbitraryValueElseThrow(findFileById(slideId), Long.toString(slideId));
+    }
 
     /**
      * The slides of an attachment video unit, in slide order.

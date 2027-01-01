@@ -31,8 +31,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
-import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.dto.LLMRequestDTO;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveEpisode;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
@@ -53,6 +52,7 @@ import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisProactiveEpisodeService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisStruggleInterventionService;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -72,7 +72,7 @@ class IrisStruggleInterventionPrimitivesTest {
     private IrisChatWebsocketService irisChatWebsocketService;
 
     @Mock
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Mock
     private IrisSessionRepository irisSessionRepository;
@@ -243,7 +243,7 @@ class IrisStruggleInterventionPrimitivesTest {
     @Test
     void recordTokenUsage_attributesTheSpendToCourseExerciseAndUser() {
         var job = new StruggleInterventionJob("t", 7L, EXERCISE_ID, USER_ID, "decide", "ep-1", null, null, null);
-        var request = new LLMRequest("gpt-4", 100, 40, "struggle-intervention");
+        var request = new LLMRequestDTO("gpt-4", 100, 40, "struggle-intervention");
         var update = statusUpdateWithTokens(List.of(request));
 
         service.recordTokenUsage(job, update);
@@ -272,13 +272,13 @@ class IrisStruggleInterventionPrimitivesTest {
         // The caller has already claimed and removed the job, so an exception escaping here would hang the client's
         // in-flight request. Losing one accounting row is the lesser cost.
         var job = new StruggleInterventionJob("t", 7L, EXERCISE_ID, USER_ID, "decide", "ep-1", null, null, null);
-        var update = statusUpdateWithTokens(List.of(new LLMRequest("gpt-4", 100, 40, "struggle-intervention")));
+        var update = statusUpdateWithTokens(List.of(new LLMRequestDTO("gpt-4", 100, 40, "struggle-intervention")));
         when(llmTokenUsageService.saveLLMTokenUsage(any(), any(), any())).thenThrow(new DataIntegrityViolationException("accounting is down"));
 
         assertThatCode(() -> service.recordTokenUsage(job, update)).doesNotThrowAnyException();
     }
 
-    private PyrisStruggleInterventionStatusUpdateDTO statusUpdateWithTokens(List<LLMRequest> tokens) {
+    private PyrisStruggleInterventionStatusUpdateDTO statusUpdateWithTokens(List<LLMRequestDTO> tokens) {
         return new PyrisStruggleInterventionStatusUpdateDTO("hint", "active", 0.8, null, PyrisRunState.FINISHED, null, tokens, null, null, null, null, null, null);
     }
 

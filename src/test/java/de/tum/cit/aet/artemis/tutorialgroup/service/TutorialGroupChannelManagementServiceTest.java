@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.tutorialgroup.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -83,7 +84,7 @@ class TutorialGroupChannelManagementServiceTest {
         service.updateNameOfTutorialGroupChannelIfItExists(tutorialGroup);
 
         assertThat(channel.getName()).matches("tutorgroup-renamed-[0-9]+").hasSizeLessThanOrEqualTo(30);
-        verify(channelRepository).save(channel);
+        verify(channelRepository).updateNameDescriptionAndTopic(3L, channel.getName(), null, null);
     }
 
     @ParameterizedTest
@@ -116,7 +117,7 @@ class TutorialGroupChannelManagementServiceTest {
         verify(channelRepository, times(29)).existsChannelByNameAndCourseId(names.capture(), eq(4L));
         assertThat(names.getAllValues()).allSatisfy(name -> assertThat(name).matches("[a-z0-9][a-z0-9:-]{0,29}"));
         assertThat(channel.getName()).isEqualTo("tutorgroup-original");
-        verify(channelRepository, never()).save(any());
+        verify(channelRepository, never()).updateNameDescriptionAndTopic(anyLong(), any(), any(), any());
     }
 
     @Test

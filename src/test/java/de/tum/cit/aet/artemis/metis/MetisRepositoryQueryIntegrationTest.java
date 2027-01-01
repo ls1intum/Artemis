@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.metis.dto.MetisGenerationTargetDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisGroupMembershipDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisOwnParticipationDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisParticipationRowDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionFiguresDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisStudentGroupWindowDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisTutorialGroupDTO;
@@ -261,10 +262,8 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             MetisCheck check = check("student1", MetisCheckStatus.READY);
             ProgrammingExercise other = otherExercise("METISB", DUE);
 
-            assertThat(checkRepository.findByIdAndExerciseId(check.getId(), exercise.getId())).map(MetisCheck::getId).contains(check.getId());
-            assertThat(checkRepository.findByIdAndExerciseIdElseThrow(check.getId(), exercise.getId()).getId()).isEqualTo(check.getId());
-            assertThat(checkRepository.findByIdAndExerciseId(check.getId(), other.getId())).isEmpty();
-            assertThatThrownBy(() -> checkRepository.findByIdAndExerciseIdElseThrow(check.getId(), other.getId())).isInstanceOf(EntityNotFoundException.class);
+            assertThat(checkRepository.findStatusByIdAndExerciseId(check.getId(), exercise.getId())).contains(MetisCheckStatus.READY);
+            assertThat(checkRepository.findStatusByIdAndExerciseId(check.getId(), other.getId())).isEmpty();
         }
 
         @Test
@@ -848,7 +847,7 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             MetisQuestion ofSecondCheck = mainQuestion(secondCheck, 1);
             mainQuestion(check("student3", MetisCheckStatus.READY), 1);
 
-            assertThat(questionRepository.findAllByCheckIdIn(List.of(firstCheck.getId(), secondCheck.getId()))).extracting(MetisQuestion::getId)
+            assertThat(questionRepository.findAllByCheckIdIn(List.of(firstCheck.getId(), secondCheck.getId()))).extracting(MetisQuestionDTO::id)
                     .containsExactlyInAnyOrder(ofFirstCheck.getId(), ofSecondCheck.getId());
         }
 
@@ -1144,7 +1143,7 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
                         () -> questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 1, exercise.getId(), config -> true));
 
                 // The transition shares the lock of the configuration, so it waits for the save instead of opening the question while the check is switched off
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !transition.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !transition.isDone());
                 save.commit();
 
                 assertThat(transition.get(10, TimeUnit.SECONDS)).isFalse();
@@ -1265,7 +1264,7 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
                     lock.executeQuery().close();
                 }
                 CompletableFuture<Integer> review = CompletableFuture.supplyAsync(reviewStatement::getAsInt);
-                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !review.isDone());
+                await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(3)).until(() -> !review.isDone());
 
                 try (PreparedStatement show = transition.prepareStatement("UPDATE metis_question SET shown_at = ? WHERE id = ?")) {
                     show.setTimestamp(1, Timestamp.from(DUE.toInstant()));

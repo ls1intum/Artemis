@@ -17,7 +17,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,16 +32,17 @@ import de.tum.cit.aet.artemis.assessment.service.AssessmentScoreService;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.assessment.service.CourseScoreTable;
 import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
+import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
@@ -169,12 +169,15 @@ public class ParticipantScoreResource {
      * @param request  filters, sort order and requested page
      * @return the matching rows and, on a fresh calculation, statistics for the complete roster
      */
-    @PostMapping("courses/{courseId}/grade-scores/page")
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @EnforceAtLeastInstructorInCourse
+    @QueryMapping("courses/{courseId}/grade-scores/page")
+    @EnforceAtLeastStudent
+    @ManualConfig
     public ResponseEntity<ScorePageDTO<CourseScoreRowDTO, CourseScoreSummaryDTO>> getCourseScorePage(@PathVariable long courseId, @Valid @RequestBody ScorePageRequestDTO request) {
-        return ResponseEntity.ok(scorePageService.page("course:" + courseId, request, CourseScoreRowDTO.class, () -> CourseScoreTable.table(loadCourseGrades(courseId).rows()),
-                row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id())));
+        var viewer = userRepository.findCourseAccessByLogin(userRepository.getCurrentUserLogin(), courseId, CourseRole.valuesAtLeast(CourseRole.INSTRUCTOR))
+                .filter(user -> user.hasRequiredRole() || authorizationCheckService.isCurrentUserAdminAccessEnabled()).orElseThrow(AccessForbiddenException::new);
+        return ResponseEntity
+                .ok(scorePageService.page(viewer.id(), "course:" + courseId, request, CourseScoreRowDTO.class, () -> CourseScoreTable.table(loadCourseGrades(courseId).rows()),
+                        row -> CourseScoreTable.matches(request, row), CourseScoreTable.order(request.sort()), Comparator.comparingLong(row -> row.student().id())));
     }
 
     private record CourseGrades(Set<CourseGradeScoreDTO> grades, List<CourseScoreRowDTO> rows) {

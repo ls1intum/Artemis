@@ -51,7 +51,7 @@ class PyrisDTOServiceUncommittedChangesTest extends AbstractIrisIntegrationTest 
 
     @BeforeEach
     void initTestCase() {
-        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 1);
+        userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 1);
 
         final Course course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExerciseAndTestCases(TEST_PREFIX);
         exercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
@@ -82,6 +82,14 @@ class PyrisDTOServiceUncommittedChangesTest extends AbstractIrisIntegrationTest 
         laterId.setSubmissionDate(submission.getSubmissionDate());
         programmingSubmissionRepository.save(laterId);
         assertThat(programmingExerciseStudentParticipationRepository.findLatestSubmissionIdForStudent(exercise.getId(), studentId, false)).contains(laterId.getId());
+    }
+
+    @Test
+    void thereIsNoLatestSubmissionBeforeTheStudentSubmits() {
+        participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student2");
+        long studentId = userUtilService.getUserByLogin(TEST_PREFIX + "student2").getId();
+
+        assertThat(programmingExerciseStudentParticipationRepository.findLatestSubmissionIdForStudent(exercise.getId(), studentId, false)).isEmpty();
     }
 
     @Test

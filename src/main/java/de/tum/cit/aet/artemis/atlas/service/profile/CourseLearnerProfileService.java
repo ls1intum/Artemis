@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPreferencesDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearnerProfileRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -45,7 +46,7 @@ public class CourseLearnerProfileService {
     public CourseLearnerProfile createCourseLearnerProfile(Course course, User user) {
 
         // Check if a profile already exists for this user and course
-        Optional<CourseLearnerProfile> existingProfile = courseLearnerProfileRepository.findByLoginAndCourse(user.getLogin(), course);
+        Optional<CourseLearnerProfile> existingProfile = courseLearnerProfileRepository.findByUserIdAndCourseId(user.getId(), course.getId());
         if (existingProfile.isPresent()) {
             return existingProfile.get();
         }
@@ -54,49 +55,53 @@ public class CourseLearnerProfileService {
         // profile-less even when a profile exists, and creating a second one leaves the first reachable from nowhere.
         var learnerProfile = learnerProfileService.getOrCreateLearnerProfile(user);
 
+        return courseLearnerProfileRepository.save(newCourseProfile(course, learnerProfile));
+    }
+
+    /**
+     * Get the preferences for the recommendation rules, which are the default ones if the user has no profile for the course.
+     *
+     * @param courseId course being navigated
+     * @param userId   learning path owner
+     * @return preferences for the recommendation rules
+     */
+    public LearningPreferencesDTO preferencesForNavigation(long courseId, long userId) {
+        return courseLearnerProfileRepository.findPreferences(userId, courseId).orElse(LearningPreferencesDTO.DEFAULT);
+    }
+
+    private static CourseLearnerProfile newCourseProfile(Course course, LearnerProfile learnerProfile) {
         var courseProfile = new CourseLearnerProfile();
         courseProfile.setCourse(course);
 
-        // Initialize values in the middle of Likert scale
-        courseProfile.setAimForGradeOrBonus(3);
-        courseProfile.setRepetitionIntensity(3);
-        courseProfile.setTimeInvestment(3);
+        courseProfile.setAimForGradeOrBonus(CourseLearnerProfile.DEFAULT_PROFILE_VALUE);
+        courseProfile.setRepetitionIntensity(CourseLearnerProfile.DEFAULT_PROFILE_VALUE);
+        courseProfile.setTimeInvestment(CourseLearnerProfile.DEFAULT_PROFILE_VALUE);
 
         courseProfile.setLearnerProfile(learnerProfile);
 
-        return courseLearnerProfileRepository.save(courseProfile);
+        return courseProfile;
     }
 
     /**
      * Create course learner profiles for a set of users and saves them in the database.
      *
      * @param course the course for which the profiles are created
-     * @param users  the users for which the profiles are created with eagerly loaded learner profiles
+     * @param users  the enrolled users
      */
     public void createCourseLearnerProfiles(Course course, Set<User> users) {
-
-        // Ask the database per user rather than reading the lazy association, for the reason given above.
-        users.forEach(learnerProfileService::getOrCreateLearnerProfile);
-
-        Set<LearnerProfile> learnerProfiles = learnerProfileRepository.findAllByUserIn(users);
-
-        Set<CourseLearnerProfile> courseProfiles = users.stream().map(user -> courseLearnerProfileRepository.findByLoginAndCourse(user.getLogin(), course).orElseGet(() -> {
-
-            CourseLearnerProfile courseProfile = new CourseLearnerProfile();
-            courseProfile.setCourse(course);
-            LearnerProfile learnerProfile = learnerProfiles.stream().filter(profile -> profile.getUser().getId().equals(user.getId())).findFirst()
-                    .orElseThrow(() -> new IllegalStateException("Learner profile for user " + user.getLogin() + " not found"));
-
-            courseProfile.setLearnerProfile(learnerProfile);
-
-            // Initialize values in the middle of Likert scale
-            courseProfile.setAimForGradeOrBonus(3);
-            courseProfile.setRepetitionIntensity(3);
-            courseProfile.setTimeInvestment(3);
-
-            return courseProfile;
-        })).collect(Collectors.toSet());
-
+        if (users.isEmpty()) {
+            return;
+        }
+        var existing = courseLearnerProfileRepository.findProfileUserIds(course.getId());
+        var missing = users.stream().filter(user -> !existing.contains(user.getId())).collect(Collectors.toSet());
+        if (missing.isEmpty()) {
+            return;
+        }
+        var profiles = learnerProfileRepository.findAllByUserIn(missing).stream().collect(Collectors.toMap(profile -> profile.getUser().getId(), profile -> profile));
+        var courseProfiles = missing.stream().map(user -> {
+            var profile = profiles.get(user.getId());
+            return newCourseProfile(course, profile != null ? profile : learnerProfileService.createMissingProfile(user));
+        }).toList();
         courseLearnerProfileRepository.saveAll(courseProfiles);
     }
 

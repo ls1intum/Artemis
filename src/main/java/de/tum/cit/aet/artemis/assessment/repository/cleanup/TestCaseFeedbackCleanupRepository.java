@@ -16,7 +16,7 @@ import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
- * Spring Data JPA repository for cleaning up old and orphaned test-case feedback entries.
+ * Spring Data JPA repository for cleaning up old test-case feedback entries.
  * Mirrors {@link FeedbackCleanupRepository} for the typed automatic feedback of programming exercises.
  * THE FOLLOWING METHODS ARE USED FOR CLEANUP PURPOSES AND SHOULD NOT BE USED IN OTHER CASES
  */
@@ -24,42 +24,6 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Lazy
 @Repository
 public interface TestCaseFeedbackCleanupRepository extends ArtemisJpaRepository<TestCaseFeedback, Long> {
-
-    /**
-     * Deletes {@link TestCaseFeedback} entries where the associated result has no submission or its submission has no participation.
-     *
-     * @return the number of deleted entities
-     */
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM TestCaseFeedback f
-            WHERE f.result IN (
-                SELECT r
-                FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
-                WHERE s IS NULL
-                   OR p IS NULL
-            )
-            """)
-    int deleteTestCaseFeedbackForOrphanResults();
-
-    /**
-     * Counts {@link TestCaseFeedback} entries where the associated result has no submission or its submission has no participation.
-     *
-     * @return the number of entities that would be deleted
-     */
-    @Query("""
-            SELECT COUNT(f)
-            FROM TestCaseFeedback f
-                LEFT JOIN f.result r
-                LEFT JOIN r.submission s
-                LEFT JOIN s.participation p
-            WHERE s IS NULL
-                OR p IS NULL
-            """)
-    int countTestCaseFeedbackForOrphanResults();
 
     /**
      * Deletes {@link TestCaseFeedback} entries of rated results that are not the latest rated result of their
@@ -77,18 +41,17 @@ public interface TestCaseFeedbackCleanupRepository extends ArtemisJpaRepository<
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = TRUE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = TRUE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
@@ -109,18 +72,17 @@ public interface TestCaseFeedbackCleanupRepository extends ArtemisJpaRepository<
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = TRUE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = TRUE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
@@ -144,18 +106,17 @@ public interface TestCaseFeedbackCleanupRepository extends ArtemisJpaRepository<
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = FALSE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = FALSE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom
@@ -176,18 +137,17 @@ public interface TestCaseFeedbackCleanupRepository extends ArtemisJpaRepository<
             WHERE f.result IN (
                 SELECT r
                 FROM Result r
-                    LEFT JOIN r.submission s
-                    LEFT JOIN s.participation p
+                    JOIN r.submission s
                     JOIN Exercise e ON r.exerciseId = e.id
                     JOIN e.course c
-                WHERE r.id NOT IN (
-                    SELECT MAX(r2.id)
+                WHERE EXISTS (
+                    SELECT r2.id
                     FROM Result r2
-                        LEFT JOIN r2.submission s2
-                        LEFT JOIN s2.participation p2
-                    WHERE p2.id = p.id
+                        JOIN r2.submission s2
+                    WHERE s2.participation.id = s.participation.id
                         AND r2.rated = FALSE
-                    )
+                        AND r2.id > r.id
+                )
                     AND r.rated = FALSE
                     AND c.endDate < :deleteTo
                     AND c.startDate > :deleteFrom

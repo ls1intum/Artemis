@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.ZonedDateTime;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,12 +23,11 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.domain.CourseAthenaConfig;
+import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
@@ -65,8 +65,6 @@ class AthenaRepositoryExportServiceUnitTest {
 
     private ProgrammingExercise programmingExercise;
 
-    private ProgrammingSubmission programmingSubmission;
-
     private ProgrammingExerciseStudentParticipation participation;
 
     @BeforeEach
@@ -79,24 +77,16 @@ class AthenaRepositoryExportServiceUnitTest {
         // Graded Athena feedback (and thus its repository export) is only offered for manually assessed programming
         // exercises; automatically assessed ones rely on unit-test feedback.
         programmingExercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
-        var course = new Course();
-        var athenaConfig = new CourseAthenaConfig();
-        athenaConfig.setGradingFeedbackEnabled(true);
-        course.setAthenaConfig(athenaConfig);
-        programmingExercise.setCourse(course);
-
-        programmingSubmission = new ProgrammingSubmission();
-        programmingSubmission.setId(SUBMISSION_ID);
+        programmingExercise.setCourse(new Course());
+        when(courseAthenaConfigRepository.findConfigForExercise(programmingExercise)).thenReturn(new CourseAthenaConfigDTO(true, false, 0, 0));
 
         participation = new ProgrammingExerciseStudentParticipation();
         participation.setId(PARTICIPATION_ID);
-        programmingSubmission.setParticipation(participation);
     }
 
     @Test
     void getStudentRepositoryFilesContentShouldCheckFeedbackSettings() {
-        programmingExercise.setCourse(null); // disable Athena: no course → both areFeedbackSuggestionsEnabled() and getAllowFeedbackRequests() return false
-
+        when(courseAthenaConfigRepository.findConfigForExercise(programmingExercise)).thenReturn(CourseAthenaConfigDTO.DISABLED);
         when(programmingExerciseRepository.findByIdElseThrow(EXERCISE_ID)).thenReturn(programmingExercise);
 
         assertThatExceptionOfType(ServiceUnavailableException.class).isThrownBy(() -> athenaRepositoryExportService.getStudentRepositoryFilesContent(EXERCISE_ID, SUBMISSION_ID))
@@ -111,7 +101,7 @@ class AthenaRepositoryExportServiceUnitTest {
         participation.setExercise(wrongExercise);
 
         when(programmingExerciseRepository.findByIdElseThrow(EXERCISE_ID)).thenReturn(programmingExercise);
-        when(programmingSubmissionRepository.findByIdElseThrow(SUBMISSION_ID)).thenReturn(programmingSubmission);
+        when(programmingSubmissionRepository.findParticipationIdById(SUBMISSION_ID)).thenReturn(Optional.of(PARTICIPATION_ID));
         when(programmingExerciseStudentParticipationRepository.findByIdElseThrow(PARTICIPATION_ID)).thenReturn(participation);
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> athenaRepositoryExportService.getStudentRepositoryFilesContent(EXERCISE_ID, SUBMISSION_ID))
@@ -125,7 +115,7 @@ class AthenaRepositoryExportServiceUnitTest {
         participation.setExercise(programmingExercise);
 
         when(programmingExerciseRepository.findByIdElseThrow(EXERCISE_ID)).thenReturn(programmingExercise);
-        when(programmingSubmissionRepository.findByIdElseThrow(SUBMISSION_ID)).thenReturn(programmingSubmission);
+        when(programmingSubmissionRepository.findParticipationIdById(SUBMISSION_ID)).thenReturn(Optional.of(PARTICIPATION_ID));
         when(programmingExerciseStudentParticipationRepository.findByIdElseThrow(PARTICIPATION_ID)).thenReturn(participation);
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> athenaRepositoryExportService.getStudentRepositoryFilesContent(EXERCISE_ID, SUBMISSION_ID))
@@ -138,7 +128,7 @@ class AthenaRepositoryExportServiceUnitTest {
         participation.setRepositoryUri(new LocalVCRepositoryUri(URI.create("http://localhost"), "TEST", "TEST-student").getURI().toString());
 
         when(programmingExerciseRepository.findByIdElseThrow(EXERCISE_ID)).thenReturn(programmingExercise);
-        when(programmingSubmissionRepository.findByIdElseThrow(SUBMISSION_ID)).thenReturn(programmingSubmission);
+        when(programmingSubmissionRepository.findParticipationIdById(SUBMISSION_ID)).thenReturn(Optional.of(PARTICIPATION_ID));
         when(programmingExerciseStudentParticipationRepository.findByIdElseThrow(PARTICIPATION_ID)).thenReturn(participation);
 
         var expected = Map.of("Test.java", "class Test {}");
@@ -158,7 +148,7 @@ class AthenaRepositoryExportServiceUnitTest {
         participation.setRepositoryUri(new LocalVCRepositoryUri(URI.create("http://localhost"), "TEST", "TEST-practice-student").getURI().toString());
 
         when(programmingExerciseRepository.findByIdElseThrow(EXERCISE_ID)).thenReturn(programmingExercise);
-        when(programmingSubmissionRepository.findByIdElseThrow(SUBMISSION_ID)).thenReturn(programmingSubmission);
+        when(programmingSubmissionRepository.findParticipationIdById(SUBMISSION_ID)).thenReturn(Optional.of(PARTICIPATION_ID));
         when(programmingExerciseStudentParticipationRepository.findByIdElseThrow(PARTICIPATION_ID)).thenReturn(participation);
 
         var expected = Map.of("Test.java", "class Test {}");
@@ -178,7 +168,7 @@ class AthenaRepositoryExportServiceUnitTest {
         participation.setRepositoryUri(new LocalVCRepositoryUri(URI.create("http://localhost"), "TEST", "TEST-student").getURI().toString());
 
         when(programmingExerciseRepository.findByIdElseThrow(EXERCISE_ID)).thenReturn(programmingExercise);
-        when(programmingSubmissionRepository.findByIdElseThrow(SUBMISSION_ID)).thenReturn(programmingSubmission);
+        when(programmingSubmissionRepository.findParticipationIdById(SUBMISSION_ID)).thenReturn(Optional.of(PARTICIPATION_ID));
         when(programmingExerciseStudentParticipationRepository.findByIdElseThrow(PARTICIPATION_ID)).thenReturn(participation);
 
         var expected = Map.of("Test.java", "class Test {}");

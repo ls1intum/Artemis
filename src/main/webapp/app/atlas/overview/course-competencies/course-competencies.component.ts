@@ -5,6 +5,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Competency, CourseCompetencyType, compareSoftDueDate, getMastery } from 'app/atlas/shared/entities/competency.model';
+import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { Subscription } from 'rxjs';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -16,7 +17,7 @@ import { CompetencyCardComponent } from 'app/atlas/overview/competency-card/comp
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { ScienceEventType } from 'app/foundation/science/science.model';
+import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { ScienceService } from 'app/foundation/science/science.service';
 
 @Component({
@@ -39,7 +40,7 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     isLoading = false;
     course?: Course;
     readonly competencies = signal<Competency[]>([]);
-    readonly prerequisites = signal<Competency[]>([]);
+    readonly prerequisites = signal<Prerequisite[]>([]);
     parentParamSubscription?: Subscription;
     private tabReselectionSubscription?: Subscription;
 
@@ -51,7 +52,7 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
         const courseIdParams$ = this.activatedRoute.parent?.parent?.params;
         if (courseIdParams$) {
             this.parentParamSubscription = courseIdParams$.subscribe((params) => {
-                this.scienceService.logEvent(ScienceEventType.COMPETENCY__OPEN_OVERVIEW, Number(params.courseId), Number(params.courseId));
+                this.scienceService.logEvent(ScienceEventType.CompetencyOpenOverview, Number(params.courseId), Number(params.courseId));
             });
         }
 
@@ -91,11 +92,12 @@ export class CourseCompetenciesComponent implements OnInit, OnDestroy {
     loadData() {
         this.isLoading = true;
 
-        this.courseCompetencyService.getAllForCourse(this.resolvedCourseId(), false).subscribe({
+        this.courseCompetencyService.getAllForCourse(this.resolvedCourseId()).subscribe({
             next: (courseCompetencies) => {
-                const courseCompetenciesResponse = courseCompetencies.body ?? [];
-                this.competencies.set(courseCompetenciesResponse.filter((competency) => competency.type === CourseCompetencyType.COMPETENCY).sort(compareSoftDueDate));
-                this.prerequisites.set(courseCompetenciesResponse.filter((competency) => competency.type === CourseCompetencyType.PREREQUISITE));
+                this.competencies.set(
+                    courseCompetencies.filter((competency): competency is Competency => competency.type === CourseCompetencyType.COMPETENCY).sort(compareSoftDueDate),
+                );
+                this.prerequisites.set(courseCompetencies.filter((competency): competency is Prerequisite => competency.type === CourseCompetencyType.PREREQUISITE));
 
                 // Also update the course, so we do not need to fetch again next time
                 if (this.course) {

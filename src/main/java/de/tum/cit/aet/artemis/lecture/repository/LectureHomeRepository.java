@@ -36,7 +36,7 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
                 LEFT JOIN av.attachment a
             WHERE l.course.id=:courseId
                 AND (TYPE(u) <> ExerciseUnit OR (e.course.id=:courseId AND e.exerciseGroup IS NULL
-                    AND (COALESCE(l.course.onlineCourse,FALSE)=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
+                    AND (l.course.onlineCourse=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
                     AND (e.mode=de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS(SELECT t.id FROM Team t JOIN t.students m WHERE t.exercise=e AND m.id=:userId))))
             """;
 
@@ -87,15 +87,7 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
     Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf);
 
     @Query(LECTURE_UPDATES + """
-            HAVING MAX(""" + PUBLICATION + """
-            ) > :since
-            ORDER BY publicationDate DESC, m.lectureId
-            """)
-    List<Item> findUpdates(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
-            Pageable pageable);
-
-    @Query(LECTURE_UPDATES + """
             ORDER BY publicationDate DESC NULLS LAST, m.lectureId
             """)
-    List<Item> findReview(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
+    List<Item> findMostRecent(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
 }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.modeling.repository;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import de.tum.cit.aet.artemis.modeling.dto.ModelingSubmissionDateDTO;
 
 /**
  * Spring Data JPA repository for the ModelingSubmission entity.
@@ -104,4 +106,11 @@ public interface ModelingSubmissionRepository extends ArtemisJpaRepository<Model
     default ModelingSubmission findByIdWithEagerResultAndFeedbackAndAssessorAndAssessmentNoteAndParticipationResultsElseThrow(Long submissionId) {
         return getValueElseThrow(findWithResultsFeedbacksAssessorAssessmentNoteAndParticipationResultsById(submissionId), submissionId);
     }
+
+    @Query("""
+            SELECT s.id, s.submissionDate
+            FROM ModelingSubmission s
+            WHERE s.participation.id = :participationId
+            """)
+    List<ModelingSubmissionDateDTO> findEditorSubmissionDates(long participationId);
 }

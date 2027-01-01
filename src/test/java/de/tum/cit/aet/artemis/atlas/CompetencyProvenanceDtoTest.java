@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.atlas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -13,12 +15,13 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyExerciseLinkDTO;
-import de.tum.cit.aet.artemis.atlas.dto.CompetencyExerciseLinkResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportResponseDTO;
-import de.tum.cit.aet.artemis.atlas.dto.CompetencyLectureUnitLinkResponseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyResponseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LinkedExerciseDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LinkedLectureUnitDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
@@ -39,7 +42,10 @@ class CompetencyProvenanceDtoTest {
         CompetencyExerciseLink link = new CompetencyExerciseLink(competency(false), null, 1.0);
         link.setGeneratedByAi(true);
 
-        assertThat(CompetencyExerciseLinkResponseDTO.of(link)).isNotNull().satisfies(dto -> assertThat(dto.generatedByAi()).isTrue());
+        LinkedExerciseDTO linkedExercise = new LinkedExerciseDTO(1.0, true, 3L, "Sorting", null, ExerciseType.TEXT, null, null, null, null, null, null, null, null, null, null,
+                null, null, false, 2L, false);
+
+        assertThat(linkedExercise.toResponse(Set.of(), null).generatedByAi()).isTrue();
         assertThat(CompetencyExerciseLinkDTO.of(link).generatedByAi()).isTrue();
     }
 
@@ -53,7 +59,10 @@ class CompetencyProvenanceDtoTest {
         CompetencyLectureUnitLink link = new CompetencyLectureUnitLink(competency(false), textUnit, 1.0);
         link.setGeneratedByAi(true);
 
-        assertThat(CompetencyLectureUnitLinkResponseDTO.of(link)).isNotNull().satisfies(dto -> assertThat(dto.generatedByAi()).isTrue());
+        LinkedLectureUnitDTO linkedLectureUnit = new LinkedLectureUnitDTO(1.0, true, 3L, 4L, 2L, "text", "Sorting basics", null, null, null, null, false, false, null, null, null,
+                null, null, null, null, null);
+
+        assertThat(linkedLectureUnit.toResponse().generatedByAi()).isTrue();
         assertThat(de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO.of(link).generatedByAi()).isTrue();
     }
 

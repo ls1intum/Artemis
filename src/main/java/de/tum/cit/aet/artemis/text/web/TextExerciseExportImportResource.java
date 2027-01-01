@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -31,11 +32,16 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.ResponseUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseImportService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
@@ -80,9 +86,12 @@ public class TextExerciseExportImportResource {
 
     private final TextExerciseWithSubmissionsExportService textExerciseWithSubmissionsExportService;
 
+    private final ExerciseConfigurationService exerciseConfigurationService;
+
     public TextExerciseExportImportResource(TextExerciseRepository textExerciseRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             TextExerciseImportService textExerciseImportService, TextSubmissionExportService textSubmissionExportService, ExerciseVersionService exerciseVersionService,
-            CourseRepository courseRepository, Optional<ExerciseGroupApi> exerciseGroupApi, TextExerciseWithSubmissionsExportService textExerciseWithSubmissionsExportService) {
+            CourseRepository courseRepository, Optional<ExerciseGroupApi> exerciseGroupApi, TextExerciseWithSubmissionsExportService textExerciseWithSubmissionsExportService,
+            ExerciseConfigurationService exerciseConfigurationService) {
         this.textExerciseRepository = textExerciseRepository;
         this.userRepository = userRepository;
         this.authCheckService = authCheckService;
@@ -92,6 +101,7 @@ public class TextExerciseExportImportResource {
         this.courseRepository = courseRepository;
         this.exerciseGroupApi = exerciseGroupApi;
         this.textExerciseWithSubmissionsExportService = textExerciseWithSubmissionsExportService;
+        this.exerciseConfigurationService = exerciseConfigurationService;
     }
 
     /**
@@ -127,15 +137,16 @@ public class TextExerciseExportImportResource {
         // validates general settings: points, dates
         importedExercise.validateGeneralSettings();
 
-        final var newTextExercise = textExerciseImportService.importTextExercise(importedExercise, originalTextExercise);
+        final var newTextExercise = textExerciseImportService.importTextExercise(importedExercise, originalTextExercise, importExerciseDTO.settings());
         exerciseVersionService.createExerciseVersion(newTextExercise, user);
-        return ResponseEntity.created(new URI("/api/text/text-exercises/" + newTextExercise.getId())).body(TextExerciseResponseDTO.of(newTextExercise));
+        ExerciseSettingsDTO storedSettings = exerciseConfigurationService.loadConfigurations(newTextExercise).withChannelName(importExerciseDTO.channelName());
+        return ResponseEntity.created(new URI("/api/text/text-exercises/" + newTextExercise.getId())).body(TextExerciseResponseDTO.of(newTextExercise, storedSettings));
     }
 
     /**
      * Builds a transient {@link TextExercise} from the import request DTO.
      * <p>
-     * Only scalar/enum/date fields and nested config are set. The Course / ExerciseGroup referenced by id are loaded as
+     * Only scalar/enum/date fields are set. The Course / ExerciseGroup referenced by id are loaded as
      * managed entities (so the subsequent role checks have access to the configured groups) and attached to the new
      * transient exercise. No entity graph from the request is persisted.
      *
@@ -150,25 +161,19 @@ public class TextExerciseExportImportResource {
         dto.applyImportSettingsTo(exercise);
         exercise.setExampleSolution(dto.exampleSolution());
 
-        if (dto.teamAssignmentConfig() != null) {
-            exercise.setTeamAssignmentConfig(dto.teamAssignmentConfig().toEntity());
-        }
-        if (dto.plagiarismDetectionConfig() != null) {
-            exercise.setPlagiarismDetectionConfig(dto.plagiarismDetectionConfig().toEntity());
-        }
-
         ExerciseImportService.applyImportReferences(dto, exercise, courseRepository, exerciseGroupApi, ENTITY_NAME);
         return exercise;
     }
 
     /**
-     * POST /text-exercises/:exerciseId/export-submissions : sends exercise submissions as zip
+     * QUERY /text-exercises/:exerciseId/export-submissions : sends exercise submissions as zip
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param submissionExportOptions the options that should be used for the export
      * @return ResponseEntity with status
      */
-    @PostMapping("text-exercises/{exerciseId}/export-submissions")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("text-exercises/{exerciseId}/export-submissions")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     public ResponseEntity<Resource> exportTextSubmissions(@PathVariable long exerciseId, @RequestBody SubmissionExportOptionsDTO submissionExportOptions) {
@@ -188,7 +193,8 @@ public class TextExerciseExportImportResource {
     public ResponseEntity<Resource> exportTextExercise(@PathVariable long exerciseId) {
         TextExercise textExercise = textExerciseRepository.findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
-            return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(textExercise));
+            return ResponseUtil.ok(textExerciseWithSubmissionsExportService.exportExerciseForDownload(ExerciseDataDTO.of(textExercise, null),
+                    settings -> TextExerciseResponseDTO.forExport(textExercise, settings)));
         }
         catch (IOException e) {
             log.error("Error while exporting text exercise with id {} for instructor", exerciseId, e);

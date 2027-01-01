@@ -139,8 +139,6 @@ interface QuizCourseManagementExerciseDTO extends CourseManagementExerciseCommon
     visibleToStudents?: boolean;
     duration?: number;
     randomizeQuestionOrder?: boolean;
-    allowedNumberOfAttempts?: number;
-    remainingNumberOfAttempts?: number;
 }
 
 /** The polymorphic exercise payload of the course-management content endpoints, discriminated by `type`. */
@@ -324,7 +322,6 @@ export interface CourseDashboardDTO {
     athenaGradingFeedbackEnabled: boolean;
     athenaFormativeFeedbackEnabled: boolean;
     learningPathsEnabled: boolean;
-    trainingEnabled: boolean;
     exercises?: CourseDashboardExerciseResponseDTO[];
     lectures?: LectureForCourseManagementDTO[];
     competencies?: CourseCompetencyDashboardDTO[];
@@ -464,7 +461,7 @@ export function courseFromDashboardDTO(dto: CourseDashboardDTO): Course {
  * The exercise model matching the payload's type discriminator, so `instanceof` checks and the typed readers of the
  * concrete models work on a converted list.
  */
-function newExerciseModel(type: ExerciseType, diagramType?: UMLDiagramType): Exercise {
+export function newExerciseModel(type: ExerciseType, diagramType?: UMLDiagramType): Exercise {
     switch (type) {
         case ExerciseType.PROGRAMMING:
             return new ProgrammingExercise(undefined, undefined);

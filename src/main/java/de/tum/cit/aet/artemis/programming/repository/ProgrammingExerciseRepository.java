@@ -9,9 +9,11 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
+import java.util.stream.Stream;
 
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
@@ -19,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,31 +34,39 @@ import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
-import de.tum.cit.aet.artemis.core.repository.base.FetchOptions;
+import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseRouteDTO;
 import de.tum.cit.aet.artemis.deimos.dto.DeimosExerciseScopeInfoDTO;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise_;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO;
+import de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise_;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ExerciseAndCourseTitlesDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseChatDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseCourseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO.ProgrammingExerciseExamDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseListItemDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionWithResultsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
-import de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ProgrammingExerciseFetchOptions;
+import de.tum.cit.aet.artemis.programming.dto.TemplateSolutionParticipationDTO;
 
 /**
  * Spring Data JPA repository for the ProgrammingExercise entity.
@@ -63,7 +74,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseReposito
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface ProgrammingExerciseRepository extends DynamicSpecificationRepository<ProgrammingExercise, Long, ProgrammingExerciseFetchOptions> {
+public interface ProgrammingExerciseRepository extends ArtemisJpaRepository<ProgrammingExercise, Long>, JpaSpecificationExecutor<ProgrammingExercise> {
 
     /**
      * Commits draft preparation before its authoring job can be dispatched.
@@ -143,36 +154,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     boolean isUnreleasedAndWithoutStudentParticipations(@Param("exerciseId") long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations" })
     Optional<ProgrammingExercise> findWithTemplateParticipationById(long exerciseId);
-
-    /**
-     * Returns the values of the exercise's submission policy, without the exercise the policy points back at.
-     * <p>
-     * Deliberately a projection. The policy's back reference to its exercise is an eager inverse one-to-one, so loading
-     * the policy as an entity, or loading the exercise again to read it off there, fetches the whole exercise and the
-     * course it eagerly brings along. Grading reads a limit, a flag and possibly a penalty. See
-     * {@link SubmissionPolicyValuesDTO}.
-     *
-     * @param exerciseId the exercise whose submission policy should be read
-     * @return the values of the policy, or empty if the exercise has none
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.dto.SubmissionPolicyValuesDTO(
-                policy.id,
-                CASE
-                    WHEN TYPE(policy) = LockRepositoryPolicy THEN 'LOCK_REPOSITORY'
-                    WHEN TYPE(policy) = SubmissionPenaltyPolicy THEN 'SUBMISSION_PENALTY'
-                    ELSE 'UNKNOWN'
-                END,
-                policy.submissionLimit,
-                policy.active,
-                TREAT (policy AS SubmissionPenaltyPolicy).exceedingPenalty)
-            FROM ProgrammingExercise exercise
-                JOIN exercise.submissionPolicy policy
-            WHERE exercise.id = :exerciseId
-            """)
-    Optional<SubmissionPolicyValuesDTO> findSubmissionPolicyValuesByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Sets the flag that marks the exercise as having changed test cases, but only when it does not already hold that
@@ -181,8 +164,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * Deliberately a modifying query. The flag is a single boolean, and reading the exercise in order to change it
      * meant fetching the whole exercise together with the course it eagerly brings along, then merging all of it back,
      * which is two wide statements for one column. Guarding on the current value inside the statement also means the
-     * previous value does not have to be read: the affected row count answers whether anything changed. A null in the
-     * column counts as false, which is how {@link ProgrammingExercise#getTestCasesChanged()} reads it.
+     * previous value does not have to be read: the affected row count answers whether anything changed.
      *
      * @param exerciseId       the exercise whose flag should be set
      * @param testCasesChanged the value to set the flag to
@@ -194,25 +176,20 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             UPDATE ProgrammingExercise exercise
             SET exercise.testCasesChanged = :testCasesChanged
             WHERE exercise.id = :exerciseId
-                AND COALESCE(exercise.testCasesChanged, FALSE) <> :testCasesChanged
+                AND exercise.testCasesChanged <> :testCasesChanged
             """)
     int updateTestCasesChanged(@Param("exerciseId") long exerciseId, @Param("testCasesChanged") boolean testCasesChanged);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories", "submissionPolicy" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories",
-            "submissionPolicy" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "competencyLinks.competency", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesAndCompetenciesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "competencyLinks.competency", "auxiliaryRepositories",
-            "submissionPolicy", "exerciseVariantGroup" })
-    Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationCategoriesCompetenciesAndVariantGroupById(long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "auxiliaryRepositories" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationById(long exerciseId);
 
     @Query("""
@@ -229,8 +206,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * @param exerciseId of the programming exercise
      * @return the programming exercise without its grading criteria and competency links
      */
-    @EntityGraph(type = LOAD, attributePaths = { "course", "categories", "templateParticipation.submissions.results", "solutionParticipation.submissions.results",
-            "auxiliaryRepositories", "templateParticipation", "solutionParticipation", "submissionPolicy" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "categories", "templateParticipations.submissions.results", "solutionParticipations.submissions.results",
+            "auxiliaryRepositories", "templateParticipations", "solutionParticipations" })
     Optional<ProgrammingExercise> findForCreationMainGraphById(long exerciseId);
 
     /**
@@ -280,12 +257,9 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = "auxiliaryRepositories")
     Optional<ProgrammingExercise> findWithAuxiliaryRepositoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "auxiliaryRepositories", "competencyLinks.competency", "categories",
-            "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleSubmissions" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipations", "solutionParticipations", "auxiliaryRepositories", "competencyLinks.competency", "categories",
+            "gradingCriteria", "gradingCriteria.structuredGradingInstructions", "exampleParticipations" })
     Optional<ProgrammingExercise> findForUpdateById(long exerciseId);
-
-    @EntityGraph(type = LOAD, attributePaths = "submissionPolicy")
-    Optional<ProgrammingExercise> findWithSubmissionPolicyById(long exerciseId);
 
     List<ProgrammingExercise> findAllByProjectKey(String projectKey);
 
@@ -300,32 +274,231 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     List<Long> findIdsByCourseId(long courseId);
 
-    @EntityGraph(attributePaths = { "categories", "exerciseVariantGroup" })
-    List<ProgrammingExercise> findAllWithCategoriesByCourseId(Long courseId);
+    /** The id of an exercise that matches a search, for the query that filters, sorts and pages. */
+    record SearchedExerciseId(Long id) {
+    }
 
-    record ListParticipations(long exerciseId, Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri,
-            String solutionPlan, InitializationState solutionState) {
+    /** The fields of a programming exercise in the course list and in the search. */
+    record ListExercise(Long id, String title, String shortName, ProgrammingLanguage programmingLanguage, ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate,
+            ZonedDateTime assessmentDueDate, ZonedDateTime exampleSolutionPublicationDate, ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, AssessmentType assessmentType,
+            Double maxPoints, Double bonusPoints, IncludedInOverallScore includedInOverallScore, Boolean presentationScoreEnabled, ExerciseMode mode, Boolean testCasesChanged,
+            Boolean allowOfflineIde, Boolean allowOnlineEditor, Boolean allowOnlineIde, String projectKey) {
+
+        /**
+         * @param categories    the categories, null if the list does not show them
+         * @param course        the course of a course exercise, null if the list does not show it
+         * @param exerciseGroup the exercise group of an exam exercise
+         * @param template      the template participation, null if there is none or the list does not show it
+         * @param solution      the solution participation, null if there is none or the list does not show it
+         * @param variantGroup  the variant group, null if there is none or the list does not show it
+         * @return the list entry with the same defaults as the getters of the exercise
+         */
+        public ProgrammingExerciseListItemDTO toListItem(@Nullable Set<String> categories, @Nullable ProgrammingExerciseCourseDTO course,
+                @Nullable ProgrammingExerciseExamGroupDTO exerciseGroup, @Nullable TemplateSolutionParticipationDTO template, @Nullable TemplateSolutionParticipationDTO solution,
+                @Nullable ExerciseVariantGroupReferenceDTO variantGroup) {
+            return new ProgrammingExerciseListItemDTO(id, ProgrammingExerciseResponseDTO.TYPE, title, shortName, programmingLanguage, categories, releaseDate, startDate, dueDate,
+                    assessmentDueDate, exampleSolutionPublicationDate, buildAndTestStudentSubmissionsAfterDueDate,
+                    Objects.requireNonNullElse(assessmentType, AssessmentType.AUTOMATIC), maxPoints, bonusPoints, includedInOverallScore, presentationScoreEnabled, mode,
+                    mode == ExerciseMode.TEAM, Boolean.TRUE.equals(testCasesChanged), allowOfflineIde, allowOnlineEditor, allowOnlineIde, projectKey, course, exerciseGroup,
+                    template, solution, variantGroup);
+        }
+    }
+
+    String LIST_EXERCISE = """
+            new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListExercise(
+                e.id, e.title, e.shortName, e.programmingLanguage, e.releaseDate, e.startDate, e.dueDate, e.assessmentDueDate, e.exampleSolutionPublicationDate,
+                e.buildAndTestStudentSubmissionsAfterDueDate, e.assessmentType, e.maxPoints, e.bonusPoints, e.includedInOverallScore, e.presentationScoreEnabled, e.mode,
+                e.testCasesChanged, e.allowOfflineIde, e.allowOnlineEditor, e.allowOnlineIde, e.projectKey)
+            """;
+
+    /** The course {@code c} as the responses show it. */
+    String COURSE = """
+            new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseCourseDTO(
+                c.id, c.title, c.description, c.shortName, c.startDate, c.endDate, c.enrollmentStartDate, c.enrollmentEndDate, c.unenrollmentEndDate, c.semester,
+                c.testCourse, c.language, c.defaultProgrammingLanguage, c.onlineCourse, c.courseInformationSharingConfiguration, c.maxComplaints, c.maxTeamComplaints,
+                c.maxComplaintTimeDays, c.maxRequestMoreFeedbackTimeDays, c.maxComplaintTextLimit, c.maxComplaintResponseTextLimit, c.accuracyOfScores, c.presentationScore,
+                c.enrollmentEnabled, c.unenrollmentEnabled, c.onboardingDone, c.learningPathsEnabled, c.color, c.courseIcon, c.enrollmentConfirmationMessage,
+                c.courseArchivePath, c.maxPoints, c.timeZone, c.courseInformationSharingMessagingCodeOfConduct)
+            """;
+
+    /** The exam {@code exam} as the responses show it, without its course. */
+    String EXAM = """
+            new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseExamGroupDTO$ProgrammingExerciseExamDTO(
+                exam.id, exam.title, exam.examMode, exam.examWithAttendanceCheck, exam.visibleDate, exam.startDate, exam.endDate, exam.publishResultsDate,
+                exam.examStudentReviewStart, exam.examStudentReviewEnd, exam.examSummaryPublicationDate, exam.exampleSolutionPublicationDate, exam.gracePeriod,
+                exam.workingTime, exam.startText, exam.endText, exam.confirmationStartText, exam.confirmationEndText, exam.examMaxPoints, exam.numberOfExercisesInExam,
+                exam.numberOfCorrectionRoundsInExam, exam.randomizeExerciseOrder, exam.examiner, exam.moduleNumber, exam.courseName, exam.examArchivePath)
+            """;
+
+    /** The exercise {@code e} as the responses show it, with its course {@code c}, its exercise group {@code g}, its {@code exam} and its variant group {@code v}. */
+    String DETAILS = """
+            new de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO(
+                e.id, e.title, e.shortName, e.problemStatement, e.difficulty, e.mode, e.maxPoints, e.bonusPoints, e.includedInOverallScore, e.releaseDate, e.startDate,
+                e.dueDate, e.assessmentDueDate, e.exampleSolutionPublicationDate, e.buildAndTestStudentSubmissionsAfterDueDate, e.assessmentType,
+                e.allowComplaintsForAutomaticAssessments, e.presentationScoreEnabled, e.secondCorrectionEnabled, e.gradingInstructions, e.programmingLanguage,
+                e.packageName, e.projectType, e.projectKey, e.testRepositoryUri, e.staticCodeAnalysisEnabled, e.maxStaticCodeAnalysisPenalty, e.showTestNamesToStudents,
+                e.releaseTestsWithExampleSolution, e.testCasesChanged, e.allowOnlineEditor, e.allowOfflineIde, e.allowOnlineIde,
+                """ + COURSE + """
+            , g.id, g.title, g.isMandatory,
+                """ + EXAM + """
+            , new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(
+                    v.id, v.title, v.maxPoints, v.releaseDate, v.startDate, v.dueDate, v.assessmentDueDate, v.exampleSolutionPublicationDate))
+            """;
+
+    record ListParticipations(Long templateId, String templateUri, String templatePlan, InitializationState templateState, Long solutionId, String solutionUri, String solutionPlan,
+            InitializationState solutionState) {
+    }
+
+    /** An exercise in the list of a course. The fields of the variant group are null if the exercise has none. */
+    record CourseListExercise(ListExercise exercise, ListParticipations participations, ExerciseVariantGroupReferenceDTO variantGroup) {
     }
 
     /**
-     * Project both sides without initializing the inverse one-to-one exercise links for each participation.
+     * Project the exercises of a course with both participations and the variant group, without loading any of them as entities.
      *
      * @param courseId the course to list
-     * @return the template and solution metadata per exercise
+     * @return one row per exercise
      */
     @Query("""
-            SELECT e.id, t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$CourseListExercise(
+                """ + LIST_EXERCISE + """
+                , new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListParticipations(
+                    t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState),
+                new de.tum.cit.aet.artemis.exercise.dto.ExerciseVariantGroupReferenceDTO(
+                    g.id, g.title, g.maxPoints, g.releaseDate, g.startDate, g.dueDate, g.assessmentDueDate, g.exampleSolutionPublicationDate))
             FROM ProgrammingExercise e
-                LEFT JOIN e.templateParticipation t
-                LEFT JOIN e.solutionParticipation s
+                LEFT JOIN e.templateParticipations t
+                LEFT JOIN e.solutionParticipations s
+                LEFT JOIN e.exerciseVariantGroup g
+            WHERE e.course.id = :courseId
+            ORDER BY e.id
+            """)
+    List<CourseListExercise> findCourseListExercises(@Param("courseId") long courseId);
+
+    /**
+     * Fetched separately, so that the categories do not multiply the rows of the exercises.
+     *
+     * @param courseId the course to list
+     * @return one row per exercise and category
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseCategoryDTO(e.id, category)
+            FROM ProgrammingExercise e
+                JOIN e.categories category
             WHERE e.course.id = :courseId
             """)
-    List<ListParticipations> findListParticipations(@Param("courseId") long courseId);
+    List<ExerciseCategoryDTO> findCategoriesByCourseId(@Param("courseId") long courseId);
+
+    /** A search result. The course is the one of the exam for an exam exercise. The fields of the exercise group and the exam are null for a course exercise. */
+    record SearchedExercise(ListExercise exercise, ProgrammingExerciseCourseDTO course, Long exerciseGroupId, String exerciseGroupTitle, Boolean exerciseGroupMandatory,
+            ProgrammingExerciseExamDTO exam) {
+
+        /**
+         * @return the list entry, which shows the course either directly or below the exam
+         */
+        public ProgrammingExerciseListItemDTO toListItem() {
+            if (exerciseGroupId == null) {
+                return exercise.toListItem(null, course, null, null, null, null);
+            }
+            var exerciseGroup = new ProgrammingExerciseExamGroupDTO(exerciseGroupId, exerciseGroupTitle, exerciseGroupMandatory, exam.withCourse(course));
+            return exercise.toListItem(null, null, exerciseGroup, null, null, null);
+        }
+    }
+
+    /**
+     * Project the exercises on one page of a search together with their course and exam.
+     *
+     * @param exerciseIds the exercises on the page
+     * @return one row per exercise, in no particular order
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$SearchedExercise(
+                """ + LIST_EXERCISE + """
+            , """ + COURSE + """
+            , g.id, g.title, g.isMandatory, """ + EXAM + ")" + """
+            FROM ProgrammingExercise e
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+            WHERE e.id IN :exerciseIds
+            """)
+    List<SearchedExercise> findSearchedExercises(@Param("exerciseIds") Collection<Long> exerciseIds);
+
+    /** An exercise with everything the pages of a single exercise show, except for its collections. The fields of a participation are null if the exercise has none. */
+    record DetailedExercise(ProgrammingExerciseDetailsDTO exercise, ListParticipations participations) {
+
+        /**
+         * @return the ids of both participations
+         */
+        public List<Long> participationIds() {
+            return Stream.of(participations.templateId(), participations.solutionId()).filter(Objects::nonNull).toList();
+        }
+
+        /**
+         * @param submissions the submissions to report, null if they are not loaded
+         * @return the template participation, null if there is none
+         */
+        public @Nullable TemplateSolutionParticipationDTO templateParticipation(@Nullable List<ProgrammingSubmissionWithResultsDTO> submissions) {
+            return participations.templateId() == null ? null
+                    : new TemplateSolutionParticipationDTO(participations.templateId(), TemplateSolutionParticipationDTO.TYPE_TEMPLATE, participations.templateUri(),
+                            participations.templatePlan(), participations.templateState(), submissions);
+        }
+
+        /**
+         * @param submissions the submissions to report, null if they are not loaded
+         * @return the solution participation, null if there is none
+         */
+        public @Nullable TemplateSolutionParticipationDTO solutionParticipation(@Nullable List<ProgrammingSubmissionWithResultsDTO> submissions) {
+            return participations.solutionId() == null ? null
+                    : new TemplateSolutionParticipationDTO(participations.solutionId(), TemplateSolutionParticipationDTO.TYPE_SOLUTION, participations.solutionUri(),
+                            participations.solutionPlan(), participations.solutionState(), submissions);
+        }
+    }
+
+    /**
+     * Selects an exercise with its course or exam, its variant group and both participations.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the exercise, or empty if it does not exist
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$DetailedExercise(
+                """ + DETAILS + """
+                , new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ListParticipations(
+                    t.id, t.repositoryUri, t.buildPlanId, t.initializationState, s.id, s.repositoryUri, s.buildPlanId, s.initializationState))
+            FROM ProgrammingExercise e
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+                LEFT JOIN e.exerciseVariantGroup v
+                LEFT JOIN e.templateParticipations t
+                LEFT JOIN e.solutionParticipations s
+            WHERE e.id = :exerciseId
+            """)
+    Optional<DetailedExercise> findDetailsById(@Param("exerciseId") long exerciseId);
+
+    @Query("""
+            SELECT category
+            FROM ProgrammingExercise e
+                JOIN e.categories category
+            WHERE e.id = :exerciseId
+            """)
+    Set<String> findCategoriesByExerciseId(@Param("exerciseId") long exerciseId);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.lecture.dto.CompetencyLinkDTO(
+                new de.tum.cit.aet.artemis.lecture.dto.CompetencyDTO(competency.id, competency.title), link.weight, link.generatedByAi)
+            FROM ProgrammingExercise e
+                JOIN e.competencyLinks link
+                JOIN link.competency competency
+            WHERE e.id = :exerciseId
+            """)
+    Set<CompetencyLinkDTO> findCompetencyLinksByExerciseId(@Param("exerciseId") long exerciseId);
 
     /** Only the latest submission and result fields shown in the exercise list. */
     record LatestSubmission(long participationId, Long id, SubmissionType type, Boolean submitted, ZonedDateTime date, String commitHash, boolean buildFailed, Long resultId,
             ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType, Integer correctionRound, Boolean hasComplaint,
-            Boolean exampleResult, Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
+            Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount) {
 
         /**
          * @return the same nested submission as the exercise response, without loading result entities
@@ -333,7 +506,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         public ProgrammingSubmissionWithResultsDTO toDto() {
             var results = resultId == null ? null
                     : List.of(new ResultResponseDTO(resultId, completionDate, successful, score, Boolean.TRUE.equals(rated), null, null, null, assessmentType, correctionRound,
-                            hasComplaint, exampleResult, testCaseCount, passedTestCaseCount, codeIssueCount));
+                            hasComplaint, testCaseCount, passedTestCaseCount, codeIssueCount));
             return new ProgrammingSubmissionWithResultsDTO(id, ProgrammingSubmissionWithResultsDTO.SUBMISSION_EXERCISE_TYPE, type, Boolean.TRUE.equals(submitted), date, commitHash,
                     buildFailed, results);
         }
@@ -349,7 +522,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT s.participation.id, s.id, s.type, s.submitted, s.submissionDate, s.commitHash, s.buildFailed,
                 r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound,
-                r.hasComplaint, r.exampleResult, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
+                r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount
             FROM ProgrammingSubmission s
                 LEFT JOIN s.results r ON (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC OR r.completionDate IS NOT NULL)
                 LEFT JOIN s.results newer ON newer.id > r.id
@@ -364,7 +537,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     List<LatestSubmission> findLatestSubmissions(@Param("ids") Set<Long> ids);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "auxiliaryRepositories" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "auxiliaryRepositories" })
     List<ProgrammingExercise> findAllWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesByCourseId(long courseId);
 
     /**
@@ -381,14 +554,13 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.submissionPolicy
                 LEFT JOIN FETCH pe.course
                 LEFT JOIN FETCH pe.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam e
                 LEFT JOIN FETCH e.course
             WHERE pe.projectKey = :projectKey
             """)
-    List<ProgrammingExercise> findWithSubmissionPolicyByProjectKey(@Param("projectKey") String projectKey);
+    List<ProgrammingExercise> findWithCourseAndExamByProjectKey(@Param("projectKey") String projectKey);
 
     /**
      * The id of the course of an exercise, taken from the exercise group when there is one, as {@code Exercise#getCourseViaExerciseGroupOrCourseMember()} does.
@@ -533,8 +705,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = "staticCodeAnalysisCategories")
     Optional<ProgrammingExercise> findForAuthoringStaticCodeAnalysisCategoriesById(long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipation", "solutionParticipation", "submissionPolicy", "auxiliaryRepositories",
-            "competencyLinks.competency", "categories", "gradingCriteria" })
+    @EntityGraph(type = LOAD, attributePaths = { "course", "templateParticipations", "solutionParticipations", "auxiliaryRepositories", "competencyLinks.competency", "categories",
+            "gradingCriteria" })
     Optional<ProgrammingExercise> findForVersioningBaseById(long exerciseId);
 
     @Query("""
@@ -560,17 +732,17 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     Set<StaticCodeAnalysisCategory> findStaticCodeAnalysisCategoriesByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
-     * Finds one programming exercise including its submission policy by the exercise's project key.
+     * Finds one programming exercise by its project key.
      *
-     * @param projectKey           the project key of the programming exercise.
-     * @param withSubmissionPolicy whether the submission policy should be included in the result.
+     * @param projectKey        the project key of the programming exercise.
+     * @param withCourseAndExam whether the course and, for an exam exercise, the exam should be read by the same query.
      * @return the programming exercise.
      * @throws EntityNotFoundException if no programming exercise or multiple exercises with the given project key exist.
      */
-    default ProgrammingExercise findOneByProjectKeyOrThrow(String projectKey, boolean withSubmissionPolicy) throws EntityNotFoundException {
+    default ProgrammingExercise findOneByProjectKeyOrThrow(String projectKey, boolean withCourseAndExam) throws EntityNotFoundException {
         List<ProgrammingExercise> exercises;
-        if (withSubmissionPolicy) {
-            exercises = findWithSubmissionPolicyByProjectKey(projectKey);
+        if (withCourseAndExam) {
+            exercises = findWithCourseAndExamByProjectKey(projectKey);
         }
         else {
             exercises = findAllByProjectKey(projectKey);
@@ -580,29 +752,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         }
         return exercises.getFirst();
     }
-
-    /**
-     * Get a programmingExercise with template participation and the latest submission
-     *
-     * @param exerciseId the id of the exercise that should be fetched.
-     * @return the exercise with the given ID, if found.
-     */
-    @Query("""
-            SELECT DISTINCT pe
-            FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.templateParticipation tp
-                LEFT JOIN FETCH tp.submissions s
-            WHERE pe.id = :exerciseId
-                AND (
-                    s.id = (
-                        SELECT MAX(s2.id)
-                        FROM Submission s2
-                        WHERE s2.participation.id = tp.id
-                    )
-                    OR s.id IS NULL
-                )
-            """)
-    Optional<ProgrammingExercise> findWithTemplateParticipationAndLatestSubmissionById(@Param("exerciseId") long exerciseId);
 
     /**
      * Get all programming exercise IDs that need to be scheduled based on their own dates (not individual participation dates).
@@ -711,7 +860,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     Optional<ProgrammingExercise> findWithEagerStudentParticipationsStudentAndSubmissionsById(@Param("exerciseId") long exerciseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "studentParticipations.team.students" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "studentParticipations.team.students" })
     Optional<ProgrammingExercise> findWithAllParticipationsById(long exerciseId);
 
     @Query("""
@@ -725,14 +874,16 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-            WHERE pe.templateParticipation.id = :participationId
+                JOIN pe.templateParticipations p
+            WHERE p.id = :participationId
             """)
     Optional<ProgrammingExercise> findByTemplateParticipationId(@Param("participationId") long participationId);
 
     @Query("""
             SELECT pe
             FROM ProgrammingExercise pe
-            WHERE pe.solutionParticipation.id = :participationId
+                JOIN pe.solutionParticipations p
+            WHERE p.id = :participationId
             """)
     Optional<ProgrammingExercise> findBySolutionParticipationId(@Param("participationId") long participationId);
 
@@ -740,7 +891,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT pe
             FROM ProgrammingExercise pe
                 LEFT JOIN pe.studentParticipations pep
-                LEFT JOIN FETCH pe.templateParticipation tp
+                LEFT JOIN FETCH pe.templateParticipations tp
             WHERE pep.id = :participationId
             """)
     Optional<ProgrammingExercise> findByStudentParticipationIdWithTemplateParticipation(@Param("participationId") long participationId);
@@ -750,8 +901,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.testCases tc
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
                 LEFT JOIN FETCH p.auxiliaryRepositories
                 LEFT JOIN FETCH p.categories
             WHERE p.id = :exerciseId
@@ -764,8 +915,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.testCases tc
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
                 LEFT JOIN FETCH p.auxiliaryRepositories
                 LEFT JOIN FETCH p.gradingCriteria
             WHERE p.id = :exerciseId
@@ -778,8 +929,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             FROM ProgrammingExercise p
                 LEFT JOIN FETCH p.testCases tc
                 LEFT JOIN FETCH p.staticCodeAnalysisCategories
-                LEFT JOIN FETCH p.templateParticipation
-                LEFT JOIN FETCH p.solutionParticipation
+                LEFT JOIN FETCH p.templateParticipations
+                LEFT JOIN FETCH p.solutionParticipations
                 LEFT JOIN FETCH p.auxiliaryRepositories
                 LEFT JOIN FETCH p.gradingCriteria
             WHERE p.id = :exerciseId
@@ -841,22 +992,24 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     Optional<ProgrammingExercise> findWithEagerCourseAndExamById(@Param("exerciseId") long exerciseId);
 
+    /** What a list of generation runs shows of an exercise and needs to check the access to it. */
+    record ExerciseTitleAndCourse(long exerciseId, String title, long courseId) {
+    }
+
     /**
-     * Loads authorization context for a bounded set of destinations in one query, without participation or repository data.
+     * Resolves authorization-relevant destinations for a bounded history page in one query.
      *
      * @param exerciseIds destination ids
-     * @return exercises with course and exam ownership loaded
+     * @return the titles of the exercises with the course that owns each of them, directly or through its exam
      */
     @Query("""
-            SELECT pe
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository$ExerciseTitleAndCourse(pe.id, pe.title, COALESCE(pe.course.id, e.course.id))
             FROM ProgrammingExercise pe
-                LEFT JOIN FETCH pe.course
-                LEFT JOIN FETCH pe.exerciseGroup eg
-                LEFT JOIN FETCH eg.exam e
-                LEFT JOIN FETCH e.course
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
             WHERE pe.id IN :exerciseIds
             """)
-    List<ProgrammingExercise> findAllWithEagerCourseAndExamByIdIn(@Param("exerciseIds") Set<Long> exerciseIds);
+    List<ExerciseTitleAndCourse> findTitlesAndCoursesByIdIn(@Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
      * In distinction to other exercise types, students can have multiple submissions in a programming exercise.
@@ -975,19 +1128,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             """)
     long countStudentParticipationsByExerciseId(@Param("exerciseId") long exerciseId);
 
-    /**
-     * Defines the default entity graph for loading programming exercises along with related configurations.
-     * <p>
-     * The {@code categories} attribute is included here so that category strings are
-     * available immediately without additional lazy loading.
-     *
-     * @param exerciseId the ID of the programming exercise to fetch
-     * @return an {@link Optional} containing the programming exercise with all related configurations if found,
-     *         or an empty {@link Optional} otherwise
-     */
-    @EntityGraph(type = LOAD, attributePaths = { "gradingCriteria", "categories" })
-    Optional<ProgrammingExercise> findWithGradingCriteriaAndCategoriesById(long exerciseId);
-
     long countByShortNameAndCourse(String shortName, Course course);
 
     long countByTitleAndCourse(String shortName, Course course);
@@ -1034,19 +1174,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     Optional<ProgrammingExercise> findByIdWithGradingCriteria(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT DISTINCT e
-            FROM ProgrammingExercise e
-                LEFT JOIN FETCH e.gradingCriteria
-                LEFT JOIN FETCH e.exampleSubmissions
-            WHERE e.id = :exerciseId
-            """)
-    Optional<ProgrammingExercise> findByIdWithGradingCriteriaAndExampleSubmissions(@Param("exerciseId") long exerciseId);
-
-    default ProgrammingExercise findByIdWithGradingCriteriaAndExampleSubmissionsElseThrow(long exerciseId) {
-        return getValueElseThrow(findByIdWithGradingCriteriaAndExampleSubmissions(exerciseId), exerciseId);
-    }
-
-    @Query("""
             SELECT e
             FROM ProgrammingExercise e
                 LEFT JOIN FETCH e.competencyLinks
@@ -1069,18 +1196,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     }
 
     /**
-     * Find a programming exercise by its id and fetch related grading criteria and categories.
-     * Throws an EntityNotFoundException if the exercise cannot be found.
-     *
-     * @param programmingExerciseId of the programming exercise.
-     * @return The programming exercise related to the given id
-     */
-    @NonNull
-    default ProgrammingExercise findByIdWithGradingCriteriaAndCategoriesElseThrow(long programmingExerciseId) throws EntityNotFoundException {
-        return getValueElseThrow(findWithGradingCriteriaAndCategoriesById(programmingExerciseId), programmingExerciseId);
-    }
-
-    /**
      * Find a programming exercise with auxiliary repositories by its id and throw an EntityNotFoundException if it cannot be found
      *
      * @param programmingExerciseId of the programming exercise.
@@ -1100,17 +1215,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @NonNull
     default ProgrammingExercise findForUpdateByIdElseThrow(long programmingExerciseId) throws EntityNotFoundException {
         return getValueElseThrow(findForUpdateById(programmingExerciseId), programmingExerciseId);
-    }
-
-    /**
-     * Find a programming exercise with the submission policy by its id and throw an EntityNotFoundException if it cannot be found
-     *
-     * @param programmingExerciseId of the programming exercise.
-     * @return The programming exercise related to the given id
-     */
-    @NonNull
-    default ProgrammingExercise findByIdWithSubmissionPolicyElseThrow(long programmingExerciseId) throws EntityNotFoundException {
-        return getValueElseThrow(findWithSubmissionPolicyById(programmingExerciseId), programmingExerciseId);
     }
 
     /**
@@ -1214,13 +1318,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return getValueElseThrow(findWithTemplateAndSolutionParticipationCategoriesAndCompetenciesById(programmingExerciseId), programmingExerciseId);
     }
 
-    @NonNull
-    default ProgrammingExercise findByIdWithTemplateAndSolutionParticipationCategoriesCompetenciesAndVariantGroupElseThrow(long programmingExerciseId)
-            throws EntityNotFoundException {
-        Optional<ProgrammingExercise> programmingExercise = findWithTemplateAndSolutionParticipationCategoriesCompetenciesAndVariantGroupById(programmingExerciseId);
-        return getValueElseThrow(programmingExercise, programmingExerciseId);
-    }
-
     /**
      * Finds a programming exercise by its id with the complete creation graph initialized, see
      * {@link #findForCreationById}, or throws if it does not exist. This is used to return a fully initialized exercise
@@ -1237,18 +1334,16 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     }
 
     /**
-     * Attaches the newly inserted base participations and test repository to a new exercise without merging and
-     * reloading its entire graph. The project key and auxiliary URLs are already stored by the initial insert.
+     * Stores the test repository of a new exercise without merging and reloading its entire graph. The project key and
+     * auxiliary URLs are already stored by the initial insert, and the base participations name the exercise themselves.
      *
      * @param exercise the newly stored exercise with its initialized repository metadata
      */
     @Modifying
-    @Transactional // ok because the update attaches the base repositories atomically
+    @Transactional // ok because of the modifying query
     @Query("""
             UPDATE ProgrammingExercise exercise
-            SET exercise.testRepositoryUri = :#{#exercise.testRepositoryUri},
-                exercise.templateParticipation = :#{#exercise.templateParticipation},
-                exercise.solutionParticipation = :#{#exercise.solutionParticipation}
+            SET exercise.testRepositoryUri = :#{#exercise.testRepositoryUri}
             WHERE exercise.id = :#{#exercise.id}
             """)
     void updateRepositoryMetadataForCreation(@Param("exercise") ProgrammingExercise exercise);
@@ -1478,41 +1573,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     List<DeimosExerciseRouteDTO> findDeimosExerciseRoutes(@Param("courseId") long courseId, @Param("exerciseIds") Set<Long> exerciseIds);
 
     /**
-     * Fetch options for the {@link ProgrammingExercise} entity.
-     * Each option specifies an entity or a collection of entities to fetch eagerly when using a dynamic fetching query.
-     */
-    enum ProgrammingExerciseFetchOptions implements FetchOptions {
-
-        // @formatter:off
-        Categories(Exercise_.CATEGORIES),
-        AuxiliaryRepositories(ProgrammingExercise_.AUXILIARY_REPOSITORIES),
-        GradingCriteria(Exercise_.GRADING_CRITERIA),
-        StudentParticipations(ProgrammingExercise_.STUDENT_PARTICIPATIONS),
-        TemplateParticipation(ProgrammingExercise_.TEMPLATE_PARTICIPATION),
-        SolutionParticipation(ProgrammingExercise_.SOLUTION_PARTICIPATION),
-        TestCases(ProgrammingExercise_.TEST_CASES),
-        Tasks(ProgrammingExercise_.TASKS),
-        StaticCodeAnalysisCategories(ProgrammingExercise_.STATIC_CODE_ANALYSIS_CATEGORIES),
-        SubmissionPolicy(ProgrammingExercise_.SUBMISSION_POLICY),
-        CompetencyLinks(ProgrammingExercise_.COMPETENCY_LINKS),
-        Teams(ProgrammingExercise_.TEAMS),
-        TutorParticipations(ProgrammingExercise_.TUTOR_PARTICIPATIONS),
-        ExampleSubmissions(ProgrammingExercise_.EXAMPLE_SUBMISSIONS),
-        PlagiarismCases(ProgrammingExercise_.PLAGIARISM_CASES);
-        // @formatter:on
-
-        private final String fetchPath;
-
-        ProgrammingExerciseFetchOptions(String fetchPath) {
-            this.fetchPath = fetchPath;
-        }
-
-        public String getFetchPath() {
-            return fetchPath;
-        }
-    }
-
-    /**
      * Find a programming exercise by its id and throw an Exception if it cannot be found
      *
      * @param programmingExerciseId of the programming exercise.
@@ -1533,11 +1593,6 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return getArbitraryValueElseThrow(findWithTestCasesById(exerciseId), Long.toString(exerciseId));
     }
 
-    default ProgrammingExercise findWithTemplateParticipationAndLatestSubmissionByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithTemplateParticipationAndLatestSubmissionById(exerciseId), exerciseId);
-    }
-
-    @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation", "categories", "auxiliaryRepositories", "submissionPolicy",
-            "exerciseGroup.exam.course" })
+    @EntityGraph(type = LOAD, attributePaths = { "templateParticipations", "solutionParticipations", "categories", "auxiliaryRepositories", "exerciseGroup.exam.course" })
     List<ProgrammingExercise> findForExamPreparationByIdIn(Collection<Long> exerciseIds);
 }
