@@ -4,6 +4,7 @@ package gradle_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -200,9 +202,39 @@ func currentImage(t *testing.T) string {
 	return string(image)
 }
 
+// feedback ignores ordering and timing, but preserves test classes, messages,
+// results and the details of each analysis finding.
+func feedback(t *testing.T, result model.BuildResult) string {
+	t.Helper()
+	var entries []string
+	add := func(kind string, item any) {
+		content, err := json.Marshal(item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, kind+" "+string(content))
+	}
+	add("exit", result.BuildScriptExitCode)
+	tests := result.Jobs[0]
+	for _, test := range tests.SuccessfulTests {
+		add("passed", test)
+	}
+	for _, test := range tests.FailedTests {
+		add("failed", test)
+	}
+	for _, report := range result.StaticCodeAnalysisReports {
+		add("report", report.Tool)
+		for _, issue := range report.Issues {
+			add(string(report.Tool), issue)
+		}
+	}
+	slices.Sort(entries)
+	return strings.Join(entries, "\n")
+}
+
 // build runs one job. It checks how often Gradle reused its configuration and returns
 // the log, the number of passed and failed tests and the number of analysis findings.
-func (exercise *exercise) build(reused int) (log string, results [3]int) {
+func (exercise *exercise) build(reused int) (log string, results [3]int, details string) {
 	exercise.Helper()
 	exercise.job.ID = fmt.Sprintf("fixture-%d", time.Now().UnixNano())
 	outcome := exercise.agent.Run(exercise.Context(), exercise.job, &runner.Progress{})
@@ -221,7 +253,7 @@ func (exercise *exercise) build(reused int) (log string, results [3]int) {
 	for _, report := range outcome.Result.StaticCodeAnalysisReports {
 		results[2] += len(report.Issues)
 	}
-	return log, results
+	return log, results, feedback(exercise.T, outcome.Result)
 }
 
 // scheduled returns the name of the preparation that a build has requested.
@@ -268,7 +300,7 @@ func TestPreparedExercise(t *testing.T) {
 	t.Run("several phases", func(t *testing.T) {
 		t.Parallel()
 		exercise := newExercise(t, "standard-analysis", log)
-		first, normal := exercise.build(0)
+		first, normal, baseline := exercise.build(0)
 		if normal[0] == 0 || normal[1] != 0 || normal[2] == 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
 		}
@@ -286,17 +318,40 @@ func TestPreparedExercise(t *testing.T) {
 			t.Fatal("the interrupted preparation has a result")
 		}
 		exercise.prepare(exercise.scheduled(first))
-		if second, prepared := exercise.build(3); prepared != normal || !strings.Contains(second, "Gradle preparation restored") {
+		if second, prepared, actual := exercise.build(3); actual != baseline || prepared != normal || !strings.Contains(second, "Gradle preparation restored") {
 			t.Fatalf("results %v instead of %v, log: %s", prepared, normal, second)
 		}
 		// The build compiles the submission and not something from the preparation.
 		exercise.change("assignment", "src/de/example/BubbleSort.java", "> 0", "< 0")
-		if third, wrong := exercise.build(3); wrong[1] == 0 || wrong[0]+wrong[1] != normal[0] {
+		third, wrong, actual := exercise.build(3)
+		exercise.job.ExerciseID++ // same submission without a prepared state
+		_, cold, expected := exercise.build(0)
+		exercise.job.ExerciseID--
+		if wrong != cold || actual != expected || wrong[1] == 0 || wrong[0]+wrong[1] != normal[0] {
 			t.Fatalf("results %v of a wrong submission, log: %s", wrong, third)
 		}
+		// Ares must still reject a class in a reserved package. Compare the
+		// actual feedback and findings, including the forced analysis phase.
+		file := filepath.Join(exercise.root, "assignment", "src", "ReservedInput.java")
+		if err := os.WriteFile(file, []byte("package metatest; public class ReservedInput {}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		exercise.push("assignment")
+		rejected, prepared, actual := exercise.build(3)
+		exercise.job.ExerciseID++
+		normalLog, cold, expected := exercise.build(0)
+		exercise.job.ExerciseID--
+		const reason = "rejected student output"
+		if !strings.Contains(rejected, reason) || !strings.Contains(normalLog, reason) || prepared[0]+prepared[1] != 0 || prepared != cold || actual != expected {
+			t.Fatalf("reserved package: prepared %v, normal %v, same feedback %v, rejection %v/%v", prepared, cold, actual == expected, strings.Contains(rejected, reason), strings.Contains(normalLog, reason))
+		}
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		exercise.push("assignment")
 		// A change of a build file needs a new preparation.
 		exercise.change("tests", "build.gradle", "version = '1.0.0'", "version = '1.0.1'")
-		if changed, _ := exercise.build(0); exercise.scheduled(changed) == exercise.scheduled(first) {
+		if changed, _, _ := exercise.build(0); exercise.scheduled(changed) == exercise.scheduled(first) {
 			t.Fatal("the changed exercise has the same name")
 		}
 	})
@@ -304,12 +359,12 @@ func TestPreparedExercise(t *testing.T) {
 	t.Run("single phase", func(t *testing.T) {
 		t.Parallel()
 		exercise := newExercise(t, "legacy", log)
-		first, normal := exercise.build(0)
+		first, normal, baseline := exercise.build(0)
 		if normal[0] == 0 || normal[1] != 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
 		}
 		exercise.prepare(exercise.scheduled(first))
-		if second, prepared := exercise.build(1); prepared != normal || !strings.Contains(second, "Gradle preparation restored") {
+		if second, prepared, actual := exercise.build(1); actual != baseline || prepared != normal || !strings.Contains(second, "Gradle preparation restored") {
 			t.Fatalf("results %v instead of %v, log: %s", prepared, normal, second)
 		}
 		// A damaged archive leads to a normal build of the same job.
@@ -320,7 +375,7 @@ func TestPreparedExercise(t *testing.T) {
 		if err = os.Truncate(archives[0], 1000); err != nil {
 			t.Fatal(err)
 		}
-		if third, results := exercise.build(0); results != normal || !strings.Contains(third, "Gradle preparation unavailable") {
+		if third, results, actual := exercise.build(0); actual != baseline || results != normal || !strings.Contains(third, "Gradle preparation unavailable") {
 			t.Fatalf("results %v instead of %v, log: %s", results, normal, third)
 		}
 	})

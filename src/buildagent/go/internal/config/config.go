@@ -88,6 +88,8 @@ type Docker struct {
 	DiskThreshold                     int           // images are removed if less space is free, in MB
 	CleanupSchedule                   string        // a cron expression with seconds
 	GradleCache                       bool          // prepare the Gradle state of an exercise while the agent is idle
+	GradleCacheBytes                  int64
+	GradleCacheExpiry                 time.Duration
 }
 
 // The prefixes of the settings that belong to the agent. fromEnv refuses a setting
@@ -279,6 +281,7 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" || (origin.Scheme != "https" && origin.Scheme != "http") {
 		return Config{}, fmt.Errorf("invalid LocalVC URL")
 	}
+	expiryMinutes := time.Duration(number(ciPrefix+"GRADLECACHE_EXPIRYMINUTES", 60, 1))
 	config := Config{
 		Name: name, DisplayName: displayName, Revision: revision, Member: member, Slots: slots,
 		Port:         number("SERVER_PORT", 8080, 0),
@@ -310,13 +313,18 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 			Probe: flag(ciPrefix+"NETWORKISOLATIONCHECK_ENABLED", true), ProbeImage: text(ciPrefix+"NETWORKISOLATIONCHECK_IMAGE", "busybox:1.37.0"),
 			ProbeTargets: list(ciPrefix + "NETWORKISOLATIONCHECK_TARGETS"), DefaultNetwork: text(ciPrefix+"CONTAINERDEFAULTS_NETWORK", ""),
 			ContainerExpiry: minutes(ciPrefix+"CONTAINERCLEANUP_EXPIRYMINUTES", 5), ContainerCleanup: minutes(ciPrefix+"CONTAINERCLEANUP_CLEANUPSCHEDULEMINUTES", 60),
-			ImageCleanup:    flag(ciPrefix+"IMAGECLEANUP_ENABLED", false),
-			ImageExpiry:     time.Duration(number(ciPrefix+"IMAGECLEANUP_EXPIRYDAYS", 2, 1)) * 24 * time.Hour,
-			DiskCheck:       minutes(ciPrefix+"IMAGECLEANUP_DISKSPACECHECKINTERVALMINUTES", 60),
-			DiskThreshold:   number(ciPrefix+"IMAGECLEANUP_DISKSPACETHRESHOLDMB", 2000, 0),
-			CleanupSchedule: text(ciPrefix+"IMAGECLEANUP_CLEANUPSCHEDULETIME", "0 0 3 * * *"),
-			GradleCache:     flag(ciPrefix+"GRADLECACHE_ENABLED", true),
+			ImageCleanup:      flag(ciPrefix+"IMAGECLEANUP_ENABLED", false),
+			ImageExpiry:       time.Duration(number(ciPrefix+"IMAGECLEANUP_EXPIRYDAYS", 2, 1)) * 24 * time.Hour,
+			DiskCheck:         minutes(ciPrefix+"IMAGECLEANUP_DISKSPACECHECKINTERVALMINUTES", 60),
+			DiskThreshold:     number(ciPrefix+"IMAGECLEANUP_DISKSPACETHRESHOLDMB", 2000, 0),
+			CleanupSchedule:   text(ciPrefix+"IMAGECLEANUP_CLEANUPSCHEDULETIME", "0 0 3 * * *"),
+			GradleCache:       flag(ciPrefix+"GRADLECACHE_ENABLED", false),
+			GradleCacheBytes:  int64(number(ciPrefix+"GRADLECACHE_MAXSIZEMB", 512, 1)) << 20,
+			GradleCacheExpiry: expiryMinutes * time.Minute,
 		},
+	}
+	if config.Docker.GradleCacheExpiry/time.Minute != expiryMinutes {
+		return Config{}, fmt.Errorf("invalid Gradle cache expiry")
 	}
 	if !containerPrefixPattern.MatchString(config.Docker.Prefix) {
 		return Config{}, fmt.Errorf("invalid container prefix")

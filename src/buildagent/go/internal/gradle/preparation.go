@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"log/slog"
@@ -129,38 +130,87 @@ func (plan *exercisePlan) probeOptions(current stage, lifetime time.Duration) cl
 	}
 }
 
-// prepare creates the state in one container, proves it in a second one and returns the
-// file with the archive and its size. The files of the first container come from code of
-// the exercise. So a panic only fails this preparation, like a panic in a build, and the
-// containers and the archive are removed as after any other failure.
-func (cache *Cache) prepare(ctx context.Context, plan *exercisePlan) (archive string, size int64, err error) {
-	file, err := os.CreateTemp(cache.settings.Directory, "gradle-*.tar")
-	if err != nil {
-		return "", 0, err
+// archiveWriter includes the in-progress archive in the budget. Only one
+// preparation can run, so no other writer can consume the space it frees.
+type archiveWriter struct {
+	cache           *Cache
+	output          io.Writer
+	size, available int64
+}
+
+func (w *archiveWriter) Write(data []byte) (int, error) {
+	end := w.size + int64(len(data))
+	budget := w.cache.settings.MaxBytes
+	if end > min(budget, maxArchiveBytes) {
+		return 0, fmt.Errorf("Gradle archive exceeds its size limit")
 	}
+	if end > w.available {
+		w.cache.mutex.Lock()
+		w.available = budget - w.cache.trim(budget-end)
+		w.cache.mutex.Unlock()
+		if end > w.available {
+			return 0, fmt.Errorf("Gradle archive budget is in use")
+		}
+	}
+	n, err := w.output.Write(data)
+	w.size += int64(n)
+	return n, err
+}
+
+// prepare creates the archive in one container and verifies it in a second.
+// A failure, including a panic, must not affect other jobs.
+func (cache *Cache) prepare(ctx context.Context, state *preparedState) (err error) {
+	var file *os.File
 	defer func() {
 		if reason := recover(); reason != nil {
 			slog.Error("Gradle preparation panicked", "panic", reason, "stack", string(debug.Stack()))
 			err = fmt.Errorf("panic: %v", reason)
 		}
-		file.Close()
-		if err != nil {
-			os.Remove(file.Name())
-			archive, size = "", 0
+		if file != nil {
+			if closeErr := file.Close(); err == nil {
+				err = closeErr
+			}
+			if err != nil {
+				os.Remove(file.Name())
+				state.archive, state.size = "", 0
+			}
 		}
 	}()
-	if err = cache.runProbe(ctx, plan, seed, file); err == nil {
-		err = cache.runProbe(ctx, plan, verify, file)
+	if cache.settings.MinFreeBytes > 0 {
+		request, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		info, err := cache.settings.Docker.Info(request, client.InfoOptions{})
+		if err != nil {
+			return err
+		}
+		state.dockerRoot = info.Info.DockerRootDir
+		if state.dockerRoot == "" {
+			return fmt.Errorf("unknown Docker data directory")
+		}
 	}
-	if err == nil {
-		size, err = file.Seek(0, io.SeekEnd)
+	if !cache.roomForProbe(state.dockerRoot) {
+		return fmt.Errorf("insufficient free space for Gradle preparation")
 	}
-	return file.Name(), size, err
+	file, err = os.CreateTemp(cache.settings.Directory, "gradle-*.tar")
+	if err != nil {
+		return err
+	}
+	digest := sha256.New()
+	writer := &archiveWriter{cache: cache, output: io.MultiWriter(file, digest)}
+	if err = cache.runProbe(ctx, state, seed, writer); err != nil {
+		return err
+	}
+	state.archive, state.size, state.digest = file.Name(), writer.size, digest.Sum(nil)
+	if !cache.roomForProbe(state.dockerRoot) {
+		return fmt.Errorf("insufficient free space for Gradle verification")
+	}
+	return cache.runProbe(ctx, state, verify, nil)
 }
 
 // runProbe runs the probe script in a new container and removes the container in any
 // case. A seed run writes the archive, a verify run reads it.
-func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current stage, archive *os.File) error {
+func (cache *Cache) runProbe(ctx context.Context, prepared *preparedState, current stage, archive io.Writer) error {
+	plan := prepared.plan
 	ctx, cancel := context.WithTimeout(ctx, cache.lifetime)
 	defer cancel()
 	if ctx.Err() != nil {
@@ -181,7 +231,7 @@ func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current st
 	}
 	id = created.ID
 	if current == verify {
-		if err = cache.upload(ctx, id, archive.Name()); err != nil {
+		if err = cache.upload(ctx, id, prepared); err != nil {
 			return err
 		}
 	}
@@ -222,14 +272,31 @@ func (cache *Cache) runProbe(ctx context.Context, plan *exercisePlan, current st
 }
 
 // upload streams an archive from the disk into a container that has not started yet.
-func (cache *Cache) upload(ctx context.Context, id, archive string) error {
-	file, err := os.Open(archive)
+func (cache *Cache) upload(ctx context.Context, id string, state *preparedState) error {
+	file, err := os.Open(state.archive)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	// The client must not see the file itself, because it would close it.
-	options := client.CopyToContainerOptions{DestinationPath: "/", Content: io.NopCloser(file)}
+	// Check the complete archive on the same descriptor before sending any bytes to Docker.
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != state.size {
+		return fmt.Errorf("unexpected Gradle archive type or size")
+	}
+	hash := sha256.New()
+	if _, err = io.Copy(hash, io.LimitReader(file, state.size)); err != nil {
+		return err
+	}
+	if !bytes.Equal(hash.Sum(nil), state.digest) {
+		return fmt.Errorf("Gradle archive checksum mismatch")
+	}
+	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	options := client.CopyToContainerOptions{DestinationPath: "/", Content: io.LimitReader(file, state.size)}
 	_, err = cache.settings.Docker.CopyToContainer(ctx, id, options)
 	return err
 }

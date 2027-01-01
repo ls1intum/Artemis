@@ -24,7 +24,10 @@ Use the image for the standalone agent service. Keep the existing core and its d
 | `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS` | Comma-separated list of permitted build networks. `none` is always permitted |
 | `ARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION` | Set to `false` to enable `no-new-privileges` |
 | `ARTEMIS_CONTINUOUSINTEGRATION_DOCKERCONNECTIONURI` | Docker endpoint, default `unix:///var/run/docker.sock` |
-| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED` | Set to `false` to turn off the [Gradle preparation](#gradle-preparation). The default is `true` |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED` | Set to `true` to try [Gradle preparation](#gradle-preparation) on a staging agent. Defaults to `false` |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_MAXSIZEMB` | Maximum total size of local Gradle archives in MiB, including the archive being written. Defaults to `512`. Minimum `1` |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_EXPIRYMINUTES` | Lifetime after successful verification in minutes. Defaults to `60`. Minimum `1` |
+| `ARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_DISKSPACETHRESHOLDMB` | Free space to keep for builds in MiB. Defaults to `2000`. Preparation respects this reserve even when image cleanup is off |
 
 Keep the Docker socket and the data store out of the build containers. Configure the build network on the core and allow the same network on the agents. Give the agent access to the data store and the Git endpoint. Verify the network isolation check in the agent log. When agents share a daemon, give each one its own `ARTEMIS_CONTINUOUSINTEGRATION_BUILDCONTAINERPREFIX`, and never start one prefix with another. The Java agent removes every old container whose name starts with its prefix, so `local-ci-` would also hit `local-ci-go-`.
 
@@ -42,7 +45,7 @@ Use a restart policy such as `restart: on-failure`. After a short outage of the 
 
 ## Gradle preparation
 
-Gradle spends much of the time of a small Java build on its own start: it compiles the build files, resolves the dependencies and configures the project. The agent does this once for each exercise and gives every later build a copy of the result. Nobody has to change an exercise, an image or a build plan. The code is in `internal/gradle`.
+Preparation is experimental and off by default. It saves repeated Gradle setup for submissions to the same exercise. Before enabling it for grading, compare individual test messages and static analysis findings on a staging agent, including large reports and submissions rejected by Ares. See [the rollout criteria](https://github.com/ls1intum/Artemis/issues/15466). To turn it off, set `ARTEMIS_CONTINUOUSINTEGRATION_GRADLECACHE_ENABLED=false` and restart the agent.
 
 1. The first build of an exercise runs normally. The agent keeps a copy of its build files.
 2. When a slot is free and the queue is empty, the agent starts a container with the image, the network and the limits of the exercise. It contains the build files, an empty class and an empty test, but no submission, solution, real tests, Git data or credentials. Gradle runs the phases of the build plan and stores its state.
@@ -51,15 +54,21 @@ Gradle spends much of the time of a small Java build on its own start: it compil
 
 A job that needs the last free slot interrupts the preparation, which starts again later. A pause and the end of the agent interrupt it too.
 
-The agent prepares plain Gradle exercises in Java with one of the build scripts that Artemis generates, an image `ls1tum/artemis-maven-template:java25-<number>`, Gradle 9.8 or 9.9, the reserved package check of Ares and the default checkout paths. It builds normally if the script was changed, if the exercise has more repositories, environment variables or sequential test runs, or if the agent uses a proxy for the containers. It also builds normally while Artemis runs only some of the build phases, for example during an exam. The image has to contain the Gradle version of the exercise, because the second container cannot download it.
+The agent prepares plain Gradle exercises in Java with one of the build scripts that Artemis generates, an image `ls1tum/artemis-maven-template:java25-<number>`, an approved Artemis wrapper for Gradle 9.8.0, 9.9.2 or 9.9.4, the reserved package check of Ares and the default checkout paths. The source path must be a directory. The agent checks the wrapper script, JAR and properties together. A prewarming header is accepted only on an otherwise unchanged standard script. Images with the `-gradle` suffix already carry a prepared configuration and skip this optimization. It builds normally if the script was changed, if the exercise has more repositories, environment variables or sequential test runs, or if the agent uses a proxy for the containers. It also builds normally while Artemis runs only some of the build phases, for example during an exam. The image has to contain the Gradle version of the exercise, because the second container cannot download it.
 
 Gradle keeps every decision of a build file in the prepared state, for example a deadline. So `build.gradle` and `settings.gradle` may only contain lines that cannot decide anything: the lines in `internal/gradle/known-lines.txt`, which come from the templates and some existing exercises, dependencies with a fixed version, and names, versions and addresses as plain text. Comments, spaces and the order do not matter. With any other line, also with another plugin, the exercise builds normally, and the log of the agent contains the file and the number of the line. It also builds normally whenever a step fails or if the copy takes longer than 30 seconds.
 
-The key of a state covers the course, the exercise, the ID of the image, the network, the limits, the script and all build files. A state is valid for one hour and only for the running agent. The archives are in the checkout directory and use up to 512 MiB, 128 MiB for one exercise. The agent streams them and does not hold them in memory. After a failed preparation it waits ten minutes before it tries this exercise again.
+The key of a state covers the course, the exercise, the ID of the image, the network, the limits, the script and all build files. Only the running agent can use a state. It checks the complete archive against the SHA-256 digest it holds in memory before each upload. After a failed preparation it waits ten minutes before trying this exercise again.
+
+### Disk space on small agents
+
+The agent keeps up to 64 states in its private checkout directory and limits each archive to 128 MiB. It evicts the least recently used states to stay within the configured budget. A smaller budget can reduce the hit rate. The budget covers archives only. Size the reserve for concurrent grading jobs, temporary Gradle files, container layers, reports and image pulls. Measure peak usage on the smallest host before enabling preparation.
+
+With a positive reserve, the agent checks free space and available inodes on both the checkout filesystem and the Docker data filesystem. It accounts for concurrent restores and stops using prepared state under pressure. When a filesystem check fails, the job runs normally. Docker's data directory must resolve on the agent to the filesystem that stores the container layers. Leave preparation off if you cannot verify this, for example with a remote daemon. Never expose the Docker data directory to a build. Setting the threshold to `0` removes the reserve and skips the Docker filesystem check. Keep a positive reserve on space-constrained hosts.
 
 The build log contains `Gradle preparation restored` and the message `Reusing configuration cache.` of Gradle. The log of the agent contains `Gradle preparation ready` or `Gradle preparation skipped`.
 
-When the build phases for Java in `src/main/resources/templates/phases` change, a test in `internal/gradle` fails. Add the new script to `testdata` and its SHA-256 to `launchers` in `plan.go`, and keep the old one for the exercises that have it. Another test fails when the build files of the template have a new line. Check this line and add it to `known-lines.txt`. The first test does not see changes in the Java code that assembles the scripts. Exercises then build normally until the agent knows the new scripts.
+When the build phases for Java in `src/main/resources/templates/phases` change, a test in `internal/gradle` fails. Add the new script to `testdata` and its SHA-256 to `launchers` in `plan.go`, and keep the old one for the exercises that have it. Another test fails when the build files of the template have a new line. Review the line before adding it to `known-lines.txt`. When the template wrapper changes, verify all three wrapper files before updating `wrappers` in `plan.go`. The first test does not see changes in the Java code that assembles the scripts. Exercises then build normally until the agent knows the new scripts.
 
 ## Moving from the Java agent
 

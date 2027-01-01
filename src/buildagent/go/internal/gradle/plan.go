@@ -63,18 +63,28 @@ var launchers = map[string]launcher{
 // singlePhase tells whether the script calls Gradle only once.
 func (script launcher) singlePhase() bool { return len(script.phases) == 1 }
 
-// findLauncher looks up a build script. Only the exact text of a generated script is
-// known.
+// Only the two exact standard scripts can also carry the core's prewarming header.
+// The marker never authorizes other commands.
 func findLauncher(script string) (launcher, bool) {
+	const shebang = "#!/usr/bin/env bash\n"
+	body, marked := strings.CutPrefix(script, shebang+"# Artemis: use prewarmed Gradle\n")
+	if marked {
+		script = shebang + body
+	}
 	fingerprint := sha256.Sum256([]byte(script))
 	found, ok := launchers[hex.EncodeToString(fingerprint[:])]
-	return found, ok
+	return found, ok && (!marked || !found.singlePhase())
 }
 
 var (
-	javaImage    = regexp.MustCompile(`^ls1tum/artemis-maven-template:java25-[0-9]+$`)
-	distribution = regexp.MustCompile(`(?m)^distributionUrl=https\\?://services\.gradle\.org/` +
-		`distributions/gradle-(9\.[89]\.[0-9]+)-bin\.zip\r?$`)
+	javaImage = regexp.MustCompile(`^ls1tum/artemis-maven-template:java25-[0-9]+$`)
+	// Each key hashes the concatenated SHA-256 digests of the launcher, JAR and
+	// properties, in buildFiles order. Only add complete, reviewed Artemis wrappers.
+	wrappers = map[string]string{
+		"054c9305bae69fd3dec421411e10660c87ede965e7624a82593ec1d6e49715ec": "9.9.4",
+		"5769e942ffc5688e35c5c0f9738fe23e1dcc3efae891aa147cfe56f4355fb9ec": "9.9.2",
+		"8efd31459b57e62278b37f3e418fb3f4b1cea0877215b5b81982e425f4acb068": "9.8.0",
+	}
 
 	// plainText and dependency are the only lines that may differ from the known ones. The
 	// text has no $, so it is constant. The left side is a name of the build file or a
@@ -160,6 +170,7 @@ func takeSnapshot(
 	if err != nil {
 		return nil, err
 	}
+	wrapper := sha256.New()
 	digest := sha256.New()
 	digest.Write(scope)
 	paths := slices.Clone(buildFiles)
@@ -187,6 +198,10 @@ func takeSnapshot(
 		pathHash, contentHash := sha256.Sum256([]byte(path)), sha256.Sum256(content)
 		digest.Write(pathHash[:])
 		digest.Write(contentHash[:])
+		switch path {
+		case "gradlew", "gradle/wrapper/gradle-wrapper.jar", wrapperProperties:
+			wrapper.Write(contentHash[:])
+		}
 		snapshot.files = append(snapshot.files, buildFile{path, content})
 		contents[path] = string(content)
 	}
@@ -210,16 +225,29 @@ func takeSnapshot(
 	if !slices.Contains(reservedPackageChecks, hex.EncodeToString(check[:])) {
 		return nil, errors.New("unknown version of the reserved package check")
 	}
-	match := distribution.FindStringSubmatch(contents[wrapperProperties])
-	if match == nil || strings.Count(contents[wrapperProperties], "distributionUrl") != 1 {
-		return nil, errors.New("unsupported Gradle distribution")
+	snapshot.version = wrappers[hex.EncodeToString(wrapper.Sum(nil))]
+	if snapshot.version == "" {
+		return nil, errors.New("unknown Gradle wrapper")
 	}
-	snapshot.version = match[1]
 	snapshot.sourceDirectory = "assignment/src"
 	if strings.Contains(build, "assignment/core/src") {
 		snapshot.sourceDirectory = "assignment/core/src"
 	}
 	return snapshot, nil
+}
+
+// A file in place of the source directory can make configuration and
+// execution fail differently. Check only the directory type, never read
+// submission content into a plan.
+func (plan *exercisePlan) hasSourceDirectory(assignment string) bool {
+	for _, part := range strings.Split(strings.TrimPrefix(plan.sourceDirectory, "assignment/"), "/") {
+		assignment = filepath.Join(assignment, part)
+		info, err := os.Lstat(assignment)
+		if err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 // knownLinesFile lists the lines that a build file may contain besides the two patterns.

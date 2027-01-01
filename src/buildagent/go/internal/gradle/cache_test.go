@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -35,11 +36,13 @@ type createdContainer struct {
 // cache.
 type lab struct {
 	*Cache
-	t       *testing.T
-	job     model.Job
-	options client.ContainerCreateOptions
-	tests   string
-	logs    []string
+	t          *testing.T
+	job        model.Job
+	options    client.ContainerCreateOptions
+	tests      string
+	assignment string
+	dockerRoot string
+	logs       []string
 
 	mutex      sync.Mutex
 	containers []*createdContainer
@@ -57,6 +60,11 @@ type lab struct {
 func newLab(t *testing.T, change func(*Settings)) *lab {
 	t.Helper()
 	lab := &lab{t: t, tests: filepath.Join(t.TempDir(), "tests"), imageEnv: "PATH=/bin", state: validState(t, currentGradleVersion(t))}
+	lab.assignment = t.TempDir()
+	lab.dockerRoot = t.TempDir()
+	if err := os.Mkdir(filepath.Join(lab.assignment, "src"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	lab.execute = func(context.Context, string) error { return nil }
 	lab.onCreate = func(string) error { return nil }
 	lab.onUpload = func(string) error { return nil }
@@ -108,6 +116,8 @@ func (lab *lab) serve(writer http.ResponseWriter, request *http.Request) {
 	switch action := parts[len(parts)-1]; {
 	case strings.Contains(request.URL.Path, "/images/"):
 		json.NewEncoder(writer).Encode(map[string]any{"Id": "sha256:base", "Config": map[string]any{"Env": []string{lab.imageEnv}}})
+	case action == "info":
+		json.NewEncoder(writer).Encode(map[string]string{"DockerRootDir": lab.dockerRoot})
 	case action == "create":
 		created := &createdContainer{name: request.URL.Query().Get("name")}
 		if err := json.NewDecoder(request.Body).Decode(created); err != nil {
@@ -139,7 +149,7 @@ func (lab *lab) serve(writer http.ResponseWriter, request *http.Request) {
 func (lab *lab) build(ctx context.Context) (string, error) {
 	lab.logs = nil
 	log := func(format string, values ...any) { lab.logs = append(lab.logs, fmt.Sprintf(format, values...)) }
-	created, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.tests,
+	created, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.assignment, lab.tests,
 		lab.settings.Docker.ContainerCreate, log)
 	return created.ID, err
 }
@@ -431,6 +441,15 @@ func TestLostAnswerOfDocker(t *testing.T) {
 func TestDamagedArchiveLeadsToANormalBuild(t *testing.T) {
 	t.Parallel()
 	for name, damage := range map[string]func(*lab, string) error{
+		"same size": func(_ *lab, archive string) error {
+			file, err := os.OpenFile(archive, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			_, err = file.WriteAt([]byte("X"), 512)
+			return err
+		},
 		"truncated": func(_ *lab, archive string) error { return os.Truncate(archive, 100) },
 		"missing":   func(_ *lab, archive string) error { return os.Remove(archive) },
 		"refused by Docker": func(lab *lab, _ string) error {
@@ -447,6 +466,9 @@ func TestDamagedArchiveLeadsToANormalBuild(t *testing.T) {
 				}
 			}
 			lab.expectNormalBuild("Gradle preparation unavailable")
+			if name != "refused by Docker" && len(lab.containers[3].uploads) != 0 {
+				t.Fatal("sent a damaged archive to Docker")
+			}
 			if len(lab.containers) != 5 || lab.removed[len(lab.removed)-1] != "3" || lab.archives() != 0 {
 				t.Fatal("the first container or the archive is still there")
 			}
@@ -557,5 +579,140 @@ func TestLimitsOfTheCache(t *testing.T) {
 	lab.expectNormalBuild()
 	if len(lab.pending) != maxPending {
 		t.Fatalf("%d exercises wait", len(lab.pending))
+	}
+}
+
+func TestArchiveBudgetIncludesTemporaryFile(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, func(s *Settings) { s.MaxBytes = 512 })
+	lab.prepare()
+	if lab.archives() != 0 || len(lab.containers) != 2 {
+		t.Fatal("oversized archive reached verification or was retained")
+	}
+	lab.expectNormalBuild()
+
+	// Evict the oldest entry only once a new write no longer fits.
+	path := filepath.Join(lab.settings.Directory, "previous")
+	writeFile(t, lab.settings.Directory, "previous", "previous")
+	lab.remember(&preparedState{plan: &exercisePlan{key: "previous"}, archive: path, size: 8, used: time.Now()})
+	writer := &archiveWriter{cache: lab.Cache, output: io.Discard}
+	if _, err := writer.Write(make([]byte, 504)); err != nil || lab.archives() != 1 {
+		t.Fatalf("evicted before reaching the limit: %v", err)
+	}
+	if _, err := writer.Write(make([]byte, 8)); err != nil || lab.archives() != 0 {
+		t.Fatalf("failed to evict at the limit: %v", err)
+	}
+	if n, err := writer.Write([]byte("X")); err == nil || n != 0 {
+		t.Fatal("wrote past the budget")
+	}
+}
+
+func TestDiskPressureSkipsPreparation(t *testing.T) {
+	t.Parallel()
+	for _, cause := range []string{"reserve", "Docker data directory", "another restore"} {
+		t.Run(cause, func(t *testing.T) {
+			lab := newLab(t, func(s *Settings) { s.MinFreeBytes = 1 })
+			switch cause {
+			case "reserve":
+				lab.settings.MinFreeBytes = 1 << 60
+			case "Docker data directory":
+				lab.dockerRoot = filepath.Join(lab.tests, "missing")
+			case "another restore":
+				lab.restoring = 1 << 60
+			}
+			lab.prepare()
+			if lab.archives() != 0 || len(lab.containers) != 1 {
+				t.Fatal("started a probe despite disk pressure")
+			}
+			lab.expectNormalBuild()
+		})
+	}
+}
+
+func TestPressureReclaimsPreparedArchives(t *testing.T) {
+	t.Parallel()
+	for _, event := range []string{"job", "idle"} {
+		t.Run(event, func(t *testing.T) {
+			lab := newLab(t, func(s *Settings) { s.MinFreeBytes = 1; s.Expiry = 5 * time.Minute })
+			lab.prepare()
+			if lab.archives() != 1 {
+				t.Fatal("no state prepared")
+			}
+			for _, state := range lab.states {
+				if state.expires.Sub(state.used) != 5*time.Minute || state.dockerRoot != lab.dockerRoot {
+					t.Fatal("ignored expiry or Docker filesystem")
+				}
+			}
+			lab.settings.MinFreeBytes = 1 << 60
+			if event == "idle" {
+				lab.PrepareNext()
+			} else {
+				lab.expectNormalBuild()
+			}
+			if lab.archives() != 0 {
+				t.Fatal("archive left on disk under pressure")
+			}
+		})
+	}
+}
+
+func TestUnusualSourceDirectoryUsesNormalBuild(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.prepare()
+	source := filepath.Join(lab.assignment, "src")
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	lab.expectNormalBuild()
+	writeFile(t, lab.assignment, "src", "file")
+	lab.expectNormalBuild()
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), source); err != nil {
+		t.Fatal(err)
+	}
+	lab.expectNormalBuild()
+}
+
+func TestFreeSpaceAccountsForInodes(t *testing.T) {
+	disk := syscall.Statfs_t{Bavail: 4, Bsize: 4096, Files: 200000, Ffree: maxArchiveFiles}
+	if !enoughSpace(disk, 4*4096, maxArchiveFiles) || enoughSpace(disk, 4*4096+1, maxArchiveFiles) ||
+		enoughSpace(disk, 4*4096, 2*maxArchiveFiles) {
+		t.Fatal("did not account for available bytes and inodes")
+	}
+}
+
+func TestRestoreHoldsItsArchiveBudget(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.prepare()
+	for _, state := range lab.states {
+		lab.settings.MaxBytes = state.size
+	}
+	lab.onUpload = func(string) error {
+		// The Docker request is still in progress. Neither eviction nor expiry
+		// can release its space before the last reader closes the archive.
+		writer := &archiveWriter{cache: lab.Cache, output: io.Discard}
+		if n, err := writer.Write([]byte("X")); err == nil || n != 0 {
+			t.Error("reused the space of an open archive")
+		}
+		lab.Cache.mutex.Lock()
+		defer lab.Cache.mutex.Unlock()
+		for _, state := range lab.states {
+			state.expires = time.Now()
+		}
+		lab.expire()
+		if lab.archives() != 1 {
+			t.Error("removed an open archive")
+		}
+		return nil
+	}
+	if _, err := lab.build(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if lab.archives() != 0 || lab.restoring != 0 || lab.copies != 0 {
+		t.Fatal("retained an expired archive or reservation")
 	}
 }

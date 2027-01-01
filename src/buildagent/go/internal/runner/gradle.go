@@ -17,7 +17,9 @@ func (runner *Runner) gradleSettings() gradle.Settings {
 	return gradle.Settings{
 		Enabled: settings.GradleCache && len(settings.Proxy) == 0, Docker: runner.docker,
 		Directory: runner.jobsDirectory, ContainerExpiry: settings.ContainerExpiry,
-		Execute: runner.setup, Remove: runner.remove,
+		MaxBytes: settings.GradleCacheBytes, Expiry: settings.GradleCacheExpiry,
+		MinFreeBytes: int64(settings.DiskThreshold) << 20,
+		Execute:      runner.setup, Remove: runner.remove,
 	}
 }
 
@@ -34,10 +36,10 @@ func (runner *Runner) createPrepared(
 	ctx context.Context, options client.ContainerCreateOptions, job model.Job,
 	repositories []repository, logs *buildLogs,
 ) (client.ContainerCreateResult, error) {
-	if !hasStandardLayout(repositories) {
+	if !runner.config.Docker.GradleCache || !hasStandardLayout(repositories) {
 		return runner.create(ctx, options)
 	}
-	return runner.gradle.CreateContainer(ctx, job, options, repositories[1].directory, runner.create, logs.line)
+	return runner.gradle.CreateContainer(ctx, job, options, repositories[0].directory, repositories[1].directory, runner.create, logs.line)
 }
 
 // hasStandardLayout tells whether the job has exactly one assignment and one test

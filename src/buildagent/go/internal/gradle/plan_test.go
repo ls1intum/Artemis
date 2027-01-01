@@ -355,6 +355,10 @@ func TestKeyCoversTheExerciseAndItsBuildFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range plan.files {
+		switch file.path {
+		case "gradlew", "gradle/wrapper/gradle-wrapper.jar", wrapperProperties:
+			continue // modifications are refused altogether, see TestRefuseChangedWrapper
+		}
 		writeFile(t, tests, file.path, string(file.content)+"\n")
 		expectNew(file.path, key("sha256:one"))
 		writeFile(t, tests, file.path, string(file.content))
@@ -443,5 +447,31 @@ func TestUnsupportedTestRepositories(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestOnlyExactPrewarmedScriptsAreRecognized(t *testing.T) {
+	for _, name := range []string{"standard", "standard-analysis"} {
+		job, options := exampleJob(t, name)
+		job.BuildConfig.BuildScript = strings.Replace(job.BuildConfig.BuildScript, "#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n", 1)
+		if !supported(job.BuildConfig, options.Config.Image) {
+			t.Errorf("prewarming marker disabled %s", name)
+		}
+		job.BuildConfig.BuildScript += "\necho changed"
+		if supported(job.BuildConfig, options.Config.Image) {
+			t.Errorf("marker authorized a modified %s", name)
+		}
+	}
+}
+
+func TestRefuseChangedWrapper(t *testing.T) {
+	for _, name := range []string{"gradlew", "gradle/wrapper/gradle-wrapper.jar", wrapperProperties} {
+		tests := t.TempDir()
+		CopyTestTemplate(t, tests, false)
+		job, options := exampleJob(t, "standard")
+		writeFile(t, tests, name, readFile(t, tests, name)+"\n")
+		if _, err := takeSnapshot(job, options, "image", tests); err == nil {
+			t.Errorf("accepted modified %s", name)
+		}
 	}
 }
