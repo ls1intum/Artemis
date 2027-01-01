@@ -34,7 +34,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.service.BonusService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.dto.DomainObjectDTO;
@@ -108,8 +107,6 @@ public class AdminCourseResource {
 
     private final CourseDeletionService courseDeletionService;
 
-    private final BonusService bonusService;
-
     private final CourseResetService courseResetService;
 
     private final CourseOperationProgressService progressService;
@@ -119,15 +116,14 @@ public class AdminCourseResource {
     private final FileUploadService fileUploadService;
 
     public AdminCourseResource(UserRepository userRepository, CourseAdminService courseAdminService, CourseRepository courseRepository, AuditEventRepository auditEventRepository,
-            ChannelService channelService, CourseDeletionService courseDeletionService, BonusService bonusService, CourseResetService courseResetService,
-            CourseOperationProgressService progressService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, FileUploadService fileUploadService) {
+            ChannelService channelService, CourseDeletionService courseDeletionService, CourseResetService courseResetService, CourseOperationProgressService progressService,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, FileUploadService fileUploadService) {
         this.courseAdminService = courseAdminService;
         this.courseRepository = courseRepository;
         this.auditEventRepository = auditEventRepository;
         this.userRepository = userRepository;
         this.channelService = channelService;
         this.courseDeletionService = courseDeletionService;
-        this.bonusService = bonusService;
         this.courseResetService = courseResetService;
         this.progressService = progressService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
@@ -237,8 +233,7 @@ public class AdminCourseResource {
      *
      * @param courseId the ID of the course to delete
      * @return the ResponseEntity with status 202 (Accepted) when the deletion was started in the background,
-     *         status 400 (Bad Request) if an exam of another course uses its grades as a bonus, status 404 (Not Found) if the course does not exist, or status 409 (Conflict) if
-     *         another operation on the course is running
+     *         status 404 (Not Found) if the course does not exist, or status 409 (Conflict) if another operation on the course is running
      */
     @DeleteMapping("courses/{courseId}")
     public ResponseEntity<Void> deleteCourse(@PathVariable long courseId) {
@@ -249,7 +244,6 @@ public class AdminCourseResource {
         if (courseTitle == null) {
             throw new EntityNotFoundException("Course", courseId);
         }
-        bonusService.checkCourseIsNoBonusSourceOfOtherCourses(courseId);
         String courseIcon = courseRepository.getCourseIconById(courseId);
 
         User user = userRepository.getUserWithAuthorities();

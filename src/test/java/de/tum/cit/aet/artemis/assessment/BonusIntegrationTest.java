@@ -33,7 +33,10 @@ import de.tum.cit.aet.artemis.assessment.util.BonusFactory;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleFactory;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseSummaryDTO;
+import de.tum.cit.aet.artemis.course.service.CourseResetService;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.dto.ExamDeletionSummaryDTO;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -57,6 +60,9 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private CourseResetService courseResetService;
 
     @Autowired
     private AsyncDeletionTestUtilService asyncDeletionTestUtilService;
@@ -641,28 +647,50 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
         return bonusRepository.save(BonusFactory.generateBonus(1.0, source.getId(), target.getId()));
     }
 
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testDeleteExamUsedAsBonusIsRejectedUntilTheBonusIsRemoved() throws Exception {
+    private String titleOfExamWithBonus(Bonus bonus) {
+        Exam exam = gradingScaleRepository.findById(bonus.getBonusToGradingScale().getId()).orElseThrow().getExam();
+        return exam.getTitle() + " (" + exam.getCourse().getTitle() + ")";
+    }
+
+    private Bonus useSourceExamAsBonus() {
         bonusRepository.delete(courseBonus);
-        Bonus examBonus = bonusRepository.save(BonusFactory.generateBonus(1.0, sourceExamGradingScale.getId(), bonusToExamGradingScale.getId()));
-        long sourceExamId = sourceExamGradingScale.getExam().getId();
-        String sourceExamUrl = "/api/exam/courses/" + courseId + "/exams/" + sourceExamId;
-
-        assertRejectedBecauseOfBonus(sourceExamUrl, bonusToExamGradingScale.getExam());
-        assertRejectedBecauseOfBonus("/api/assessment/courses/" + courseId + "/exams/" + sourceExamId + "/grading-scale", bonusToExamGradingScale.getExam());
-        assertThat(examRepository.existsById(sourceExamId)).isTrue();
-        assertThat(bonusRepository.existsById(examBonus.getId())).isTrue();
-
-        bonusRepository.delete(examBonus);
-        request.delete(sourceExamUrl, HttpStatus.ACCEPTED);
-        asyncDeletionTestUtilService.awaitExamDeletion(sourceExamId);
-        assertThat(examRepository.existsById(sourceExamId)).isFalse();
+        return bonusRepository.save(BonusFactory.generateBonus(1.0, sourceExamGradingScale.getId(), bonusToExamGradingScale.getId()));
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testDeleteExamWithBonusIsNotRejected() throws Exception {
+    void testDeleteExamUsedAsBonusDeletesTheBonus() throws Exception {
+        Bonus examBonus = useSourceExamAsBonus();
+        long sourceExamId = sourceExamGradingScale.getExam().getId();
+        String sourceExamUrl = "/api/exam/courses/" + courseId + "/exams/" + sourceExamId;
+
+        var summary = request.get(sourceExamUrl + "/deletion-summary", HttpStatus.OK, ExamDeletionSummaryDTO.class);
+        assertThat(summary.examsLosingBonus()).containsExactly(titleOfExamWithBonus(examBonus));
+        request.delete(sourceExamUrl, HttpStatus.ACCEPTED);
+        asyncDeletionTestUtilService.awaitExamDeletion(sourceExamId);
+
+        assertThat(examRepository.existsById(sourceExamId)).isFalse();
+        assertThat(bonusRepository.existsById(examBonus.getId())).isFalse();
+        assertThat(gradingScaleRepository.existsById(bonusToExamGradingScale.getId())).as("the exam that used the bonus keeps its grading key").isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testResetExamUsedAsBonusDeletesTheBonus() throws Exception {
+        Bonus examBonus = useSourceExamAsBonus();
+        long sourceExamId = sourceExamGradingScale.getExam().getId();
+
+        request.delete("/api/exam/courses/" + courseId + "/exams/" + sourceExamId + "/reset", HttpStatus.OK);
+
+        assertThat(bonusRepository.existsById(examBonus.getId())).isFalse();
+        assertThat(gradingScaleRepository.existsById(sourceExamGradingScale.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeleteExamWithBonusKeepsTheSource() throws Exception {
+        var summary = request.get("/api/exam/courses/" + courseId + "/exams/" + examId + "/deletion-summary", HttpStatus.OK, ExamDeletionSummaryDTO.class);
+        assertThat(summary.examsLosingBonus()).isNullOrEmpty();
         request.delete("/api/exam/courses/" + courseId + "/exams/" + examId, HttpStatus.ACCEPTED);
         asyncDeletionTestUtilService.awaitExamDeletion(examId);
 
@@ -672,26 +700,46 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testDeleteGradingScaleOfCourseUsedAsBonusIsRejected() throws Exception {
+    void testDeleteGradingScaleUsedAsBonusIsRejected() throws Exception {
         assertRejectedBecauseOfBonus("/api/assessment/courses/" + courseId + "/grading-scale", bonusToExamGradingScale.getExam());
-
         assertThat(gradingScaleRepository.existsById(courseGradingScale.getId())).isTrue();
+
+        useSourceExamAsBonus();
+        assertRejectedBecauseOfBonus("/api/assessment/courses/" + courseId + "/exams/" + sourceExamGradingScale.getExam().getId() + "/grading-scale",
+                bonusToExamGradingScale.getExam());
+        assertThat(gradingScaleRepository.existsById(sourceExamGradingScale.getId())).isTrue();
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
-    void testDeleteCourseUsedAsBonusOfAnotherCourseIsRejected() throws Exception {
+    void testDeleteCourseUsedAsBonusOfOtherCoursesDeletesTheBonuses() throws Exception {
         Bonus bonusFromCourse = useAsBonusOfNewExam(courseGradingScale, courseUtilService.addEmptyCourse());
-        Exam otherExam = gradingScaleRepository.findById(bonusFromCourse.getBonusToGradingScale().getId()).orElseThrow().getExam();
-        assertRejectedBecauseOfBonus("/api/admin/courses/" + courseId, otherExam);
-
-        bonusRepository.delete(bonusFromCourse);
         Bonus bonusFromExam = useAsBonusOfNewExam(sourceExamGradingScale, courseUtilService.addEmptyCourse());
-        otherExam = gradingScaleRepository.findById(bonusFromExam.getBonusToGradingScale().getId()).orElseThrow().getExam();
-        assertRejectedBecauseOfBonus("/api/admin/courses/" + courseId, otherExam);
 
-        assertThat(courseRepository.existsById(courseId)).isTrue();
-        assertThat(examRepository.existsById(examId)).isTrue();
+        var summary = request.get("/api/admin/courses/" + courseId + "/summary", HttpStatus.OK, CourseSummaryDTO.class);
+        assertThat(summary.examsLosingBonus()).as("exams of the same course are not named").containsExactlyInAnyOrder(titleOfExamWithBonus(bonusFromCourse),
+                titleOfExamWithBonus(bonusFromExam));
+        request.delete("/api/admin/courses/" + courseId, HttpStatus.ACCEPTED);
+        asyncDeletionTestUtilService.awaitCourseDeletion(courseId);
+
+        assertThat(courseRepository.existsById(courseId)).isFalse();
+        assertThat(bonusRepository.existsById(bonusFromCourse.getId())).isFalse();
+        assertThat(bonusRepository.existsById(bonusFromExam.getId())).isFalse();
+        assertThat(gradingScaleRepository.existsById(bonusFromCourse.getBonusToGradingScale().getId())).isTrue();
+        assertThat(gradingScaleRepository.existsById(bonusFromExam.getBonusToGradingScale().getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void testResetCourseUsedAsBonusDeletesOnlyTheBonusesOfOtherCourses() throws Exception {
+        Bonus bonusFromCourse = useAsBonusOfNewExam(courseGradingScale, courseUtilService.addEmptyCourse());
+        Bonus bonusFromExam = useAsBonusOfNewExam(sourceExamGradingScale, courseUtilService.addEmptyCourse());
+
+        courseResetService.resetStudentData(courseId);
+
+        assertThat(bonusRepository.existsById(bonusFromCourse.getId())).isFalse();
+        assertThat(bonusRepository.existsById(bonusFromExam.getId())).isFalse();
+        assertThat(bonusRepository.existsById(courseBonus.getId())).as("the exam of the same course is reset as well and keeps its settings").isTrue();
     }
 
     @Test

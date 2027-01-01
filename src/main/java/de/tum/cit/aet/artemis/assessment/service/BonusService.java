@@ -65,9 +65,9 @@ public class BonusService {
     }
 
     /**
-     * Checks that the grades of the exam are not the bonus of another exam, because the grades of that exam would change silently.
+     * Checks that the grades of the exam are not the bonus of another exam before the grading scale of the exam is deleted.
      *
-     * @param examId the id of the exam that is deleted, or that loses its grading scale
+     * @param examId the id of the exam that loses its grading scale
      * @throws BadRequestAlertException if another exam uses the grades
      */
     public void checkExamIsNoBonusSource(long examId) {
@@ -82,16 +82,6 @@ public class BonusService {
      */
     public void checkCourseIsNoBonusSource(long courseId) {
         checkNoExamUsesBonus(bonusRepository.findTitlesOfExamsWithBonusFromCourse(courseId));
-    }
-
-    /**
-     * Checks that the grades of the course and of its exams are not the bonus of an exam in another course. Exams of the same course do not matter, they are deleted as well.
-     *
-     * @param courseId the id of the course that is deleted
-     * @throws BadRequestAlertException if an exam of another course uses the grades
-     */
-    public void checkCourseIsNoBonusSourceOfOtherCourses(long courseId) {
-        checkNoExamUsesBonus(bonusRepository.findTitlesOfExamsInOtherCoursesWithBonusFromCourse(courseId));
     }
 
     private static void checkNoExamUsesBonus(List<String> examTitles) {

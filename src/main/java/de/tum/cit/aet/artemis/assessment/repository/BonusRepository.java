@@ -81,7 +81,41 @@ public interface BonusRepository extends ArtemisJpaRepository<Bonus, Long> {
     List<String> findTitlesOfExamsInOtherCoursesWithBonusFromCourse(@Param("courseId") long courseId);
 
     /**
-     * Deletes the bonuses of all exams of a course, so that the exams can be deleted in any order.
+     * Deletes the bonuses that use the grades of the given exam.
+     *
+     * @param sourceExamId the id of the exam with the source grading scale
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Bonus bonus
+            WHERE bonus.sourceGradingScale.id IN (
+                SELECT source.id
+                FROM GradingScale source
+                WHERE source.exam.id = :sourceExamId
+            )
+            """)
+    void deleteAllFromExam(@Param("sourceExamId") long sourceExamId);
+
+    /**
+     * Deletes the bonuses that use the grades of the given course itself. Bonuses that use the grades of its exams stay.
+     *
+     * @param sourceCourseId the id of the course with the source grading scale
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Bonus bonus
+            WHERE bonus.sourceGradingScale.id IN (
+                SELECT source.id
+                FROM GradingScale source
+                WHERE source.course.id = :sourceCourseId
+            )
+            """)
+    void deleteAllFromCourse(@Param("sourceCourseId") long sourceCourseId);
+
+    /**
+     * Deletes the bonuses of exams in other courses that use the grades of the given course or of one of its exams.
      *
      * @param courseId the id of the course
      */
@@ -89,12 +123,19 @@ public interface BonusRepository extends ArtemisJpaRepository<Bonus, Long> {
     @Modifying
     @Query("""
             DELETE FROM Bonus bonus
-            WHERE bonus.bonusToGradingScale.id IN (
-                SELECT gradingScale.id
-                FROM GradingScale gradingScale
-                WHERE gradingScale.exam.course.id = :courseId
+            WHERE bonus.sourceGradingScale.id IN (
+                SELECT source.id
+                FROM GradingScale source
+                    LEFT JOIN source.exam sourceExam
+                WHERE source.course.id = :courseId
+                    OR sourceExam.course.id = :courseId
             )
+                AND bonus.bonusToGradingScale.id NOT IN (
+                    SELECT target.id
+                    FROM GradingScale target
+                    WHERE target.exam.course.id = :courseId
+                )
             """)
-    void deleteAllOfExamsInCourse(@Param("courseId") long courseId);
+    void deleteAllOfOtherCoursesFromCourse(@Param("courseId") long courseId);
 
 }

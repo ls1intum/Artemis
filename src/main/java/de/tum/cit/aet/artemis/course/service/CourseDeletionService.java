@@ -456,8 +456,6 @@ public class CourseDeletionService {
         int totalExams = examInfoList.size();
         int processed = 0;
 
-        // an exam can be the bonus source of another exam of the course, which would block its deletion
-        bonusRepository.deleteAllOfExamsInCourse(courseId);
         for (ExamDeletionInfoDTO examInfo : examInfoList) {
             double examWeight = CourseOperationWeights.calculateExamWeight(examInfo.studentExamCount(), examInfo.programmingExerciseCount());
 
@@ -517,6 +515,8 @@ public class CourseDeletionService {
      * @param courseId the ID of the course whose grading scale should be deleted
      */
     private void deleteGradingScaleOfCourse(long courseId) {
+        // exams of other courses can use the grades as their bonus, and the admin was told that they lose it
+        bonusRepository.deleteAllFromCourse(courseId);
         // delete course grading scale if it exists
         Optional<GradingScale> gradingScale = gradingScaleRepository.findByCourseId(courseId);
         gradingScale.ifPresent(gradingScaleRepository::delete);

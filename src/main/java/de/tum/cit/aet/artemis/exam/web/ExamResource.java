@@ -62,8 +62,8 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.repository.CustomAuditEventRepository;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageDTO;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScorePageRequestDTO;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.service.AssessmentDashboardService;
-import de.tum.cit.aet.artemis.assessment.service.BonusService;
 import de.tum.cit.aet.artemis.assessment.service.ScorePageService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
@@ -196,9 +196,9 @@ public class ExamResource {
 
     private final ExamDeletionService examDeletionService;
 
-    private final BonusService bonusService;
-
     private final ExamDeletionSummaryService examDeletionSummaryService;
+
+    private final BonusRepository bonusRepository;
 
     private final ExamDateService examDateService;
 
@@ -235,21 +235,21 @@ public class ExamResource {
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
     public ExamResource(UserRepository userRepository, CourseRepository courseRepository, ExamService examService, ExamArchiveService examArchiveService,
-            ExamDeletionService examDeletionService, BonusService bonusService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService,
-            ExamRepository examRepository, SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService,
-            AssessmentDashboardService assessmentDashboardService, ExamRegistrationService examRegistrationService, ExamImportService examImportService,
-            CustomAuditEventRepository auditEventRepository, ChannelService channelService, ChannelRepository channelRepository, ExerciseRepository exerciseRepository,
-            ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService, StudentExamService studentExamService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            ExamDeletionSummaryService examDeletionSummaryService, ScorePageService scorePageService) {
+            ExamDeletionService examDeletionService, ExamAccessService examAccessService, InstanceMessageSendService instanceMessageSendService, ExamRepository examRepository,
+            SubmissionService submissionService, AuthorizationCheckService authCheckService, ExamDateService examDateService, AssessmentDashboardService assessmentDashboardService,
+            ExamRegistrationService examRegistrationService, ExamImportService examImportService, CustomAuditEventRepository auditEventRepository, ChannelService channelService,
+            ChannelRepository channelRepository, ExerciseRepository exerciseRepository, ExamSessionService examSessionRepository, ExamLiveEventsService examLiveEventsService,
+            StudentExamService studentExamService, Optional<AutomaticAfterDueDateService> automaticAfterDueDateService,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, ExamDeletionSummaryService examDeletionSummaryService,
+            BonusRepository bonusRepository, ScorePageService scorePageService) {
         this.scorePageService = scorePageService;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.examService = examService;
         this.examArchiveService = examArchiveService;
         this.examDeletionService = examDeletionService;
-        this.bonusService = bonusService;
         this.examDeletionSummaryService = examDeletionSummaryService;
+        this.bonusRepository = bonusRepository;
         this.submissionService = submissionService;
         this.examDateService = examDateService;
         this.examRegistrationService = examRegistrationService;
@@ -1187,8 +1187,7 @@ public class ExamResource {
      *
      * @param courseId the course to which the exam belongs
      * @param examId   the id of the exam to delete
-     * @return the ResponseEntity with status 202 (Accepted), 400 (Bad Request) if another exam uses the grades of the exam as a bonus, or 409 (Conflict) if the exam, or one of
-     *         its exercise groups, is already being deleted
+     * @return the ResponseEntity with status 202 (Accepted), or 409 (Conflict) if the exam, or one of its exercise groups, is already being deleted
      */
     @FeatureUsage(UserFeature.EXAM_ARCHIVE)
     @DeleteMapping("courses/{courseId}/exams/{examId}")
@@ -1199,7 +1198,6 @@ public class ExamResource {
         log.info("REST request to delete exam : {}", examId);
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        bonusService.checkExamIsNoBonusSource(examId);
 
         // The exam, its exercises and the signatures and images of the registered students are deleted in the background.
         examDeletionService.startAsyncDeletion(courseId, examId, userRepository.getUser().getLogin());
@@ -1210,7 +1208,7 @@ public class ExamResource {
     /**
      * DELETE /courses/{courseId}/exams/{examId}/reset : Reset the exam with the given id.
      * The reset operation deletes all studentExams, participations, submissions and feedback and unregisters all students from the exam.
-     * The exam itself, its exercise groups and exercises are kept, and so are the students in the course.
+     * The exam itself, its exercise groups and exercises are kept, and so are the students in the course. Exams that use the grades of this exam as a bonus lose it.
      *
      * @param courseId the course to which the exam belongs
      * @param examId   the id of the exam to reset
@@ -1226,6 +1224,7 @@ public class ExamResource {
         var exam = examRepository.findByIdElseThrow(examId);
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
+        bonusRepository.deleteAllFromExam(examId);
         examDeletionService.reset(exam.getId());
         Exam returnExam = examService.findByIdWithExerciseGroupsAndExercisesElseThrow(examId, false);
 
