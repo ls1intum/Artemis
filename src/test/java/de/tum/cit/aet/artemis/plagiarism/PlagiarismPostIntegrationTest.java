@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
@@ -270,14 +271,17 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
         var plagiarismCase = createPlagiarismCase();
         createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
         var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
-        var answer = conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student1", post);
+        // Several replies, because MySQL can skip rows when it cascades through siblings
+        var answers = IntStream.range(0, 3).mapToObj(ignored -> conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student1", post)).toList();
 
         assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId())).isEqualTo(1);
 
         assertThat(plagiarismCaseRepository.existsById(plagiarismCase.getId())).isFalse();
         assertThat(postRepository.existsById(post.getId())).isFalse();
-        assertThat(answerPostRepository.existsById(answer.getId())).isFalse();
-        assertThat(reactionRepository.findReactionsByAnswerPostId(answer.getId())).isEmpty();
+        assertThat(answers).allSatisfy(answer -> {
+            assertThat(answerPostRepository.existsById(answer.getId())).isFalse();
+            assertThat(reactionRepository.findReactionsByAnswerPostId(answer.getId())).isEmpty();
+        });
     }
 
     @Test
