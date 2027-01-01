@@ -685,6 +685,10 @@ export class SandboxPolicyEditorComponent {
     protected onPolicyChange(updated: EditorPolicy): void {
         this.policies.update((policies) => policies.map((existing) => (existing.id === updated.id ? updated : existing)));
         this.clearSettledBanner();
+        // An import can answer after the review opened. Saving waits for the new diff, so nothing is saved that the review did not show.
+        if (this.reviewOpen()) {
+            this.previewReview();
+        }
     }
 
     protected addPolicy(): void {
