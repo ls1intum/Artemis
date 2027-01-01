@@ -119,34 +119,6 @@ describe('FileService', () => {
         });
     });
 
-    describe('downloadMergedFile', () => {
-        it('should download the merged PDF file', () => {
-            const lectureId = 123;
-            const expectedUrl = `api/core/files/attachments/lectures/${lectureId}/merge-pdf?markAsCompleted=false`;
-            const blobResponse = new Blob(['PDF content'], { type: 'application/pdf' });
-
-            fileService.downloadMergedFile(lectureId).subscribe((response) => {
-                expect(response.body).toEqual(blobResponse);
-                expect(response.status).toBe(200);
-            });
-
-            const req = httpMock.expectOne({
-                url: expectedUrl,
-                method: 'GET',
-            });
-            expect(req.request.responseType).toBe('blob');
-            req.flush(blobResponse, { status: 200, statusText: 'OK' });
-        });
-    });
-
-    describe('completeUnitsOfMergedFile', () => {
-        it('should mark the units of the merged PDF file as completed', () => {
-            fileService.completeUnitsOfMergedFile(123).subscribe();
-
-            httpMock.expectOne({ url: 'api/core/files/attachments/lectures/123/merge-pdf/completion', method: 'PUT' }).flush(null);
-        });
-    });
-
     describe('downloadFile', () => {
         it('should open a new window with the normalized URL', () => {
             const downloadUrl = 'http://example.com/files/some file name.txt';

@@ -1291,7 +1291,7 @@ describe('MarkdownEditorMonacoComponent', () => {
             fixture.detectChanges();
             const file = new File([''], 'test.png');
 
-            expect(() => comp['processFileUploadResponse']({}, file)).toThrow('Cannot process file upload.');
+            expect(() => comp['processFileUploadResponse']({ path: '' }, file)).toThrow('Cannot process file upload.');
         });
     });
 

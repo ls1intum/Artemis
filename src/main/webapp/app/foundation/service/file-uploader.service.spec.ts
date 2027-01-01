@@ -5,6 +5,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { MAX_FILE_SIZE, MAX_FILE_SIZE_COMMUNICATION } from '../constants/input.constants';
 import { FileUploaderService } from 'app/foundation/service/file-uploader.service';
 
+/** The form that the server reads: one part with the name file, which keeps the name of the file. */
+function expectFormWithOnlyTheFile(body: unknown, file: File): void {
+    expect(body).toBeInstanceOf(FormData);
+    const parts = [...(body as FormData).entries()];
+    expect(parts.map(([name]) => name)).toEqual(['file']);
+    expect(parts[0][1]).toBeInstanceOf(File);
+    expect(parts[0][1]).toMatchObject({ name: file.name, type: file.type, size: file.size });
+}
+
 describe('FileUploaderService', () => {
     let service: FileUploaderService;
     let httpMock: HttpTestingController;
@@ -19,11 +28,12 @@ describe('FileUploaderService', () => {
     });
 
     it('should upload a regular file for the markdown editor', async () => {
-        const file = new File([''], 'test.pdf', { type: 'application/pdf' });
+        const file = new File(['content'], 'my slides.pdf', { type: 'application/pdf' });
         const expectedResponse = { path: 'some-path' };
         const promise = service.uploadMarkdownFile(file, 3);
 
         const request = httpMock.expectOne({ method: 'POST', url: '/api/core/markdown-file-upload?courseId=3' });
+        expectFormWithOnlyTheFile(request.request.body, file);
         request.flush(expectedResponse);
 
         httpMock.verify();
@@ -31,11 +41,12 @@ describe('FileUploaderService', () => {
     });
 
     it('should upload a regular file for communication', async () => {
-        const file = new File([''], 'test.pdf', { type: 'application/pdf' });
+        const file = new File(['content'], 'my slides.pdf', { type: 'application/pdf' });
         const expectedResponse = { path: 'some-path' };
         const promise = service.uploadMarkdownFileInCurrentConversation(file, 1, 2);
 
         const request = httpMock.expectOne({ method: 'POST', url: '/api/core/files/courses/1/conversations/2' });
+        expectFormWithOnlyTheFile(request.request.body, file);
         request.flush(expectedResponse);
 
         httpMock.verify();
@@ -53,11 +64,12 @@ describe('FileUploaderService', () => {
     });
 
     it('should upload to the administration endpoint if the markdown file does not belong to a course', async () => {
-        const file = new File([''], 'test.pdf', { type: 'application/pdf' });
+        const file = new File(['content'], 'my slides.pdf', { type: 'application/pdf' });
         const expectedResponse = { path: 'some-path' };
         const promise = service.uploadMarkdownFile(file);
 
         const request = httpMock.expectOne({ method: 'POST', url: '/api/core/admin/markdown-file-upload' });
+        expectFormWithOnlyTheFile(request.request.body, file);
         request.flush(expectedResponse);
 
         httpMock.verify();

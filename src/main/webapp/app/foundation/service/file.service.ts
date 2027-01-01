@@ -1,4 +1,4 @@
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { lastValueFrom } from 'rxjs';
 import { Observable } from 'rxjs';
@@ -15,7 +15,6 @@ const LECTURE_ATTACHMENT_LINK_PREFIX = 'attachments/lecture/';
 export class FileService {
     private http = inject(HttpClient);
     private readonly templateFileApi = inject(TemplateFileApi);
-    private resourceUrl = 'api/core/files';
 
     /**
      * Fetches the default problem statement for the given programming language
@@ -123,28 +122,6 @@ export class FileService {
         }
         const separator = attachmentUrl.includes('?') ? '&' : '?';
         return `${attachmentUrl}${separator}version=${version}`;
-    }
-
-    /**
-     * Downloads the merged PDF file. Call completeUnitsOfMergedFile after the download.
-     *
-     * @param lectureId the id of the lecture
-     */
-    downloadMergedFile(lectureId: number): Observable<HttpResponse<Blob>> {
-        return this.http.get(`${this.resourceUrl}/attachments/lectures/${lectureId}/merge-pdf`, {
-            params: { markAsCompleted: false },
-            observe: 'response',
-            responseType: 'blob',
-        });
-    }
-
-    /**
-     * Marks the lecture units that are part of the merged PDF file as completed.
-     *
-     * @param lectureId the id of the lecture
-     */
-    completeUnitsOfMergedFile(lectureId: number): Observable<void> {
-        return this.http.put<void>(`${this.resourceUrl}/attachments/lectures/${lectureId}/merge-pdf/completion`, null);
     }
 
     /**

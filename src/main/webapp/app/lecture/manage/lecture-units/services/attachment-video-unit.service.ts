@@ -1,5 +1,5 @@
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, from, of } from 'rxjs';
 import { catchError, concatMap, last, map } from 'rxjs/operators';
@@ -7,6 +7,7 @@ import dayjs from 'dayjs/esm';
 import { Attachment, AttachmentType } from 'app/lecture/shared/entities/attachment.model';
 import { AttachmentVideoUnitApi } from 'app/openapi/api/attachment-video-unit-api';
 import { AttachmentVideoUnitPlaylistApi } from 'app/openapi/api/attachment-video-unit-playlist-api';
+import { FileApi } from 'app/openapi/api/file-api';
 import type { AttachmentVideoUnit as GeneratedAttachmentVideoUnit } from 'app/openapi/model/attachment-video-unit';
 import type { HiddenPageInfo } from 'app/openapi/model/hidden-page-info';
 import type { SlideOrder } from 'app/openapi/model/slide-order';
@@ -36,9 +37,9 @@ export function withFileName(file: File, fileName?: string): File {
 
 @Service()
 export class AttachmentVideoUnitService {
-    private httpClient = inject(HttpClient);
     private attachmentVideoUnitApi = inject(AttachmentVideoUnitApi);
     private attachmentVideoUnitPlaylistApi = inject(AttachmentVideoUnitPlaylistApi);
+    private readonly fileApi = inject(FileApi);
 
     findById(attachmentVideoUnitId: number, lectureId: number): Observable<AttachmentVideoUnit> {
         return this.attachmentVideoUnitApi.getAttachmentVideoUnit(attachmentVideoUnitId, lectureId).pipe(map((unit) => toLectureUnit<AttachmentVideoUnit>(unit)));
@@ -90,10 +91,17 @@ export class AttachmentVideoUnitService {
      *
      * @param courseId The ID of the course that the Attachment Unit belongs to
      * @param attachmentVideoUnitId The ID of the attachment to retrieve
-     * @returns An Observable that emits the Blob object of the file when the HTTP request completes successfully
+     * @returns An Observable that emits the Blob object of the file when the HTTP request completes successfully, and fails when the response carries no file
      */
     getAttachmentFile(courseId: number, attachmentVideoUnitId: number): Observable<Blob> {
-        return this.httpClient.get(`api/core/files/courses/${courseId}/attachment-video-units/${attachmentVideoUnitId}`, { responseType: 'blob' });
+        return this.fileApi.getAttachmentVideoUnitFile(courseId, attachmentVideoUnitId).pipe(
+            map((response) => {
+                if (!response.body) {
+                    throw new Error('The response carried no file.');
+                }
+                return response.body;
+            }),
+        );
     }
 
     /**
