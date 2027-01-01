@@ -246,20 +246,16 @@ public class DataExportExamCreationService {
      */
     private Stream<?> getGeneralExamInformationStreamToPrint(StudentExam studentExam, List<String> headers) {
         var builder = Stream.builder();
-        if (studentExam.isStarted() != null) {
-            builder.add(studentExam.isStarted());
-            headers.add("started");
-        }
+        builder.add(studentExam.isStarted());
+        headers.add("started");
         headers.add("exam mode");
         builder.add(studentExam.getExamMode());
         if (studentExam.getStartedDate() != null) {
             builder.add(studentExam.getStartedDate());
             headers.add("started at");
         }
-        if (studentExam.isSubmitted() != null) {
-            builder.add(studentExam.isSubmitted());
-            headers.add("submitted");
-        }
+        builder.add(studentExam.isSubmitted());
+        headers.add("submitted");
         if (studentExam.getSubmissionDate() != null) {
             builder.add(studentExam.getSubmissionDate());
             headers.add("submitted at");

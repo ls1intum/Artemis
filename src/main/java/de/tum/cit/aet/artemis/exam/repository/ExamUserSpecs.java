@@ -79,7 +79,7 @@ public final class ExamUserSpecs {
             Root<StudentExam> se = sub.from(StudentExam.class);
             sub.select(builder.literal(1));
             sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), root.get(ExamUser_.USER)), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                    builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN)))));
+                    builder.isFalse(se.get(StudentExam_.TEST_RUN))));
             return builder.not(builder.exists(sub));
         };
     }
@@ -92,8 +92,7 @@ public final class ExamUserSpecs {
             Root<StudentExam> se = sub.from(StudentExam.class);
             sub.select(builder.literal(1));
             sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), root.get(ExamUser_.USER)), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                    builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN))),
-                    builder.or(builder.isNull(se.get(StudentExam_.STARTED)), builder.isFalse(se.get(StudentExam_.STARTED)))));
+                    builder.isFalse(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.STARTED))));
             return builder.exists(sub);
         };
     }
@@ -106,8 +105,7 @@ public final class ExamUserSpecs {
             Root<StudentExam> se = sub.from(StudentExam.class);
             sub.select(builder.literal(1));
             sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), root.get(ExamUser_.USER)), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                    builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN))), builder.isTrue(se.get(StudentExam_.STARTED)),
-                    builder.or(builder.isNull(se.get(StudentExam_.SUBMITTED)), builder.isFalse(se.get(StudentExam_.SUBMITTED)))));
+                    builder.isFalse(se.get(StudentExam_.TEST_RUN)), builder.isTrue(se.get(StudentExam_.STARTED)), builder.isFalse(se.get(StudentExam_.SUBMITTED))));
             return builder.exists(sub);
         };
     }
@@ -120,7 +118,7 @@ public final class ExamUserSpecs {
             Root<StudentExam> se = sub.from(StudentExam.class);
             sub.select(builder.literal(1));
             sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), root.get(ExamUser_.USER)), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                    builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN))), builder.isTrue(se.get(StudentExam_.SUBMITTED))));
+                    builder.isFalse(se.get(StudentExam_.TEST_RUN)), builder.isTrue(se.get(StudentExam_.SUBMITTED))));
             return builder.exists(sub);
         };
     }
@@ -150,7 +148,7 @@ public final class ExamUserSpecs {
             Root<StudentExam> se = sub.from(StudentExam.class);
             sub.select(builder.literal(1));
             sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), root.get(ExamUser_.USER)), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                    builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN))), builder.isTrue(se.get(StudentExam_.STARTED))));
+                    builder.isFalse(se.get(StudentExam_.TEST_RUN)), builder.isTrue(se.get(StudentExam_.STARTED))));
             Predicate hasStarted = builder.exists(sub);
             return builder.and(hasStarted, builder.not(attendanceChecked(root, builder)));
         };
@@ -255,7 +253,7 @@ public final class ExamUserSpecs {
                     Root<StudentExam> se = sub.from(StudentExam.class);
                     sub.select(se.get(StudentExam_.WORKING_TIME));
                     sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), user), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                            builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN)))));
+                            builder.isFalse(se.get(StudentExam_.TEST_RUN))));
                     // Missing working times stay last in both directions, independently of database defaults.
                     orders.add(builder.asc(builder.<Integer>selectCase().when(builder.isNull(sub), 1).otherwise(0)));
                     orders.add(asc ? builder.asc(sub) : builder.desc(sub));
@@ -266,7 +264,7 @@ public final class ExamUserSpecs {
                     Path<StudentExam> se = sess.get(ExamSession_.STUDENT_EXAM);
                     sub.select(builder.count(sess));
                     sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), user), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                            builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN)))));
+                            builder.isFalse(se.get(StudentExam_.TEST_RUN))));
                     orders.add(asc ? builder.asc(sub) : builder.desc(sub));
                 }
                 case "name" -> {
@@ -281,7 +279,7 @@ public final class ExamUserSpecs {
                     sub.select(builder.<String>selectCase().when(builder.isTrue(se.get(StudentExam_.SUBMITTED)), ExamStudentDTO.PROGRESS_SUBMITTED)
                             .when(builder.isTrue(se.get(StudentExam_.STARTED)), ExamStudentDTO.PROGRESS_STARTED).otherwise(ExamStudentDTO.PROGRESS_NOT_STARTED));
                     sub.where(builder.and(builder.equal(se.get(StudentExam_.USER), user), builder.equal(se.get(StudentExam_.EXAM), root.get(ExamUser_.EXAM)),
-                            builder.or(builder.isNull(se.get(StudentExam_.TEST_RUN)), builder.isFalse(se.get(StudentExam_.TEST_RUN)))));
+                            builder.isFalse(se.get(StudentExam_.TEST_RUN))));
                     Expression<String> progressExpr = builder.coalesce(sub, ExamStudentDTO.PROGRESS_EXAM_MISSING);
                     orders.add(asc ? builder.asc(progressExpr) : builder.desc(progressExpr));
                 }

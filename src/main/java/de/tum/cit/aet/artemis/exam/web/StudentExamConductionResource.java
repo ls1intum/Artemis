@@ -165,7 +165,7 @@ public class StudentExamConductionResource {
             throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
         }
 
-        boolean newlyStarted = !Boolean.TRUE.equals(studentExam.isStarted());
+        boolean newlyStarted = !studentExam.isStarted();
         var response = prepareStudentExamForConduction(request, studentExam, audience, null);
 
         // Preparation commits the started state through the repository before observers refresh their counts.
@@ -234,17 +234,17 @@ public class StudentExamConductionResource {
     private StudentExamForConductionDTO prepareStudentExamForConduction(HttpServletRequest request, StudentExam studentExam, ExamReadAudience audience,
             @Nullable Boolean athenaFormativeFeedbackEnabled) {
 
-        // In case the studentExam is not yet started, a new participation with a specific initialization date should be created - isStarted uses Boolean
+        // In case the studentExam is not yet started, a new participation with a specific initialization date should be created
         // Test runs are already prepared when they are created.
         // The supervised session of a practice exam is conducted like a real exam, but its participations are linked to the student exam like those of
         // a practice attempt. Participations that the bulk preparation did not create therefore have to be set up and linked here as well, otherwise
         // the conduction, the programming authorization and the summary would not find them.
         boolean isSupervisedSession = studentExam.getExam().getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !studentExam.getExam().isTestOrPractice(now());
-        if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun() && !Boolean.TRUE.equals(studentExam.isStarted())) {
+        if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun() && !studentExam.isStarted()) {
             studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(studentExam);
         }
 
-        if (!Boolean.TRUE.equals(studentExam.isStarted()) || studentExam.getStartedDate() == null) {
+        if (!studentExam.isStarted() || studentExam.getStartedDate() == null) {
             // Return the same millisecond-precision start that subsequent deadline reads get from the database.
             var startDate = studentExam.getStartedDate() != null ? studentExam.getStartedDate() : now().truncatedTo(ChronoUnit.MILLIS);
             studentExam.setStartedAndStartDate(startDate);

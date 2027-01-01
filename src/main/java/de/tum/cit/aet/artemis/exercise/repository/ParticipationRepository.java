@@ -39,7 +39,7 @@ public interface ParticipationRepository extends ArtemisJpaRepository<Participat
             SELECT new de.tum.cit.aet.artemis.exercise.dto.ParticipationVisibilityDTO(
                 new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id,
                     CASE TYPE(p) WHEN StudentParticipation THEN TRUE WHEN ProgrammingExerciseStudentParticipation THEN TRUE ELSE FALSE END,
-                    COALESCE(p.testRun, FALSE), p.individualDueDate, student.id, student.login, studentParticipation.team.id),
+                    p.testRun, p.individualDueDate, student.id, student.login, studentParticipation.team.id),
                 e.id, COALESCE(course.id, examCourse.id), CASE WHEN programmingExercise.id IS NULL THEN FALSE ELSE TRUE END,
                 COALESCE(programmingExercise.showTestNamesToStudents, FALSE), e.dueDate, e.assessmentDueDate,
                 exam.id, exam.examMode, exam.startDate, exam.workingTime, exam.publishResultsDate)

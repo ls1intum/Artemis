@@ -970,10 +970,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultRowDTO(
-                new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO(r.id, r.exerciseId, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE),
+                new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO(r.id, r.exerciseId, r.completionDate, r.successful, r.score, r.rated,
                     r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
                     new de.tum.cit.aet.artemis.assessment.dto.LatestVisibleResultDTO$SubmissionOfResultDTO(s.id, CASE WHEN ps.id IS NULL THEN FALSE ELSE TRUE END,
-                        s.submissionDate, s.type, COALESCE(s.submitted, FALSE), ps.commitHash, COALESCE(ps.buildFailed, FALSE))),
+                        s.submissionDate, s.type, s.submitted, ps.commitHash, COALESCE(ps.buildFailed, FALSE))),
                 new de.tum.cit.aet.artemis.assessment.dto.StoredFeedbackDTO(r.id, i.gradingCriterion.id, f.id, f.text, f.detailText, COALESCE(f.hasLongFeedbackText, FALSE),
                     f.reference, f.credits, f.positive, f.type, f.visibility, f.severity, i.id, i.credits, i.gradingScale, i.instructionDescription, i.feedback, i.usageCount))
             FROM Result r

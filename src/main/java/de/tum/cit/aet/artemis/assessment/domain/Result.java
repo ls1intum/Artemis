@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 import jakarta.persistence.CascadeType;
@@ -80,10 +79,8 @@ public class Result extends DomainObject implements Comparable<Result> {
      * For all other exercises (modeling, programming, etc.) - results are rated=true when students submit before the due date (or when the due date is null), multiple results can
      * be rated=true, then the result with the last completionDate counts towards the total score of a student - results are rated=false when students submit after the due date
      */
-    // TODO: we should change this to a primitive boolean in the future with default value false
-    @Nullable
-    @Column(name = "rated")
-    private Boolean rated;
+    @Column(name = "rated", nullable = false)
+    private boolean rated;
 
     @ManyToOne
     @JoinColumn(nullable = false)
@@ -132,8 +129,8 @@ public class Result extends DomainObject implements Comparable<Result> {
     @Column(name = "correction_round")
     private Integer correctionRound;
 
-    @Column(name = "has_complaint")
-    private Boolean hasComplaint;
+    @Column(name = "has_complaint", nullable = false)
+    private boolean hasComplaint;
 
     @OneToMany(fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     // OneToMany is required, otherwise the lazy loading does not work
@@ -265,13 +262,8 @@ public class Result extends DomainObject implements Comparable<Result> {
         setScore(totalPoints / maxPoints * 100, course);
     }
 
-    /**
-     * Checks whether the result is rated.
-     *
-     * @return true if the result is rated. If rated is null, it returns false.
-     */
     public boolean isRated() {
-        return Boolean.TRUE.equals(this.rated);
+        return rated;
     }
 
     public Result rated(boolean rated) {
@@ -607,25 +599,16 @@ public class Result extends DomainObject implements Comparable<Result> {
         }
     }
 
-    public Boolean hasComplaint() {
+    public boolean hasComplaint() {
         return hasComplaint;
     }
 
-    /**
-     * `hasComplaint` could be null in the database
-     *
-     * @return hasComplaint property value
-     */
-    public Optional<Boolean> getHasComplaint() {
-        return Optional.ofNullable(hasComplaint);
-    }
-
-    public Result hasComplaint(Boolean hasComplaint) {
+    public Result hasComplaint(boolean hasComplaint) {
         this.hasComplaint = hasComplaint;
         return this;
     }
 
-    public void setHasComplaint(Boolean hasComplaint) {
+    public void setHasComplaint(boolean hasComplaint) {
         this.hasComplaint = hasComplaint;
     }
 

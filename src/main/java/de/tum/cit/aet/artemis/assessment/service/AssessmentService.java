@@ -361,11 +361,6 @@ public class AssessmentService {
             result = submissionService.saveNewEmptyResult(submission, exerciseId);
         }
 
-        // important to not lose complaint information when overriding an assessment
-        if (result.getHasComplaint().isEmpty()) {
-            result.setHasComplaint(false);
-        }
-
         result.setAssessmentType(AssessmentType.MANUAL);
         User user = userRepository.getUser();
         Long previousAssessorId = result.getAssessor() != null ? result.getAssessor().getId() : null;
@@ -406,7 +401,7 @@ public class AssessmentService {
      * @param result the stored result the assessment is saved to
      */
     protected void checkResultNotReplacedAfterComplaintElseThrow(Result result) {
-        if (result.getHasComplaint().orElse(false) && resultRepository.isReplacedAfterAnsweredComplaint(result.getId())) {
+        if (result.hasComplaint() && resultRepository.isReplacedAfterAnsweredComplaint(result.getId())) {
             throw new BadRequestAlertException("The complaint about this result was answered with a newer result, so this result can no longer be changed.", "result",
                     "resultReplacedAfterComplaint");
         }

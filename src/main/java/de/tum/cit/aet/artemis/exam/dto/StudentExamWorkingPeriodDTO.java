@@ -20,7 +20,7 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * @param workingTime the working time in seconds
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record StudentExamWorkingPeriodDTO(Boolean submitted, Boolean testRun, Boolean started, ZonedDateTime startedDate, Integer workingTime) {
+public record StudentExamWorkingPeriodDTO(boolean submitted, boolean testRun, boolean started, ZonedDateTime startedDate, Integer workingTime) {
 
     /**
      * Whether the working period is over: the student has handed in, or their individual end date has passed.
@@ -29,7 +29,6 @@ public record StudentExamWorkingPeriodDTO(Boolean submitted, Boolean testRun, Bo
      * @return true when the student can no longer work on the exam
      */
     public boolean isWorkingPeriodOver(ExamScheduleDTO schedule) {
-        return Boolean.TRUE.equals(submitted)
-                || Boolean.TRUE.equals(StudentExam.isEnded(schedule.examMode(), schedule.startDate(), schedule.workingTime(), testRun, started, startedDate, workingTime));
+        return submitted || Boolean.TRUE.equals(StudentExam.isEnded(schedule.examMode(), schedule.startDate(), schedule.workingTime(), testRun, started, startedDate, workingTime));
     }
 }

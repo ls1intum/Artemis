@@ -110,8 +110,8 @@ public class ExamSummaryPictureService {
 
     private void drawModel(Exercise exercise, CollectedPictures pictures) {
         // an answer that was not submitted is not printed
-        if (modelingApollonApi.isEmpty() || !(latestSubmissionOf(exercise) instanceof ModelingSubmission submission) || !Boolean.TRUE.equals(submission.isSubmitted())
-                || submission.getModel() == null || submission.getModel().isBlank() || Instant.now().isBefore(apollonPausedUntil)) {
+        if (modelingApollonApi.isEmpty() || !(latestSubmissionOf(exercise) instanceof ModelingSubmission submission) || !submission.isSubmitted() || submission.getModel() == null
+                || submission.getModel().isBlank() || Instant.now().isBefore(apollonPausedUntil)) {
             return;
         }
         try {
@@ -127,7 +127,7 @@ public class ExamSummaryPictureService {
 
     private void drawDragAndDropAnswers(QuizExercise exercise, boolean resultsVisible, CollectedPictures pictures) {
         // a quiz without a submitted answer is printed as not submitted, without its questions
-        if (!(latestSubmissionOf(exercise) instanceof QuizSubmission submission) || !Boolean.TRUE.equals(submission.isSubmitted())) {
+        if (!(latestSubmissionOf(exercise) instanceof QuizSubmission submission) || !submission.isSubmitted()) {
             return;
         }
         List<QuizQuestion> questions = exercise.getQuizQuestions();
