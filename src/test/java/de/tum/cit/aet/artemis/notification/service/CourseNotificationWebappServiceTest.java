@@ -1,15 +1,18 @@
 package de.tum.cit.aet.artemis.notification.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -19,6 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.messaging.simp.SimpMessageSendingOperations;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
@@ -42,7 +49,7 @@ class CourseNotificationWebappServiceTest {
 
     @BeforeEach
     void setUp() {
-        courseNotificationWebappService = new CourseNotificationWebappService(websocketMessagingService);
+        courseNotificationWebappService = new CourseNotificationWebappService(websocketMessagingService, Runnable::run);
     }
 
     /**
@@ -65,6 +72,35 @@ class CourseNotificationWebappServiceTest {
         assertThat(delivery).isNotDone();
         brokerFailure.completeExceptionally(new IllegalStateException("the broker went away"));
         assertThat(delivery).isCompletedExceptionally();
+    }
+
+    /**
+     * The sends run on the same executor as the delivery. A thread that waits for them can therefore block the executor forever: with one thread it happens with the first
+     * notification, with more threads as soon as all of them deliver a notification at the same time.
+     */
+    @Test
+    void shouldNotBlockTheThreadThatItsOwnSendsNeed() {
+        var executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setDaemon(true);
+        var broker = mock(SimpMessageSendingOperations.class);
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().setActiveProfiles(PROFILE_CORE);
+            context.registerBean("taskExecutor", ThreadPoolTaskExecutor.class, () -> executor);
+            context.registerBean(SimpMessageSendingOperations.class, () -> broker);
+            context.register(AsyncTestConfiguration.class, WebsocketMessagingService.class, CourseNotificationWebappService.class);
+            context.refresh();
+
+            var delivery = context.getBean(CourseNotificationWebappService.class).sendCourseNotification(createTestNotification(123L), List.of(createTestUser(1L, "user1")));
+
+            assertThat(delivery).succeedsWithin(Duration.ofSeconds(10));
+            verify(broker, times(2)).convertAndSendToUser(eq("user1"), anyString(), any());
+        }
+    }
+
+    @EnableAsync(proxyTargetClass = true)
+    static class AsyncTestConfiguration {
     }
 
     @Test
