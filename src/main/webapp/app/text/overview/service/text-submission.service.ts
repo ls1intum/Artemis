@@ -60,7 +60,7 @@ export class TextSubmissionService {
         const request = lock
             ? this.textSubmissionApi.lockTextSubmissionWithoutAssessment(exerciseId, sentRound)
             : this.textSubmissionApi.getTextSubmissionWithoutAssessment(exerciseId, sentRound);
-        return request.pipe(map((response?: TextSubmissionWithoutAssessment | null) => (response ? toSubmissionToAssess(response) : undefined)));
+        return request.pipe(map((response) => (response ? toSubmissionToAssess(response) : undefined)));
     }
 
     /** hydrate already copied the response, so this uses the converter that works in place rather than the one that copies again. */

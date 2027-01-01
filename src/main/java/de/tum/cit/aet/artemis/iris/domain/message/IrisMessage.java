@@ -100,9 +100,8 @@ public class IrisMessage extends DomainObject {
     @Column(name = "tool_activity")
     private List<PyrisActivityDTO> toolActivity;
 
-    @Nullable
-    @Column(name = "intermediate")
-    private Boolean intermediate;
+    @Column(name = "intermediate", nullable = false)
+    private boolean intermediate;
 
     public IrisSession getSession() {
         return session;
@@ -217,12 +216,11 @@ public class IrisMessage extends DomainObject {
         this.toolActivity = toolActivity;
     }
 
-    @Nullable
-    public Boolean getIntermediate() {
+    public boolean isIntermediate() {
         return intermediate;
     }
 
-    public void setIntermediate(@Nullable Boolean intermediate) {
+    public void setIntermediate(boolean intermediate) {
         this.intermediate = intermediate;
     }
 

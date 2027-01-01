@@ -61,7 +61,7 @@ public record AnswerPostResponseDTO(@Schema(requiredMode = Schema.RequiredMode.R
         Set<ReactionResponseDTO> reactions = answerPost.getReactions() == null ? Set.of()
                 : answerPost.getReactions().stream().map(ReactionResponseDTO::from).collect(Collectors.toUnmodifiableSet());
         return new AnswerPostResponseDTO(answerPost.getId(), UserSummaryDTO.from(answerPost.getAuthor()), details.authorRole(answerPost), answerPost.getCreationDate(),
-                answerPost.getUpdatedDate(), answerPost.getContent(), Boolean.TRUE.equals(answerPost.doesResolvePost()), details.savedAnswerIds().contains(answerPost.getId()),
+                answerPost.getUpdatedDate(), answerPost.getContent(), answerPost.doesResolvePost(), details.savedAnswerIds().contains(answerPost.getId()),
                 answerPost.getHasForwardedMessages(), AnswerParentPostRefDTO.from(answerPost.getPost()), reactions, answerPost.isVerified());
     }
 

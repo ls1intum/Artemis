@@ -92,15 +92,6 @@ class SubmissionPolicyServiceTest {
     }
 
     @Test
-    void validateSubmissionPolicy_withoutAnActivationFlag_isRejected() {
-        SubmissionPolicy policyWithoutActivation = lockRepositoryPolicy(5, true);
-        policyWithoutActivation.setActive(null);
-
-        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> submissionPolicyService.validateSubmissionPolicy(policyWithoutActivation))
-                .withMessageContaining("Activation cannot be null");
-    }
-
-    @Test
     void validateSubmissionPolicy_withoutAPositiveSubmissionLimit_isRejected() {
         // A limit of zero or less would lock every student out before their first submission.
         for (Integer illegalLimit : new Integer[] { null, 0, -1 }) {

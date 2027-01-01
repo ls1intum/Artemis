@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPenaltyPolicy;
 import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPolicy;
 import de.tum.cit.aet.artemis.programming.dto.BuildConfigAdvancedSettingsDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -100,20 +101,22 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record AuxiliaryRepositorySnapshotDTO(long id, String name, String checkoutDirectory, String description, String repositoryUri, String commitId)
+    public record AuxiliaryRepositorySnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String name, String checkoutDirectory, String description,
+            String repositoryUri, String commitId) implements Serializable {
+
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ParticipationSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String repositoryUri, String buildPlanId, String commitId)
             implements Serializable {
 
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ParticipationSnapshotDTO(long id, String repositoryUri, String buildPlanId, String commitId) implements Serializable {
-
-    }
-
-    @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ProgrammingExerciseTaskSnapshotDTO(long id, String taskName, Set<ProgrammingExerciseTestCaseSnapshotDTO> testCases) implements Serializable {
+    public record ProgrammingExerciseTaskSnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String taskName,
+            Set<ProgrammingExerciseTestCaseSnapshotDTO> testCases) implements Serializable {
 
         private static ProgrammingExerciseTaskSnapshotDTO of(ProgrammingExerciseTask task) {
             var testCases = CollectionUtil.nullIfEmpty(task.getTestCases().stream().map(ProgrammingExerciseTestCaseSnapshotDTO::of).collect(Collectors.toSet()));
@@ -123,7 +126,8 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record StaticCodeAnalysisCategorySnapshotDTO(long id, String name, Double penalty, Double maxPenalty, CategoryState state) implements Serializable {
+    public record StaticCodeAnalysisCategorySnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, String name, Double penalty, Double maxPenalty,
+            CategoryState state) implements Serializable {
 
         private static StaticCodeAnalysisCategorySnapshotDTO of(StaticCodeAnalysisCategory category) {
             return new StaticCodeAnalysisCategorySnapshotDTO(category.getId(), category.getName(), category.getPenalty(), category.getMaxPenalty(), category.getState());
@@ -132,7 +136,9 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record SubmissionPolicySnapshotDTO(long id, int submissionLimit, boolean active, Double exceedingPenalty, String type) implements Serializable {
+    public record SubmissionPolicySnapshotDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int submissionLimit, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean active, Double exceedingPenalty,
+            String type) implements Serializable {
 
         private static SubmissionPolicySnapshotDTO of(SubmissionPolicy policy) {
             if (policy == null) {
@@ -150,9 +156,10 @@ public record ProgrammingExerciseSnapshotDTO(String testRepositoryUri, List<Auxi
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ProgrammingExerciseBuildConfigSnapshotDTO(Boolean sequentialTestRuns, String branch, String buildPlanConfiguration, String buildScript,
-            boolean checkoutSolutionRepository, String testCheckoutPath, String assignmentCheckoutPath, String solutionCheckoutPath, int timeoutSeconds, String dockerFlags,
-            String theiaImage, OnlineIdeExperienceLevel onlineIdeExperienceLevel, boolean allowBranching, String branchRegex, BuildConfigAdvancedSettingsDTO advancedSettings)
-            implements Serializable {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean checkoutSolutionRepository, String testCheckoutPath, String assignmentCheckoutPath,
+            String solutionCheckoutPath, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int timeoutSeconds, String dockerFlags, String theiaImage,
+            OnlineIdeExperienceLevel onlineIdeExperienceLevel, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean allowBranching, String branchRegex,
+            BuildConfigAdvancedSettingsDTO advancedSettings) implements Serializable {
 
         private static ProgrammingExerciseBuildConfigSnapshotDTO of(ProgrammingExerciseBuildConfig buildConfig) {
             if (buildConfig == null) {

@@ -274,6 +274,7 @@ public class ExerciseVariantGroupService {
         if (current.isExamExercise() || !java.util.Objects.equals(current.getCourseViaExerciseGroupOrCourseMember().getId(), group.getCourse().getId())) {
             return false;
         }
+        var originalDueDate = current.getDueDate();
         Duration originalBuildAndTestOffset = getBuildAndTestOffset(current);
         boolean assigned = exerciseVariantGroupRepository.claimAndAssignExerciseIfUngrouped(current.getId(), group.getId(), () -> {
             boolean groupTimelineChanged = adoptMissingDatesFromExercise(group, current);
@@ -286,6 +287,7 @@ public class ExerciseVariantGroupService {
             exerciseRepository.save(current);
         });
         if (assigned) {
+            programmingExerciseCreationUpdateService.handleDueDateChange(current, originalDueDate);
             runProgrammingPostTimelineUpdateSideEffects(updateProgrammingExerciseTimeline(current, group, originalBuildAndTestOffset), coordinated);
         }
         return assigned;
@@ -317,6 +319,8 @@ public class ExerciseVariantGroupService {
             verifyOwnership.run();
             exerciseRepository.save(programmingExercise);
             verifyOwnership.run();
+            // The timeline update reloads the member after this save, when it already has the group deadline.
+            programmingExerciseCreationUpdateService.handleDueDateChange(programmingExercise, snapshot.dueDate());
             runProgrammingPostTimelineUpdateSideEffects(updateProgrammingExerciseTimeline(programmingExercise, group, originalBuildAndTestOffset), coordinated);
             return;
         }
@@ -416,7 +420,7 @@ public class ExerciseVariantGroupService {
     /**
      * Programming counterpart of {@link #runPostTimelineUpdateSideEffects}: {@code updateTimeline} already reschedules the
      * jobs and sends notifications, but version creation lives in the REST layer and would otherwise be skipped here.
-     * Individual-due-date cleanup and slide handling are intentionally omitted, matching that endpoint.
+     * The timeline update also removes superseded individual deadlines and reopens archived repositories.
      *
      * @param savedProgrammingExercise the exercise as returned by the programming timeline update flow
      */

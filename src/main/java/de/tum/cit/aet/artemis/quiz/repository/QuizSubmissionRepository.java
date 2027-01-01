@@ -332,7 +332,7 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.quiz.dto.result.ResultOfSubmissionDTO(r.submission.id,
-                new de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO(r.id, r.completionDate, r.successful, r.score, COALESCE(r.rated, FALSE), r.assessmentType))
+                new de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO(r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType))
             FROM Result r
             WHERE r.submission.participation.id = :participationId
                 AND (r.rated = TRUE OR :includingUnrated = TRUE)
@@ -349,7 +349,7 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
     Optional<Long> findOldestIdByParticipationId(long participationId);
 
     @Query("""
-            SELECT s.id, COALESCE(s.submitted, FALSE), s.type, s.submissionDate, s.scoreInPoints
+            SELECT s.id, s.submitted, s.type, s.submissionDate, s.scoreInPoints
             FROM QuizSubmission s
             WHERE s.id = :submissionId
             """)

@@ -60,9 +60,9 @@ import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderFailureCooldown;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageTransport;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.PromptTemplates;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.RepositoryRole;
-import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.WorkerUsageRecorder;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.AgentVerifyReport;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.ContractWitnessOutcome;
 
@@ -186,7 +186,7 @@ class SpecFidelityCriticTest {
         }
     }
 
-    private record GoalInventoryFixture(List<GoalQuoteFixture> goals) {
+    private record GoalInventoryFixture(List<GoalQuoteFixture> goals, List<BriefLearningGoals.SuppliedDeclaration> suppliedDeclarations) {
     }
 
     private static ChatResponse exactRawResponse(String body) {
@@ -409,8 +409,8 @@ class SpecFidelityCriticTest {
                 if (input.startsWith("{\"brief\":")) {
                     // These existing specification fixtures use one whole-brief goal. Dedicated coverage tests supply atomic inventories.
                     BriefGoalRequestFixture request = FIXTURE_MAPPER.readValue(input, BriefGoalRequestFixture.class);
-                    return exactRawResponse(FIXTURE_MAPPER
-                            .writeValueAsString(new GoalInventoryFixture(List.of(new GoalQuoteFixture(request.brief(), BriefLearningGoals.ConstructorBaseline.UNSPECIFIED)))));
+                    return exactRawResponse(FIXTURE_MAPPER.writeValueAsString(
+                            new GoalInventoryFixture(List.of(new GoalQuoteFixture(request.brief(), BriefLearningGoals.ConstructorBaseline.UNSPECIFIED)), List.of())));
                 }
                 return responses.get(Math.min(responseIndex.getAndIncrement(), responses.size() - 1));
             });

@@ -524,7 +524,7 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
             studentExam.setStartedAndStartDate(ZonedDateTime.now());
         }
         studentExam.setTestRun(testRun);
-        return studentExamTestRepository.save(studentExam);
+        return studentExamTestRepository.saveWithStartAndHandIn(studentExam);
     }
 
     @Test

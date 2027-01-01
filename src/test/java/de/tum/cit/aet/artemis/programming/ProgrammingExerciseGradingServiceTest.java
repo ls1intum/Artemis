@@ -444,6 +444,28 @@ abstract class ProgrammingExerciseGradingServiceTest extends AbstractProgramming
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldNotGiveManualResultPointsForTestsMarkedAsNeverVisible() {
+        programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "test4");
+        var testCases = createTestCases(true);
+        testCases.get("test4").weight(4.).setBonusPoints(1D);
+        testCaseRepository.saveAll(testCases.values());
+        addTestCaseFeedback(result, testCases.get("test1"), true);
+        addTestCaseFeedback(result, testCases.get("test2"), false);
+        addTestCaseFeedback(result, testCases.get("test3"), false);
+        addTestCaseFeedback(result, testCases.get("test4"), true);
+        result.rated(true).assessmentType(AssessmentType.SEMI_AUTOMATIC);
+
+        // a new build of an assessed submission
+        gradingService.calculateScoreForResult(result, programmingExercise, true, null);
+        assertThat(result.getScore()).isEqualTo(25D);
+
+        // saving an assessment and re-evaluating the exercise
+        result.calculateScoreForProgrammingExercise(programmingExercise, gradingService.calculateTestCasePoints(programmingExercise, result));
+        assertThat(result.getScore()).isEqualTo(25D);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldSetScoreCorrectlyIfWeightSumIsReallyBigOrReallySmall() {
         var testCases = testCaseRepository.findByExerciseId(programmingExercise.getId()).stream()
                 .collect(Collectors.toMap(ProgrammingExerciseTestCase::getTestName, Function.identity()));

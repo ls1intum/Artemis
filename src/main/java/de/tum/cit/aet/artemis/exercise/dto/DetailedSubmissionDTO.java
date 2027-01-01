@@ -13,6 +13,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A submission with its results, as the exercise details nest it under a participation and the participation
@@ -43,10 +44,11 @@ import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
  * @param quizBatch              the id of the batch, for quiz submissions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record DetailedSubmissionDTO(Long id, String submissionExerciseType, @Nullable Boolean submitted, @Nullable SubmissionType type, @Nullable ZonedDateTime submissionDate,
-        @Nullable Long durationInMinutes, @Nullable Boolean empty, @Nullable List<DetailedResultDTO> results, @Nullable DetailedParticipationDTO participation,
-        @Nullable String text, @Nullable Language language, @Nullable String model, @Nullable String explanationText, @Nullable String filePath, @Nullable String commitHash,
-        @Nullable Boolean buildFailed, @Nullable Double scoreInPoints, @Nullable Long quizBatch) {
+public record DetailedSubmissionDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+        "programming", "modeling", "quiz", "text", "file-upload" }) String submissionExerciseType, @Nullable Boolean submitted, @Nullable SubmissionType type,
+        @Nullable ZonedDateTime submissionDate, @Nullable Long durationInMinutes, @Nullable Boolean empty, @Nullable List<DetailedResultDTO> results,
+        @Nullable DetailedParticipationDTO participation, @Nullable String text, @Nullable Language language, @Nullable String model, @Nullable String explanationText,
+        @Nullable String filePath, @Nullable String commitHash, @Nullable Boolean buildFailed, @Nullable Double scoreInPoints, @Nullable Long quizBatch){
 
     /**
      * Maps a selected submission.

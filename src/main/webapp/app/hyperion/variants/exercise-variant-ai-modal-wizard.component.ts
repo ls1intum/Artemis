@@ -805,9 +805,9 @@ export class ExerciseVariantAiModalWizardComponent implements OnDestroy {
             // A tray-opened monitor has no source exercise input; its stored, validated placement identifies the exam source.
             const examSource = this.isExamExercise() || this.monitorRequest()?.placement?.type === 'SAME_EXAM_GROUP';
             (examSource ? this.exerciseService.findForExamManagement(variantExerciseId) : this.exerciseService.findForStaff(variantExerciseId)).subscribe({
-                next: (response) => {
+                next: (exercise) => {
                     if (this.jobId() === requestedForJobId) {
-                        this.generatedVariant.set(response.body ?? undefined);
+                        this.generatedVariant.set(exercise);
                     }
                 },
                 error: () => {},

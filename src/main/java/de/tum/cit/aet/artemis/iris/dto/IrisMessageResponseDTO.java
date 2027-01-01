@@ -42,7 +42,7 @@ public record IrisMessageResponseDTO(@Nullable Long id, @Nullable ZonedDateTime 
         var content = message.getContent();
         List<IrisMessageContentResponseDTO> contentDTOs = content == null ? List.of() : content.stream().map(IrisMessageContentResponseDTO::of).toList();
         return of(message.getId(), message.getSentAt(), message.getHelpful(), message.getSender(), message.getOrigin(), message.getProactiveOutcome(),
-                message.getProactiveEpisodeId(), contentDTOs, message.getToolActivity(), message.getIntermediate(), messageDifferentiator);
+                message.getProactiveEpisodeId(), contentDTOs, message.getToolActivity(), message.isIntermediate(), messageDifferentiator);
     }
 
     /**
@@ -63,8 +63,8 @@ public record IrisMessageResponseDTO(@Nullable Long id, @Nullable ZonedDateTime 
      */
     public static IrisMessageResponseDTO of(@Nullable Long id, @Nullable ZonedDateTime sentAt, @Nullable Boolean helpful, IrisMessageSender sender,
             @Nullable IrisMessageOrigin origin, @Nullable IrisProactiveOutcome proactiveOutcome, @Nullable String proactiveEpisodeId, List<IrisMessageContentResponseDTO> content,
-            @Nullable List<PyrisActivityDTO> activities, @Nullable Boolean intermediate, @Nullable Integer messageDifferentiator) {
-        var finalResult = Boolean.TRUE.equals(intermediate) ? Boolean.FALSE : null;
+            @Nullable List<PyrisActivityDTO> activities, boolean intermediate, @Nullable Integer messageDifferentiator) {
+        var finalResult = intermediate ? Boolean.FALSE : null;
         return new IrisMessageResponseDTO(id, sentAt, helpful, sender, origin, proactiveOutcome, proactiveEpisodeId, content,
                 activities == null || activities.isEmpty() ? null : activities, messageDifferentiator, finalResult);
     }

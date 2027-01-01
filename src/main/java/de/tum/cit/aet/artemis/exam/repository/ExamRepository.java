@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -92,7 +93,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                     FROM StudentExam se
                     WHERE se.exam.id IN (SELECT e.id FROM realExams e)
                         AND se.started = TRUE
-                        AND (se.testRun IS NULL OR se.testRun = FALSE)
+                        AND se.testRun = FALSE
                         AND se.user.deleted = FALSE
                         AND se.user.isTestUser = FALSE)
             )
@@ -822,4 +823,53 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
         loadDetails.accept(exam);
         return exam;
     }
+
+    /**
+     * Stores the file name of a completed archive without saving the exam that was loaded before the export started.
+     *
+     * @param examId      the id of the archived exam
+     * @param archivePath the file name of the completed archive
+     * @return the number of updated rows, zero if the exam was deleted during the export
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE Exam e
+            SET e.examArchivePath = :archivePath
+            WHERE e.id = :examId
+            """)
+    int updateExamArchivePath(@Param("examId") long examId, @Param("archivePath") String archivePath);
+
+    /**
+     * Changes the end date and the working time of an exam and no other column, unless another request changed them since the exam was loaded.
+     * The change is also refused if a student has more working time than the longest one that was checked, because the checks of the publication dates do not cover it.
+     *
+     * @param examId                    the id of the exam
+     * @param endDate                   the new end date
+     * @param workingTime               the new working time in seconds
+     * @param originalEndDate           the end date that was loaded
+     * @param originalWorkingTime       the working time that was loaded
+     * @param longestStudentWorkingTime the longest working time of a student exam that was loaded, in seconds, without test runs
+     * @return the number of updated rows, zero if the end date or a working time changed in the meantime or the exam no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE Exam e
+            SET e.endDate = :endDate,
+                e.workingTime = :workingTime
+            WHERE e.id = :examId
+                AND e.endDate = :originalEndDate
+                AND e.workingTime = :originalWorkingTime
+                AND NOT EXISTS (
+                    SELECT s.id
+                    FROM StudentExam s
+                    WHERE s.exam.id = :examId
+                        AND s.testRun IS NOT TRUE
+                        AND s.workingTime > :longestStudentWorkingTime
+                )
+            """)
+    int updateEndDateAndWorkingTime(@Param("examId") long examId, @Param("endDate") ZonedDateTime endDate, @Param("workingTime") int workingTime,
+            @Param("originalEndDate") ZonedDateTime originalEndDate, @Param("originalWorkingTime") int originalWorkingTime,
+            @Param("longestStudentWorkingTime") int longestStudentWorkingTime);
 }

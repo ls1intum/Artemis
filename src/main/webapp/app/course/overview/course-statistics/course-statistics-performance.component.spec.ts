@@ -8,7 +8,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { CourseStatisticsPerformanceComponent } from './course-statistics-performance.component';
 
 describe('CourseStatisticsPerformanceComponent', () => {
-    const url = 'api/exercise/courses/589/charts/peer-comparison';
+    const url = '/api/exercise/courses/589/charts/peer-comparison';
     const deadline = '2026-10-10T12:00:00Z';
     let fixture: ComponentFixture<CourseStatisticsPerformanceComponent>;
     let component: CourseStatisticsPerformanceComponent;
@@ -74,7 +74,7 @@ describe('CourseStatisticsPerformanceComponent', () => {
         fixture.detectChanges();
         find('performance-older')?.click();
         fixture.detectChanges();
-        const older = http.expectOne((req) => req.url === url && req.params.get('before') === deadline && req.params.get('beforeId') === '8');
+        const older = http.expectOne(`${url}?before=2026-10-10T12%3A00%3A00Z&beforeId=8`);
         older.flush({ exercises: [{ exerciseId: 7, exerciseTitle: 'Unattempted', deadline }], hasMore: false });
         fixture.detectChanges();
         expect(find('performance-exercise')?.textContent).toContain('Unattempted');
@@ -97,7 +97,7 @@ describe('CourseStatisticsPerformanceComponent', () => {
         fixture.detectChanges();
         component.older();
         fixture.detectChanges();
-        const older = http.expectOne((req) => req.params.get('beforeId') === '8');
+        const older = http.expectOne(`${url}?before=2026-10-10T12%3A00%3A00Z&beforeId=8`);
         fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
         component.type.set(ExerciseType.FILE_UPLOAD);
         component.search.set('L');
@@ -107,16 +107,48 @@ describe('CourseStatisticsPerformanceComponent', () => {
         component.search.set(' Loop & quiz ');
         fixture.detectChanges();
         vi.advanceTimersByTime(249);
-        http.expectNone((req) => req.url === url);
+        http.expectNone((req) => req.url.startsWith(url));
         vi.advanceTimersByTime(1);
-        const filtered = http.expectOne((req) => req.url === url);
-        expect(filtered.request.params.get('search')).toBe('Loop & quiz');
-        expect(filtered.request.params.get('type')).toBe('file-upload');
-        expect(filtered.request.params.get('excludedIds')).toBe('8,9');
-        expect(filtered.request.params.has('beforeId')).toBe(false);
+        const filtered = http.expectOne((req) => req.url.startsWith(url));
+        // The server reads the excluded IDs from one value, and an unset filter or cursor is not sent.
+        expect(Array.from(new URLSearchParams(filtered.request.url.split('?')[1]))).toEqual([
+            ['search', 'Loop & quiz'],
+            ['type', 'file-upload'],
+            ['excludedIds', '8,9'],
+        ]);
         filtered.flush({ hasMore: false, exercises: [] });
         fixture.detectChanges();
         expect(fixture.nativeElement.textContent).toContain('noGradedResults');
+    });
+
+    it('keeps the filters on an older page and stays there when the parent passes the same exclusions in a new array', () => {
+        vi.useFakeTimers();
+        http.expectOne(url).flush({ exercises: [], hasMore: false });
+        fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
+        component.type.set(ExerciseType.FILE_UPLOAD);
+        component.search.set('Loop & quiz');
+        fixture.detectChanges();
+        vi.advanceTimersByTime(250);
+        http.expectOne((req) => req.url.startsWith(url)).flush({ exercises: [{ exerciseId: 7, deadline }], hasMore: true });
+        fixture.detectChanges();
+        find('performance-older')?.click();
+        fixture.detectChanges();
+        const older = http.expectOne((req) => req.url.startsWith(url));
+        expect(Array.from(new URLSearchParams(older.request.url.split('?')[1]))).toEqual([
+            ['search', 'Loop & quiz'],
+            ['type', 'file-upload'],
+            ['excludedIds', '8,9'],
+            ['before', deadline],
+            ['beforeId', '7'],
+        ]);
+        older.flush({ exercises: [{ exerciseId: 6, deadline }], hasMore: false });
+        fixture.componentRef.setInput('excludedExerciseIds', [8, 9]);
+        fixture.detectChanges();
+        // A lost cursor would send the search again only after its delay.
+        vi.advanceTimersByTime(250);
+        http.expectNone((req) => req.url.startsWith(url));
+        expect(find('performance-exercise')?.getAttribute('href')).toBe('/courses/589/exercises/6');
+        expect(find('performance-newer')?.hasAttribute('disabled')).toBe(false);
     });
 
     it('cancels old course requests, clears active filters on course change and refreshes on reselection', () => {
@@ -124,11 +156,11 @@ describe('CourseStatisticsPerformanceComponent', () => {
         component.type.set(ExerciseType.QUIZ);
         fixture.detectChanges();
         expect(old.cancelled).toBe(true);
-        const filtered = http.expectOne((req) => req.params.get('type') === 'quiz');
+        const filtered = http.expectOne(`${url}?type=quiz`);
         fixture.componentRef.setInput('courseId', 590);
         fixture.detectChanges();
         expect(filtered.cancelled).toBe(true);
-        const newUrl = 'api/exercise/courses/590/charts/peer-comparison';
+        const newUrl = '/api/exercise/courses/590/charts/peer-comparison';
         http.expectOne(newUrl).flush({ hasMore: false, exercises: [], groupCount: 0, peerCount: 0 });
         fixture.componentRef.setInput('refresh', 1);
         fixture.detectChanges();

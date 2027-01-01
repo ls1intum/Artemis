@@ -77,8 +77,9 @@ public class QuizTrainingLeaderboardService {
         Optional<Boolean> visibility = storedRow.map(QuizTrainingLeaderboardRowDTO::showInLeaderboard).or(() -> findVisibility(user.getId()));
         ZonedDateTime currentTime = ZonedDateTime.now();
 
+        // All questions are still new and can be answered now. The due date must be in the past, because the iOS app otherwise does not allow a start.
         QuizTrainingLeaderboardRowDTO currentUserRow = storedRow.orElseGet(() -> new QuizTrainingLeaderboardRowDTO(user.getId(), user.getLogin(), user.getFirstName(),
-                user.getLastName(), user.getImageUrl(), BRONZE_LEAGUE, 0, 0, 0, currentTime, 0, visibility.orElse(false)));
+                user.getLastName(), user.getImageUrl(), BRONZE_LEAGUE, 0, 0, 0, currentTime.minusDays(1), 0, visibility.orElse(false)));
         int league = currentUserRow.league();
 
         List<QuizTrainingLeaderboardRowDTO> rows = new ArrayList<>(quizTrainingLeaderboardRepository.findVisibleRowsByLeagueAndCourseId(league, courseId));

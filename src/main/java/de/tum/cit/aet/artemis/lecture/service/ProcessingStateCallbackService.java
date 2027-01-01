@@ -557,7 +557,7 @@ public class ProcessingStateCallbackService {
             state.transitionTo(ProcessingPhase.DONE);
             state.setIngestionJobToken(null);
             state.setConfirmedFingerprint(state.getContentFingerprint());
-            state.setForceReingest(null);
+            state.setForceReingest(false);
 
             notificationService.notifyWithTranscriptionStatus(state);
         }

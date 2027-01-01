@@ -278,6 +278,22 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void savingAConversationKeepsTheDateOfAMessagePostedMeanwhile() throws Exception {
+        var channel = createChannel(true, TEST_PREFIX + "date");
+        var readBeforeTheMessage = conversationRepository.findByIdElseThrow(channel.getId());
+        conversationRepository.updateLastMessageDateAsync(channel.getId(), ZonedDateTime.now());
+        await().atMost(30, TimeUnit.SECONDS).until(() -> conversationRepository.findByIdElseThrow(channel.getId()).getLastMessageDate() != null);
+
+        conversationRepository.save(readBeforeTheMessage);
+
+        assertThat(conversationRepository.findByIdElseThrow(channel.getId()).getLastMessageDate()).isNotNull();
+
+        // cleanup
+        conversationRepository.deleteById(channel.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getConversationsOfUser_preservesDirectMessageVisibilityAndStateAfterCreatorRemoval() throws Exception {
         var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         var tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
@@ -291,9 +307,10 @@ class ConversationIntegrationTest extends AbstractConversationTest {
 
         var conversation = conversationRepository.findByIdElseThrow(chat.getId());
         var lastMessageDate = ZonedDateTime.now().truncatedTo(ChronoUnit.MILLIS);
-        conversation.setLastMessageDate(lastMessageDate);
         conversation.setCreator(null);
         conversationRepository.save(conversation);
+        conversationRepository.updateLastMessageDateAsync(chat.getId(), lastMessageDate);
+        await().atMost(30, TimeUnit.SECONDS).until(() -> conversationRepository.findByIdElseThrow(chat.getId()).getLastMessageDate() != null);
         var removedParticipant = conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(chat.getId(), tutor.getId());
         conversationParticipantRepository.deleteById(removedParticipant.getId());
 

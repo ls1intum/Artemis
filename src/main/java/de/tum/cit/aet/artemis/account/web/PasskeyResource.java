@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.account.web;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,9 +27,11 @@ import de.tum.cit.aet.artemis.account.dto.PasskeyDTO;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.repository.passkey.ArtemisUserCredentialRepository;
+import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.config.validator.Base64Url;
 import de.tum.cit.aet.artemis.core.domain.converter.BytesConverter;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceSuperAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -131,11 +134,13 @@ public class PasskeyResource {
             return ResponseEntity.notFound().build();
         }
 
+        if (passkeyCredentialsRepository.updateLabel(passkeyCredential.getId(), passkeyWithUpdatedLabel.label(), currentUser.getLogin(), Instant.now()) == 0) {
+            return logAndReturnNotFound();
+        }
         passkeyCredential.setLabel(passkeyWithUpdatedLabel.label());
-        PasskeyCredential updatedPasskey = passkeyCredentialsRepository.save(passkeyCredential);
 
         log.debug("Successfully updated label of a passkey of user with id {}", currentUser.getId());
-        return ResponseEntity.ok(updatedPasskey.toDto());
+        return ResponseEntity.ok(passkeyCredential.toDto());
     }
 
     /**
@@ -193,10 +198,13 @@ public class PasskeyResource {
                     "PasskeyCredential", "passkeyAuth.cannotRevokeInternalAdminPasskeyApproval");
         }
 
+        String modifiedBy = SecurityUtils.getCurrentUserLogin().orElse(Constants.SYSTEM_ACCOUNT);
+        if (passkeyCredentialsRepository.updateSuperAdminApproval(passkeyCredential.getId(), isSuperAdminApproved, modifiedBy, Instant.now()) == 0) {
+            return logAndReturnNotFound();
+        }
         passkeyCredential.setSuperAdminApproved(isSuperAdminApproved);
-        PasskeyCredential updatedPasskey = passkeyCredentialsRepository.save(passkeyCredential);
 
         log.debug("Successfully updated approval status for passkey with id: {}", credentialId);
-        return ResponseEntity.ok(updatedPasskey.toDto());
+        return ResponseEntity.ok(passkeyCredential.toDto());
     }
 }

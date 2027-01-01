@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -60,6 +61,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Submission.
@@ -124,6 +131,10 @@ public class SubmissionResource {
      * @param submissionId the id of the submission to delete
      * @return the ResponseEntity with status 200 (OK)
      */
+    @Operation(summary = "Delete a submission", description = "Also deletes its results.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The submission does not exist or belongs to an example.", content = @Content)
     @FeatureUsage(UserFeature.EXERCISE_PARTICIPATIONS_STAFF)
     @DeleteMapping("submissions/{submissionId}")
     @EnforceAtLeastStudent
@@ -157,6 +168,10 @@ public class SubmissionResource {
      * @param exerciseId exerciseID for which all submissions should be returned
      * @return the ResponseEntity with status 200 (OK) and the list of the latest test run submission in body
      */
+    @Operation(summary = "Open the test run submission of the caller for assessment", description = "Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.")
+    @ApiResponse(responseCode = "200", description = "The latest submission of the test run, or an empty list")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course, or the exercise does not belong to an exam.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
     @PostMapping("exercises/{exerciseId}/test-run-submissions/lock")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<List<SubmissionResponseDTO>> lockTestRunSubmissions(@PathVariable Long exerciseId) {
@@ -198,6 +213,9 @@ public class SubmissionResource {
      * @param exerciseId of the exercise we are interested in
      * @return the ResponseEntity with status 200 (OK) and a list of SubmissionWithComplaintDTOs. The list can be empty.
      */
+    @Operation(summary = "List the submissions with complaints for tutors", description = "Leaves out complaints about assessments of the caller, and test runs.")
+    @ApiResponse(responseCode = "200", description = "The submissions with their complaints")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
     @GetMapping("exercises/{exerciseId}/submissions-with-complaints")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<SubmissionWithComplaintDTO>> getSubmissionsWithComplaintsForAssessmentDashboard(@PathVariable Long exerciseId) {
@@ -210,6 +228,9 @@ public class SubmissionResource {
      * @param exerciseId the exercise
      * @return the submissions with complaints
      */
+    @Operation(summary = "List the submissions with complaints for instructors", description = "Leaves out test runs.")
+    @ApiResponse(responseCode = "200", description = "The submissions with their complaints")
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
     @GetMapping("exercises/{exerciseId}/submissions-with-complaints/for-instructor")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<List<SubmissionWithComplaintDTO>> getSubmissionsWithComplaintsForInstructorAssessmentDashboard(@PathVariable Long exerciseId) {
@@ -226,6 +247,9 @@ public class SubmissionResource {
      * @param exerciseId of the exercise we are interested in
      * @return the ResponseEntity with status 200 (OK) and a list of SubmissionWithComplaintDTOs. The list can be empty.
      */
+    @Operation(summary = "List the submissions with requests for more feedback")
+    @ApiResponse(responseCode = "200", description = "The submissions with their requests")
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
     @GetMapping("exercises/{exerciseId}/more-feedback-requests-with-complaints")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<SubmissionWithComplaintDTO>> getSubmissionsWithMoreFeedbackRequestForAssessmentDashboard(@PathVariable Long exerciseId) {
@@ -242,10 +266,17 @@ public class SubmissionResource {
      * @param search     the pageable search containing the page size and query string
      * @return The desired page, sorted and matching the given query
      */
+    @Operation(summary = "Search the submissions to import as examples", description = "Finds the latest submission of each participation by the name of the participant.")
+    @ApiResponse(responseCode = "200", description = "The page of submissions")
+    @ApiResponse(responseCode = "400", description = "The page or the page size is less than 1, or the sorted column is missing or unknown.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    // The generic sort column of the search object is not documented by springdoc on its own.
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
     @FeatureUsage(UserFeature.TUTOR_TRAINING)
     @GetMapping("exercises/{exerciseId}/submissions-for-import")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<SearchResultPageDTO<SubmissionResponseDTO>> getSubmissionsOnPageWithSize(@PathVariable Long exerciseId, SearchTermPageableSearchDTO<String> search) {
+    public ResponseEntity<SearchResultPageDTO<SubmissionResponseDTO>> getSubmissionsOnPageWithSize(@PathVariable Long exerciseId,
+            @ParameterObject SearchTermPageableSearchDTO<String> search) {
         log.debug("REST request to get all Submissions for import : {}", exerciseId);
 
         return ResponseEntity.ok(submissionService.getSubmissionsOnPageWithSize(search, exerciseId));
@@ -284,6 +315,10 @@ public class SubmissionResource {
      * @return the ResponseEntity with status 200 (OK) and with body a list of {@link SubmissionVersionDTO} for the given submission
      */
 
+    @Operation(summary = "List the saved versions of a submission")
+    @ApiResponse(responseCode = "200", description = "The versions of the submission")
+    @ApiResponse(responseCode = "403", description = "The caller is not an instructor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The submission does not exist.", content = @Content)
     @FeatureUsage(UserFeature.EXERCISE_PARTICIPATIONS_STAFF)
     @GetMapping("submissions/{submissionId}/versions")
     @EnforceAtLeastStudent

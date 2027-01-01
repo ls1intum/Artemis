@@ -935,7 +935,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         assertThat(resultResponse.feedbacks()).extracting(FeedbackRefDTO::id).containsExactlyInAnyOrderElementsOf(expectedFeedback.stream().map(FeedbackItemDTO::id).toList());
 
         assertThat(resultResponse).usingRecursiveComparison().ignoringFields("submission", "feedbacks", "completionDate", "hasComplaint", "assessmentNote").isEqualTo(result);
-        assertThat(resultResponse.hasComplaint()).isNull();
+        assertThat(resultResponse.hasComplaint()).isFalse();
         assertThat(resultResponse.assessmentNote()).isNull();
         // the time zone of the date read back can be noted differently, so only the instant is compared
         assertThat(resultResponse.completionDate().toInstant()).isEqualTo(result.getCompletionDate().toInstant());
@@ -1590,7 +1590,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         exam.setExaminer(EXAM_EXAMINER);
         exam.setModuleNumber(EXAM_MODULE_NUMBER);
         exam.setCourseName(EXAM_COURSE_NAME);
-        exam.setExamArchivePath(EXAM_ARCHIVE_PATH);
+        examRepository.updateExamArchivePath(exam.getId(), EXAM_ARCHIVE_PATH);
         exam.getExerciseGroups().forEach(group -> {
             group.setTitle(EXAM_GROUP_TITLE);
             group.setIsMandatory(true);

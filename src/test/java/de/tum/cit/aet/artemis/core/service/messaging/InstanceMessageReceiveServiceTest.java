@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.core.service.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,11 +23,13 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserScheduleService;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.topic.DistributedTopic;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -139,6 +143,23 @@ class InstanceMessageReceiveServiceTest {
     void shouldNotUsePlainTopicsForScheduling() {
         // A plain topic would silently drop a message whenever this node is briefly disconnected.
         verify(distributedDataProvider, never()).getTopic(anyString());
+    }
+
+    @Test
+    void shouldIgnoreMessagesAboutDeletedEntities() {
+        when(programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(ENTITY_ID)).thenThrow(new EntityNotFoundException("Exercise", ENTITY_ID));
+        when(exerciseRepository.findByIdElseThrow(ENTITY_ID)).thenThrow(new EntityNotFoundException("Exercise", ENTITY_ID));
+        when(userRepository.findByIdWithAuthoritiesElseThrow(ENTITY_ID)).thenThrow(new EntityNotFoundException("User", ENTITY_ID));
+
+        // A reliable topic repeats a message forever if its listener throws
+        assertThatCode(() -> EXPECTED_SCHEDULING_TOPICS.forEach(topic -> listenersByTopic.get(topic).accept(ENTITY_ID))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRepeatMessageAfterOtherFailures() {
+        when(exerciseRepository.findByIdElseThrow(ENTITY_ID)).thenThrow(new DataAccessResourceFailureException("The database is not available"));
+
+        assertThatThrownBy(() -> deliver(MessageTopic.TEXT_EXERCISE_SCHEDULE, ENTITY_ID)).isInstanceOf(DataAccessResourceFailureException.class);
     }
 
     @Test

@@ -47,7 +47,7 @@ export function openConfirmAutofocusDialog(
 export class ConfirmAutofocusModalComponent {
     private dialogRef = inject<TumAetUiDialogRef<ConfirmAutofocusModalResult>>(TumAetUiDialogRef);
     private dialogConfig = inject<TumAetUiDialogConfig<ConfirmAutofocusDialogData>>(TumAetUiDialogConfig);
-    private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+    private readonly confirmButton = viewChild('confirmButton', { read: ElementRef<HTMLButtonElement> });
 
     readonly data = this.dialogConfig.data as ConfirmAutofocusModalData;
 

@@ -33,8 +33,8 @@ public class ExampleParticipation extends Participation {
     @Column(name = "title", table = "example_participation_details")
     private String title;
 
-    @Column(name = "used_for_tutorial", table = "example_participation_details")
-    private Boolean usedForTutorial;
+    @Column(name = "used_for_tutorial", table = "example_participation_details", nullable = false)
+    private boolean usedForTutorial = false;
 
     @Column(name = "assessment_explanation", table = "example_participation_details")
     private String assessmentExplanation;
@@ -52,10 +52,10 @@ public class ExampleParticipation extends Participation {
     }
 
     public boolean isUsedForTutorial() {
-        return Boolean.TRUE.equals(usedForTutorial);
+        return usedForTutorial;
     }
 
-    public void setUsedForTutorial(Boolean usedForTutorial) {
+    public void setUsedForTutorial(boolean usedForTutorial) {
         this.usedForTutorial = usedForTutorial;
     }
 

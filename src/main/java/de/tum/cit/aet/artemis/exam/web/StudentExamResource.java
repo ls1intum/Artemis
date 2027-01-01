@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exam.web;
 import static de.tum.cit.aet.artemis.core.util.TimeLogUtil.formatDurationFrom;
 import static java.time.ZonedDateTime.now;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -271,7 +272,7 @@ public class StudentExamResource {
         studentExamAccessService.validateExamRequestParametersElseThrow(existingStudentExam, examId, courseId);
         checkCourseAccessForTestRunElseThrow(existingStudentExam, examId, courseId, currentUser);
 
-        if (Boolean.TRUE.equals(existingStudentExam.isSubmitted())) {
+        if (existingStudentExam.isSubmitted()) {
             log.error("Student exam with id {} for user {} is already submitted.", studentExamFromClient.id(), currentUser.getLogin());
             // NOTE: we should not send an error message to the user here, due to overload it could happen that the call is sent multiple times
             return ResponseEntity.ok().build();
@@ -698,7 +699,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (studentExam.isSubmitted()) {
             throw new BadRequestException();
         }
         ZonedDateTime submissionTime = now();
@@ -707,6 +708,10 @@ public class StudentExamResource {
                     + studentExam.getIndividualEndDateWithGracePeriod());
         }
 
+        // The student exam could have been submitted since it was loaded
+        if (studentExamRepository.submitStudentExamIfNotSubmitted(studentExamId, submissionTime, instructorLogin, submissionTime.toInstant()) == 0) {
+            throw new BadRequestException();
+        }
         studentExam.setSubmissionDate(submissionTime);
         studentExam.setSubmitted(true);
 
@@ -715,7 +720,7 @@ public class StudentExamResource {
                 "studentExamId=" + studentExamId);
         auditEventRepository.add(auditEvent);
 
-        return ResponseEntity.ok(StudentExamDTO.of(studentExamRepository.save(studentExam)));
+        return ResponseEntity.ok(StudentExamDTO.of(studentExam));
     }
 
     /**
@@ -739,7 +744,7 @@ public class StudentExamResource {
         examAccessService.checkCourseAndExamAndStudentExamAccessElseThrow(courseId, examId, studentExamId);
 
         StudentExam studentExam = studentExamRepository.findById(studentExamId).orElseThrow(() -> new EntityNotFoundException("studentExam", studentExamId));
-        if (!Boolean.TRUE.equals(studentExam.isSubmitted())) {
+        if (!studentExam.isSubmitted()) {
             throw new BadRequestException();
         }
         if (studentExam.getIndividualEndDateWithGracePeriod().isAfter(now())) {
@@ -747,6 +752,10 @@ public class StudentExamResource {
                     + studentExam.getIndividualEndDateWithGracePeriod());
         }
 
+        // The student exam could have been set to unsubmitted since it was loaded
+        if (studentExamRepository.unsubmitStudentExam(studentExamId, instructorLogin, Instant.now()) == 0) {
+            throw new BadRequestException();
+        }
         studentExam.setSubmissionDate(null);
         studentExam.setSubmitted(false);
 
@@ -755,7 +764,7 @@ public class StudentExamResource {
                 "studentExamId=" + studentExamId);
         auditEventRepository.add(auditEvent);
 
-        return ResponseEntity.ok(StudentExamDTO.of(studentExamRepository.save(studentExam)));
+        return ResponseEntity.ok(StudentExamDTO.of(studentExam));
     }
 
     /**

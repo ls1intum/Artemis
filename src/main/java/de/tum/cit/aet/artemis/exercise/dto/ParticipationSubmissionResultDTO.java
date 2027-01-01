@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Lean result information nested in a participation submission response.
@@ -23,8 +24,9 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
  * @param codeIssueCount      the number of static code analysis issues, if available
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipationSubmissionResultDTO(Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful, @Nullable Double score, boolean rated,
-        @Nullable AssessmentType assessmentType, @Nullable Integer testCaseCount, @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount) {
+public record ParticipationSubmissionResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable ZonedDateTime completionDate, @Nullable Boolean successful,
+        @Nullable Double score, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean rated, @Nullable AssessmentType assessmentType, @Nullable Integer testCaseCount,
+        @Nullable Integer passedTestCaseCount, @Nullable Integer codeIssueCount) {
 
     /**
      * Creates a lean response DTO from a result.

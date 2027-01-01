@@ -27,6 +27,8 @@ import org.eclipse.jgit.lib.NullProgressMonitor;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RepositoryCache;
+import org.eclipse.jgit.lib.RepositoryCache.FileKey;
 import org.eclipse.jgit.revwalk.RevObject;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -92,6 +94,20 @@ class PushQuarantineTest {
 
             assertThat(repository.getObjectDatabase().has(received)).isFalse();
             assertThat(hasPlace(repository)).isFalse();
+        }
+    }
+
+    @Test
+    void theRepositoryDoesNotStayOpenAfterThePush() throws Exception {
+        try (Repository repository = createRepository()) {
+            FileKey key = FileKey.exact(repository.getDirectory(), repository.getFS());
+            ObjectId existing = insert(repository, "existing");
+            try (PushQuarantine quarantine = PushQuarantine.open(repository)) {
+                assertThat(quarantine.repository().getObjectDatabase().has(existing)).isTrue();
+                assertThat(RepositoryCache.getRegisteredKeys()).as("JGit opens the repository through its cache").contains(key);
+            }
+
+            assertThat(RepositoryCache.getRegisteredKeys()).doesNotContain(key);
         }
     }
 

@@ -2539,7 +2539,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
         studentExam.setWorkingTime(2 * 3600);
         studentExam.setSubmitted(true);
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
         request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
     }
 

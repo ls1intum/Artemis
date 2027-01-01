@@ -31,6 +31,11 @@ describe('HyperionExerciseGenerationService', () => {
 
     afterEach(() => httpMock.verify());
 
+    it('limits choices to configured authoring tools, in stable order', () => {
+        service.getSupportedGenerationLanguages().subscribe((languages) => expect(languages).toEqual(['JAVA', 'PYTHON', 'C', 'OCAML']));
+        httpMock.expectOne('/api/hyperion/programming-exercises/generation/supported-languages').flush(['OCAML', 'C', 'PYTHON', 'RUST', 'JAVA']);
+    });
+
     it('starts an adaptation run with the explicit mode and selected feedback threads', () => {
         service.generate(42, { mode: 'ADAPT', prompt: 'do it', selectedFeedbackThreadIds: [7, 9] }).subscribe();
         const request = httpMock.expectOne('/api/hyperion/programming-exercises/42/generate-exercise');

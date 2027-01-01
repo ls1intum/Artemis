@@ -38,7 +38,7 @@ public class TestCasePointsService {
     }
 
     /**
-     * Calculates the points that should be awarded for a successful test case.
+     * Calculates the points that should be awarded for a successful test case. A test case with the visibility NEVER does not count for the score and gets no points.
      *
      * @param testCase                for which the points should be calculated
      * @param testCases               all test cases relevant for the score (visibility != NEVER included;
@@ -63,6 +63,10 @@ public class TestCasePointsService {
         // Therefore, all test cases have equal weight in such a case.
         if (isWeightSumZero && isSolutionParticipation) {
             testPoints = (1.0 / totalTestCaseCount) * exerciseMaxPoints;
+        }
+        else if (testCase.isInvisible()) {
+            // Its weight is not part of the weight sum, so any points, also bonus points, would come on top of the points of the other tests.
+            return 0D;
         }
         else if (isWeightSumZero) {
             // this test case must have zero weight as well; avoid division by zero

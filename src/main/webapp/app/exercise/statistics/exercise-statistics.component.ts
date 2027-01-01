@@ -8,7 +8,6 @@ import { StatisticsService } from 'app/exercise/statistics-graph/service/statist
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { HttpResponse } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ExerciseDetailStatisticsComponent } from './exercise-detail-statistic/exercise-detail-statistics.component';
@@ -52,8 +51,7 @@ export class ExerciseStatisticsComponent implements OnInit {
                 ? this.exerciseService.findForExamManagement(exerciseId)
                 : this.exerciseService.findForExamAssessment(exerciseId)
             : this.exerciseService.findForStaff(exerciseId);
-        exerciseSource.subscribe((exerciseResponse: HttpResponse<Exercise>) => {
-            const exercise = exerciseResponse.body!;
+        exerciseSource.subscribe((exercise) => {
             this.exercise.set(exercise);
             this.course.set(getCourseFromExercise(exercise));
         });

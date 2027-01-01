@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -9,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
@@ -18,9 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefQuestionDTO;
 
 /**
- * Reads the two things a model is asked for — a title and a difficulty — out of whatever it actually answered.
+ * Reads model suggestions for a brief. Only the metadata path accepts free text.
  * <p>
  * The prompt asks for one small JSON object, and most answers are one. The rest are the usual: a fenced code block, a sentence before the object, or plain prose with no object at
  * all. None of those may cost the instructor their suggestion, so parsing is layered: the JSON object if there is one, the first line if there is not, and the difficulty read
@@ -93,6 +98,43 @@ final class HyperionExerciseMetadataParser {
         }
         String word = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
         return parseDifficulty(word);
+    }
+
+    /** A valid empty list means the brief is clear. A malformed answer must never be shown as that verdict. */
+    static Optional<List<ExerciseBriefQuestionDTO>> parseQuestions(String answer) {
+        try {
+            Interview interview = MAPPER.readValue(CODE_FENCE.matcher(answer.strip()).replaceAll("").strip(), Interview.class);
+            if (interview == null || interview.questions() == null || interview.questions().size() > 3) {
+                return Optional.empty();
+            }
+            List<ExerciseBriefQuestionDTO> questions = new ArrayList<>();
+            for (ProposedQuestion proposal : interview.questions()) {
+                if (proposal == null) {
+                    return Optional.empty();
+                }
+                String question = textOf(proposal.question());
+                String recommendation = textOf(proposal.recommendation());
+                if (question.isBlank() || question.length() > 180 || recommendation.isBlank() || recommendation.length() > 300) {
+                    return Optional.empty();
+                }
+                questions.add(new ExerciseBriefQuestionDTO(question, recommendation));
+            }
+            return Optional.of(questions);
+        }
+        catch (JacksonException _) {
+            return Optional.empty();
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Interview(@Nullable List<ProposedQuestion> questions) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ProposedQuestion(@Nullable @JsonDeserialize(using = StringOnlyDeserializer.class) String question,
+            @Nullable @JsonDeserialize(using = StringOnlyDeserializer.class) String recommendation) {
     }
 
     /** The first non-blank line, which is where a model that ignores "JSON only" puts the title before explaining itself. */

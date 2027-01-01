@@ -12,7 +12,14 @@ import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.mod
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { CourseStatisticsService, ExercisePeerComparison, ExercisePeerCursor } from './course-statistics.service';
+import { ExerciseScoresChartApi } from 'app/openapi/api/exercise-scores-chart-api';
+import { ExercisePeerComparison } from 'app/openapi/model/exercise-peer-comparison';
+
+/** The last exercise of a page. The server continues after it. */
+interface ExercisePeerCursor {
+    before: string;
+    beforeId: number;
+}
 
 @Component({
     selector: 'jhi-course-statistics-performance',
@@ -31,7 +38,7 @@ import { CourseStatisticsService, ExercisePeerComparison, ExercisePeerCursor } f
     ],
 })
 export class CourseStatisticsPerformanceComponent {
-    private readonly statistics = inject(CourseStatisticsService);
+    private readonly exerciseScoresChartApi = inject(ExerciseScoresChartApi);
     private readonly translateService = inject(TranslateService);
     private readonly language = toSignal(this.translateService.onLangChange);
 
@@ -44,7 +51,8 @@ export class CourseStatisticsPerformanceComponent {
     readonly failed = signal(false);
     readonly response = signal<ExercisePeerComparison | undefined>(undefined);
     private readonly retry = signal(0);
-    private readonly excludedIds = computed(() => this.excludedExerciseIds().join(','));
+    // An equal list in a new array must not reload the chart or reset its pages.
+    private readonly excludedIds = computed(() => this.excludedExerciseIds(), { equal: (a, b) => a.join() === b.join() });
     private readonly filters = computed(() => ({
         courseId: this.courseId(),
         refresh: this.refresh(),
@@ -77,7 +85,11 @@ export class CourseStatisticsPerformanceComponent {
             this.response.set(undefined);
             // Cancel both the pending search and the old HTTP request on a filter, page or course change.
             const subscription = (search && !cursor ? timer(250) : of(0))
-                .pipe(switchMap(() => this.statistics.getPeerComparison(courseId, { search, type, excludedIds, cursor })))
+                .pipe(
+                    switchMap(() =>
+                        this.exerciseScoresChartApi.getPeerComparison(courseId, search || undefined, type ? `${type}` : undefined, excludedIds, cursor?.before, cursor?.beforeId),
+                    ),
+                )
                 .subscribe({
                     next: (response) => {
                         this.response.set(response);

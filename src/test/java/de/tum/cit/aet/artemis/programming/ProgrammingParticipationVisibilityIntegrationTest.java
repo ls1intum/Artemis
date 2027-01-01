@@ -409,7 +409,7 @@ class ProgrammingParticipationVisibilityIntegrationTest extends AbstractProgramm
         studentExam.setStudentParticipations(Set.of(participation));
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(30));
         studentExam.setSubmitted(submitted);
-        studentExamRepository.save(studentExam);
+        studentExamRepository.saveWithStartAndHandIn(studentExam);
         return participation;
     }
 

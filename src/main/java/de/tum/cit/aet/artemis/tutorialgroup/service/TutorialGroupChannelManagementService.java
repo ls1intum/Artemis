@@ -77,8 +77,7 @@ public class TutorialGroupChannelManagementService {
         boolean publicChannels = configuration.getUsePublicTutorialGroupChannels();
         var changed = tutorialGroupRepository.findAllByCourseIdWithChannel(configuration.getCourse().getId()).stream()
                 .map(group -> createChannelForTutorialGroup(group, publicChannels)).filter(channel -> channel.getIsPublic() != publicChannels).toList();
-        changed.forEach(channel -> channel.setIsPublic(publicChannels));
-        channelRepository.saveAll(changed);
+        changed.forEach(channel -> channelRepository.updateIsPublic(channel.getId(), publicChannels));
     }
 
     /**
@@ -143,7 +142,7 @@ public class TutorialGroupChannelManagementService {
     public void updateNameOfTutorialGroupChannelIfItExists(TutorialGroup tutorialGroup) {
         getTutorialGroupChannel(tutorialGroup).ifPresentOrElse(channel -> {
             channel.setName(determineUniqueTutorialGroupChannelName(tutorialGroup, channel));
-            channelRepository.save(channel);
+            channelRepository.updateNameDescriptionAndTopic(channel.getId(), channel.getName(), null, null);
             log.debug("Updated title of channel with id {} of tutorial group with id {}", channel.getId(), tutorialGroup.getId());
         }, () -> log.debug("Channel for tutorial group with id {} does not exist, cannot update title", tutorialGroup.getId()));
     }

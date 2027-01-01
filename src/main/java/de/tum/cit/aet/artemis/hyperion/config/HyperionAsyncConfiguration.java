@@ -31,7 +31,7 @@ public class HyperionAsyncConfiguration {
      *         concurrent generations on a node and keeps them off the shared task executor.
      */
     @Bean(name = "hyperionGenerationExecutor")
-    public Executor hyperionGenerationExecutor(@Value("${artemis.hyperion.generation.max-concurrent-jobs-per-core-node:2}") int maxConcurrentJobsPerNode,
+    public Executor hyperionGenerationExecutor(@Value("${artemis.hyperion.generation.max-concurrent-jobs-per-core-node:4}") int maxConcurrentJobsPerNode,
             GenerationShutdownGuard shutdownGuard, @Value("${artemis.hyperion.generation.shutdown-drain-timeout:PT11M}") Duration shutdownDrainTimeout) {
         if (maxConcurrentJobsPerNode < 1) {
             throw new IllegalArgumentException("artemis.hyperion.generation.max-concurrent-jobs-per-core-node must be at least 1");
