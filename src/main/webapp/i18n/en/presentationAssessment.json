@@ -119,6 +119,7 @@
             },
             "filter": {
                 "all": "All",
+                "pending": "Pending",
                 "allPresentations": "All presentations",
                 "allTypes": "All types",
                 "presentation": "Filter by presentation",

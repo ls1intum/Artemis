@@ -119,6 +119,7 @@
             },
             "filter": {
                 "all": "Alle",
+                "pending": "Offen",
                 "allPresentations": "Alle Präsentationen",
                 "allTypes": "Alle Typen",
                 "presentation": "Präsentation filtern",

@@ -96,6 +96,8 @@
                         </div>
                     }
 
+                    <ng-content select="[sidebarFilter]" />
+
                     @if (sidebarDataInternal().pinnedData?.length) {
                         <div class="mt-2 border-y py-2">
                             @for (sidebarItem of sidebarDataInternal().pinnedData; track sidebarItem.trackId ?? sidebarItem.id) {

@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { StudentPresentationAssessment } from 'app/openapi/model/student-presentation-assessment';
-import { presentationResultText } from 'app/presentation/overview/student-presentation.util';
+import { isAssessed, presentationResultText } from 'app/presentation/overview/student-presentation.util';
+
+describe('isAssessed', () => {
+    it.each([
+        { presentation: { resultPoints: 0 }, assessed: true },
+        { presentation: { passed: false }, assessed: true },
+        { presentation: { rubricScore: 0 }, assessed: true },
+        { presentation: {}, assessed: false },
+    ] as { presentation: StudentPresentationAssessment; assessed: boolean }[])('should be $assessed for $presentation', ({ presentation, assessed }) => {
+        expect(isAssessed(presentation)).toBe(assessed);
+    });
+});
 
 describe('presentationResultText', () => {
     const translate = (key: string) => key;

@@ -1,9 +1,145 @@
 @if (presentation(); as presentation) {
-    <section class="flex flex-col gap-2 rounded-lg bg-(--module-bg) p-4" data-testid="student-presentation-details">
+    <section
+        class="flex flex-col divide-y divide-(--border-color) rounded-lg bg-(--module-bg) px-4 [&>*]:py-4 [&_dt]:text-xs [&_dt]:font-normal [&_dt]:text-muted-color [&_dd]:m-0"
+        data-testid="student-presentation-details"
+    >
         <header class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="m-0 text-lg font-semibold">{{ presentation.presentationAssessment?.title }}</h2>
-            <tumaet-ui-tag severity="info" [value]="resultText()" data-testid="student-presentation-result" />
+            @if (presentation.presentationAssessment?.exerciseId; as exerciseId) {
+                <a
+                    tumAetUiButton
+                    severity="secondary"
+                    variant="outlined"
+                    [routerLink]="['/courses', presentation.presentationAssessment?.courseId, 'exercises', exerciseId]"
+                    data-testid="student-presentation-exercise"
+                >
+                    <fa-icon [icon]="faArrowUpRightFromSquare" />
+                    <span>{{ presentation.presentationAssessment?.exerciseTitle }}</span>
+                </a>
+            }
         </header>
+        <div>
+            <h3 jhiTranslate="artemisApp.presentationAssessment.presentationDetails"></h3>
+            <dl
+                class="m-0 grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2 [&_dd]:font-semibold [&>div]:relative [&>div]:pl-12 [&_fa-icon]:absolute [&_fa-icon]:inset-y-0 [&_fa-icon]:left-0 [&_fa-icon]:my-auto [&_fa-icon]:flex [&_fa-icon]:size-9 [&_fa-icon]:items-center [&_fa-icon]:justify-center [&_fa-icon]:rounded-lg [&_fa-icon]:bg-primary/10 [&_fa-icon]:text-primary"
+            >
+                <div>
+                    <dt>
+                        <fa-icon [icon]="faCalendar" />
+                        <span jhiTranslate="artemisApp.presentationAssessment.presentationDate"></span>
+                    </dt>
+                    <dd data-testid="student-presentation-date">{{ (presentation.presentationDate | artemisDate: 'long-date') || '-' }}</dd>
+                </div>
+                <div>
+                    <dt>
+                        <fa-icon [icon]="faClock" />
+                        <span jhiTranslate="artemisApp.presentationAssessment.presentationTime"></span>
+                    </dt>
+                    <dd data-testid="student-presentation-time">{{ (presentation.presentationDate | artemisDate: 'time') || '-' }}</dd>
+                </div>
+                <div>
+                    <dt>
+                        <fa-icon [icon]="faPersonChalkboard" />
+                        <span jhiTranslate="artemisApp.presentationAssessment.mode.label"></span>
+                    </dt>
+                    <dd
+                        [jhiTranslate]="
+                            presentation.mode === PresentationAssessmentMode.Online
+                                ? 'artemisApp.presentationAssessment.mode.online'
+                                : 'artemisApp.presentationAssessment.mode.inPerson'
+                        "
+                    ></dd>
+                </div>
+                @if (presentation.language; as language) {
+                    <div>
+                        <dt>
+                            <fa-icon [icon]="faGlobe" />
+                            <span jhiTranslate="artemisApp.presentationAssessment.language"></span>
+                        </dt>
+                        <dd
+                            [jhiTranslate]="
+                                language === 'de' ? 'artemisApp.presentationAssessment.languageOptions.german' : 'artemisApp.presentationAssessment.languageOptions.english'
+                            "
+                        ></dd>
+                    </div>
+                }
+                @if (presentation.mode === PresentationAssessmentMode.Online) {
+                    <div class="md:col-span-2">
+                        <dt>
+                            <fa-icon [icon]="faLink" />
+                            <span jhiTranslate="artemisApp.presentationAssessment.meetingLink"></span>
+                        </dt>
+                        <dd class="wrap-anywhere" data-testid="student-presentation-meeting-link">
+                            @if (presentation.meetingLink; as meetingLink) {
+                                <a [href]="meetingLink" target="_blank" rel="noopener noreferrer">{{ meetingLink }}</a>
+                            } @else {
+                                -
+                            }
+                        </dd>
+                    </div>
+                } @else {
+                    <div class="md:col-span-2">
+                        <dt>
+                            <fa-icon [icon]="faLocationDot" />
+                            <span jhiTranslate="artemisApp.presentationAssessment.location"></span>
+                        </dt>
+                        <dd class="wrap-anywhere" data-testid="student-presentation-location">{{ presentation.location || '-' }}</dd>
+                    </div>
+                }
+                @if (pendingMaxPoints(); as maxPoints) {
+                    <div>
+                        <dt>
+                            <fa-icon [icon]="faStar" />
+                            <span jhiTranslate="artemisApp.presentationAssessment.maxPoints"></span>
+                        </dt>
+                        <dd data-testid="student-presentation-max-points">{{ maxPoints }}</dd>
+                    </div>
+                }
+            </dl>
+        </div>
+        @if (presentation.presentationAssessment?.description; as description) {
+            <div>
+                <h3 jhiTranslate="artemisApp.presentationAssessment.description"></h3>
+                <p class="m-0 whitespace-pre-line wrap-anywhere">{{ description }}</p>
+            </div>
+        }
+        @if (assessed() || presentation.remark) {
+            <div data-testid="student-presentation-assessment">
+                <h3 jhiTranslate="artemisApp.presentationAssessment.assessment"></h3>
+                @if (assessed()) {
+                    <div class="max-w-md">
+                        <div class="flex items-baseline justify-between gap-2 font-semibold">
+                            <span class="flex items-center gap-2 text-lg">
+                                @if (presentation.passed === true) {
+                                    <fa-icon [icon]="faCircleCheck" class="text-state-success" />
+                                } @else if (presentation.passed === false) {
+                                    <fa-icon [icon]="faCircleXmark" class="text-state-danger" />
+                                }
+                                {{ resultText() }}
+                            </span>
+                            @if (presentation.presentationAssessment?.gradingMethod === PresentationGradingMethod.Score) {
+                                <span class="text-primary">{{ resultPercentage() }} %</span>
+                            }
+                        </div>
+                        @if (resultPercentage() !== undefined) {
+                            <tumaet-ui-progress-bar
+                                class="mt-1"
+                                size="small"
+                                [value]="resultPercentage()"
+                                [showValue]="false"
+                                [ariaLabel]="'artemisApp.presentationAssessment.rubric.overallResult' | artemisTranslate"
+                            />
+                        }
+                    </div>
+                }
+                @if (presentation.remark; as remark) {
+                    <dl class="m-0 mt-4">
+                        <dt jhiTranslate="artemisApp.presentationAssessment.remark"></dt>
+                        <dd class="whitespace-pre-line wrap-anywhere" data-testid="student-presentation-remark">{{ remark }}</dd>
+                    </dl>
+                }
+            </div>
+        }
     </section>
 } @else if (store.presentations(); as presentations) {
     <p

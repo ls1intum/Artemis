@@ -118,6 +118,23 @@ describe('SidebarComponent', () => {
         });
     });
 
+    it('should show the filter that a page places in the sidebar', () => {
+        @Component({
+            template: `
+                <jhi-sidebar [sidebarData]="{ groupByCategory: false }" [collapseState]="{}" [sidebarItemAlwaysShow]="{}">
+                    <span sidebarFilter data-testid="page-filter"></span>
+                </jhi-sidebar>
+            `,
+            imports: [SidebarComponent],
+        })
+        class FilterHostComponent {}
+
+        const hostFixture = TestBed.createComponent(FilterHostComponent);
+        hostFixture.detectChanges();
+
+        expect(hostFixture.nativeElement.querySelector('.sidebar-body [data-testid="page-filter"]')).not.toBeNull();
+    });
+
     describe('selected entity params', () => {
         /**
          * The sidebar renders on the list route ('exercises'), which carries no entity id of its own. The id lives on

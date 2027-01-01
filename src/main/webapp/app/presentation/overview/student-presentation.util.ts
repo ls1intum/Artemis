@@ -2,6 +2,11 @@ import { PresentationGradingMethod } from 'app/openapi/model/presentation-gradin
 import { StudentPresentationAssessment } from 'app/openapi/model/student-presentation-assessment';
 import { isSet } from 'app/presentation/shared/presentation.util';
 
+/** Whether the presentation has a result, whichever way it is graded. */
+export function isAssessed(presentation: StudentPresentationAssessment): boolean {
+    return [presentation.resultPoints, presentation.passed, presentation.rubricScore].some(isSet);
+}
+
 /** Describes the result of a presentation as its grading method expresses it, or that it is not assessed yet. */
 export function presentationResultText(presentation: StudentPresentationAssessment, translate: (key: string) => string): string {
     const pending = translate('artemisApp.presentationAssessment.pending');
