@@ -25,6 +25,7 @@ export class WatchHistory {
     private pending: LecturePlaybackRange[] = [];
     private cursor?: { position: number; duration: number };
     private writing?: Promise<void>;
+    private flushQueued = false;
     private saving?: { position: number; duration: number };
     private lastCheckpoint = 0;
     private played = false;
@@ -103,7 +104,12 @@ export class WatchHistory {
 
     /** Serialize saves so each checkpoint carries the server version returned for the preceding one. */
     flush(): void {
-        if (!this.cursor || this.clearing() || this.writing) {
+        if (!this.cursor || this.clearing()) {
+            return;
+        }
+        // Navigating away can destroy the player without a pause event.
+        if (this.writing) {
+            this.flushQueued = true;
             return;
         }
         const ranges = this.pending;
@@ -137,7 +143,9 @@ export class WatchHistory {
             .finally(() => {
                 this.writing = undefined;
                 this.saving = undefined;
-                if (!this.failed() && !this.previous) {
+                const queued = this.flushQueued;
+                this.flushQueued = false;
+                if (queued && !this.failed()) {
                     this.flush();
                 }
             });

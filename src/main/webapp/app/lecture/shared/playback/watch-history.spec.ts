@@ -61,6 +61,22 @@ describe('WatchHistory', () => {
         expect(save).toHaveBeenCalledTimes(2);
     });
 
+    it('saves the final watched interval when navigating away during a checkpoint without a pause event', async () => {
+        const { sample, save, history } = setup();
+        const response = new Subject<LectureUnitProgress>();
+        save.mockReturnValueOnce(response);
+        sample('play', 0, 0);
+        sample('time', 20, 20000);
+        sample('time', 22, 22000);
+        history.flush();
+        history.flush();
+        expect(save).toHaveBeenCalledOnce();
+
+        response.next(saved);
+        await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+        expect(save.mock.calls[1][2]).toMatchObject({ position: 22, version: 3, ranges: [{ start: 20, end: 22 }] });
+    });
+
     it('does not count a direct seek to the end or an unbounded stream as finished', () => {
         const { sample, save } = setup();
         sample('play', 0, 0);
