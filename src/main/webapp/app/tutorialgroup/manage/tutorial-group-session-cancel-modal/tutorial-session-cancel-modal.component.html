@@ -1,13 +1,12 @@
 <tumaet-ui-dialog [(visible)]="isOpen" size="small" [header]="'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.header' | artemisTranslate">
     <div class="flex flex-col gap-4">
         <span jhiTranslate="artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.message"></span>
-        <tumaet-ui-form-field
-            [label]="'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.reasonLabel' | artemisTranslate"
-            [hint]="'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.reasonHint' | artemisTranslate"
-        >
+        <tumaet-ui-form-field [hint]="'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.reasonHint' | artemisTranslate">
+            <span tumAetUiFormFieldLabel id="cancel-session-reason-label" jhiTranslate="artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.reasonLabel"></span>
             <textarea
                 tumAetUiTextarea
                 id="cancel-session-reason"
+                aria-labelledby="cancel-session-reason-label"
                 class="w-full"
                 rows="3"
                 [maxlength]="REASON_MAX_LENGTH"
