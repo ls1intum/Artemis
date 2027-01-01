@@ -63,6 +63,9 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -119,6 +122,9 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
 
     @Autowired
     private ParticipationUtilService participationUtilService;
@@ -1233,4 +1239,18 @@ class TextSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(storedSubmission.getText()).isEqualTo("Example text");
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void submissionLists_programmingExercise_badRequest() throws Exception {
+        var course = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
+        var programmingExercise = ExerciseUtilService.getFirstExerciseWithType(course, ProgrammingExercise.class);
+        participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
+        programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(programmingExercise, new ProgrammingSubmission(), TEST_PREFIX + "student1",
+                TEST_PREFIX + "tutor1", AssessmentType.SEMI_AUTOMATIC, true);
+        String url = "/api/text/exercises/" + programmingExercise.getId() + "/text-submissions";
+
+        request.getList(url + "/assessed-by-me", HttpStatus.BAD_REQUEST, TextSubmissionResponseDTO.class);
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.getList(url, HttpStatus.BAD_REQUEST, TextSubmissionResponseDTO.class);
+    }
 }

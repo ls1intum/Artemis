@@ -966,6 +966,33 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
         assertThat(relations).isEmpty();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void deleteCompetencyRelationShouldKeepARelationToAnotherCourse() throws Exception {
+        var relation = createRelation(courseCompetency, competencyUtilService.createCompetency(course2), RelationType.EXTENDS);
+
+        request.delete("/api/atlas/courses/" + course.getId() + "/course-competencies/relations/" + relation.getId(), HttpStatus.BAD_REQUEST);
+
+        assertThat(competencyRelationRepository.existsById(relation.getId())).isTrue();
+    }
+
+    @Test
+    void deletingASingleCompetencyLinkShouldKeepTheOtherLinks() {
+        Competency second = competencyUtilService.createCompetency(course);
+        competencyExerciseLinkRepository.save(new CompetencyExerciseLink(second, textExercise, 1));
+        competencyLectureUnitLinkRepository.save(new CompetencyLectureUnitLink(second, textUnitOfLectureOne, 1));
+
+        competencyExerciseLinkRepository.deleteByExerciseIdAndCompetencyIds(textExercise.getId(), Set.of(courseCompetency.getId()));
+        competencyLectureUnitLinkRepository.deleteByLectureUnitIdAndCompetencyId(textUnitOfLectureOne.getId(), courseCompetency.getId());
+
+        assertThat(competencyExerciseLinkRepository.findByExerciseIdAndCompetencyId(textExercise.getId(), courseCompetency.getId())).isEmpty();
+        assertThat(competencyExerciseLinkRepository.findByExerciseIdAndCompetencyId(textExercise.getId(), second.getId())).isPresent();
+        assertThat(competencyExerciseLinkRepository.findByExerciseIdAndCompetencyId(teamTextExercise.getId(), courseCompetency.getId())).isPresent();
+        assertThat(competencyLectureUnitLinkRepository.findByLectureUnitIdAndCompetencyId(textUnitOfLectureOne.getId(), courseCompetency.getId())).isEmpty();
+        assertThat(competencyLectureUnitLinkRepository.findByLectureUnitIdAndCompetencyId(textUnitOfLectureOne.getId(), second.getId())).isPresent();
+        assertThat(competencyLectureUnitLinkRepository.findByLectureUnitIdAndCompetencyId(attachmentVideoUnitOfLectureOne.getId(), courseCompetency.getId())).isPresent();
+    }
+
     @Nested
     class GetCompetencyContribution {
 

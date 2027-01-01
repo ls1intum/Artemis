@@ -13,6 +13,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
  * Database projection of an exercise that is linked to a competency. The categories are loaded separately to avoid repeating the row once per category.
@@ -34,7 +35,8 @@ public record LinkedExerciseDTO(double weight, boolean generatedByAi, long id, S
             @Nullable IncludedInOverallScore includedInOverallScore, @Nullable ExerciseMode mode, @Nullable Boolean allowOnlineEditor, @Nullable Boolean allowOfflineIde,
             boolean examExercise, long courseId, @Nullable Boolean onlineCourse) {
         this(weight, generatedByAi, id, title, shortName, ExerciseType.getExerciseTypeFromClass(exerciseClass), releaseDate, startDate, dueDate, assessmentDueDate, maxPoints,
-                bonusPoints, assessmentType, difficulty, includedInOverallScore, mode, allowOnlineEditor, allowOfflineIde, examExercise, courseId, onlineCourse);
+                bonusPoints, exerciseClass == ProgrammingExercise.class ? ProgrammingExercise.assessmentTypeOrDefault(assessmentType) : assessmentType, difficulty,
+                includedInOverallScore, mode, allowOnlineEditor, allowOfflineIde, examExercise, courseId, onlineCourse);
     }
 
     /** Follows {@link Exercise#isVisibleToStudents()}. */
