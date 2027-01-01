@@ -1,6 +1,6 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 
-import { PasswordResetInitService } from './password-reset-init.service';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { FormsModule } from '@angular/forms';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -36,7 +36,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PasswordResetInitComponent implements AfterViewInit {
-    private readonly passwordResetInitService = inject(PasswordResetInitService);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly profileService = inject(ProfileService);
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
@@ -85,7 +85,7 @@ export class PasswordResetInitComponent implements AfterViewInit {
             return;
         }
 
-        this.passwordResetInitService.requestPasswordReset(this.emailUsernameValue).subscribe({
+        this.publicAccountApi.requestPasswordReset(this.emailUsernameValue).subscribe({
             next: () => {
                 this.alertService.success('reset.request.messages.success');
             },

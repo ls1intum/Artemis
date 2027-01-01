@@ -5,7 +5,7 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { MockAuthServerProviderService } from 'test/helpers/mocks/service/mock-auth-server-provider.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
+import { AuthServerProvider } from 'app/core/auth/auth-jwt.service';
 import { LoginService } from 'app/core/login/login.service';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -84,7 +84,7 @@ describe('LoginService', () => {
     it('should keep the previous url after the server logout cleared the session storage', () => {
         const sessionStorageService = TestBed.inject(SessionStorageService);
         navigateByUrlStub.mockReturnValue(Promise.resolve(true));
-        authServerProviderLogoutStub.mockReturnValue(of({}));
+        authServerProviderLogoutStub.mockReturnValue(of(undefined));
         authServerProviderClearStub.mockImplementation(() => {
             sessionStorageService.clear();
             return of(undefined);
@@ -113,7 +113,7 @@ describe('LoginService', () => {
 
     describe('test login', () => {
         it('should login successfully with valid credentials', async () => {
-            const credentials = new Credentials('testuser', 'password', true);
+            const credentials = { username: 'testuser', password: 'password', rememberMe: true };
             const loginSpy = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
             const identitySpy = vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
@@ -124,7 +124,7 @@ describe('LoginService', () => {
         });
 
         it('should reject and logout on login error', async () => {
-            const credentials = new Credentials('testuser', 'wrongpassword', false);
+            const credentials = { username: 'testuser', password: 'wrongpassword', rememberMe: false };
             const loginError = new Error('Invalid credentials');
             vi.spyOn(authServerProvider, 'login').mockReturnValue(throwError(() => loginError));
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
@@ -139,7 +139,7 @@ describe('LoginService', () => {
 
     describe('test loginSAML2', () => {
         it('should login via SAML2 successfully with rememberMe true', async () => {
-            const loginSpy = vi.spyOn(authServerProvider, 'loginSAML2').mockReturnValue(of({}));
+            const loginSpy = vi.spyOn(authServerProvider, 'loginSAML2').mockReturnValue(of(undefined));
             const identitySpy = vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
             await loginService.loginSAML2(true);
@@ -149,7 +149,7 @@ describe('LoginService', () => {
         });
 
         it('should login via SAML2 successfully with rememberMe false', async () => {
-            const loginSpy = vi.spyOn(authServerProvider, 'loginSAML2').mockReturnValue(of({}));
+            const loginSpy = vi.spyOn(authServerProvider, 'loginSAML2').mockReturnValue(of(undefined));
             const identitySpy = vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
             await loginService.loginSAML2(false);

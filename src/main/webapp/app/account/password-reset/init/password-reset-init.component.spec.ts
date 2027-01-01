@@ -19,7 +19,7 @@ describe('PasswordResetInitComponent', () => {
     let comp: PasswordResetInitComponent;
     let httpMock: HttpTestingController;
 
-    const requestResetUrl = 'api/core/public/account/reset-password/init';
+    const requestResetUrl = '/api/core/public/account/reset-password/init';
 
     beforeEach(async () => {
         TestBed.configureTestingModule({

@@ -16,7 +16,7 @@ describe('RegisterComponent template', () => {
     let fixture: ComponentFixture<RegisterComponent>;
     let http: HttpTestingController;
 
-    const emailAllowedUrl = 'api/core/public/email-allowed';
+    const emailAllowedUrl = '/api/core/public/email-allowed';
 
     const emailInput = () => fixture.nativeElement.querySelector('input#email') as HTMLInputElement;
     const submitButton = () => fixture.nativeElement.querySelector('tumaet-ui-button[type="submit"], button[type="submit"]') as HTMLElement;

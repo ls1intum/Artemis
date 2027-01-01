@@ -164,7 +164,7 @@ describe('AccountSettingsDialogComponent', () => {
     });
 
     describe('email restriction', () => {
-        const emailAllowedUrl = 'api/core/public/email-allowed';
+        const emailAllowedUrl = '/api/core/public/email-allowed';
         let http: HttpTestingController;
 
         beforeEach(() => {
@@ -220,8 +220,13 @@ describe('AccountSettingsDialogComponent', () => {
             await typeEmail('grace@example.com');
 
             const request = http.expectOne(emailAllowedUrl);
-            expect(request.request.timeout).toBe(EMAIL_ALLOWED_TIMEOUT_MS);
-            request.flush({ allowed: true });
+            expect(component.settingsForm.email().pending()).toBe(true);
+            await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_TIMEOUT_MS);
+            TestBed.tick();
+
+            expect(request.cancelled).toBe(true);
+            expect(component.settingsForm.email().pending()).toBe(false);
+            expect(component.settingsForm.email().valid()).toBe(true);
         });
 
         it('accepts an address that the server allows, whatever the pattern looks like', async () => {

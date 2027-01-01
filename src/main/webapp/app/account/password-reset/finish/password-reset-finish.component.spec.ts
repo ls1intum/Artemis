@@ -23,7 +23,7 @@ describe('Component Tests', () => {
         let comp: PasswordResetFinishComponent;
         let httpMock: HttpTestingController;
 
-        const finishUrl = 'api/core/public/account/reset-password/finish';
+        const finishUrl = '/api/core/public/account/reset-password/finish';
 
         beforeEach(() => {
             fixture = TestBed.configureTestingModule({

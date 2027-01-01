@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
+import { AuthServerProvider } from 'app/core/auth/auth-jwt.service';
+import { Login } from 'app/openapi/model/login';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
@@ -20,9 +21,9 @@ describe('AuthServerProvider', () => {
     const storedToken = 'test token with some length';
     const respPayload = { id_token: storedToken };
 
-    const loginUrl = 'api/core/public/authenticate';
-    const saml2Url = 'api/core/public/saml2';
-    const logoutUrl = 'api/core/public/logout';
+    const loginUrl = '/api/core/public/authenticate';
+    const saml2Url = '/api/core/public/saml2';
+    const logoutUrl = '/api/core/public/logout';
 
     beforeEach(async () => {
         TestBed.configureTestingModule({
@@ -44,10 +45,10 @@ describe('AuthServerProvider', () => {
     });
 
     describe('test login', () => {
-        let credentials: Credentials;
+        let credentials: Login;
 
         it('should login with credentials if they should be remembered', async () => {
-            credentials = new Credentials('Test user', 'password1234', true);
+            credentials = { username: 'Test user', password: 'password1234', rememberMe: true };
 
             const loginPromise = firstValueFrom(service.login(credentials));
 
@@ -59,7 +60,7 @@ describe('AuthServerProvider', () => {
         });
 
         it('should login with credentials if they should not be remembered', async () => {
-            credentials = new Credentials('Test user', 'password1234', false);
+            credentials = { username: 'Test user', password: 'password1234', rememberMe: false };
 
             const loginPromise = firstValueFrom(service.login(credentials));
 
@@ -71,7 +72,7 @@ describe('AuthServerProvider', () => {
         });
 
         it('should pass on the whole answer of a refused login', async () => {
-            const loginPromise = firstValueFrom(service.login(new Credentials('Test user', 'wrong-password', false)));
+            const loginPromise = firstValueFrom(service.login({ username: 'Test user', password: 'wrong-password', rememberMe: false }));
 
             httpMock.expectOne(loginUrl).flush(null, { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '30' } });
 

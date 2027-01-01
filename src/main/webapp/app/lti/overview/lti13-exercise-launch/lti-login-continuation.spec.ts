@@ -13,7 +13,6 @@ import { Lti13ExerciseLaunchComponent } from './lti13-exercise-launch.component'
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import { LoginService } from 'app/core/login/login.service';
-import { Credentials } from 'app/core/auth/auth-jwt.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
@@ -102,13 +101,13 @@ describe('LTI login continuation', () => {
         await vi.waitFor(() => expect(router.url).toBe('/sign-in'));
         storage.store('authenticationToken', 'stale-authentication');
         const login = TestBed.inject(LoginService);
-        const failedLogin = login.login(new Credentials('student', 'wrong-password', false));
-        http.expectOne('api/core/public/authenticate').flush({}, { status: 401, statusText: 'Unauthorized' });
+        const failedLogin = login.login({ username: 'student', password: 'wrong-password', rememberMe: false });
+        http.expectOne('/api/core/public/authenticate').flush({}, { status: 401, statusText: 'Unauthorized' });
         await expect(failedLogin).rejects.toMatchObject({ status: 401 });
         expect(storage.retrieve('authenticationToken')).toBeUndefined();
 
-        const successfulLogin = login.login(new Credentials('student', 'correct-password', false));
-        http.expectOne('api/core/public/authenticate').flush({});
+        const successfulLogin = login.login({ username: 'student', password: 'correct-password', rememberMe: false });
+        http.expectOne('/api/core/public/authenticate').flush({});
         await successfulLogin;
         TestBed.createComponent(HomeComponent).componentInstance.currentUserCallback(user);
 
@@ -123,7 +122,7 @@ describe('LTI login continuation', () => {
         await vi.waitFor(() => expect(router.url).toBe('/sign-in'));
 
         TestBed.inject(LoginService).logout(true);
-        http.expectOne('api/core/public/logout').flush({});
+        http.expectOne('/api/core/public/logout').flush({});
 
         expect(storage.retrieve('ltiPendingLaunch')).toBeUndefined();
     });

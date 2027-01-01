@@ -20,7 +20,7 @@ describe('ConfirmEmailChangeComponent', () => {
     let accountService: AccountService;
     let httpMock: HttpTestingController;
 
-    const confirmUrl = 'api/core/public/account/confirm-email-change';
+    const confirmUrl = '/api/core/public/account/confirm-email-change';
 
     function setUp(queryParams: Record<string, string>) {
         TestBed.configureTestingModule({

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { ActivateService } from './activate.service';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { mergeMap } from 'rxjs/operators';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -19,7 +19,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ActivateComponent implements OnInit {
-    private readonly activateService = inject(ActivateService);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly route = inject(ActivatedRoute);
     private readonly profileService = inject(ProfileService);
     private readonly destroyRef = inject(DestroyRef);
@@ -54,7 +54,8 @@ export class ActivateComponent implements OnInit {
     activateAccount() {
         this.route.queryParams
             .pipe(
-                mergeMap((params) => this.activateService.activate(params.key)),
+                // The server answers an empty key like a wrong one. Without the parameter it would answer with another message.
+                mergeMap((params) => this.publicAccountApi.activateAccount(params.key ?? '')),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({

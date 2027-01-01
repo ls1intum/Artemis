@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { AccountService } from 'app/core/auth/account.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { ConfirmEmailChangeResponse, ConfirmEmailChangeService } from './confirm-email-change.service';
+import { PublicEmailChangeApi } from 'app/openapi/api/public-email-change-api';
+import { EmailChangeConfirmationResult } from 'app/openapi/model/email-change-confirmation-result';
 
 /**
  * What the page currently shows.
@@ -32,7 +34,7 @@ export type ConfirmEmailChangeState = 'idle' | 'running' | 'completed' | 'waitin
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ConfirmEmailChangeComponent implements OnInit {
-    private readonly confirmEmailChangeService = inject(ConfirmEmailChangeService);
+    private readonly publicEmailChangeApi = inject(PublicEmailChangeApi);
     private readonly accountService = inject(AccountService);
     private readonly route = inject(ActivatedRoute);
     private readonly destroyRef = inject(DestroyRef);
@@ -69,17 +71,20 @@ export class ConfirmEmailChangeComponent implements OnInit {
             return;
         }
         this.state.set('running');
-        this.confirmEmailChangeService.confirmEmailChange(this.keyId(), this.keySecret()).subscribe({
-            next: (response) => this.handleConfirmed(response),
-            error: (error: HttpErrorResponse) => this.handleError(error),
-        });
+        // The page shows failures itself, so no alert pops up as well.
+        this.publicEmailChangeApi
+            .confirmEmailChange({ keyId: this.keyId(), keySecret: this.keySecret() }, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
+            .subscribe({
+                next: (response) => this.handleConfirmed(response),
+                error: (error: HttpErrorResponse) => this.handleError(error),
+            });
     }
 
     /**
      * Shows whether the other address still needs confirmation and refreshes the signed-in identity after completion.
      * @param response the server result for the explicitly confirmed link
      */
-    private handleConfirmed(response: ConfirmEmailChangeResponse): void {
+    private handleConfirmed(response: EmailChangeConfirmationResult): void {
         if (!response.completed) {
             this.state.set('waitingForOtherAddress');
             return;

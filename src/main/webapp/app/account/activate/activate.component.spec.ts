@@ -16,7 +16,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('ActivateComponent', () => {
-    const activateUrl = 'api/core/public/activate';
+    const activateUrl = '/api/core/public/activate';
 
     let comp: ActivateComponent;
     let httpMock: HttpTestingController;
@@ -58,6 +58,14 @@ describe('ActivateComponent', () => {
 
         const query = new URLSearchParams(activationRequest().request.urlWithParams.split('?')[1]);
         expect([...query]).toEqual([['key', key]]);
+    });
+
+    it('asks with an empty key if the link has none, because the server answers a missing key with another message', () => {
+        (TestBed.inject(ActivatedRoute) as MockActivatedRoute).setParameters({});
+
+        comp.activateAccount();
+
+        expect(activationRequest().request.urlWithParams).toBe(`${activateUrl}?key=`);
     });
 
     it('should set success to true upon successful activation', () => {

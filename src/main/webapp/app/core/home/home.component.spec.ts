@@ -40,7 +40,7 @@ describe('HomeComponent', () => {
 
     let router: MockRouter;
 
-    const loginOptionsUrl = 'api/core/public/login-options';
+    const loginOptionsUrl = '/api/core/public/login-options';
 
     /** The only request for login options, which must carry exactly this identifier once the server has decoded the address. */
     function loginOptionsRequestFor(usernameOrEmail: string): TestRequest {

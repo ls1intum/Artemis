@@ -1,5 +1,5 @@
 import { Service, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
-import { HttpClient, HttpContext, HttpResponse } from '@angular/common/http';
+import { HttpContext } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BehaviorSubject, Observable, lastValueFrom, of } from 'rxjs';
 import { catchError, distinctUntilChanged, map, tap } from 'rxjs/operators';
@@ -18,8 +18,10 @@ import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelec
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { AccountApi } from 'app/openapi/api/account-api';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
 import { BasicInformationUpdateResult } from 'app/openapi/model/basic-information-update-result';
 import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
+import { User as UserFromServer } from 'app/openapi/model/user';
 
 type CourseRole = 'STUDENT' | 'TEACHING_ASSISTANT' | 'EDITOR' | 'INSTRUCTOR';
 
@@ -34,6 +36,25 @@ const COURSE_ROLE_OF_AUTHORITY: Partial<Record<Authority, CourseRole>> = {
 
 function isAtLeastCourseRole(role: string, minimum: CourseRole): boolean {
     return (COURSE_ROLE_LEVEL[role as CourseRole] ?? -1) >= COURSE_ROLE_LEVEL[minimum];
+}
+
+/** Turns the signed-in user from the server into the client type. A value that the server left out gets no key. */
+function toUser(userFromServer: UserFromServer): User {
+    const { createdDate, lastModifiedDate, selectedLLMUsage, selectedLLMUsageTimestamp, ...sameValues } = userFromServer;
+    const user: User = cloneWith(sameValues, { internal: userFromServer.internal ?? false });
+    if (createdDate) {
+        user.createdDate = new Date(createdDate);
+    }
+    if (lastModifiedDate) {
+        user.lastModifiedDate = new Date(lastModifiedDate);
+    }
+    if (selectedLLMUsage) {
+        user.selectedLLMUsage = LLMSelectionDecision[selectedLLMUsage];
+    }
+    if (selectedLLMUsageTimestamp) {
+        user.selectedLLMUsageTimestamp = dayjs(selectedLLMUsageTimestamp);
+    }
+    return user;
 }
 
 export interface IAccountService {
@@ -66,8 +87,8 @@ export interface IAccountService {
 export class AccountService implements IAccountService {
     private readonly translateService = inject(TranslateService);
     private readonly sessionStorageService = inject(SessionStorageService);
-    private readonly http = inject(HttpClient);
     private readonly accountApi = inject(AccountApi);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly websocketService = inject(WebsocketService);
     private readonly featureToggleService = inject(FeatureToggleService);
     private readonly profileService = inject(ProfileService);
@@ -112,8 +133,9 @@ export class AccountService implements IAccountService {
         this.authenticationState.next(user);
     }
 
-    private fetch(): Observable<HttpResponse<User>> {
-        return this.http.get<User>('api/core/public/account', { observe: 'response' });
+    /** Loads the signed-in user, or undefined if nobody is signed in (the server answers 204). */
+    private fetch(): Observable<User | undefined> {
+        return this.publicAccountApi.getAccount().pipe(map((user) => (user ? toUser(user) : undefined)));
     }
 
     /**
@@ -176,19 +198,15 @@ export class AccountService implements IAccountService {
         // retrieve the userIdentity data from the server, update the identity object, and then resolve.
         return lastValueFrom(
             this.fetch().pipe(
-                map((response: HttpResponse<User>) => {
-                    const user = response.body!;
+                map((user) => {
+                    this.userIdentity.set(user);
                     if (user) {
-                        this.userIdentity.set(user);
-
                         // After retrieve the account info, the language will be changed to
                         // the user's preferred language configured in the account setting
                         const langKey = this.userIdentity()?.langKey || this.sessionStorageService.retrieve<string>('locale');
                         if (langKey) {
                             this.translateService.use(langKey);
                         }
-                    } else {
-                        this.userIdentity.set(undefined);
                     }
                     return this.userIdentity();
                 }),
@@ -423,7 +441,7 @@ export class AccountService implements IAccountService {
      * @param languageKey The new languageKey
      */
     updateLanguage(languageKey: string): Observable<void> {
-        return this.http.post<void>('api/core/public/account/change-language', languageKey);
+        return this.publicAccountApi.changeLanguageKey(languageKey);
     }
 
     /**
@@ -490,11 +508,9 @@ export class AccountService implements IAccountService {
      */
     refreshSelectedLLMUsage(): Observable<LLMSelectionDecision | undefined> {
         return this.fetch().pipe(
-            map((response) => {
-                const selection = response.body?.selectedLLMUsage;
-                const timestamp = response.body?.selectedLLMUsageTimestamp;
-                this.applyLLMSelectionDecision(selection, timestamp ? dayjs(timestamp) : undefined);
-                return selection;
+            map((user) => {
+                this.applyLLMSelectionDecision(user?.selectedLLMUsage, user?.selectedLLMUsageTimestamp);
+                return user?.selectedLLMUsage;
             }),
         );
     }

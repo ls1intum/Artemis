@@ -17,8 +17,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 describe('Register Component Tests', () => {
-    const registerUrl = 'api/core/public/register';
-    const emailAllowedUrl = 'api/core/public/email-allowed';
+    const registerUrl = '/api/core/public/register';
+    const emailAllowedUrl = '/api/core/public/email-allowed';
 
     describe('RegisterComponent', () => {
         let fixture: ComponentFixture<RegisterComponent>;

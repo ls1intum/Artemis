@@ -1,9 +1,9 @@
 import { passwordMaxBytesValidator } from 'app/account/shared/password-max-bytes.validator';
-import { emailAllowedValidator } from 'app/account/shared/email-allowed';
+import { emailAllowedValidator, isEmailAllowed } from 'app/account/shared/email-allowed';
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RegisterService } from 'app/account/register/register.service';
-import { User } from 'app/account/user/user.model';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
+import { ManagedUser } from 'app/openapi/model/managed-user';
 import { ACCOUNT_REGISTRATION_BLOCKED, EMAIL_ALREADY_USED_TYPE, EMAIL_NOT_ALLOWED_ERROR_KEY, LOGIN_ALREADY_USED_TYPE } from 'app/foundation/constants/error.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -54,7 +54,7 @@ interface RegisterForm {
 })
 export class RegisterComponent implements AfterViewInit {
     private readonly translateService = inject(TranslateService);
-    private readonly registerService = inject(RegisterService);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly profileService = inject(ProfileService);
 
     /** Reference to the login/username input field for auto-focus */
@@ -115,7 +115,7 @@ export class RegisterComponent implements AfterViewInit {
                 validators: emailRestricted
                     ? [Validators.required, Validators.minLength(5), Validators.maxLength(100)]
                     : [Validators.required, Validators.minLength(5), Validators.maxLength(100), Validators.email],
-                asyncValidators: emailRestricted ? [emailAllowedValidator((email) => this.registerService.isEmailAllowed(email))] : [],
+                asyncValidators: emailRestricted ? [emailAllowedValidator((email) => isEmailAllowed(this.publicAccountApi, email))] : [],
             }),
             password: new FormControl('', {
                 nonNullable: true,
@@ -167,16 +167,16 @@ export class RegisterComponent implements AfterViewInit {
             return;
         }
 
-        // Build user object from form values
-        const newUser = new User();
-        newUser.firstName = firstName.value;
-        newUser.lastName = lastName.value;
-        newUser.login = login.value;
-        newUser.email = email.value;
-        newUser.password = password.value;
-        newUser.langKey = this.translateService.getCurrentLang() ?? 'en';
+        const newUser: ManagedUser = {
+            firstName: firstName.value,
+            lastName: lastName.value,
+            login: login.value,
+            email: email.value,
+            password: password.value,
+            langKey: this.translateService.getCurrentLang() ?? 'en',
+        };
 
-        this.registerService.registerUser(newUser).subscribe({
+        this.publicAccountApi.registerAccount(newUser).subscribe({
             next: () => this.success.set(true),
             error: (response) => this.handleRegistrationError(response),
         });

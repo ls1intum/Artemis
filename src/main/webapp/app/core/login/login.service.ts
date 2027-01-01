@@ -3,10 +3,11 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs/operators';
 
-import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
+import { AuthServerProvider } from 'app/core/auth/auth-jwt.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { LtiLoginContinuationService } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+import { Login } from 'app/openapi/model/login';
 
 @Service()
 export class LoginService {
@@ -21,9 +22,9 @@ export class LoginService {
 
     /**
      * Login the user with the given credentials.
-     * @param credentials {Credentials} Credentials of the user to login.
+     * @param credentials the login or email address, the password, and whether to remember the user
      */
-    login(credentials: Credentials) {
+    login(credentials: Login) {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.login(credentials).subscribe({
                 next: () => {

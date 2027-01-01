@@ -6,7 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PasswordStrengthBarComponent } from 'app/account/password/password-strength-bar.component';
 
 import { CredentialRevocationConfirmationService } from 'app/account/shared/credential-revocation-confirmation.service';
-import { PasswordResetFinishService } from './password-reset-finish.service';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from 'app/app.constants';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -50,7 +50,7 @@ interface PasswordResetForm {
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PasswordResetFinishComponent implements OnInit, AfterViewInit {
-    private readonly passwordResetFinishService = inject(PasswordResetFinishService);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly credentialRevocationConfirmationService = inject(CredentialRevocationConfirmationService);
     private readonly route = inject(ActivatedRoute);
     private readonly destroyRef = inject(DestroyRef);
@@ -151,7 +151,9 @@ export class PasswordResetFinishComponent implements OnInit, AfterViewInit {
             return;
         }
 
-        this.passwordResetFinishService.completePasswordReset(this.resetKeyId(), this.resetKeySecret(), newPassword.value, revocationChoice).subscribe({
+        // Without the choice the server would revoke every credential.
+        const keyAndPassword = { keyId: this.resetKeyId(), keySecret: this.resetKeySecret(), newPassword: newPassword.value, revokeCredentials: revocationChoice };
+        this.publicAccountApi.finishPasswordReset(keyAndPassword).subscribe({
             next: () => this.success.set(true),
             error: () => this.error.set(true),
         });

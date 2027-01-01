@@ -36,8 +36,8 @@ describe('AccountService', () => {
     let getStub: ReturnType<typeof vi.spyOn>;
     let httpMock: HttpTestingController;
 
-    const getUserUrl = 'api/core/public/account';
-    const updateLanguageUrl = 'api/core/public/account/change-language';
+    const getUserUrl = '/api/core/public/account';
+    const updateLanguageUrl = '/api/core/public/account/change-language';
     const user = { id: 1 } as User;
     const user2 = { id: 2 } as User;
     const user3 = { id: 3, authorities: [Authority.STUDENT] } as User;
@@ -89,9 +89,37 @@ describe('AccountService', () => {
 
         const userReceived = await identityPromise;
 
-        expect(userReceived).toEqual(user);
-        expect(accountService.userIdentity()).toEqual(user);
+        expect(userReceived).toEqual({ id: 1, internal: false });
+        expect(accountService.userIdentity()).toEqual({ id: 1, internal: false });
         expect(accountService.isAuthenticated()).toBe(true);
+    });
+
+    it('should keep every value of the signed-in user and turn its timestamps into dates', async () => {
+        const sameValues = {
+            id: 7,
+            login: 'ada',
+            email: 'ada@example.org',
+            langKey: 'de',
+            internal: true,
+            authorities: ['ROLE_USER'],
+            courseRoles: [{ courseId: 3, roles: ['EDITOR'] }],
+            askToSetupPasskey: false,
+            loggedInWithPasskey: true,
+            vcsAccessTokenExpiryDate: '2027-03-01T10:00:00Z',
+            selectedLLMUsage: 'LOCAL_AI',
+        };
+        const identityPromise = accountService.identity();
+
+        httpMock
+            .expectOne({ method: 'GET', url: getUserUrl })
+            .flush({ ...sameValues, createdDate: '2026-01-02T10:00:00Z', lastModifiedDate: '2026-02-03T10:00:00Z', selectedLLMUsageTimestamp: '2026-03-04T10:00:00Z' });
+
+        expect(await identityPromise).toEqual({
+            ...sameValues,
+            createdDate: new Date('2026-01-02T10:00:00Z'),
+            lastModifiedDate: new Date('2026-02-03T10:00:00Z'),
+            selectedLLMUsageTimestamp: dayjs('2026-03-04T10:00:00Z'),
+        });
     });
 
     it('should fetch the user on identity if the userIdentity is defined yet (force=true)', async () => {
@@ -106,8 +134,8 @@ describe('AccountService', () => {
 
         const userReceived = await identityPromise;
 
-        expect(userReceived).toEqual(user2);
-        expect(accountService.userIdentity()).toEqual(user2);
+        expect(userReceived).toEqual({ id: 2, internal: false });
+        expect(accountService.userIdentity()).toEqual({ id: 2, internal: false });
         expect(accountService.isAuthenticated()).toBe(true);
     });
 
