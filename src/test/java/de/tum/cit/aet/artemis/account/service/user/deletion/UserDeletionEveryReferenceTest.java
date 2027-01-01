@@ -213,7 +213,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         long complaintId = insert("complaint", values("result_id", complaintResultId, "complaint_type", "COMPLAINT", "exercise_id", exerciseId, "student_id", bystander.getId()));
         long conversationId = insert("conversation", values("discriminator", "C", "course_id", courseId, "creation_date", now, "name", "channel", "is_course_wide", true));
         long postId = insert("post", values("author_id", bystander.getId(), "creation_date", now, "conversation_id", conversationId));
-        long examId = insert("exam", values("title", "Exam", "course_id", courseId, "working_time", 3600));
+        long examId = insert("exam", values("title", "Exam", "course_id", courseId, "working_time", 3600, "visible_date", now, "start_date", now, "end_date", inSixMonths));
         long teamId = insert("team", values("exercise_id", exerciseId, "short_name", "tm", "created_by", "test", "owner_id", bystander.getId()));
         long tutorialGroupId = insert("tutorial_group", values("title", "Tutorial", "course_id", courseId));
         long lectureId = insert("lecture", values("course_id", courseId, "title", "Lecture"));
@@ -236,7 +236,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.RECOVERY_KEY, userId, values());
         seed(UserDeletionReferencePolicy.PERSONAL_VCS_TOKEN, userId, values());
         seed(UserDeletionReferencePolicy.USER_LTI_IDENTITY, userId, values());
-        seed(UserDeletionReferencePolicy.DATA_EXPORT, userId, values());
+        seed(UserDeletionReferencePolicy.DATA_EXPORT, userId, values("created_by", "test"));
         seed(UserDeletionReferencePolicy.CALENDAR_SUBSCRIPTION, userId, values("token", "calendar-token"));
         seed(UserDeletionReferencePolicy.AUTHORITY, userId, values("authority_name", "ROLE_USER"));
         seed(UserDeletionReferencePolicy.ORGANIZATION_MEMBERSHIP, userId, values("organization_id", organizationId));
@@ -246,7 +246,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
                 false, "credential_type", "PUBLIC_KEY", "public_key_cose", new byte[] { 1, 2, 3 }));
         seed(UserDeletionReferencePolicy.AGENT_TOKEN, userId, values("name", "agent", "token_prefix", "art_pat_abcd", "token_hash", TEST_PREFIX + "tokenhash", "scopes",
                 "courses:read", "created_date", now, "expiry_date", inSixMonths));
-        seed(UserDeletionReferencePolicy.SAVED_POST, userId, values("post_id", postId));
+        seed(UserDeletionReferencePolicy.SAVED_POST, userId, values("post_id", postId, "post_type", "POST", "status", "IN_PROGRESS"));
         seed(UserDeletionReferencePolicy.GLOBAL_NOTIFICATION_SETTING, userId, values("global_notification_type", "NEW_LOGIN"));
         seed(UserDeletionReferencePolicy.PUSH_NOTIFICATION_DEVICE, userId, values("device_type", 0, "token", TEST_PREFIX + "device"));
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_PRESET, userId, values("course_id", courseId, "setting_preset", 1));
@@ -277,7 +277,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.RESULT_ASSESSOR, userId, values("submission_id", submissionId, "exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.ASSESSMENT_NOTE_CREATOR, userId, values("result_id", resultId));
         seed(UserDeletionReferencePolicy.COMPLAINT_STUDENT, userId, values("result_id", resultId, "complaint_type", "COMPLAINT", "exercise_id", exerciseId));
-        seed(UserDeletionReferencePolicy.COMPLAINT_REVIEWER, userId, values("complaint_id", complaintId));
+        seed(UserDeletionReferencePolicy.COMPLAINT_REVIEWER, userId, values("complaint_id", complaintId, "created_by", "test"));
         seed(UserDeletionReferencePolicy.TUTOR_PARTICIPATION, userId, values("assessed_exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_ASSESSOR, userId, values("presentation_assessment_id", presentationAssessmentId, "student_id", bystander.getId(),
                 "presentation_date", now, "language", "en", "presentation_mode", "IN_PERSON"));
@@ -292,9 +292,9 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.TEAM_OWNER, userId, values("exercise_id", exerciseId, "short_name", "own", "created_by", "test"));
 
         // EXAM, TUTORIAL GROUP, PLAGIARISM, LTI and the learning analytics
-        seed(UserDeletionReferencePolicy.EXAM_REGISTRATION, userId,
-                values("exam_id", examId, "did_check_login", false, "did_check_name", false, "did_check_registration_number", false, "did_check_image", false));
-        seed(UserDeletionReferencePolicy.STUDENT_EXAM, userId, values("exam_id", examId, "exam_mode", "REAL"));
+        seed(UserDeletionReferencePolicy.EXAM_REGISTRATION, userId, values("exam_id", examId, "created_by", "test", "did_check_login", false, "did_check_name", false,
+                "did_check_registration_number", false, "did_check_image", false));
+        seed(UserDeletionReferencePolicy.STUDENT_EXAM, userId, values("exam_id", examId, "exam_mode", "REAL", "created_by", "test"));
         seed(UserDeletionReferencePolicy.TUTORIAL_GROUP_REGISTRATION, userId, values("tutorial_group_id", tutorialGroupId));
         seed(UserDeletionReferencePolicy.TUTORIAL_GROUP_TEACHING_ASSISTANT, userId, values("title", "Taught", "course_id", courseId));
         seed(UserDeletionReferencePolicy.PLAGIARISM_CASE_STUDENT, userId, values("exercise_id", exerciseId, "created_by", "test"));

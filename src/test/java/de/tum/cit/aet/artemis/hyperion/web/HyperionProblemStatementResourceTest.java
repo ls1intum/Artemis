@@ -88,6 +88,7 @@ class HyperionProblemStatementResourceTest extends AbstractSpringIntegrationLoca
         ProgrammingExercise exercise = new ProgrammingExercise();
         exercise.setTitle("Hyperion Test Exercise");
         exercise.setCourse(course);
+        exercise.generateAndSetProjectKey();
         exercise = programmingExerciseRepository.save(exercise);
         persistedExerciseId = exercise.getId();
     }
@@ -615,6 +616,7 @@ class HyperionProblemStatementResourceTest extends AbstractSpringIntegrationLoca
         ProgrammingExercise otherExercise = new ProgrammingExercise();
         otherExercise.setTitle("Other Exercise");
         otherExercise.setCourse(otherCourse);
+        otherExercise.generateAndSetProjectKey();
         otherExercise = programmingExerciseRepository.save(otherExercise);
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
@@ -715,6 +717,7 @@ class HyperionProblemStatementResourceTest extends AbstractSpringIntegrationLoca
         ProgrammingExercise otherExercise = new ProgrammingExercise();
         otherExercise.setTitle("Other Exercise Section");
         otherExercise.setCourse(otherCourse);
+        otherExercise.generateAndSetProjectKey();
         otherExercise = programmingExerciseRepository.save(otherExercise);
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");

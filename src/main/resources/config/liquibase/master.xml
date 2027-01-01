@@ -143,4 +143,5 @@
     <include file="classpath:config/liquibase/changelog/20261229183640_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261229214123_changelog.xml" relativeToChangelogFile="false"/>
     <include file="classpath:config/liquibase/changelog/20261229220512_changelog.xml" relativeToChangelogFile="false"/>
+    <include file="classpath:config/liquibase/changelog/20270101173725_changelog.xml" relativeToChangelogFile="false"/>
 </databaseChangeLog>

@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- The details of a programming exercise are a part of the exercise, as for text and modeling exercises, but only those had a foreign key.
+         Details whose exercise no longer exists belong to nothing. -->
+    <changeSet id="20270101173725-01-programming-exercise-details-exercise" author="krusche">
+        <sql>DELETE FROM programming_exercise_details WHERE NOT EXISTS (SELECT 1 FROM exercise WHERE exercise.id = programming_exercise_details.id)</sql>
+        <addForeignKeyConstraint constraintName="fk_programming_exercise_details" baseTableName="programming_exercise_details" baseColumnNames="id" referencedTableName="exercise" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="programming_exercise_details" constraintName="fk_programming_exercise_details"/>
+        </rollback>
+    </changeSet>
+
+    <!-- MySQL has this foreign key since the baseline, PostgreSQL never got it. -->
+    <changeSet id="20270101173725-02-global-notification-setting-user" author="krusche" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <foreignKeyConstraintExists foreignKeyTableName="global_notification_setting" foreignKeyName="fk_global_notification_setting_user_id"/>
+            </not>
+        </preConditions>
+        <sql>DELETE FROM global_notification_setting WHERE NOT EXISTS (SELECT 1 FROM jhi_user WHERE jhi_user.id = global_notification_setting.user_id)</sql>
+        <addForeignKeyConstraint constraintName="fk_global_notification_setting_user_id" baseTableName="global_notification_setting" baseColumnNames="user_id" referencedTableName="jhi_user" referencedColumnNames="id" onDelete="NO ACTION" onUpdate="NO ACTION"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="global_notification_setting" constraintName="fk_global_notification_setting_user_id"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Rows from before the auditing columns existed name nobody. "system" is what the application writes when no user is logged in. -->
+    <changeSet id="20270101173725-03-complaint-response-created-by" author="krusche">
+        <addNotNullConstraint tableName="complaint_response" columnName="created_by" columnDataType="varchar(45)" defaultNullValue="system"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-04-data-export-created-by" author="krusche">
+        <addNotNullConstraint tableName="data_export" columnName="created_by" columnDataType="varchar(45)" defaultNullValue="system"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-05-exam-session-created-by" author="krusche">
+        <addNotNullConstraint tableName="exam_session" columnName="created_by" columnDataType="varchar(45)" defaultNullValue="system"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-06-exam-user-created-by" author="krusche">
+        <addNotNullConstraint tableName="exam_user" columnName="created_by" columnDataType="varchar(45)" defaultNullValue="system"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-07-faq-created-by" author="krusche">
+        <addNotNullConstraint tableName="faq" columnName="created_by" columnDataType="varchar(45)" defaultNullValue="system"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-08-user-created-by" author="krusche">
+        <addNotNullConstraint tableName="jhi_user" columnName="created_by" columnDataType="varchar(50)" defaultNullValue="system"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-09-student-exam-created-by" author="krusche">
+        <addNotNullConstraint tableName="student_exam" columnName="created_by" columnDataType="varchar(45)" defaultNullValue="system"/>
+    </changeSet>
+
+    <!-- The default is set again because MySQL drops it together with the old column definition. -->
+    <changeSet id="20270101173725-10-course-max-team-complaints" author="krusche">
+        <addNotNullConstraint tableName="course" columnName="max_team_complaints" columnDataType="int" defaultNullValue="3"/>
+        <addDefaultValue tableName="course" columnName="max_team_complaints" columnDataType="int" defaultValueNumeric="3"/>
+        <rollback>
+            <dropNotNullConstraint tableName="course" columnName="max_team_complaints" columnDataType="int"/>
+            <addDefaultValue tableName="course" columnName="max_team_complaints" columnDataType="int" defaultValueNumeric="3"/>
+        </rollback>
+    </changeSet>
+
+    <!-- The application reads both as numbers and cannot load a row without them. -->
+    <changeSet id="20270101173725-11-plagiarism-submission-element-position" author="krusche">
+        <addNotNullConstraint tableName="plagiarism_submission_element" columnName="line" columnDataType="int" defaultNullValue="0"/>
+        <addNotNullConstraint tableName="plagiarism_submission_element" columnName="length" columnDataType="int" defaultNullValue="0"/>
+    </changeSet>
+
+    <!-- The application sets these values whenever it creates a row, and there is no sensible value to fill in. If a row without one exists, the
+         migration stops, so that somebody can look at it. -->
+    <changeSet id="20270101173725-12-exam-dates" author="krusche">
+        <addNotNullConstraint tableName="exam" columnName="visible_date" columnDataType="datetime(3)"/>
+        <addNotNullConstraint tableName="exam" columnName="start_date" columnDataType="datetime(3)"/>
+        <addNotNullConstraint tableName="exam" columnName="end_date" columnDataType="datetime(3)"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-13-file-upload-creation-date" author="krusche">
+        <addNotNullConstraint tableName="file_upload" columnName="creation_date" columnDataType="datetime(3)"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-14-forwarded-message-source-type" author="krusche">
+        <addNotNullConstraint tableName="forwarded_message" columnName="source_type" columnDataType="enum('POST','ANSWER')"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-15-plagiarism-similarity-distribution-index" author="krusche">
+        <addNotNullConstraint tableName="plagiarism_result_similarity_distribution" columnName="idx" columnDataType="int"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-16-programming-exercise-project-key" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_details" columnName="project_key" columnDataType="varchar(255)"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-17-saved-post-type-and-status" author="krusche">
+        <addNotNullConstraint tableName="saved_post" columnName="post_type" columnDataType="enum('POST','ANSWER')"/>
+        <addNotNullConstraint tableName="saved_post" columnName="status" columnDataType="enum('IN_PROGRESS','COMPLETED','ARCHIVED')"/>
+    </changeSet>
+
+    <!-- Creating the grading scale of a course or an exam twice at the same moment stored two. So far, the application kept the older one and deleted
+         the other one as soon as somebody opened the grading scale to change it. -->
+    <changeSet id="20270101173725-18-delete-second-grading-scale" author="krusche">
+        <sql>
+            DELETE FROM bonus WHERE bonus_to_grading_scale_id IN (
+                SELECT younger.id FROM grading_scale younger JOIN grading_scale older
+                    ON older.id &lt; younger.id AND (older.course_id = younger.course_id OR older.exam_id = younger.exam_id)
+            )
+        </sql>
+        <sql>
+            DELETE FROM grade_step WHERE grading_scale_id IN (
+                SELECT younger.id FROM grading_scale younger JOIN grading_scale older
+                    ON older.id &lt; younger.id AND (older.course_id = younger.course_id OR older.exam_id = younger.exam_id)
+            )
+        </sql>
+        <!-- MySQL needs the nested query to read from the table that it deletes from. -->
+        <sql>
+            DELETE FROM grading_scale WHERE id IN (
+                SELECT second_scale.id FROM (
+                    SELECT younger.id FROM grading_scale younger JOIN grading_scale older
+                        ON older.id &lt; younger.id AND (older.course_id = younger.course_id OR older.exam_id = younger.exam_id)
+                ) second_scale
+            )
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <!-- The application reads each of these as a one-to-one relation, or expects a unique value, and fails when it finds two rows. -->
+    <changeSet id="20270101173725-19-unique-grading-scale" author="krusche">
+        <addUniqueConstraint constraintName="uk_grading_scale_course_id" tableName="grading_scale" columnNames="course_id"/>
+        <addUniqueConstraint constraintName="uk_grading_scale_exam_id" tableName="grading_scale" columnNames="exam_id"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-20-unique-channel" author="krusche">
+        <addUniqueConstraint constraintName="uk_conversation_lecture_id" tableName="conversation" columnNames="lecture_id"/>
+        <addUniqueConstraint constraintName="uk_conversation_exercise_id" tableName="conversation" columnNames="exercise_id"/>
+        <addUniqueConstraint constraintName="uk_conversation_exam_id" tableName="conversation" columnNames="exam_id"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-21-unique-tutorial-group-schedule" author="krusche">
+        <addUniqueConstraint constraintName="uk_tutorial_group_schedule_tutorial_group_id" tableName="tutorial_group_schedule" columnNames="tutorial_group_id"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-22-unique-attachment" author="krusche">
+        <addUniqueConstraint constraintName="uk_attachment_attachment_unit_id" tableName="attachment" columnNames="attachment_unit_id"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-23-unique-plagiarism-case-post" author="krusche">
+        <addUniqueConstraint constraintName="uk_post_plagiarism_case_id" tableName="post" columnNames="plagiarism_case_id"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-24-unique-text-block-feedback" author="krusche">
+        <addUniqueConstraint constraintName="uk_text_block_feedback_id" tableName="text_block" columnNames="feedback_id"/>
+    </changeSet>
+
+    <changeSet id="20270101173725-25-unique-user-recovery-key" author="krusche">
+        <addUniqueConstraint constraintName="uk_user_recovery_key_reset_key_id" tableName="user_recovery_key" columnNames="reset_key_id"/>
+    </changeSet>
+</databaseChangeLog>
