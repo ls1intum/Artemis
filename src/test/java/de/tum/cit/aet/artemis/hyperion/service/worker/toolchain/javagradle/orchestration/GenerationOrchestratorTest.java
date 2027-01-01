@@ -567,6 +567,35 @@ class GenerationOrchestratorTest {
         verify(workspace).seedWorkspace(any(), anyString(), eq(exercise), eq(Mode.GENERATE), any(), eq(false));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "Write a public class Converter with a public static int doubleValue(int value) method. Return -1 for a negative input and twice the input otherwise.",
+            "Erstelle public class Wert mit public static int pruefen(int x). Die Methode liefert 1 für positive Werte und sonst 0.",
+            "public class Range { public static boolean contains(long lower, long upper, long value); } Return whether the value is inside the range." })
+    void fixedMethodStillRequiresAReviewedSpecification(String brief) {
+        GenerationOrchestrator stagedService = newService(true);
+        when(stagedGenerationRunner.run(any(), any(), any(), anyString(), anyString(), any(), any(), anyString(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(),
+                any())).thenReturn(new StagedGenerationRunner.StagedRunOutcome(completed(), null));
+        when(verifier.verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class))).thenReturn(accepted());
+
+        GenerationOutcome outcome = stagedService.generate(exercise, SEED, brief, JOB_ID, Mode.GENERATE, () -> false, null, null, null, null, null, _ -> {
+        }, _ -> {
+        });
+
+        assertThat(outcome.isMechanicallyVerified()).isTrue();
+        verify(stagedGenerationRunner).run(any(), any(), any(), anyString(), eq(brief), any(), any(), anyString(), any(), any(), any(), any(), eq(true), eq(false), any(), any());
+        verify(workspace).seedWorkspace(any(), anyString(), eq(exercise), eq(Mode.GENERATE), any(), eq(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "Create a puzzle about strings.", "public class Converter with a public static int convert(int input)",
+            "Design a puzzle using public class Puzzle with public static int solve(int x). Choose what to return.",
+            "Use the supplied public class Speed and public class Time. Write public static int convert(int value). Return 0 for an empty range.",
+            "public class Timer with public static int start(int a) and public static int stop(int b). Return 0 if the timer is stopped.",
+            "public class Converter with public static Result convert(int input). Return 0 for invalid input." })
+    void openDesignStillExploresConcepts(String brief) {
+        assertThat(GenerationOrchestrator.specifiesSingleOperation(brief)).isFalse();
+    }
+
     @Test
     void authoritativeStatement_compilesReviewedSpecWithoutInventingACompetingConcept() {
         GenerationOrchestrator stagedService = newService(true);

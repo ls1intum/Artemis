@@ -12,6 +12,7 @@ has no constructor. That is a requirement on the supplied starting class, not me
 requirement from ordinary constructor implementation, overloading, delegation, prerequisites, or an unspecified starting point.
 
 Set learnerArtifact to TEST_SUITE only when this goal explicitly assigns writing or completing unit tests or assertions to the learner.
+Requests to include tests, supply independent tests or cover named inputs refer to instructor grading unless learners are explicitly asked to write tests.
 Using instructor tests to check an implementation is not test authoring. Otherwise use UNSPECIFIED. Candidate code and its ownership claims are absent.
 
 Separately list declarations the instructor explicitly requires in the starter in suppliedDeclarations. Quote the exact instruction, including when
