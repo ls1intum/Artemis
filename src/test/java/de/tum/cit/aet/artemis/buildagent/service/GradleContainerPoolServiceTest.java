@@ -16,9 +16,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 
@@ -58,9 +63,9 @@ class GradleContainerPoolServiceTest {
         when(agent.isDockerAvailable()).thenReturn(true);
         when(agent.getThreadPoolSize()).thenReturn(2);
         when(jobs.getRunningBuildJobIds()).thenReturn(Set.of());
-        when(containers.prepareGradleContainer(startsWith("ci-gradle-prewarm-"), eq(IMAGE), any())).thenReturn("first", "second");
+        when(containers.prepareGradleContainer(startsWith("ci-gradle-prewarm-"), eq(GradleWarmup.initial(IMAGE)), any())).thenReturn("first", "second");
         when(containers.matchesGradleContainerConfig(any())).thenReturn(true);
-        when(containers.matchesGradleWrapper(TEST_REPOSITORY)).thenReturn(true);
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(GradleGradingWrapper.GRADLE_9_9_4);
         pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, 10, IMAGE, "ci-");
     }
 
@@ -70,7 +75,7 @@ class GradleContainerPoolServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "0,grader:1", "3,registry:5000/grader", "1,''" })
+    @CsvSource({ "0,grader:1", "3,registry:5000/grader", "1,''", "1,'grader:1,registry:5000/grader'", "2,'grader:1,'", "1,grader@sha256:abc", "1,grader:*" })
     void disabledOrUnversionedPoolDoesNoWork(int size, String image) {
         pool.shutdown();
         pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, size, image, "ci-");
@@ -81,11 +86,106 @@ class GradleContainerPoolServiceTest {
     }
 
     @Test
+    void approvedDigestRequiresAnExactMatch() {
+        String digest = "grader@sha256:" + "a".repeat(64);
+        pool.shutdown();
+        pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, 1, digest, "ci-");
+        when(containers.prepareGradleContainer(anyString(), eq(GradleWarmup.initial(digest)), any())).thenReturn("pinned");
+        pool.maintain(Instant.now());
+        assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
+        assertThat(pool.claim(scriptJob(markedScript("standard"), digest, false, null), "ci-job", TEST_REPOSITORY)).isEqualTo("pinned");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "java25-3,GRADLE_9_8_0,split", "java25-7,GRADLE_9_9_2,split-analysis" })
+    void onePoolFollowsTheMostFrequentCompatibleProfile(String tag, GradleGradingWrapper wrapper, String script) {
+        String earlier = "ls1tum/artemis-maven-template:" + tag;
+        pool.shutdown();
+        pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, 1, IMAGE + ", " + earlier, "ci-");
+        var expected = new GradleWarmup(earlier, wrapper, false);
+        assertThat(GradleWarmup.initial(earlier)).isEqualTo(expected);
+        when(containers.prepareGradleContainer(anyString(), eq(expected), any())).thenReturn("earlier");
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(wrapper);
+        var previousJob = scriptJob(markedScript(script), earlier, script.endsWith("analysis"), null);
+        pool.maintain(Instant.now());
+        // A miss still counts towards demand. A spare for the first image cannot grade an older exercise.
+        assertThat(pool.claim(previousJob, "ci-old", TEST_REPOSITORY)).isNull();
+        assertThat(pool.claim(previousJob, "ci-old", TEST_REPOSITORY)).isNull();
+        pool.maintain(Instant.now());
+        pool.maintain(Instant.now());
+        verify(containers).prepareGradleContainer(anyString(), eq(expected), any());
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(GradleGradingWrapper.GRADLE_9_9_4);
+        assertThat(pool.claim(gradleJob(), "ci-new", TEST_REPOSITORY)).isNull();
+        pool.maintain(Instant.now());
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(wrapper);
+        assertThat(pool.claim(previousJob, "ci-old", TEST_REPOSITORY)).isEqualTo("earlier");
+        pool.drain();
+        verify(containers).stopUnresponsiveContainer("first");
+        verify(containers, never()).stopUnresponsiveContainer("earlier");
+    }
+
+    @Test
+    void sameImageNeverSharesDaemonsAcrossJvmSettingsOrWrappers() {
+        var untuned = new GradleWarmup(IMAGE, GradleGradingWrapper.GRADLE_9_9_4, false);
+        when(containers.prepareGradleContainer(anyString(), eq(untuned), any())).thenReturn("untuned");
+        pool.maintain(Instant.now());
+        var earlier = scriptJob(markedScript("split"), IMAGE, false, null);
+        assertThat(pool.claim(earlier, "ci-one", TEST_REPOSITORY)).isNull();
+        pool.maintain(Instant.now());
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(GradleGradingWrapper.GRADLE_9_8_0);
+        assertThat(pool.claim(earlier, "ci-two", TEST_REPOSITORY)).isNull();
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(GradleGradingWrapper.GRADLE_9_9_4);
+        assertThat(pool.claim(gradleJob(), "ci-three", TEST_REPOSITORY)).isNull();
+        // Equal frequencies favor the last job.
+        pool.maintain(Instant.now());
+        assertThat(pool.claim(gradleJob(), "ci-four", TEST_REPOSITORY)).isEqualTo("second");
+        pool.drain();
+        verify(containers).stopUnresponsiveContainer("untuned");
+    }
+
+    @Test
+    void onlyTheLast32ApprovedJobsInfluencePreparation() {
+        var earlier = scriptJob(markedScript("split"), IMAGE, false, null);
+        var tuned = scriptJob(markedScript("standard-analysis"), IMAGE, true, null);
+        var custom = scriptJob(markedScript("split") + "echo changed", IMAGE, false, null);
+        var mismatched = scriptJob(markedScript("split-analysis"), IMAGE, false, null);
+        var env = new DockerRunConfig(List.of("JAVA_TOOL_OPTIONS=" + BuildConfig.GRADLE_PREWARM_JVM_OPTIONS), null, 0, 0, 0);
+        var override = scriptJob(markedScript("split"), IMAGE, false, env);
+        for (int i = 0; i < 33; i++) {
+            pool.claim(earlier, "ci-job", TEST_REPOSITORY);
+        }
+        for (int i = 0; i < 16; i++) {
+            pool.claim(tuned, "ci-job", TEST_REPOSITORY);
+        }
+        for (var job : List.of(custom, mismatched, override)) {
+            assertThat(pool.claim(job, "ci-job", TEST_REPOSITORY)).isNull();
+        }
+        pool.maintain(Instant.now());
+        assertThat(pool.claim(tuned, "ci-job", TEST_REPOSITORY)).isEqualTo("first");
+    }
+
+    @Test
+    void diskPressureDiscardsOnlyUnusedSpares() {
+        pool.maintain(Instant.now());
+        pool.maintain(Instant.now());
+        assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isEqualTo("first");
+        pool.discardIdleContainers();
+        pool.drain();
+        verify(containers).stopUnresponsiveContainer("second");
+        verify(containers, never()).stopUnresponsiveContainer("first");
+        assertThat(pool.protectsFromCleanup("first", "ci-job", Instant.EPOCH)).isTrue();
+    }
+
+    private BuildConfig scriptJob(String script, String image, boolean analysis, DockerRunConfig run) {
+        return new BuildConfig(script, image, null, null, null, null, ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, analysis, false, null, 0, null, null, null, run);
+    }
+
+    @Test
     void keepsSparesForTwoJobsThatAreStillPullingAndAdoptsEachOnlyOnce() {
         pool.maintain(Instant.now());
         pool.maintain(Instant.now());
         pool.maintain(Instant.now());
-        verify(containers, times(2)).prepareGradleContainer(anyString(), eq(IMAGE), any());
+        verify(containers, times(2)).prepareGradleContainer(anyString(), eq(GradleWarmup.initial(IMAGE)), any());
         when(jobs.getRunningBuildJobIds()).thenReturn(Set.of("one", "two"));
         pool.maintain(Instant.now());
 
@@ -97,7 +197,7 @@ class GradleContainerPoolServiceTest {
         assertThat(pool.claim(config, "ci-one", TEST_REPOSITORY)).isEqualTo("first");
         assertThat(pool.claim(config, "ci-two", TEST_REPOSITORY)).isEqualTo("second");
         assertThat(pool.claim(config, "ci-one", TEST_REPOSITORY)).isNull();
-        verify(containers, times(2)).matchesGradleContainerConfig(null);
+        verify(containers, times(3)).matchesGradleContainerConfig(null);
         assertThat(pool.protectsFromCleanup("first", "/ci-one", Instant.now().plusSeconds(5))).isFalse();
         pool.release("first");
         assertThat(pool.protectsFromCleanup("first", "/ci-one", Instant.EPOCH)).isFalse();
@@ -118,11 +218,11 @@ class GradleContainerPoolServiceTest {
     @Test
     void unknownOrDifferentCheckedOutWrapperUsesColdPath() {
         pool.maintain(Instant.now());
-        when(containers.matchesGradleWrapper(TEST_REPOSITORY)).thenReturn(false);
+        when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(null);
         assertThat(pool.claim(gradleJob(), "ci-job", null)).isNull();
-        verify(containers, never()).matchesGradleWrapper(any());
+        verify(containers, never()).gradleWrapper(any());
         assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
-        verify(containers).matchesGradleWrapper(TEST_REPOSITORY);
+        verify(containers).gradleWrapper(TEST_REPOSITORY);
         verify(containers, never()).adoptGradleContainer(anyString(), anyString());
     }
 
@@ -145,7 +245,7 @@ class GradleContainerPoolServiceTest {
         when(agent.isDockerAvailable()).thenReturn(true);
         when(queue.isPaused()).thenReturn(true);
         pool.maintain(Instant.now());
-        verify(containers, never()).prepareGradleContainer(anyString(), anyString(), any());
+        verify(containers, never()).prepareGradleContainer(anyString(), any(), any());
 
         when(queue.isPaused()).thenReturn(false);
         pool.maintain(Instant.now());
@@ -156,11 +256,12 @@ class GradleContainerPoolServiceTest {
 
     @Test
     void retriesAfterPreparationFailureAndDiscardsAnUnusableClaim() {
-        when(containers.prepareGradleContainer(anyString(), eq(IMAGE), any())).thenThrow(new IllegalStateException("Docker unavailable")).thenReturn("recovered");
+        when(containers.prepareGradleContainer(anyString(), eq(GradleWarmup.initial(IMAGE)), any())).thenThrow(new IllegalStateException("Docker unavailable"))
+                .thenReturn("recovered");
         pool.maintain(Instant.now());
         assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
         pool.maintain(Instant.now());
-        verify(containers).prepareGradleContainer(anyString(), eq(IMAGE), any());
+        verify(containers).prepareGradleContainer(anyString(), eq(GradleWarmup.initial(IMAGE)), any());
         pool.maintain(Instant.now().plusSeconds(61));
         doThrow(new IllegalStateException("image changed")).when(containers).adoptGradleContainer("recovered", "ci-job");
         assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
@@ -273,7 +374,7 @@ class GradleContainerPoolServiceTest {
 
     private AtomicReference<String> blockPreparation(CountDownLatch started, CountDownLatch interrupted, CountDownLatch allowReturn) {
         var name = new AtomicReference<String>();
-        when(containers.prepareGradleContainer(anyString(), eq(IMAGE), any())).thenAnswer(invocation -> {
+        when(containers.prepareGradleContainer(anyString(), eq(GradleWarmup.initial(IMAGE)), any())).thenAnswer(invocation -> {
             name.set(invocation.getArgument(0));
             started.countDown();
             try {
@@ -288,12 +389,21 @@ class GradleContainerPoolServiceTest {
         return name;
     }
 
+    static String markedScript(String profile) {
+        try {
+            return Files.readString(Path.of("src/buildagent/go/internal/gradle/testdata", profile + ".sh")).replace("#!/usr/bin/env bash\n",
+                    BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER);
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private BuildConfig gradleJob() {
         return job(ProgrammingLanguage.JAVA, ProjectType.GRADLE_GRADLE, IMAGE);
     }
 
     private BuildConfig job(ProgrammingLanguage language, ProjectType project, String image) {
-        return new BuildConfig(BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER + "script", image, null, null, null, null, language, project, false, false, null, 0, null, null, null,
-                null);
+        return new BuildConfig(markedScript("standard"), image, null, null, null, null, language, project, false, false, null, 0, null, null, null, null);
     }
 }

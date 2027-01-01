@@ -782,6 +782,7 @@ public class BuildAgentDockerService implements EnvironmentAware {
                 return;
             }
 
+            gradleContainerPool.ifPresent(GradleContainerPoolService::discardIdleContainers);
             // Get map of docker images and their last build dates
             Map<String, ZonedDateTime> dockerImageCleanupInfo = distributedDataAccessService.getDockerImageCleanupInfoMap();
 

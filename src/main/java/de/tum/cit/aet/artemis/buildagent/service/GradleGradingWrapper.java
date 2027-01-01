@@ -1,102 +1,74 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Properties;
 
-import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.io.ClassPathResource;
 
-import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+/** Exact Git blobs of the Java grading wrappers shipped in a5bb83bf7a6, f2fb22608d7 and 18009fa3c44. */
+enum GradleGradingWrapper {
 
-/** The Gradle distribution and wrapper files shared by the grading template and the prepared container. */
-final class GradleGradingWrapper {
+    GRADLE_9_8_0("gradle-9.8.0-bin", "5097068a8d375f5bf0d15693fb5b3615c972a801", "9b7cb4af38a3bcfd7aea8919056099ac0d11eee9"),
+    GRADLE_9_9_2("gradle-9.9.2-bin", "51cbd2a6f8121b2ce12daf979b128058fb9672ee", "d0d1a39c1f537238813e3f36df7524a05d7f6765"),
+    GRADLE_9_9_4("gradle-9.9.4-bin", "51cbd2a6f8121b2ce12daf979b128058fb9672ee", "88babecb1b7e9598c5d26249a7dbbc5611a98039");
 
     private static final Logger log = LoggerFactory.getLogger(GradleGradingWrapper.class);
 
-    private static final String TEMPLATE_DIRECTORY = "templates/java/test/gradle/projectTemplate/";
+    private static final ObjectId LAUNCHER = ObjectId.fromString("249efbb032ce46a80c687c0723eb172e85f6a136");
 
-    private static final String WRAPPER_PROPERTIES = "gradle/wrapper/gradle-wrapper.properties";
+    final String distribution;
 
-    private record Template(String distribution, Map<String, ObjectId> blobs) {
+    private final ObjectId jar;
+
+    private final ObjectId properties;
+
+    GradleGradingWrapper(String distribution, String jar, String properties) {
+        this.distribution = distribution;
+        this.jar = ObjectId.fromString(jar);
+        this.properties = ObjectId.fromString(properties);
     }
 
-    private static final @Nullable Template TEMPLATE = loadTemplate();
-
-    private GradleGradingWrapper() {
-    }
-
-    private static @Nullable Template loadTemplate() {
-        var blobs = new HashMap<String, ObjectId>();
-        var properties = new Properties();
-        try (var formatter = new ObjectInserter.Formatter()) {
-            for (String path : List.of("gradlew", WRAPPER_PROPERTIES, "gradle/wrapper/gradle-wrapper.jar")) {
-                byte[] content = new ClassPathResource(TEMPLATE_DIRECTORY + path).getContentAsByteArray();
-                blobs.put(path, formatter.idFor(Constants.OBJ_BLOB, content));
-                if (WRAPPER_PROPERTIES.equals(path)) {
-                    properties.load(new ByteArrayInputStream(content));
-                }
-            }
-            String name = StringUtils.substringAfterLast(properties.getProperty("distributionUrl"), "/");
-            if (name == null || !name.endsWith(".zip")) {
-                throw new IOException("Missing Gradle distribution ZIP in the grading template");
-            }
-            return new Template(Strings.CS.removeEnd(name, ".zip"), Map.copyOf(blobs));
-        }
-        catch (IOException e) {
-            log.warn("Cannot prewarm Gradle containers because the bundled grading wrapper could not be read", e);
+    /** Check the fresh checkout's tree without reading or executing any exercise-controlled wrapper files. */
+    static @Nullable GradleGradingWrapper detect(Path testRepository) {
+        Path gitDirectory = testRepository.resolve(Constants.DOT_GIT);
+        if (!Files.isDirectory(testRepository, LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(gitDirectory, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-    }
-
-    static String distribution() {
-        if (TEMPLATE == null) {
-            throw new LocalCIException("The wrapper of the Gradle grading template is unavailable");
-        }
-        return TEMPLATE.distribution();
-    }
-
-    static boolean matches(Path testRepository) {
-        Path gitDirectory = testRepository.resolve(Constants.DOT_GIT);
-        if (TEMPLATE == null || !Files.isDirectory(testRepository, LinkOption.NOFOLLOW_LINKS) || !Files.isDirectory(gitDirectory, LinkOption.NOFOLLOW_LINKS)) {
-            return false;
-        }
-        // BuildJobExecutionService creates a fresh checkout for this job. Compare only tree entries, without opening any
-        // checkout file or loading any exercise-controlled blob into memory.
         try (var repository = new FileRepositoryBuilder().setGitDir(gitDirectory.toFile()).setMustExist(true).build()) {
             ObjectId tree = repository.resolve("HEAD^{tree}");
-            if (tree == null) {
-                return false;
+            if (tree == null || !LAUNCHER.equals(blob(repository, tree, "gradlew"))) {
+                return null;
             }
-            for (var entry : TEMPLATE.blobs().entrySet()) {
-                try (var path = TreeWalk.forPath(repository, entry.getKey(), tree)) {
-                    if (path == null || (path.getFileMode(0) != FileMode.REGULAR_FILE && path.getFileMode(0) != FileMode.EXECUTABLE_FILE)
-                            || !path.getObjectId(0).equals(entry.getValue())) {
-                        return false;
-                    }
+            ObjectId jar = blob(repository, tree, "gradle/wrapper/gradle-wrapper.jar");
+            ObjectId properties = blob(repository, tree, "gradle/wrapper/gradle-wrapper.properties");
+            for (var wrapper : values()) {
+                if (wrapper.jar.equals(jar) && wrapper.properties.equals(properties)) {
+                    return wrapper;
                 }
             }
-            return true;
         }
-        catch (IOException | RuntimeException e) {
-            log.debug("Could not check the Gradle wrapper of the build job", e);
-            return false;
+        catch (IOException e) {
+            log.debug("Could not verify the Gradle wrapper in the test repository", e);
+        }
+        return null;
+    }
+
+    private static @Nullable ObjectId blob(Repository repository, ObjectId tree, String name) throws IOException {
+        try (var path = TreeWalk.forPath(repository, name, tree)) {
+            if (path == null || (path.getFileMode(0) != FileMode.REGULAR_FILE && path.getFileMode(0) != FileMode.EXECUTABLE_FILE)) {
+                return null;
+            }
+            return path.getObjectId(0);
         }
     }
 }

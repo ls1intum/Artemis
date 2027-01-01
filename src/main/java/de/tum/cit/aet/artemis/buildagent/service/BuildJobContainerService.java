@@ -154,8 +154,10 @@ public class BuildJobContainerService implements EnvironmentAware {
     private static final String GRADLE_WARMUP = """
             distribution=$1
             options=$2
-            [ "${JAVA_TOOL_OPTIONS:-$options}" = "$options" ]
-            export JAVA_TOOL_OPTIONS="$options"
+            if [ -n "$options" ]; then
+                [ "${JAVA_TOOL_OPTIONS:-$options}" = "$options" ]
+                export JAVA_TOOL_OPTIONS="$options"
+            fi
             reserve=$3
             check_space() {
                 free=$(df -Pk /var/tmp | awk 'END { print $4 }')
@@ -309,6 +311,9 @@ public class BuildJobContainerService implements EnvironmentAware {
      * @return whether the job can adopt a prepared container on this agent
      */
     public boolean matchesGradleContainerConfig(@Nullable DockerRunConfig config) {
+        if (useSystemProxy) {
+            return false;
+        }
         if (config == null) {
             return isNetworkAllowedOnThisAgent(null);
         }
@@ -330,12 +335,9 @@ public class BuildJobContainerService implements EnvironmentAware {
         return requested.equals(defaults);
     }
 
-    /**
-     * @param testRepository the job-specific test repository clone
-     * @return whether its checked-out commit contains the exact launcher, JAR and properties of the grading template
-     */
-    public boolean matchesGradleWrapper(Path testRepository) {
-        return GradleGradingWrapper.matches(testRepository);
+    @Nullable
+    GradleGradingWrapper gradleWrapper(Path testRepository) {
+        return GradleGradingWrapper.detect(testRepository);
     }
 
     /**
@@ -343,22 +345,25 @@ public class BuildJobContainerService implements EnvironmentAware {
      * Images without the template's wrapper distribution cannot be prepared. No wrapper or dependency is downloaded.
      *
      * @param name        the unique name of the spare container
-     * @param image       the trusted image selected for preparation on this agent
+     * @param warmup      the approved image, distribution and JVM settings
      * @param discardIdle schedules disposal of the container if preparation fails
      * @return the ID of the running container
      */
-    public String prepareGradleContainer(String name, String image, Consumer<String> discardIdle) {
-        String distribution = GradleGradingWrapper.distribution();
-        String id = configureContainer(name, image, "", new DockerRunConfig(List.of(), null, 0, 0, 0)).getId();
+    String prepareGradleContainer(String name, GradleWarmup warmup, Consumer<String> discardIdle) {
+        if (useSystemProxy) {
+            throw new LocalCIException("Gradle prewarming requires an agent without a system proxy");
+        }
+        String id = configureContainer(name, warmup.image(), "", new DockerRunConfig(List.of(), null, 0, 0, 0)).getId();
         try {
             startContainer(id);
             String reserveKiB = Long.toString(imageCleanupDiskSpaceThresholdMb * 1024L);
-            int exit = executeDockerCommand(id, null, false, "sh", "-ec", GRADLE_WARMUP, "artemis-gradle-warmup", distribution, GRADLE_PREWARM_JVM_OPTIONS, reserveKiB);
+            int exit = executeDockerCommand(id, null, false, "sh", "-ec", GRADLE_WARMUP, "artemis-gradle-warmup", warmup.wrapper().distribution,
+                    warmup.tuned() ? GRADLE_PREWARM_JVM_OPTIONS : "", reserveKiB);
             if (exit == 75) {
                 throw new LocalCIException("Insufficient Docker disk space or inodes for Gradle prewarming");
             }
             if (exit != 0) {
-                throw new LocalCIException("Gradle daemon preparation failed in image " + image);
+                throw new LocalCIException("Gradle daemon preparation failed in image " + warmup.image());
             }
             return id;
         }

@@ -22,37 +22,37 @@ class GradleGradingWrapperTest {
     @Test
     void checksAllThreeFilesAtTheCheckedOutCommit(@TempDir Path checkout) throws Exception {
         try (var git = Git.init().setDirectory(checkout.toFile()).call()) {
-            assertThat(GradleGradingWrapper.matches(checkout)).isFalse();
+            assertThat(GradleGradingWrapper.detect(checkout)).isNull();
             for (String file : WRAPPER_FILES) {
                 Path target = checkout.resolve(file);
                 FileUtils.writeByteArrayToFile(target.toFile(), new ClassPathResource("templates/java/test/gradle/projectTemplate/" + file).getContentAsByteArray());
             }
             commit(git);
-            assertThat(GradleGradingWrapper.matches(checkout)).isTrue();
+            assertThat(GradleGradingWrapper.detect(checkout)).isEqualTo(GradleGradingWrapper.GRADLE_9_9_4);
 
             for (String file : WRAPPER_FILES) {
                 Path target = checkout.resolve(file);
                 byte[] official = Files.readAllBytes(target);
                 FileUtils.writeStringToFile(target.toFile(), "modified", StandardCharsets.UTF_8);
                 commit(git);
-                assertThat(GradleGradingWrapper.matches(checkout)).as("changed %s", file).isFalse();
+                assertThat(GradleGradingWrapper.detect(checkout)).as("changed %s", file).isNull();
                 FileUtils.writeByteArrayToFile(target.toFile(), official);
                 commit(git);
             }
-            assertThat(GradleGradingWrapper.matches(checkout)).isTrue();
+            assertThat(GradleGradingWrapper.detect(checkout)).isEqualTo(GradleGradingWrapper.GRADLE_9_9_4);
             FileUtils.moveFile(checkout.resolve("gradlew").toFile(), checkout.resolve("other-launcher").toFile());
             Files.createSymbolicLink(checkout.resolve("gradlew"), Path.of("other-launcher"));
             commit(git);
-            assertThat(GradleGradingWrapper.matches(checkout)).isFalse();
+            assertThat(GradleGradingWrapper.detect(checkout)).isNull();
         }
     }
 
     @Test
     void missingOrUnreadableRepositoryUsesColdPath(@TempDir Path checkout) throws Exception {
-        assertThat(GradleGradingWrapper.matches(checkout)).isFalse();
+        assertThat(GradleGradingWrapper.detect(checkout)).isNull();
         Files.createDirectory(checkout.resolve(".git"));
         FileUtils.writeStringToFile(checkout.resolve(".git/HEAD").toFile(), "invalid HEAD", StandardCharsets.UTF_8);
-        assertThat(GradleGradingWrapper.matches(checkout)).isFalse();
+        assertThat(GradleGradingWrapper.detect(checkout)).isNull();
     }
 
     private static void commit(Git git) throws Exception {

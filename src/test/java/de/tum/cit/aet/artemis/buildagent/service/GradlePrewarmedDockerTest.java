@@ -70,8 +70,8 @@ class GradlePrewarmedDockerTest {
         try {
             // Exercise the Docker filesystem guard without filling the machine.
             ReflectionTestUtils.setField(containers, "imageCleanupDiskSpaceThresholdMb", Integer.MAX_VALUE);
-            assertThatThrownBy(() -> containers.prepareGradleContainer(prefix + "full", image, containers::stopUnresponsiveContainer)).isInstanceOf(LocalCIException.class)
-                    .hasMessageContaining("disk space");
+            assertThatThrownBy(() -> containers.prepareGradleContainer(prefix + "full", GradleWarmup.initial(image), containers::stopUnresponsiveContainer))
+                    .isInstanceOf(LocalCIException.class).hasMessageContaining("disk space");
             await().atMost(Duration.ofSeconds(10)).until(() -> docker.listContainersCmd().withShowAll(true).withNameFilter(List.of(prefix)).exec().isEmpty());
             ReflectionTestUtils.setField(containers, "imageCleanupDiskSpaceThresholdMb", 1);
             pool.maintain(Instant.now());
@@ -118,13 +118,7 @@ class GradlePrewarmedDockerTest {
     }
 
     private static BuildJobQueueItem job(String id, String image) {
-        String script = BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER + """
-                set -eu
-                cd /var/tmp/testing-dir
-                chmod +x ./gradlew
-                JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew clean compileJava compileTestJava
-                JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew test
-                """;
+        String script = GradleContainerPoolServiceTest.markedScript(System.getenv("ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER") == null ? "standard" : "split");
         var build = new BuildConfig(script, image, null, null, null, null, ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, false, false,
                 List.of("/var/tmp/testing-dir/grade.txt"), 60, null, null, null, null);
         var job = mock(BuildJobQueueItem.class);
@@ -140,7 +134,10 @@ class GradlePrewarmedDockerTest {
         Path tests = Files.createDirectory(temp.resolve("tests"));
         for (String file : List.of("gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties")) {
             Path target = tests.resolve(file);
-            FileUtils.writeByteArrayToFile(target.toFile(), new ClassPathResource("templates/java/test/gradle/projectTemplate/" + file).getContentAsByteArray());
+            String directory = System.getenv("ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER");
+            byte[] content = directory == null ? new ClassPathResource("templates/java/test/gradle/projectTemplate/" + file).getContentAsByteArray()
+                    : Files.readAllBytes(Path.of(directory, file));
+            FileUtils.writeByteArrayToFile(target.toFile(), content);
         }
         FileUtils.writeStringToFile(tests.resolve("settings.gradle").toFile(), "rootProject.name = 'grading'", StandardCharsets.UTF_8);
         Files.createDirectory(tests.resolve("grader"));

@@ -21,10 +21,12 @@ import (
 // JVM options and image user as the Java agent. Only the warmup is offline.
 const warmGradle = `
 distribution=$1
-options='-XX:TieredStopAtLevel=1 -XX:+UseSerialGC'
-[ "${JAVA_TOOL_OPTIONS:-$options}" = "$options" ]
-export JAVA_TOOL_OPTIONS="$options"
-reserve=$2
+options=$2
+if [ -n "$options" ]; then
+    [ "${JAVA_TOOL_OPTIONS:-$options}" = "$options" ]
+    export JAVA_TOOL_OPTIONS="$options"
+fi
+reserve=$3
 check_space() {
     free=$(df -Pk /var/tmp | awk 'END { print $4 }')
     inodes=$(df -Pi /var/tmp | awk 'END { print $4 }')
@@ -51,6 +53,8 @@ type spare struct {
 // Docker calls, filesystem checks and wrapper validation run outside it.
 type gradlePool struct {
 	mutex      sync.Mutex
+	profile    gradleProfile // all ready spares share this profile
+	recent     []gradleProfile
 	ready      []spare
 	preparing  string
 	cancel     context.CancelFunc
@@ -58,6 +62,23 @@ type gradlePool struct {
 	claimed    map[string]bool
 	running    int // jobs past the claim point, including cold jobs
 	tasks      sync.WaitGroup
+}
+
+// Count oldest to newest so that the last profile to reach the highest
+// count wins ties. No job files or credentials are kept in the history.
+func (pool *gradlePool) preferredProfile(firstImage string) gradleProfile {
+	if len(pool.recent) == 0 {
+		return initialProfile(firstImage)
+	}
+	var selected gradleProfile
+	counts := make(map[gradleProfile]int)
+	for _, profile := range pool.recent {
+		counts[profile]++
+		if counts[profile] >= counts[selected] {
+			selected = profile
+		}
+	}
+	return selected
 }
 
 func (runner *Runner) hasWarmupSpace() bool {
@@ -82,7 +103,15 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 	pool.mutex.Lock()
 	defer pool.mutex.Unlock()
 	runner.trimSpares(settings.PrewarmSize)
-	if pool.cancel != nil || pool.running > 0 || len(pool.ready) >= settings.PrewarmSize || time.Now().Before(pool.retryAfter) {
+	if pool.cancel != nil || pool.running > 0 {
+		return
+	}
+	profile := pool.preferredProfile(settings.PrewarmImages[0])
+	if profile != pool.profile {
+		runner.trimSpares(0)
+		pool.profile = profile
+	}
+	if len(pool.ready) >= settings.PrewarmSize || time.Now().Before(pool.retryAfter) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, time.Minute)
@@ -90,11 +119,11 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 	pool.preparing, pool.cancel = name, cancel
 	pool.tasks.Go(func() {
 		defer cancel()
-		runner.prepareSpare(ctx, name)
+		runner.prepareSpare(ctx, name, profile)
 	})
 }
 
-func (runner *Runner) prepareSpare(ctx context.Context, name string) {
+func (runner *Runner) prepareSpare(ctx context.Context, name string, profile gradleProfile) {
 	pool := &runner.pool
 	var id string
 	var err error
@@ -118,7 +147,7 @@ func (runner *Runner) prepareSpare(ctx context.Context, name string) {
 			pool.tasks.Go(func() { runner.remove(id) })
 		}
 	}()
-	opts, err := prewarmOptions(runner.config)
+	opts, err := prewarmOptions(runner.config, profile.image)
 	if err != nil {
 		return
 	}
@@ -155,7 +184,7 @@ func (runner *Runner) prepareSpare(ctx context.Context, name string) {
 	}
 	var exit int
 	reserveKiB := strconv.FormatInt(int64(runner.config.Docker.DiskThreshold)<<10, 10)
-	exit, err = runner.exec(ctx, id, &buildLogs{}, nil, "sh", "-ec", warmGradle, "artemis-gradle-warmup", gradingDistribution, reserveKiB)
+	exit, err = runner.exec(ctx, id, &buildLogs{}, nil, "sh", "-ec", warmGradle, "artemis-gradle-warmup", profile.distribution, profile.jvmOptions, reserveKiB)
 	if err == nil && exit != 0 {
 		if exit == 75 {
 			// The Docker data directory can be on a different filesystem.
@@ -206,13 +235,19 @@ func (pool *gradlePool) owns(id, name string) bool {
 
 // reserve accounts for every job about to use a container. A cold job
 // displaces a spare if necessary to stay within the agent's slot count.
-func (runner *Runner) reserve(compatible bool) string {
+func (runner *Runner) reserve(profile gradleProfile) string {
 	pool := &runner.pool
 	pool.mutex.Lock()
 	defer pool.mutex.Unlock()
 	pool.running++
 	runner.trimSpares(runner.config.Docker.PrewarmSize)
-	if compatible && len(pool.ready) > 0 {
+	if profile.image != "" {
+		pool.recent = append(pool.recent, profile)
+		if len(pool.recent) > 32 {
+			pool.recent = pool.recent[1:]
+		}
+	}
+	if profile.image != "" && profile == pool.profile && len(pool.ready) > 0 {
 		id := pool.ready[0].id
 		pool.ready = pool.ready[1:]
 		if pool.claimed == nil {
@@ -274,13 +309,8 @@ func (runner *Runner) adopt(ctx context.Context, id string, options client.Conta
 // claimGradle is called only with the pool enabled. It transfers ownership
 // before contacting Docker. A failed adoption never returns to the pool.
 func (runner *Runner) claimGradle(job model.Job, options client.ContainerCreateOptions, repos []repository) string {
-	pool := &runner.pool
-	pool.mutex.Lock()
-	available := len(pool.ready) > 0
-	pool.mutex.Unlock()
-	if available && !runner.hasWarmupSpace() {
+	if !runner.hasWarmupSpace() {
 		runner.DrainGradle()
-		available = false
 	}
-	return runner.reserve(available && matchesPrewarm(runner.config, job, options, repos))
+	return runner.reserve(jobProfile(runner.config, job, options, repos))
 }

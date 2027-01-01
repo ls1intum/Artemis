@@ -180,6 +180,21 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
     }
 
     @Test
+    void prewarmingNeverIncludesSystemProxySettings() {
+        ReflectionTestUtils.setField(buildJobContainerService, "useSystemProxy", true);
+        try {
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(null)).isFalse();
+            assertThatThrownBy(
+                    () -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, GradleWarmup.initial(IMAGE_NAME), buildJobContainerService::stopUnresponsiveContainer))
+                    .isInstanceOf(LocalCIException.class).hasMessageContaining("proxy");
+            verify(createContainerCmd, never()).exec();
+        }
+        finally {
+            ReflectionTestUtils.setField(buildJobContainerService, "useSystemProxy", false);
+        }
+    }
+
+    @Test
     void preparesOfflineWithTheImageUserAndCleansUpUnsuccessfulWarmup() {
         CreateContainerResponse created = new CreateContainerResponse();
         created.setId(DUMMY_CONTAINER_ID);
@@ -191,7 +206,8 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         when(inspected.getExitCodeLong()).thenReturn(0L, 1L);
         ReflectionTestUtils.setField(buildJobContainerService, "imageCleanupDiskSpaceThresholdMb", 2000);
 
-        assertThat(buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME, buildJobContainerService::stopUnresponsiveContainer)).isEqualTo(DUMMY_CONTAINER_ID);
+        assertThat(buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, GradleWarmup.initial(IMAGE_NAME), buildJobContainerService::stopUnresponsiveContainer))
+                .isEqualTo(DUMMY_CONTAINER_ID);
         verify(execCreateCmd, never()).withUser(anyString());
         var args = ArgumentCaptor.forClass(String[].class);
         verify(execCreateCmd).withCmd(args.capture());
@@ -200,7 +216,8 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         assertThat(args.getValue()[6]).isEqualTo("2048000");
         assertThat(captureHostConfig()).isEqualTo(buildAgentConfiguration.hostConfig());
 
-        assertThatThrownBy(() -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME, buildJobContainerService::stopUnresponsiveContainer))
+        assertThatThrownBy(
+                () -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, GradleWarmup.initial(IMAGE_NAME), buildJobContainerService::stopUnresponsiveContainer))
                 .isInstanceOf(LocalCIException.class);
         verify(stop).exec();
     }

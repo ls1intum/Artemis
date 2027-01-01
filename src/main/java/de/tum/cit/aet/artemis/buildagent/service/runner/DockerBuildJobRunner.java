@@ -122,9 +122,8 @@ public class DockerBuildJobRunner implements BuildJobRunner {
 
             BuildConfig buildConfig = buildJob.buildConfig();
             DockerRunConfig runConfig = buildConfig.dockerRunConfig() != null ? buildConfig.dockerRunConfig() : new DockerRunConfig(null, null, 0, 0, 0);
-            containerId = gradleContainerPool
-                    .map(pool -> pool.claim(buildConfig, containerName, preparedBuildJob.auxiliaryRepositories().isEmpty() ? preparedBuildJob.testRepository() : null))
-                    .orElse(null);
+            boolean standardRepositories = preparedBuildJob.auxiliaryRepositories().isEmpty() && preparedBuildJob.solutionRepository() == null;
+            containerId = gradleContainerPool.map(pool -> pool.claim(buildConfig, containerName, standardRepositories ? preparedBuildJob.testRepository() : null)).orElse(null);
             boolean prewarmed = containerId != null;
             if (prewarmed) {
                 append(buildJob.id(), "Using a prewarmed Gradle container");

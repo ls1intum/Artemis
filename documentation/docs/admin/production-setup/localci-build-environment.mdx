@@ -191,27 +191,37 @@ While the agent is idle, it starts Gradle on an empty project using the distribu
 copies the repositories into one ready container and runs the normal grading phases. It discards the container after that job. Student repositories, test
 results and writable Gradle caches are never reused between jobs.
 
-Choose the exact tagged or digest-pinned image used by the exercise and make it available in the agent's local Docker image store.
-The image must contain the distribution used by the Artemis Java grading wrapper. Set these properties on a Java Docker build agent.
+List the exact tagged or digest-pinned images you trust on each agent. Separate multiple entries with commas. A single image still works.
+The agent only prepares images already in its local Docker store. A regular build can pull a missing image as usual.
+For example, to cover two cohorts using different images, set these properties on a Java Docker build agent.
 
 ```yaml
 artemis:
     continuous-integration:
         gradle-prewarm:
             pool-size: 1
-            image: "registry.example.org/artemis/java:25-1"
+            image: "ls1tum/artemis-maven-template:java25-7,ls1tum/artemis-maven-template:java25-3"
 ```
 
 For a Go Docker build agent, set the equivalent environment variables. The Go agent reads its configuration from the environment.
 
 ```shell
 ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_POOLSIZE=1
-ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE=registry.example.org/artemis/java:25-1
+ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE=ls1tum/artemis-maven-template:java25-7,ls1tum/artemis-maven-template:java25-3
 ```
 
+All listed images share the **same pool size**. With the example above, the agent starts with one spare for `java25-7`.
+When idle, it prepares the most frequent combination of image, Gradle wrapper and JVM options from its last 32 compatible jobs.
+The most recent job breaks ties. The agent discards unused spares when the preferred combination changes.
+It keeps no submission data in this history.
+
+Existing exercises keep their stored image, scripts and JVM settings. Both agents recognize the original and the tuned Java Gradle
+compile and test phases, with or without the forced static analysis phase. They verify all three files of the Artemis Gradle wrapper.
+Supported wrapper versions include 9.8.0 (used with `java25-3`), 9.9.2 (`java25-7`) and 9.9.4 (`java25-10`). The matching distribution must already be in the image.
+A partial exam build, extra repository, custom script or container proxy uses the ordinary build path.
+
 On Go agents, the container network must match `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERDEFAULTS_NETWORK` (default `bridge`).
-For an offline agent, use `none` and configure the exercises to use that network too. The Go agent requires the complete standard compile and test script
-with or without static analysis. A partial exam build, extra repository, custom environment or container proxy uses the ordinary build path.
+For an offline agent, use `none` and configure the exercises to use that network too.
 
 Start with one spare per agent and leave memory for active builds. In a Java 25 staging measurement, two idle containers used about 416 MiB
 together. The pool is capped by the agent's build concurrency. During a burst, jobs can use available containers immediately and take the ordinary Docker
@@ -225,7 +235,7 @@ A warm JVM consumes CPU before the job arrives and keeps memory and a writable D
 idle memory, free disk space and completed builds per CPU-hour alongside feedback latency. Both agents check free space and available inodes inside
 the container before and after starting Gradle. The Go agent also checks the checkout filesystem. They use the existing
 `image-cleanup.disk-space-threshold-mb` setting (`ARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_DISKSPACETHRESHOLDMB` on Go, default 2,000 MiB) even if automatic
-image cleanup is off. These checks do not reserve space. Allow for concurrent builds and image pulls and set a
+image cleanup is off. When a space check fails, the agent releases unused spares. These checks do not reserve space. Allow for concurrent builds and image pulls and set a
 [storage limit](#limiting-the-storage-of-a-build) where supported. Pause drains unused spares. A claimed container is never returned to the pool.
 
 ### Images from a private registry

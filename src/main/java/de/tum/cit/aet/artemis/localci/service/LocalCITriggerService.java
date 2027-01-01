@@ -95,11 +95,14 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     static final String RESTRICTED_BUILD_PREFIX = "hyperion-sync-";
 
     // A daemon keeps its startup JAVA_TOOL_OPTIONS even when a later wrapper invocation supplies different options.
-    // Match the complete commands so custom phases and old untuned templates keep their cold JVM behavior.
+    // Keep each generation of the split template intact. Mixing phases could change which JVM runs a test.
     private static final String TUNED_GRADLE = "chmod +x ./gradlew\nJAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:-" + BuildConfig.GRADLE_PREWARM_JVM_OPTIONS + "}\" ./gradlew ";
 
     private static final Map<String, String> PREWARM_PHASE_SCRIPTS = Map.of("compile", TUNED_GRADLE + "clean compileJava compileTestJava", "test", TUNED_GRADLE + "test",
             "static_code_analysis", TUNED_GRADLE + "check -x test");
+
+    private static final Map<String, String> EARLIER_GRADLE_SCRIPTS = Map.of("compile", "chmod +x ./gradlew\n./gradlew clean compileJava compileTestJava", "test", "./gradlew test",
+            "static_code_analysis", "./gradlew check -x test");
 
     private static final Logger log = LoggerFactory.getLogger(LocalCITriggerService.class);
 
@@ -644,8 +647,17 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             List<BuildPhaseDTO> activePhases) {
         return language == ProgrammingLanguage.JAVA && projectType != null && projectType.isGradle() && !settings.hasSequentialTestRuns()
                 && isDefaultCheckout(settings.getTestCheckoutPath(), "") && isDefaultCheckout(settings.getAssignmentCheckoutPath(), ASSIGNMENT_REPO_NAME)
-                && isDefaultCheckout(settings.getSolutionCheckoutPath(), SOLUTION_REPO_NAME) && !activePhases.isEmpty() && activePhases.stream().allMatch(
-                        phase -> phase.name() != null && phase.script() != null && phase.script().replace("\r\n", "\n").strip().equals(PREWARM_PHASE_SCRIPTS.get(phase.name())));
+                && isDefaultCheckout(settings.getSolutionCheckoutPath(), SOLUTION_REPO_NAME)
+                && (matchesGradlePlan(activePhases, PREWARM_PHASE_SCRIPTS) || matchesGradlePlan(activePhases, EARLIER_GRADLE_SCRIPTS));
+    }
+
+    private static boolean matchesGradlePlan(List<BuildPhaseDTO> phases, Map<String, String> scripts) {
+        if (phases.size() != 2 && phases.size() != 3) {
+            return false;
+        }
+        return "compile".equals(phases.getFirst().name()) && !phases.getFirst().forceRun() && "test".equals(phases.get(1).name()) && !phases.get(1).forceRun()
+                && (phases.size() == 2 || ("static_code_analysis".equals(phases.getLast().name()) && phases.getLast().forceRun()))
+                && phases.stream().allMatch(phase -> phase.script() != null && phase.script().replace("\r\n", "\n").strip().equals(scripts.get(phase.name())));
     }
 
     private static boolean isDefaultCheckout(String path, String defaultPath) {

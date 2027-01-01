@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -79,6 +80,26 @@ class BuildPhasesTemplateServiceDefaultTemplatesTest {
         assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
         settings.setAssignmentCheckoutPath("assignment");
         settings.setTestCheckoutPath("tests");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void earlierSplitGradleCommandsStayUnchangedAndCannotBeMixedWithTunedPhases(boolean staticAnalysis) throws Exception {
+        var settings = new ProgrammingExerciseBuildConfig();
+        var phases = new ArrayList<BuildPhaseDTO>();
+        phases.add(new BuildPhaseDTO("compile", "chmod +x ./gradlew\n./gradlew clean compileJava compileTestJava", null, false, List.of()));
+        phases.add(new BuildPhaseDTO("test", "./gradlew test", null, false, List.of("**/test-results/test/*.xml")));
+        if (staticAnalysis) {
+            phases.add(new BuildPhaseDTO("static_code_analysis", "./gradlew check -x test", null, true, List.of()));
+        }
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isTrue();
+        String script = new LocalCIBuildConfigurationService(new BuildScriptProviderService()).createBuildScriptFromActivePhases(settings, phases, true);
+        String fixture = Files.readString(Path.of("src/buildagent/go/internal/gradle/testdata", staticAnalysis ? "split-analysis.sh" : "split.sh"));
+        assertThat(script).isEqualTo(fixture.replace("#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n"));
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, List.of(phases.getFirst()))).isFalse();
+        var tuned = service.getBuildPlanPhasesFor(ProgrammingLanguage.JAVA, Optional.of(ProjectType.PLAIN_GRADLE), staticAnalysis, false);
+        phases.set(1, tuned.get(1));
         assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
     }
 

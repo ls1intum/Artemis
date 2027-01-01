@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,9 +19,8 @@ import (
 
 const wrapperTemplate = "../../../../main/resources/templates/java/test/gradle/projectTemplate"
 
-func markedScript(t *testing.T, analysis bool) string {
+func markedScript(t *testing.T, name string, analysis bool) string {
 	t.Helper()
-	name := "standard"
 	if analysis {
 		name += "-analysis"
 	}
@@ -33,9 +33,9 @@ func markedScript(t *testing.T, analysis bool) string {
 
 func warmJob(t *testing.T, analysis bool) (config.Config, model.Job, []repository) {
 	t.Helper()
-	settings := config.Config{Name: "agent", Slots: 1, Docker: config.Docker{PrewarmImage: "grader:25", PrewarmSize: 1, Prefix: "test-", DefaultNetwork: "none"}}
+	settings := config.Config{Name: "agent", Slots: 1, Docker: config.Docker{PrewarmImages: []string{"grader:25"}, PrewarmSize: 1, Prefix: "test-", DefaultNetwork: "none"}}
 	job := exampleJob()
-	job.BuildConfig = model.BuildConfig{DockerImage: settings.Docker.PrewarmImage, ProgrammingLanguage: "JAVA", ProjectType: "PLAIN_GRADLE", ScaEnabled: analysis, BuildScript: markedScript(t, analysis), DockerRunConfig: &model.DockerRunConfig{Network: new("none")}}
+	job.BuildConfig = model.BuildConfig{DockerImage: settings.Docker.PrewarmImages[0], ProgrammingLanguage: "JAVA", ProjectType: "PLAIN_GRADLE", ScaEnabled: analysis, BuildScript: markedScript(t, "standard", analysis), DockerRunConfig: &model.DockerRunConfig{Network: new("none")}}
 	repos := []repository{{role: assignmentRole, checkout: testingDirectory + "/assignment", slug: "assignment"}, {role: testRole, checkout: testingDirectory, directory: wrapperTemplate, slug: "tests"}}
 	return settings, job, repos
 }
@@ -46,16 +46,35 @@ func TestPrewarmProfile(t *testing.T) {
 		settings, job, repos := warmJob(t, analysis)
 		for _, project := range []model.Project{"PLAIN_GRADLE", "GRADLE_GRADLE"} {
 			job.BuildConfig.ProjectType = project
-			options, err := containerOptions(settings.Docker, job)
-			if err != nil || !matchesPrewarm(settings, job, options, repos) {
-				t.Fatalf("standard %v %v not accepted: %v", project, analysis, err)
+			for _, name := range []string{"standard", "split"} {
+				job.BuildConfig.BuildScript = markedScript(t, name, analysis)
+				options, err := containerOptions(settings.Docker, job)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := gradleProfile{image: "grader:25", distribution: "gradle-9.9.4-bin"}
+				if name == "standard" {
+					want.jvmOptions = tunedJVMOptions
+				}
+				if got := jobProfile(settings, job, options, repos); got != want {
+					t.Fatalf("%s %v %v: got %+v, want %+v", name, project, analysis, got, want)
+				}
 			}
 		}
 	}
+	original := markedScript(t, "split", false)
 	for name, change := range map[string]func(*config.Config, *model.BuildConfig, []repository){
 		"marker only": func(_ *config.Config, b *model.BuildConfig, _ []repository) { b.BuildScript += "echo changed\n" },
 		"unmarked": func(_ *config.Config, b *model.BuildConfig, _ []repository) {
 			b.BuildScript = strings.Replace(b.BuildScript, "# Artemis: use prewarmed Gradle\n", "", 1)
+		},
+		"unmarked original": func(_ *config.Config, b *model.BuildConfig, _ []repository) {
+			b.BuildScript = strings.Replace(original, "# Artemis: use prewarmed Gradle\n", "", 1)
+		},
+		"mixed phases": func(_ *config.Config, b *model.BuildConfig, _ []repository) {
+			compile, _, _ := strings.Cut(b.BuildScript, "test () {")
+			_, test, _ := strings.Cut(original, "test () {")
+			b.BuildScript = compile + "test () {" + test
 		},
 		"analysis":   func(_ *config.Config, b *model.BuildConfig, _ []repository) { b.ScaEnabled = true },
 		"sequential": func(_ *config.Config, b *model.BuildConfig, _ []repository) { b.SequentialTestRunsEnabled = true },
@@ -81,7 +100,7 @@ func TestPrewarmProfile(t *testing.T) {
 			settings, job, repos := warmJob(t, false)
 			change(&settings, &job.BuildConfig, repos)
 			opts, err := containerOptions(settings.Docker, job)
-			if err != nil || matchesPrewarm(settings, job, opts, repos) {
+			if err != nil || jobProfile(settings, job, opts, repos) != (gradleProfile{}) {
 				t.Fatalf("profile mismatch: %v", err)
 			}
 		})
@@ -95,14 +114,14 @@ func TestPrewarmRequiresCompleteWrapper(t *testing.T) {
 		if err := os.CopyFS(root, os.DirFS(wrapperTemplate)); err != nil {
 			t.Fatal(err)
 		}
-		if !matchesWrapper(root) {
+		if wrapperDistribution(root) != gradingDistribution {
 			t.Fatal("shipped wrapper rejected")
 		}
 		file := filepath.Join(root, name)
 		if err := os.WriteFile(file, []byte("changed"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if matchesWrapper(root) {
+		if wrapperDistribution(root) != "" {
 			t.Fatalf("accepted modified %s", name)
 		}
 		if err := os.Remove(file); err != nil {
@@ -115,9 +134,140 @@ func TestPrewarmRequiresCompleteWrapper(t *testing.T) {
 		if err = os.Symlink(target, file); err != nil {
 			t.Fatal(err)
 		}
-		if matchesWrapper(root) {
+		if wrapperDistribution(root) != "" {
 			t.Fatalf("accepted link %s", name)
 		}
+	}
+}
+
+func TestPrewarmHistoricalWrapper(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(wrapperTemplate)); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "gradle/wrapper/gradle-wrapper.properties")
+	properties, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 9.9.2 used the current launcher and JAR. 9.8.0 had another JAR.
+	for version, want := range map[string]string{"9.9.2": "gradle-9.9.2-bin", "9.8.0": ""} {
+		data := strings.Replace(string(properties), "9.9.4", version, 1)
+		if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := wrapperDistribution(root); got != want {
+			t.Fatalf("%s with current JAR: got %q, want %q", version, got, want)
+		}
+	}
+}
+
+func TestPrewarmJVMOptions(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	bin := filepath.Join(home, "wrapper/dists", gradingDistribution, "hash/gradle/bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "gradle"), []byte("#!/bin/sh\nprintf '%s' \"${JAVA_TOOL_OPTIONS-unset}\""), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ options, image, want string }{
+		{"", "", "unset"},
+		{"", "-Xmx384m", "-Xmx384m"},
+		{tunedJVMOptions, "", "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC"},
+	} {
+		cmd := exec.CommandContext(t.Context(), "sh", "-ec", warmGradle, "warmup", gradingDistribution, test.options, "0")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GRADLE_USER_HOME=" + home, "TMPDIR=" + home}
+		if test.image != "" {
+			cmd.Env = append(cmd.Env, "JAVA_TOOL_OPTIONS="+test.image)
+		}
+		if got, err := cmd.CombinedOutput(); err != nil || string(got) != test.want {
+			t.Fatalf("options %q, image %q: got %q, want %q, error %v", test.options, test.image, got, test.want, err)
+		}
+	}
+}
+
+func TestPrewarmInitialProfile(t *testing.T) {
+	t.Parallel()
+	for _, want := range []gradleProfile{
+		{"ls1tum/artemis-maven-template:java25-3", "gradle-9.8.0-bin", ""},
+		{"ls1tum/artemis-maven-template:java25-7", "gradle-9.9.2-bin", ""},
+		{"ls1tum/artemis-maven-template:java25-9", gradingDistribution, tunedJVMOptions},
+		{"private/grader:java25-7", gradingDistribution, tunedJVMOptions},
+	} {
+		var pool gradlePool
+		if got := pool.preferredProfile(want.image); got != want {
+			t.Errorf("initial profile %+v, want %+v", got, want)
+		}
+	}
+}
+
+func TestPrewarmTracksOnlyTheLast32CompatibleJobsEvenOnMisses(t *testing.T) {
+	t.Parallel()
+	settings, job, repos := warmJob(t, false)
+	settings.Docker.PrewarmImages = []string{"grader:25", "grader:24"}
+	r := Runner{config: settings, jobsDirectory: t.TempDir()}
+	observe := func(count int, image, script string) {
+		t.Helper()
+		job.BuildConfig.DockerImage = image
+		job.BuildConfig.BuildScript = markedScript(t, script, false)
+		opts, err := containerOptions(settings.Docker, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range count {
+			if id := r.claimGradle(job, opts, repos); id != "" {
+				t.Fatal("empty pool handed out a spare")
+			}
+			r.pool.release("")
+		}
+	}
+	check := func(want gradleProfile) {
+		t.Helper()
+		if got := r.pool.preferredProfile("grader:25"); got != want || len(r.pool.recent) != 32 {
+			t.Fatalf("observations %d, profile %+v, want %+v", len(r.pool.recent), got, want)
+		}
+	}
+	original := gradleProfile{image: "grader:24", distribution: gradingDistribution}
+	observe(17, "grader:24", "split")
+	observe(15, "grader:25", "standard")
+	check(original)
+	observe(1, "grader:25", "standard")
+	check(initialProfile("grader:25")) // 16 each, latest wins
+	observe(1, "grader:24", "split")
+	observe(1, "unapproved:1", "standard")
+	check(original)
+}
+
+func TestPrewarmSwitchesProfilesOnlyWhenIdle(t *testing.T) {
+	daemon, r, _ := startDaemon(t, map[string]http.HandlerFunc{
+		"GET /images/grader:24/json": reply(404, `{"message":"no image"}`),
+	})
+	r.config.Slots = 2
+	r.config.Docker.PrewarmSize = 1
+	r.config.Docker.PrewarmImages = []string{"grader:25", "grader:24"}
+	r.pool.profile = initialProfile("grader:25")
+	r.pool.ready = []spare{{"previous", time.Now().Add(time.Hour)}}
+	for _, different := range []gradleProfile{
+		{"grader:25", gradingDistribution, ""},
+		{"grader:25", "gradle-9.9.2-bin", tunedJVMOptions},
+		initialProfile("grader:24"),
+	} {
+		if id := r.reserve(different); id != "" {
+			t.Fatalf("claimed %s with mismatched profile %+v", id, different)
+		}
+		r.PrewarmGradle(t.Context())
+		if len(r.pool.ready) != 1 {
+			t.Fatal("replaced a spare while a job was running")
+		}
+		r.pool.release("")
+	}
+	r.PrewarmGradle(t.Context())
+	r.pool.tasks.Wait()
+	if len(r.pool.ready) != 0 || daemon.count("DELETE /containers/previous") != 1 || daemon.count("GET /images/grader:24/json") != 1 {
+		t.Fatal("full pool did not switch profiles when idle")
 	}
 }
 
@@ -125,10 +275,11 @@ func TestOnlyOneJobCanReserveASpare(t *testing.T) {
 	_, r, _ := startDaemon(t, nil)
 	r.config.Slots = 2
 	r.config.Docker.PrewarmSize = 1
+	r.pool.profile = initialProfile("grader:25")
 	r.pool.ready = []spare{{"once", time.Now().Add(time.Hour)}}
 	claims := make(chan string, 2)
 	for range 2 {
-		go func() { claims <- r.reserve(true) }()
+		go func() { claims <- r.reserve(r.pool.profile) }()
 	}
 	one, two := <-claims, <-claims
 	if one+two != "once" || !r.pool.owns("once", "/renamed") {
@@ -151,7 +302,7 @@ func TestColdBuildAndPauseReleaseUnusedCapacity(t *testing.T) {
 	r.config.Docker.PrewarmSize = 2
 	future := time.Now().Add(time.Hour)
 	r.pool.ready = []spare{{"expired", time.Now().Add(-time.Minute)}, {"one", future}, {"two", future}}
-	if r.reserve(false) != "" || len(r.pool.ready) != 1 {
+	if r.reserve(gradleProfile{}) != "" || len(r.pool.ready) != 1 {
 		t.Fatal("cold job did not displace unused capacity")
 	}
 	r.pool.release("")
@@ -200,7 +351,7 @@ func TestPauseDuringWarmup(t *testing.T) {
 		},
 	})
 	r.config.Docker.PrewarmSize = 1
-	r.config.Docker.PrewarmImage = "grader:25"
+	r.config.Docker.PrewarmImages = []string{"grader:25"}
 	r.PrewarmGradle(t.Context())
 	select {
 	case <-creating:
@@ -222,7 +373,7 @@ func TestNoImagePullForPrewarm(t *testing.T) {
 		"GET /images/grader:25/json": reply(404, `{"message":"no image"}`),
 	})
 	r.config.Docker.PrewarmSize = 1
-	r.config.Docker.PrewarmImage = "grader:25"
+	r.config.Docker.PrewarmImages = []string{"grader:25"}
 	for range 2 {
 		r.PrewarmGradle(t.Context())
 		r.pool.tasks.Wait()

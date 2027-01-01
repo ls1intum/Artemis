@@ -50,8 +50,14 @@ func TestSingleUsePrewarmedGradle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	settings, job, _ := warmJob(t, false)
+	wrapper := wrapperTemplate
+	if historical := os.Getenv("ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER"); historical != "" {
+		wrapper = historical
+		job.BuildConfig.BuildScript = markedScript(t, "split", false)
+	}
 	for _, file := range []string{"gradlew", "gradle/wrapper/gradle-wrapper.properties", "gradle/wrapper/gradle-wrapper.jar"} {
-		content, err := os.ReadFile(filepath.Join(wrapperTemplate, file))
+		content, err := os.ReadFile(filepath.Join(wrapper, file))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +89,6 @@ tasks.named('test') { dependsOn 'grade' }`)
 	}
 	server := httptest.NewServer(http.FileServer(http.Dir(root)))
 	defer server.Close()
-	settings, job, _ := warmJob(t, false)
 	origin, _ := url.Parse(server.URL)
 	settings.Git = config.Git{URL: origin, CheckoutPath: filepath.Join(root, "jobs"), Timeout: 10 * time.Second}
 	settings.LogChars, settings.LogLines = 1024, 1000
@@ -91,7 +96,7 @@ tasks.named('test') { dependsOn 'grade' }`)
 	settings.Docker.Architecture = runtime.GOARCH
 	settings.Docker.Prefix = fmt.Sprintf("artemis-pool-it-%d-", time.Now().UnixNano())
 	settings.Docker.AllowedNetworks = []string{"none"}
-	settings.Docker.PrewarmImage = image
+	settings.Docker.PrewarmImages = []string{image}
 	settings.Docker.DiskThreshold = 1
 	job.BuildConfig.DockerImage = image
 	runner, err := New(ctx, settings)
@@ -106,7 +111,8 @@ tasks.named('test') { dependsOn 'grade' }`)
 	}
 	id := runner.pool.ready[0].id
 	// Simulate a full Docker filesystem without writing any large files.
-	exit, err := runner.exec(ctx, id, &buildLogs{}, nil, "sh", "-ec", warmGradle, "artemis-gradle-warmup", gradingDistribution, "2199023254528")
+	profile := runner.pool.profile
+	exit, err := runner.exec(ctx, id, &buildLogs{}, nil, "sh", "-ec", warmGradle, "artemis-gradle-warmup", profile.distribution, profile.jvmOptions, "2199023254528")
 	if err != nil || exit != 75 {
 		t.Fatalf("expected low-space exit, got %d: %v", exit, err)
 	}

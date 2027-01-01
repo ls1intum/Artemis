@@ -5,9 +5,13 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -17,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import jakarta.annotation.PreDestroy;
 
@@ -50,6 +55,12 @@ public class GradleContainerPoolService {
     // Rotate spares before the Gradle daemon's three-hour default inactivity timeout.
     private static final Duration MAX_IDLE = Duration.ofHours(2);
 
+    private static final Pattern IMAGE_TAG = Pattern.compile("[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}");
+
+    private static final Pattern IMAGE_DIGEST = Pattern.compile("@sha256:[a-f0-9]{64}");
+
+    private static final int HISTORY_SIZE = 32;
+
     private final BuildAgentConfiguration agent;
 
     private final BuildJobContainerService containers;
@@ -60,7 +71,12 @@ public class GradleContainerPoolService {
 
     private final int size;
 
-    private final String image;
+    private final List<String> images;
+
+    // One shared pool. Remember only approved settings, never job identifiers or workspace contents.
+    private final Deque<GradleWarmup> recent = new ArrayDeque<>();
+
+    private GradleWarmup preparedFor;
 
     private final String buildPrefix;
 
@@ -94,15 +110,40 @@ public class GradleContainerPoolService {
         this.containers = containers;
         this.jobs = jobs;
         this.queue = queue;
-        this.image = image.trim();
+        this.images = Arrays.stream(image.split(",", -1)).map(String::trim).distinct().toList();
+        this.preparedFor = GradleWarmup.initial(images.getFirst());
         this.buildPrefix = buildPrefix;
-        // A registry port is not a tag. An untagged name would silently opt the agent into :latest.
-        int tag = this.image.lastIndexOf(':');
-        boolean hasVersion = tag > this.image.lastIndexOf('/') && tag > 0 && tag < this.image.length() - 1;
-        this.size = hasVersion ? Math.max(0, size) : 0;
-        if (size > 0 && !hasVersion) {
-            log.warn("Set gradle-prewarm.image to an image with an explicit tag or digest to enable Gradle prewarming.");
+        this.size = images.stream().allMatch(GradleContainerPoolService::hasVersion) ? Math.max(0, size) : 0;
+        if (size > 0 && this.size == 0) {
+            log.warn("Set gradle-prewarm.image to a comma-separated list of images with explicit tags or digests to enable Gradle prewarming.");
         }
+    }
+
+    private static boolean hasVersion(String image) {
+        // A registry port is not a tag. An untagged name would silently opt the agent into :latest.
+        int separator = image.lastIndexOf(':');
+        if (separator <= image.lastIndexOf('/') + 1 || image.chars().anyMatch(Character::isWhitespace)) {
+            return false;
+        }
+        if (image.contains("@")) {
+            return image.indexOf('@') > 0 && IMAGE_DIGEST.matcher(image.substring(image.indexOf('@'))).matches();
+        }
+        return IMAGE_TAG.matcher(image.substring(separator + 1)).matches();
+    }
+
+    /** Count oldest first. The most recent job breaks ties between equally frequent profiles. */
+    private GradleWarmup preferredProfile() {
+        var counts = new HashMap<GradleWarmup, Integer>();
+        GradleWarmup selected = preparedFor;
+        int maximum = 0;
+        for (var profile : recent) {
+            int count = counts.merge(profile, 1, Integer::sum);
+            if (count >= maximum) {
+                selected = profile;
+                maximum = count;
+            }
+        }
+        return selected;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -116,13 +157,22 @@ public class GradleContainerPoolService {
     void maintain(Instant now) {
         try {
             String name;
+            GradleWarmup target;
             synchronized (this) {
                 if (size == 0 || closed || now.isBefore(retryAfter) || !agent.isDockerAvailable() || queue.getObject().isPaused() || preparingName != null) {
                     return;
                 }
                 Set<String> running = jobs.getObject().getRunningBuildJobIds();
                 jobsPastClaim.retainAll(running);
-                if (retireExpired(now) || !running.isEmpty() || ready.size() >= Math.min(size, agent.getThreadPoolSize())) {
+                if (retireExpired(now) || !running.isEmpty()) {
+                    return;
+                }
+                target = preferredProfile();
+                if (!target.equals(preparedFor)) {
+                    discardIdleContainers();
+                    preparedFor = target;
+                }
+                if (ready.size() >= Math.min(size, agent.getThreadPoolSize())) {
                     return;
                 }
                 name = buildPrefix + "gradle-prewarm-" + UUID.randomUUID();
@@ -130,11 +180,12 @@ public class GradleContainerPoolService {
                 preparingThread = Thread.currentThread();
                 discardPreparation = false;
             }
-            prepare(name);
+            prepare(name, target);
         }
         catch (RuntimeException e) {
             if (!Thread.currentThread().isInterrupted()) {
                 synchronized (this) {
+                    discardIdleContainers();
                     retryAfter = now.plusSeconds(60);
                 }
                 log.warn("Gradle container prewarming failed, retrying in one minute: {}", e.getMessage());
@@ -142,10 +193,10 @@ public class GradleContainerPoolService {
         }
     }
 
-    private void prepare(String name) {
+    private void prepare(String name, GradleWarmup target) {
         String id = null;
         try {
-            id = containers.prepareGradleContainer(name, image, this::discardIdle);
+            id = containers.prepareGradleContainer(name, target, this::discardIdle);
             synchronized (this) {
                 if (!discardPreparation && !closed && !queue.getObject().isPaused() && ready.size() < agent.getThreadPoolSize() - jobs.getObject().getRunningBuildJobIds().size()) {
                     ready.put(id, Instant.now().plus(MAX_IDLE));
@@ -177,7 +228,7 @@ public class GradleContainerPoolService {
             return null;
         }
         // Checking the repository can read Git objects from disk. Other builds can claim or bypass a spare during that read.
-        boolean compatible = testRepository != null && hasReadyContainer() && matches(config, testRepository);
+        GradleWarmup requested = testRepository == null ? null : profile(config, testRepository);
         String spare;
         synchronized (this) {
             if (closed || !agent.isDockerAvailable() || queue.getObject().isPaused()) {
@@ -187,7 +238,13 @@ public class GradleContainerPoolService {
             jobsPastClaim.retainAll(running);
             jobsPastClaim.add(executionName.substring(buildPrefix.length()));
             retireExpired(Instant.now());
-            spare = !ready.isEmpty() && compatible ? ready.pollFirstEntry().getKey() : null;
+            if (requested != null) {
+                if (recent.size() == HISTORY_SIZE) {
+                    recent.removeFirst();
+                }
+                recent.addLast(requested);
+            }
+            spare = !ready.isEmpty() && preparedFor.equals(requested) ? ready.pollFirstEntry().getKey() : null;
             if (spare != null) {
                 adopted.put(spare, Instant.now());
             }
@@ -232,21 +289,21 @@ public class GradleContainerPoolService {
         return expired;
     }
 
-    private synchronized boolean hasReadyContainer() {
-        return !closed && !ready.isEmpty();
-    }
-
-    private boolean matches(BuildConfig config, Path testRepository) {
+    private @Nullable GradleWarmup profile(BuildConfig config, Path testRepository) {
         if (!config.gradlePrewarmEligible() || config.programmingLanguage() != ProgrammingLanguage.JAVA || config.projectType() == null || !config.projectType().isGradle()
-                || !image.equals(config.dockerImage())) {
-            return false;
+                || config.sequentialTestRunsEnabled() || !images.contains(config.dockerImage())) {
+            return null;
         }
         try {
-            return containers.matchesGradleContainerConfig(config.dockerRunConfig()) && containers.matchesGradleWrapper(testRepository);
+            if (!containers.matchesGradleContainerConfig(config.dockerRunConfig())) {
+                return null;
+            }
+            var wrapper = containers.gradleWrapper(testRepository);
+            return wrapper == null ? null : GradleWarmup.forJob(config, wrapper);
         }
         catch (RuntimeException e) {
             log.warn("Could not compare the Gradle container configuration, using a cold container: {}", e.getMessage());
-            return false;
+            return null;
         }
     }
 
@@ -282,6 +339,14 @@ public class GradleContainerPoolService {
         }
     }
 
+    /** Disk cleanup can release all unclaimed containers without interrupting an actual build. */
+    synchronized void discardIdleContainers() {
+        interruptPreparation();
+        while (!ready.isEmpty()) {
+            discardIdle(ready.pollFirstEntry().getKey());
+        }
+    }
+
     private void discardIdle(String id) {
         disposal.execute(() -> discard(id));
     }
@@ -306,11 +371,7 @@ public class GradleContainerPoolService {
             if (size == 0 || worker.isShutdown()) {
                 return;
             }
-            interruptPreparation();
-            while (!ready.isEmpty()) {
-                String id = ready.pollFirstEntry().getKey();
-                discardIdle(id);
-            }
+            discardIdleContainers();
             // A preparation interrupted above may still return a container. Queue the completion marker after its disposal.
             worker.execute(() -> disposal.execute(() -> drained.complete(true)));
         }

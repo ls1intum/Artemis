@@ -187,6 +187,7 @@ class BuildAgentDockerCleanupTest {
             files.when(() -> Files.getFileStore(Path.of("/"))).thenReturn(store);
             service.checkUsableDiskSpaceThenCleanUp();
         }
+        verify(pool).discardIdleContainers();
         verify(docker).removeImageCmd("older");
         verify(removeImage).exec();
         verify(docker, never()).removeImageCmd("in-use");
