@@ -545,6 +545,8 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
         @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
         void cancelSession_asTutorOfGroup_shouldReturnNoContent() throws Exception {
             var session = firstCourseTutorialGroup1Sessions.getFirst();
+            session.setStatus(TutorialGroupSessionStatus.ACTIVE);
+            tutorialGroupSessionRepository.save(session);
             request.patchWithoutResponseBody(
                     "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/" + session.getId() + "/cancel", null,
                     HttpStatus.NO_CONTENT);
@@ -562,8 +564,12 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
             var session = firstCourseTutorialGroup1Sessions.getFirst();
             session.setStart(ZonedDateTime.of(2099, 1, 15, 10, 0, 0, 0, ZoneId.of(exampleTimeZone)));
             session.setEnd(session.getStart().plusHours(2));
+            session.setStatus(TutorialGroupSessionStatus.ACTIVE);
             tutorialGroupSessionRepository.save(session);
 
+            request.patchWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/"
+                    + session.getId() + "/cancel?explanation=The%20tutor%20is%20sick", null, HttpStatus.NO_CONTENT);
+            // Another user can still have the page open and cancel the session again
             request.patchWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/"
                     + session.getId() + "/cancel?explanation=The%20tutor%20is%20sick", null, HttpStatus.NO_CONTENT);
 

@@ -246,13 +246,14 @@ public class TutorialGroupSessionResource {
         }
         checkIfSessionMatchesPathIds(sessionToCancel, Optional.ofNullable(courseId), Optional.ofNullable(tutorialGroupId), Optional.of(sessionId));
 
+        boolean wasAlreadyCancelled = sessionToCancel.getStatus() == TutorialGroupSessionStatus.CANCELLED;
         sessionToCancel.setStatus(TutorialGroupSessionStatus.CANCELLED);
         if (explanation != null && !explanation.trim().isEmpty()) {
             sessionToCancel.setStatusExplanation(explanation.trim());
         }
         tutorialGroupSessionRepository.save(sessionToCancel);
-        // Nobody can miss a session that is already over
-        if (sessionToCancel.getEnd().isAfter(ZonedDateTime.now())) {
+        // Nobody can miss a session that is already over, and one notification per cancellation is enough
+        if (!wasAlreadyCancelled && sessionToCancel.getEnd().isAfter(ZonedDateTime.now())) {
             tutorialGroupService.notifyStudentsAboutCancelledSession(tutorialGroup, sessionToCancel);
         }
         return ResponseEntity.noContent().build();
