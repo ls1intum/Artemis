@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SafeHtml } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ActionType, EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { EntityDeletionProgress } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
@@ -77,6 +78,8 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
     readonly exam = signal<Exam>(undefined!);
     /** One observable per exam, so that the delete dialog does not get a new input on every change detection pass. */
     readonly examDeletionSummary = computed(() => this.fetchExamDeletionSummary());
+    /** The reset dialog explains in its question what is removed, so it only adds the warnings of the summary. */
+    readonly examResetWarnings = computed(() => this.examDeletionSummary().pipe(map((categories) => categories.filter((category) => category.warningLines))));
     formattedStartText?: SafeHtml;
     formattedConfirmationStartText?: SafeHtml;
     formattedEndText?: SafeHtml;

@@ -567,7 +567,8 @@
         "delete": {
             "title": "Löschen bestätigen",
             "summary": {
-                "largeCountWarning": "Es werden sehr viele Daten gelöscht. Bitte prüfe die folgenden Zahlen sorgfältig, bevor du bestätigst."
+                "largeCountWarning": "Es werden sehr viele Daten gelöscht. Bitte prüfe die folgenden Zahlen sorgfältig, bevor du bestätigst.",
+                "lostBonusWarning": "Diese Klausuren verwenden die Noten als Bonus. Wenn du fortfährst, verlieren sie den Bonus, und die Noten ihrer Studierenden können sich ändern. Exportiere vorher die Ergebnisse dieser Klausuren, wenn du die aktuellen Noten brauchst."
             }
         },
         "unlink": {

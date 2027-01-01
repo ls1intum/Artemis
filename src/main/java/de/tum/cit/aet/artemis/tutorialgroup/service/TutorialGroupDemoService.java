@@ -253,7 +253,7 @@ public class TutorialGroupDemoService {
         freePeriod.setReason(FREE_PERIOD_REASON);
         freePeriod.setStart(interpretInTimeZone(weekAfterNext, LocalTime.MIDNIGHT, course.getTimeZone()));
         freePeriod.setEnd(interpretInTimeZone(weekAfterNext.plusDays(6), LocalTime.of(23, 59), course.getTimeZone()));
-        if (!tutorialGroupFreePeriodRepository.findOverlappingInSameCourseExclusive(course, freePeriod.getStart(), freePeriod.getEnd()).isEmpty()) {
+        if (!tutorialGroupFreePeriodRepository.findOverlappingInSameCourse(course, freePeriod.getStart(), freePeriod.getEnd()).isEmpty()) {
             log.info("Skipping the demo free period '{}', because another free period of the demo course overlaps with it", FREE_PERIOD_REASON);
             return;
         }

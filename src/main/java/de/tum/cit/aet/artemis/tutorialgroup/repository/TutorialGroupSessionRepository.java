@@ -126,6 +126,14 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
     Set<TutorialGroupSession> findAllBetween(@Param("course") Course course, @Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end);
 
     /**
+     * Finds the sessions that are cancelled because of the given free period.
+     *
+     * @param freePeriodId the id of the free period
+     * @return the sessions that reference the free period
+     */
+    Set<TutorialGroupSession> findAllByTutorialGroupFreePeriodId(long freePeriodId);
+
+    /**
      * Returns the start of every session of a course that begins in the given span, ordered.
      * <p>
      * Only the start is selected because the caller counts sessions per calendar day and nothing else about the session
