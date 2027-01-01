@@ -66,6 +66,24 @@ public final class GenerationGrading {
         }
     }
 
+    /** A concurrent edit detected before any changes were written. The fixed message is safe for the instructor. */
+    public static final class GradingConflictException extends IllegalStateException {
+
+        public GradingConflictException() {
+            super("Grading changed while the revision was being prepared. Nothing was saved. Review the current grading and request a new revision.");
+        }
+    }
+
+    Snapshot captureBeforeSave(ProgrammingExercise exercise, @Nullable String plan, @Nullable Snapshot expected) {
+        var validated = validatePlan(exercise, plan);
+        var current = capture(exercise.getId());
+        // Instructors can change grading without touching repository heads or exercise metadata.
+        if (validated != null && expected != null && !current.equals(expected)) {
+            throw new GradingConflictException();
+        }
+        return current;
+    }
+
     Snapshot capture(long exerciseId) {
         return Snapshot.of(testCaseRepository.findByExerciseId(exerciseId));
     }

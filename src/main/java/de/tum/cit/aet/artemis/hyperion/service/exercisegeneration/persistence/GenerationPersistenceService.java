@@ -76,14 +76,6 @@ import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 @Conditional(HyperionExerciseGenerationEnabled.class)
 public class GenerationPersistenceService {
 
-    /** A concurrent edit detected before any changes were written. The fixed message is safe for the instructor. */
-    public static final class GradingConflictException extends IllegalStateException {
-
-        public GradingConflictException() {
-            super("Grading changed while the revision was being prepared. Nothing was saved. Review the current grading and request a new revision.");
-        }
-    }
-
     private final ProgrammingExerciseBuildConfigRepository buildConfigRepository;
 
     private final GenerationRequestService requests;
@@ -256,12 +248,7 @@ public class GenerationPersistenceService {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
             throw new IllegalStateException("The exercise configuration changed and is no longer supported for generation");
         }
-        GenerationGrading.validatePlan(current, outcome.testPlanJson());
-        GenerationGrading.Snapshot previousGrading = gradingService.capture(exercise.getId());
-        // Instructors can edit weights and visibility without changing any Git head or the exercise metadata.
-        if (mode == GenerationMode.ADAPT && outcome.testPlanJson() != null && !previousGrading.equals(outcome.seedGrading())) {
-            throw new GradingConflictException();
-        }
+        var previousGrading = gradingService.captureBeforeSave(current, outcome.testPlanJson(), mode == GenerationMode.ADAPT ? outcome.seedGrading() : null);
         Runnable beforeFirstDurableMutation = oneShot(beforeDurableMutation);
         String repositoryBranch = repositoryBranch(exercise);
         // Captured before writing, so a later failure can revert the already-committed repositories to a consistent pre-generation state.

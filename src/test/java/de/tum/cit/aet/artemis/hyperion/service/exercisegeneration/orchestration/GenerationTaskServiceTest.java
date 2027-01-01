@@ -908,8 +908,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void gradingConflictExplainsHowToPrepareAFreshProposal() {
-        when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any()))
-                .thenThrow(new GenerationPersistenceService.GradingConflictException());
+        when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any())).thenThrow(new GenerationGrading.GradingConflictException());
         run(GenerationMode.ADAPT, outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
         var terminal = sentEvents().getLast();
         assertThat(terminal.type()).isEqualTo(ExerciseGenerationEventDTO.Type.ERROR);
