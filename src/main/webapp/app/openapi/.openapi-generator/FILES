@@ -10,6 +10,7 @@ api/admin-exam-room-management-api.ts
 api/admin-exam-room-management-resources.ts
 api/admin-exercise-api.ts
 api/admin-exercise-resources.ts
+api/admin-file-api.ts
 api/admin-health-api.ts
 api/admin-health-resources.ts
 api/admin-hyperion-generation-api.ts
@@ -105,6 +106,8 @@ api/faq-api.ts
 api/faq-import-api.ts
 api/faq-import-resources.ts
 api/faq-resources.ts
+api/file-api.ts
+api/file-resources.ts
 api/file-upload-assessment-api.ts
 api/file-upload-assessment-resources.ts
 api/file-upload-exercise-api.ts
@@ -735,6 +738,7 @@ model/file-upload-feedback-input.ts
 model/file-upload-feedback.ts
 model/file-upload-participation.ts
 model/file-upload-plagiarism-detection-config.ts
+model/file-upload-response.ts
 model/file-upload-result.ts
 model/file-upload-submission-input.ts
 model/file-upload-submission.ts
