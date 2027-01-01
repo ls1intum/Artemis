@@ -216,14 +216,17 @@ public final class PolicyDocuments {
     }
 
     /**
-     * Removes null values and empty mappings, which the rendering omits, so a tree can be compared with the tree of its rendering.
+     * Removes null values and empty mappings, which the rendering omits, and empty lists of hidden or public tests, which a policy may omit, so a tree can be
+     * compared with the tree of its rendering.
      */
     private static @Nullable Object normalized(@Nullable Object value) {
         if (value instanceof Map<?, ?> mapping) {
             Map<Object, Object> result = new LinkedHashMap<>();
             mapping.forEach((key, entry) -> {
                 Object normalizedEntry = normalized(entry);
-                if (normalizedEntry != null && !(normalizedEntry instanceof Map<?, ?> nested && nested.isEmpty())) {
+                boolean omittable = normalizedEntry instanceof Map<?, ?> nested && nested.isEmpty()
+                        || normalizedEntry instanceof List<?> list && list.isEmpty() && PolicyTestBehavior.OPTIONAL_LISTS.contains(key);
+                if (normalizedEntry != null && !omittable) {
                     result.put(key, normalizedEntry);
                 }
             });

@@ -90,6 +90,17 @@ class PolicyTestBehaviorTest {
     }
 
     @Test
+    void readsAPolicyThatOmitsTheListsOfHiddenAndPublicTests() {
+        String withoutLists = POLICY.substring(0, POLICY.indexOf("      theFollowingTestsAreHidden:"));
+
+        SandboxPolicyDocumentDTO document = PolicyDocuments.parse(PATH, withoutLists, null).document();
+
+        assertThat(document).isNotNull();
+        assertThat(document.testBehavior().visibility().hiddenTests()).isEmpty();
+        assertThat(document.testBehavior().visibility().publicTests()).isEmpty();
+    }
+
+    @Test
     void aPolicyWithoutSettingsStaysInFormatVersionOne() {
         SandboxTestBehaviorDTO nothing = new SandboxTestBehaviorDTO(null, new OutputDTO(null, null, null, null), new FeedbackDTO(null, null, null), null);
 

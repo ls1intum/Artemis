@@ -70,6 +70,9 @@ final class PolicyTestBehavior {
 
     private static final String PUBLIC_KEY = "theFollowingTestsArePublic";
 
+    /** The lists that Ares reads as empty if a policy omits them. */
+    static final Set<String> OPTIONAL_LISTS = Set.of(HIDDEN_KEY, PUBLIC_KEY);
+
     /** The largest whole number that does not change on its way through the client. */
     private static final BigInteger MAX_CHARACTERS = BigInteger.valueOf((1L << 53) - 1);
 
