@@ -2066,7 +2066,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         textExerciseRepository.save(text);
         var modeling = modelingExerciseRepository.save(ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, group));
         var fileUpload = fileUploadExerciseRepository.save(FileUploadExerciseFactory.generateFileUploadExerciseForExam("pdf", group));
-        var programming = programmingExerciseRepository.save(ProgrammingExerciseFactory.generateProgrammingExerciseForExam(group));
+        var programming = programmingExerciseRepository.save(ProgrammingExerciseFactory.generateProgrammingExerciseForExam(group, "Implement a collection"));
         quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(group));
         quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(exam2.getExerciseGroups().getLast()));
 
