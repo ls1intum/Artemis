@@ -58,7 +58,8 @@ abstract class StructuredGenerationAdapter implements ToolchainGenerationAdapter
                 relevant task instruction. Ask the learner a specific question using the goal's verb and subject. Leave the answer to
                 the learner and separate it from the automatically graded work. Keep the requested terminology in the task.
                 Before submitting, list the requested test categories privately. Choose and trace a concrete input for each one.
-                Check both sides of each requested boundary. A case named for a boundary must actually reach it.
+                Treat each item in a list separately. For each rule choose an input where ignoring that rule changes the answer.
+                Keep other inputs valid so an earlier check cannot mask it. Check both sides of each requested boundary.
                 Preserve these examples when repairing a draft. Do not shrink the test suite or simplify the solution to pass a build.
                 """;
         this.image = image;

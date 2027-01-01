@@ -47,7 +47,7 @@ final class OcamlAuthoringTools extends DraftAuthoringTools {
             @ToolParam(description = "Learning tasks with title, instruction and tests (case names)") List<GradedDraft.Task> tasks,
             @ToolParam(description = "Shared assignment.mli signature") String signature, @ToolParam(description = "Complete solution assignment.ml") String solution,
             @ToolParam(description = "Complete starter assignment.ml") String starter,
-            @ToolParam(description = "Examples with a test_ name, an Assignment.function application and its expected OCaml value") List<Example> cases) {
+            @ToolParam(description = "Examples with a test_ name, a call like Assignment.add (-2) 3 and its expected value, here 1") List<Example> cases) {
         return verify(() -> create(scaffolding, introduction, tasks, signature, solution, starter, cases), extra -> create(scaffolding, introduction, extra.bind(tasks), signature,
                 solution, starter, extra.append(cases, new Example(extra.example().name(), extra.example().input(), extra.example().expected()))));
     }

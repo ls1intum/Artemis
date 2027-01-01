@@ -57,7 +57,9 @@ final class StructuredDraftReview {
             Audit the requested grading cases in coverage. For every input category the instructor explicitly asks to test, quote
             that category verbatim from the brief. Inspect the actual inputs and results, ignoring test names and comments.
             The numbered grading inputs below the draft are the ONLY available witnesses. For each category, give the number
-            of an input that actually reaches it, or 0 if missing. Never count the starter, worked examples or your own probes.
+            of an input that actually reaches it, or 0 if missing. Split lists into individual cases. For a rule, ask whether
+            ignoring the rule would change this answer. If not, look for a better witness or use 0. Never count the starter,
+            worked examples or your own probes.
             For example, if only input 2 tests negative values and none tests zero, use
             [{"quote":"negative values","witness":2},{"quote":"zero","witness":0}].
             Use [] only if no particular cases are requested. Report missing test inputs here instead of duplicating them in issues.
