@@ -82,6 +82,11 @@ export interface HyperionActivityView {
     empty: boolean;
 }
 
+/** A new phase, including saving, ends the review step even if the worker has sent no further activity. */
+export function awaitingApproval(events: readonly HyperionGenerationEvent[]): boolean {
+    return events.findLast((event) => !!event.phase || !!event.activity)?.activity?.step === 'approval';
+}
+
 const COUNTER_LABEL_KEY = 'artemisApp.hyperion.generation.activity';
 
 /** `12s`, `2:14`, or `1:02:14` once a wait has been going for an hour. */
@@ -140,7 +145,7 @@ export function activityView(
         .slice(-RECENT_ACTIVITY_LIMIT)
         .reverse()
         .map<HyperionActivityMessage>((event, index) => ({ key: `${event.timestamp}|${index}`, time: formatClockTime(event.timestamp), message: event.message! }));
-    const liveness = ended || events.findLast((event) => !!event.phase)?.phase === 'AWAITING_APPROVAL' ? undefined : livenessOf(events);
+    const liveness = ended || awaitingApproval(events) ? undefined : livenessOf(events);
     // A finished run's files are listed in full elsewhere; singling one out would only claim it is still being written.
     const newestFile = ended ? undefined : newestFileChange(files.filter((file) => !isExerciseDesignChange(file)));
     const latestFile = newestFile ? displayFileChangePath(newestFile) : undefined;

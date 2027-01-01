@@ -18,16 +18,16 @@ import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
-import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.workspace.BinaryContent;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationGrading;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService.Seed;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
 /** Frozen worker output adapted to core persistence. It never contains a live sandbox or an executable callback. */
 public final class GenerationOutcome {
 
-    private final WorkspaceSnapshot baseline;
+    private final Seed seed;
 
     private final AgentLoopResult loopResult;
 
@@ -36,15 +36,12 @@ public final class GenerationOutcome {
 
     private final Map<RepositoryType, Map<String, String>> files;
 
-    private final Map<RepositoryType, String> heads;
-
     private final Map<String, String> documents;
 
     private GenerationOutcome(AgentLoopResult.Status status, @Nullable GenerationOutput output, Seed seed, String message) {
-        this.baseline = seed.snapshot();
+        this.seed = seed;
         this.output = output;
         this.loopResult = AgentLoopResult.outsideSession(status, message);
-        this.heads = seed.heads();
         Map<RepositoryType, Map<String, String>> repositories = new EnumMap<>(RepositoryType.class);
         Map<String, String> rootFiles = new HashMap<>();
         Map<String, WorkspaceFile> original = seed.snapshot().files().stream().collect(Collectors.toMap(WorkspaceFile::path, file -> file));
@@ -95,7 +92,7 @@ public final class GenerationOutcome {
         if (!isMechanicallyVerified() || output == null) {
             throw new IllegalArgumentException("Only a verified revision can be previewed.");
         }
-        var changes = GenerationRefinements.compare(baseline, output.candidate(), scope);
+        var changes = GenerationRefinements.compare(seed.snapshot(), output.candidate(), scope);
         return new ExerciseRefinementPreviewDTO(jobId, output.verifiedDigest(), scope, deadline, verification().testCount(), specFidelityReport().findings().size(), changes);
     }
 
@@ -195,7 +192,12 @@ public final class GenerationOutcome {
     }
 
     public Map<RepositoryType, String> seedRepositoryHeads() {
-        return heads;
+        return seed.heads();
+    }
+
+    /** @return original grading for the conflict check before a revision applies its test plan */
+    public GenerationGrading.Snapshot seedGrading() {
+        return seed.grading();
     }
 
     @Nullable

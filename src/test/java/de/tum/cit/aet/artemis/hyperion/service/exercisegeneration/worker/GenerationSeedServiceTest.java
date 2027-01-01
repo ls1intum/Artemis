@@ -155,7 +155,10 @@ class GenerationSeedServiceTest {
         when(testCases.findByExerciseId(42L))
                 .thenReturn(java.util.Set.of(testCase, inactive, structural, preservation, bonus, disabledCredit, invisible, invisibleBonus, afterDue));
         when(exercise.getDueDate()).thenReturn(java.time.ZonedDateTime.parse("2026-10-01T12:00:00Z"));
-        var grading = service.capture(exercise, GenerationMode.GENERATE).gradingContext();
+        var seed = service.capture(exercise, GenerationMode.GENERATE);
+        testCase.setWeight(2.0);
+        assertThat(seed.grading().tests().get("testPush").weight()).isEqualTo(1.0);
+        var grading = seed.gradingContext();
         assertThat(grading.hasDueDate()).isTrue();
         assertThat(grading.baselineGradedTestNames()).containsExactlyInAnyOrder("testPush", "bonusOnly", "afterDue");
         assertThat(grading.baselineHiddenTestNames()).containsExactly("afterDue");

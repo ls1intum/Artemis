@@ -119,7 +119,7 @@
                     "stepCounter": "Step {{position}} of {{total}}",
                     "spendLabel": "Spend",
                     "spendAtLeast": "at least this much",
-                    "filesLabel": "Files",
+                    "filesLabel": "Files touched",
                     "costNotPriced": "no USD cost available",
                     "typicalBand": "usually {{min}}–{{max}} min",
                     "longerThanUsual": "longer than usual — still working",

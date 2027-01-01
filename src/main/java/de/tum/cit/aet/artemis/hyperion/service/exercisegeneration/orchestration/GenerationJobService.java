@@ -334,7 +334,12 @@ public class GenerationJobService {
         return refinements.await(event.exercise().getId(), event.user().getId(), preview, announce, stopped);
     }
 
-    /** @return only the requesting instructor's pending revision of this exercise */
+    /**
+     * @param exerciseId draft being revised
+     * @param jobId      active revision
+     * @param userId     authenticated requester
+     * @return the pending comparison if the requester owns the active revision
+     */
     public Optional<ExerciseRefinementPreviewDTO> refinementPreview(long exerciseId, String jobId, long userId) {
         if (!isActiveJob(exerciseId, jobId) || isCancelled(jobId)) {
             return Optional.empty();
@@ -342,7 +347,13 @@ public class GenerationJobService {
         return refinements.preview(exerciseId, userId, jobId);
     }
 
-    /** @return whether the requesting instructor approved the exact pending revision before the original deadline */
+    /**
+     * @param exerciseId draft being revised
+     * @param jobId      active revision
+     * @param digest     verified snapshot the instructor inspected
+     * @param userId     authenticated requester
+     * @return whether the owner approved the exact pending revision before the original deadline
+     */
     public boolean approveRefinement(long exerciseId, String jobId, String digest, long userId) {
         return isActiveJob(exerciseId, jobId) && !isCancelled(jobId) && refinements.approve(exerciseId, userId, jobId, digest);
     }

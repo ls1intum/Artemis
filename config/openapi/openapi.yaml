@@ -26464,8 +26464,7 @@ components:
       enum: [CREATE, ADAPT, VARIANT]
     Phase:
       type: string
-      enum: [PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, AWAITING_APPROVAL,
-        SAVING]
+      enum: [PREPARING, DESIGNING, VERIFYING, REVIEWING, REPAIRING, SAVING]
     Status:
       type: string
       enum: [QUEUED, SAVED, NEEDS_REVIEW, PARTIAL, ERROR, CANCELLED, UNKNOWN]

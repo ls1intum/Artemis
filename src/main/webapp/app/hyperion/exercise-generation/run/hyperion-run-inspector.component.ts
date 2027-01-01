@@ -22,7 +22,7 @@ import { HyperionRunOutcomeCheck, HyperionRunOutcomeComponent, HyperionRunOutcom
 import { HyperionRunProgressComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-progress.component';
 import { HyperionRunUsageComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-usage.component';
 import { HYPERION_STAGE_COUNT, HyperionRunOutcome, runOutcome, stageLabelKey, stagePosition, stageStates } from 'app/hyperion/exercise-generation/model/hyperion-generation-stages';
-import { activityView, formatClockTime, formatElapsed, isStalled } from 'app/hyperion/exercise-generation/model/hyperion-generation-activity';
+import { activityView, awaitingApproval, formatClockTime, formatElapsed, isStalled } from 'app/hyperion/exercise-generation/model/hyperion-generation-activity';
 import { serverTimeSignal } from 'app/hyperion/exercise-generation/hyperion-server-time.util';
 import { HyperionRunAnnouncerService } from 'app/hyperion/exercise-generation/run/hyperion-run-announcer.service';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
@@ -217,9 +217,7 @@ export class HyperionRunInspectorComponent {
     protected readonly idleTitleKey = computed(() => `artemisApp.hyperion.generation.run.${this.historyExpired() ? 'historyExpiredTitle' : 'notStartedTitle'}`);
     protected readonly idleHintKey = computed(() => `artemisApp.hyperion.generation.run.${this.historyExpired() ? 'historyExpiredHint' : 'notStartedHint'}`);
 
-    protected readonly awaitingApproval = computed(
-        () => this.cancelAvailable() && !this.cancelRequested() && this.events().findLast((event) => !!event.phase)?.phase === 'AWAITING_APPROVAL',
-    );
+    protected readonly awaitingApproval = computed(() => this.cancelAvailable() && !this.cancelRequested() && awaitingApproval(this.events()));
     protected readonly cancelAvailable = computed(() => !this.terminal() && this.running() && this.ownedByCaller() && this.facade.cancellable());
     /** How long a finished run took, for the folded stage strip. Static: a terminal run has no clock left to tick. */
     protected readonly runDuration = computed(() => {

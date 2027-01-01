@@ -38,8 +38,9 @@ describe('hyperion generation activity view', () => {
 
     describe('liveness', () => {
         it('never warns about a stalled model when the instructor is reviewing the comparison', () => {
-            const events = [event({ type: 'PROGRESS', phase: 'AWAITING_APPROVAL' }), event({ type: 'PROGRESS', message: 'Ready to review' })];
+            const events = [event({ type: 'PROGRESS', activity: activity({ step: 'approval' }) }), event({ type: 'PROGRESS', message: 'Ready to review' })];
             expect(view(events).liveness).toBeUndefined();
+            expect(view([...events, event({ type: 'PROGRESS', phase: 'SAVING' })]).liveness).toBeDefined();
         });
 
         it('counts from the event that announced the model call while the agent is waiting on it', () => {

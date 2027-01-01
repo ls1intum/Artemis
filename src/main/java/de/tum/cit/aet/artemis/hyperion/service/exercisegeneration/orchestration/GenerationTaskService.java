@@ -409,6 +409,10 @@ public class GenerationTaskService {
                                     .withTerminationReason(terminationReason));
                             return;
                         }
+                        catch (GenerationPersistenceService.GradingConflictException conflict) {
+                            emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, conflict.getMessage()).withTerminationReason(terminationReason));
+                            return;
+                        }
                         catch (RuntimeException e) {
                             log.error("Failed to persist generated exercise {}", exerciseId, e);
                             if (!canContinueSave(exerciseId, jobId, heartbeatLost)) {
@@ -587,8 +591,7 @@ public class GenerationTaskService {
                 emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, rejected.getMessage() + " Nothing was saved."));
                 return false;
             }
-            if (jobService.awaitApproval(event, proposal, () -> emitter.phase(Phase.AWAITING_APPROVAL, "Check the proposed changes before saving."),
-                    () -> heartbeatLost.get() || jobService.isCancelled(event.jobId()))) {
+            if (jobService.awaitApproval(event, proposal, emitter::awaitingApproval, () -> heartbeatLost.get() || jobService.isCancelled(event.jobId()))) {
                 return true;
             }
         }
