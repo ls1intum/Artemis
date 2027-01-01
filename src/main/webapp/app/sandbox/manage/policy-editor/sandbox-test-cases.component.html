@@ -96,6 +96,10 @@
                 <span class="text-sm font-semibold">{{ prefix + 'declared' | artemisTranslate: { count: declaredCount() } }}</span>
                 <jhi-sandbox-help [text]="prefix + 'declaredHelp' | artemisTranslate" />
             </span>
+            <button type="button" tumAetUiButton severity="secondary" variant="outlined" [disabled]="disabled()" (click)="openDeclare()" data-testid="sandbox-test-classes-declare">
+                <fa-icon [icon]="faPlus" />
+                <span [jhiTranslate]="prefix + 'declareClasses'"></span>
+            </button>
         </div>
         @if (!declaredClasses().length) {
             <p class="m-0 rounded-lg border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color" [jhiTranslate]="prefix + 'noClasses'"></p>
@@ -216,6 +220,18 @@
     [otherTests]="otherTests()"
     [locked]="disabled()"
     (applied)="onAssigned($event)"
+/>
+
+<jhi-sandbox-declare-classes-dialog
+    [(visible)]="declareOpen"
+    [structure]="structure()"
+    [structureFailed]="structureFailed()"
+    (structureRequested)="structureRequested.emit()"
+    [policyFile]="policyFile()"
+    [assignedClasses]="assignedClasses()"
+    [extraClasses]="policy().extraClasses"
+    [locked]="disabled()"
+    (applied)="onDeclared($event)"
 />
 
 <jhi-sandbox-confirm-dialog

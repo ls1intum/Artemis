@@ -28,7 +28,7 @@
                 "loading": "Der Zustand des Security Frameworks im Test-Repository wird gelesen.",
                 "inactive": "Alle Testklassen laufen ohne Sandbox.",
                 "generating": "Die Sicherheitsrichtlinie wird im Test-Repository gespeichert.",
-                "configured": "Ares führt den Code der Studierenden während der Tests in einer Sandbox aus. Die Builds der Vorlage und der Lösung zeigen, ob Ares die Richtlinien akzeptiert.",
+                "configured": "Die Sandbox schützt die Testläufe dieser Aufgabe.",
                 "deleting": "Das Security Framework wird aus dieser Aufgabe entfernt.",
                 "error": "Der letzte Vorgang des Security Frameworks ist fehlgeschlagen. Wiederhole ihn, um die Sicherheitsrichtlinie zu synchronisieren.",
                 "missingTestClasses": "Diese Testklassen fehlen in der Richtlinie und werden wie Code der Studierenden behandelt: {{ classes }}. Beim Hinzufügen wird kein Eintrag entfernt.",
@@ -114,7 +114,7 @@
                     "other": "{{ count }} ungespeicherte Änderungen"
                 },
                 "section": {
-                    "title": "Sicherheitsrichtlinien",
+                    "title": "Richtlinien",
                     "testClasses": {
                         "one": "{{ count }} Testklasse",
                         "other": "{{ count }} Testklassen"
@@ -426,7 +426,8 @@
                         "classBoundWarningUndeclared": "Die Testfälle {{ testCases }} von {{ testClass }} verwenden gemeinsam die Richtlinie ihrer Klassenannotation, daher werden sie zusammen entfernt und laufen nicht mehr unter dieser Richtlinie. {{ testClass }} ist dann nicht mehr als Testklasse deklariert.",
                         "classWarning": "Ares2 behandelt Code in {{ testClass }} wieder als Code der Studierenden. Testfälle, die ihn verwenden, können mit einer Sicherheitsverletzung fehlschlagen.",
                         "confirm": "Entfernen"
-                    }
+                    },
+                    "declareClasses": "Testklassen deklarieren"
                 },
                 "assign": {
                     "title": "Testfälle zuordnen",
@@ -460,6 +461,15 @@
                         "inherited": "Die Klasse erbt diese Testmethode, daher kann sie keine eigene Richtlinie haben. Sie nutzt die Richtlinie der Klassenannotation, zusammen mit den anderen geerbten Testmethoden und den Testmethoden mit gleichem Namen."
                     },
                     "inheritedTag": "Geerbt"
+                },
+                "declare": {
+                    "title": "Testklassen deklarieren",
+                    "description": "Ares2 behandelt die ausgewählten Klassen für {{ file }} als Testcode, z. B. Hilfsklassen ohne Testfälle. Klassen zugeordneter Testfälle sind immer deklariert.",
+                    "search": "Pakete und Klassen durchsuchen",
+                    "inRepository": "Klassen im Test-Repository",
+                    "empty": "Nichts passt zu „{{ query }}“.",
+                    "helper": "keine Testfälle",
+                    "structureFailed": "Die Klassen des Test-Repositorys konnten nicht geladen werden."
                 },
                 "problem": {
                     "nameRequired": "Eine Sicherheitsrichtlinie hat keinen Namen.",
@@ -579,11 +589,23 @@
                     "notCommitted": "Diese Richtlinie wurde noch nicht gespeichert.",
                     "renderFailed": "Die Richtlinie mit deinen ungespeicherten Änderungen kann noch nicht erzeugt werden. Behebe die über den Richtlinien genannten Probleme und öffne das YAML dann erneut.",
                     "rendering": "Die Richtlinie wird erzeugt…",
-                    "source": "YAML-Quelltext"
+                    "source": "YAML-Quelltext",
+                    "import": "YAML importieren",
+                    "importHelp": "Übernimmt die erlaubten Zugriffe und die deklarierten Hilfsklassen einer Richtliniendatei als ungespeicherte Änderungen. Name, zugeordnete Tests und überwachter Code bleiben.",
+                    "export": "YAML exportieren",
+                    "imported": "{{ file }} wurde importiert. Prüfe die erlaubten Zugriffe und die deklarierten Testklassen und speichere dann die Änderungen.",
+                    "importFailed": "{{ file }} konnte nicht importiert werden. Versuche es erneut.",
+                    "importProblem": {
+                        "TOO_LARGE": "{{ file }} ist größer als 256 KiB und kann deshalb nicht importiert werden.",
+                        "YAML_ERROR": "{{ file }} ist keine gültige YAML-Datei (Zeile {{ line }}).",
+                        "UNSUPPORTED_CONTENT": "{{ file }} ist keine Ares2-Richtlinie oder verwendet Einstellungen, die dieser Editor nicht unterstützt.",
+                        "DUPLICATE_RESOURCE": "{{ file }} listet eine Ressource mehrfach auf. Fasse diese Einträge zusammen und importiere die Datei erneut.",
+                        "MISSING": "{{ file }} ist leer."
+                    }
                 },
                 "scan": {
                     "label": "Von Studierenden genutzte Bibliotheken prüfen",
-                    "help": "Ares2 prüft dann auch die Bibliotheken, die der Code der Studierenden aufruft, z. B. eine JSON- oder HTTP-Bibliothek, sodass auch ein verbotener Zugriff über eine Bibliothek erkannt wird. Testfälle laufen deutlich langsamer.",
+                    "help": "Prüft auch Bibliotheken, die der Code der Studierenden aufruft; Testfälle laufen deutlich langsamer.",
                     "unavailable": "Der Build dieser Aufgabe bindet den Ares2-Agenten nicht ein, den die Prüfung der Bibliotheken braucht.",
                     "readOnly": "Eine Richtlinie wird schreibgeschützt angezeigt, und das Aktivieren oder Deaktivieren der Prüfung betrifft jede Richtlinie: Behebe sie zuerst im Test-Repository.",
                     "partial": "Nur einige Richtlinien prüfen die Bibliotheken. Ausschalten beendet die Prüfung für alle.",

@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyImportDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
@@ -129,6 +130,19 @@ public class SandboxPolicyService {
             RevCommit commit = commitHash == null || commitHash.equals(head.name()) ? head : requireCommit(repository, commitHash);
             return PolicyAssignments.testStructure(TestRepositoryCommitFiles.javaSources(repository, commit.getTree()));
         });
+    }
+
+    /**
+     * Reads a policy file that an instructor imports into the policy editor. Nothing is saved: the save checks the policy like any other change.
+     *
+     * @param language the programming language of the exercise
+     * @param file     the policy file
+     * @return the document the editor edits, or why it cannot edit the file; without a path, because the editor decides where the policy is saved
+     */
+    public SandboxPoliciesDTO.PolicyDTO readPolicyFile(ProgrammingLanguage language, SandboxPolicyImportDTO file) {
+        validateJava(language);
+        PolicyDocuments.Parsed parsed = PolicyDocuments.parse("", file.content(), null);
+        return new SandboxPoliciesDTO.PolicyDTO("", null, parsed.document(), parsed.reason(), parsed.errorLine(), List.of());
     }
 
     /**
@@ -476,7 +490,11 @@ public class SandboxPolicyService {
      * The policy editor only targets Java exercises, the sole language whose templates integrate Ares.
      */
     private static void validateJavaExercise(ProgrammingExercise exercise) {
-        if (exercise.getProgrammingLanguage() != ProgrammingLanguage.JAVA) {
+        validateJava(exercise.getProgrammingLanguage());
+    }
+
+    private static void validateJava(ProgrammingLanguage language) {
+        if (language != ProgrammingLanguage.JAVA) {
             throw new BadRequestAlertException("The sandbox is only supported for Java programming exercises.", ENTITY_NAME, "onlyJavaSupported");
         }
     }

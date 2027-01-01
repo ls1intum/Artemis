@@ -28,7 +28,7 @@
                 "loading": "Reading the Security Framework state of the tests repository.",
                 "inactive": "All test classes run without the sandbox.",
                 "generating": "Saving the security policy to the tests repository.",
-                "configured": "Ares runs the student code in a sandbox while the tests run. The template and solution builds show whether Ares accepts the policies.",
+                "configured": "The sandbox protects the test runs of this exercise.",
                 "deleting": "Removing the Security Framework from this exercise.",
                 "error": "The last Security Framework operation failed. Retry it to sync the security policy.",
                 "missingTestClasses": "These test classes are missing in the policy and are treated like student code: {{ classes }}. Adding them never removes an entry.",
@@ -114,7 +114,7 @@
                     "other": "{{ count }} unsaved changes"
                 },
                 "section": {
-                    "title": "Security policies",
+                    "title": "Policies",
                     "testClasses": {
                         "one": "{{ count }} test class",
                         "other": "{{ count }} test classes"
@@ -426,7 +426,8 @@
                         "classBoundWarningUndeclared": "The test cases {{ testCases }} of {{ testClass }} use the policy of their class annotation together, so they are removed together and no longer run under this policy. {{ testClass }} is then no longer declared as a test class.",
                         "classWarning": "Ares2 treats code in {{ testClass }} as student code again. Test cases that use it can fail with a security violation.",
                         "confirm": "Remove"
-                    }
+                    },
+                    "declareClasses": "Declare Test Classes"
                 },
                 "assign": {
                     "title": "Assign Test Cases",
@@ -460,6 +461,15 @@
                         "inherited": "The class inherits this test method, so it cannot have a policy of its own. It uses the policy of the class annotation, together with the other inherited test methods and the test methods that share a name."
                     },
                     "inheritedTag": "Inherited"
+                },
+                "declare": {
+                    "title": "Declare Test Classes",
+                    "description": "Ares2 treats the checked classes as test code for {{ file }}, e.g. helper classes without test cases. Classes of assigned test cases are always declared.",
+                    "search": "Search packages and classes",
+                    "inRepository": "Classes in the tests repository",
+                    "empty": "Nothing matches “{{ query }}”.",
+                    "helper": "no test cases",
+                    "structureFailed": "The classes of the tests repository could not be loaded."
                 },
                 "problem": {
                     "nameRequired": "A security policy has no name.",
@@ -579,11 +589,23 @@
                     "notCommitted": "This policy has not been saved yet.",
                     "renderFailed": "The policy with your unsaved changes cannot be rendered yet. Fix the problems listed above the policies, then open the YAML again.",
                     "rendering": "Rendering the policy…",
-                    "source": "YAML source"
+                    "source": "YAML source",
+                    "import": "Import YAML",
+                    "importHelp": "Takes over the allowed accesses and the declared helper classes of a policy file as unsaved changes. The name, the assigned tests and the supervised code stay.",
+                    "export": "Export YAML",
+                    "imported": "Imported {{ file }}. Check the allowed accesses and the declared test classes, then save the changes.",
+                    "importFailed": "{{ file }} could not be imported. Try again.",
+                    "importProblem": {
+                        "TOO_LARGE": "{{ file }} is larger than 256 KiB, so it cannot be imported.",
+                        "YAML_ERROR": "{{ file }} is not a valid YAML file (line {{ line }}).",
+                        "UNSUPPORTED_CONTENT": "{{ file }} is not an Ares2 policy or uses settings this editor does not support.",
+                        "DUPLICATE_RESOURCE": "{{ file }} lists a resource more than once. Merge these entries and import it again.",
+                        "MISSING": "{{ file }} is empty."
+                    }
                 },
                 "scan": {
                     "label": "Scan the libraries students use",
-                    "help": "Ares2 then also checks the libraries that student code calls, e.g. a JSON or HTTP library, so a forbidden access through a library is caught too. Test cases run considerably slower.",
+                    "help": "Also checks the libraries that student code calls; test cases run considerably slower.",
                     "unavailable": "The build of this exercise does not attach the Ares2 agent, which checking the libraries needs.",
                     "readOnly": "A policy is shown read-only, and activating or deactivating scanning affects every policy: fix it in the tests repository first.",
                     "partial": "Only some policies scan the libraries. Switching it off stops all of them.",

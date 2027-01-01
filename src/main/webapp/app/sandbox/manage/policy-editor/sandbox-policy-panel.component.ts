@@ -19,7 +19,7 @@ import { PolicyDocument } from 'app/sandbox/manage/policy-editor/sandbox-policy-
 import { SandboxPolicyYamlComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-yaml.component';
 import { SandboxResourceAccessComponent } from 'app/sandbox/manage/policy-editor/sandbox-resource-access.component';
 import { SandboxTestCasesComponent } from 'app/sandbox/manage/policy-editor/sandbox-test-cases.component';
-import { EditorPolicy, PolicyChangeSummary, fileNameOf, withAssignment } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { EditorPolicy, PolicyChangeSummary, fileNameOf, withAssignment, withImported } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 const TABS = ['access', 'tests', 'yaml'] as const;
 type PolicyTab = (typeof TABS)[number];
@@ -57,6 +57,7 @@ export class SandboxPolicyPanelComponent {
     protected readonly faTrashCan = faTrashCan;
     protected readonly nameId = 'sandboxPolicyName';
 
+    readonly exerciseId = input<number | undefined>(undefined);
     readonly policy = input.required<EditorPolicy>();
     readonly summary = input.required<PolicyChangeSummary>();
     /** The path the policy is saved to with the unsaved changes. */
@@ -118,5 +119,9 @@ export class SandboxPolicyPanelComponent {
 
     protected onAssignmentChange(change: { tests: string[]; extraClasses: string[] }): void {
         this.policyChange.emit(withAssignment(this.policy(), change.tests, change.extraClasses));
+    }
+
+    protected onImported(document: PolicyDocument): void {
+        this.policyChange.emit(withImported(this.policy(), document));
     }
 }

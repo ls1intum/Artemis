@@ -667,6 +667,27 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(api.savePolicies).not.toHaveBeenCalled();
         });
 
+        it('replaces the diff when an import changes the policy while the review is open', () => {
+            create();
+            editFirstPolicy();
+            handlers.openReview();
+            expect(comp.reviewPreview()).toBe(PREVIEW);
+
+            const refreshed = new Subject<SandboxPolicyPreview>();
+            api.previewPolicies.mockReturnValue(refreshed);
+            const policy = comp.policies()[0];
+            handlers.onPolicyChange({ ...policy, working: withRows(policy.working!, 'packages', [{ packageName: 'org.imported' }]) });
+
+            // Without a diff, the review cannot be saved.
+            expect(comp.reviewOpen()).toBe(true);
+            expect(comp.reviewPreview()).toBeUndefined();
+
+            const newPreview: SandboxPolicyPreview = { ...PREVIEW };
+            refreshed.next(newPreview);
+            expect(comp.reviewPreview()).toBe(newPreview);
+            expect(JSON.stringify(api.previewPolicies.mock.calls.at(-1))).toContain('org.imported');
+        });
+
         it('ignores a preview that answers after a newer one or after the review closed', () => {
             create();
             editFirstPolicy();

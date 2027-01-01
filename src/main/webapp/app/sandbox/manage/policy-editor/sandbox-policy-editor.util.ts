@@ -320,6 +320,20 @@ export function withAssignment(policy: EditorPolicy, tests: readonly string[], e
     return cloneWith(policy, { tests: [...tests], extraClasses: [...extraClasses], working });
 }
 
+/**
+ * @returns the policy with the allowed resource accesses and the helper classes of an imported document. Its name, its assigned tests and the settings of the
+ *          supervised code belong to the exercise, so they stay.
+ */
+export function withImported(policy: EditorPolicy, imported: PolicyDocument): EditorPolicy {
+    if (!policy.working) {
+        return policy;
+    }
+    const working = RESOURCE_KINDS.reduce((document, kind) => withRows(document, kind, rowsOf(imported, kind)), policy.working);
+    const classes = classesOfTests(policy.tests);
+    const helpers = (imported.testClasses ?? []).filter((testClass) => !testClass.includes(TEST_CASE_SEPARATOR) && !classes.includes(testClass));
+    return withAssignment(cloneWith(policy, { working }), policy.tests, helpers);
+}
+
 /** @returns the name shown for a committed policy */
 function committedName(policy: EditorPolicy): string | undefined {
     return policy.file ? nameFromPath(policy.file.policyPath) : undefined;

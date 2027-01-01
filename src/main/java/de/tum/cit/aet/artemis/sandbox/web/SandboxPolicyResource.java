@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGua
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyImportDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
@@ -106,6 +107,21 @@ public class SandboxPolicyResource {
         log.debug("REST request to preview a change of the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         return ResponseEntity.ok(policyService.preview(exercise, change));
+    }
+
+    /**
+     * QUERY programming-exercises/:exerciseId/policies/read : reads a policy file that is imported into the policy editor, without saving anything. The editor
+     * takes its settings over as unsaved changes.
+     *
+     * @param exerciseId of the programming exercise
+     * @param file       the policy file
+     * @return 200 (OK) with the document the editor edits, or with the reason why it cannot edit the file
+     */
+    @QueryMapping("programming-exercises/{exerciseId}/policies/read")
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<SandboxPoliciesDTO.PolicyDTO> readPolicyFile(@PathVariable long exerciseId, @RequestBody SandboxPolicyImportDTO file) {
+        log.debug("REST request to read a sandbox policy file for programming exercise {}", exerciseId);
+        return ResponseEntity.ok(policyService.readPolicyFile(programmingExerciseRepository.findProgrammingLanguageByIdElseThrow(exerciseId), file));
     }
 
     /**
