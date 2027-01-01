@@ -366,6 +366,26 @@ describe('instructor checks on the saved exercise', () => {
         expect(checks('## Extra reading')?.map((check) => check.check)).toEqual(['reasoning']);
     });
 
+    it.each([
+        ['~~~python', '~~~'],
+        ['```python', '```'],
+        ['````', '````'],
+        ['@startuml', '@enduml'],
+    ])('keeps task instructions after %s and ignores evidence inside it', (start, end) => {
+        const brief = 'Learning goals: Explain stack overflow';
+        const task = '[task][Stack overflow](pushFull,reuse)\nImplement the push method.';
+        const example = [start, '# Heading', '[task][Example](mean)', 'Explain stack overflow.', end].join('\n');
+        const check = (following: string) => teachingReview({ ...context, brief }, { ...snapshot, problemStatement: [task, example, following].join('\n') }).evidence;
+        expect(check('Explain why the stack overflows.')).toEqual({ taskCount: 1, assessedCount: 1, testCount: 2, findings: [] });
+        expect(check('## Extra reading\nExplain stack overflow.')?.findings).toEqual([{ check: 'reasoning', evidence: 'Explain stack overflow → Stack overflow' }]);
+    });
+
+    it('matches a goal using the prose following a fenced example', () => {
+        const brief = 'Learning goals: Explain threshold selection';
+        const problemStatement = '[task][Check range](pushFull,reuse)\nCheck the range.\n```java\nint limit;\n```\nExplain your threshold selection.';
+        expect(teachingReview({ ...context, brief }, { ...snapshot, problemStatement }).goals[0].tasks.map((task) => task.title)).toEqual(['Check range']);
+    });
+
     it('distinguishes a placeholder from instructions about a TODO in the starter', () => {
         const task = '[task][Stack operations](pushFull,reuse)\n';
         const checks = (text: string) => teachingReview(context, { ...snapshot, problemStatement: task + text }).evidence?.findings;

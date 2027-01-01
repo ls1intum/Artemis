@@ -163,9 +163,28 @@ function terms(text: string): Set<string> {
     return new Set(topics.map((word) => (word.length < 5 ? word : word.replace(/ies$/, 'y').replace(/(?<![isu])s$/, ''))));
 }
 
+/** Ignore Markdown examples and diagrams before looking for task markers, headings or learner instructions. */
+function statementProse(statement: string): string {
+    const prose: string[] = [];
+    let fence: string | undefined;
+    for (const line of statement.split('\n')) {
+        const text = line.trim();
+        const marker = text.match(/^(`{3,}|~{3,})/)?.[0];
+        if (fence) {
+            if (fence === '@enduml' ? /^@enduml\b/i.test(text) : marker === text && text.startsWith(fence)) {
+                fence = undefined;
+            }
+        } else {
+            fence = /^@startuml\b/i.test(text) ? '@enduml' : marker;
+            if (!fence) prose.push(line);
+        }
+    }
+    return prose.join('\n');
+}
+
 /** Include task subsections while keeping the next numbered task and sibling sections separate. */
 function taskInstructions(before: string, after: string, onlyTask: boolean): string {
-    const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|(#{1,6})[ \t]+|```|@(?:start|end)uml)/gm;
+    const boundary = /^[ \t]*(?:(\d+[.)][ \t]+)|(#{1,6})[ \t]+)/gm;
     const preceding = [...before.matchAll(boundary)];
     const previous = preceding.at(-1);
     const numbered = previous?.[1] ? before.slice(previous.index) : '';
@@ -188,11 +207,10 @@ function singleStarter(snapshot: ExerciseGenerationRetainedArtifacts): StudentWo
     return { action: 'complete', path: starter.path };
 }
 
-function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts) {
+function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts, statement: string) {
     const design = table(snapshot.specDocument ?? '', '## Design');
     const strategy = table(snapshot.specDocument ?? '', '## Testing Strategy');
     const testsByName = new Map(Object.entries(snapshot.assessedTests ?? {}));
-    const statement = snapshot.problemStatement ?? '';
     const bindings = [...statement.matchAll(taskRegex)];
     return bindings.map((binding, index) => {
         const title = binding[1];
@@ -337,10 +355,11 @@ export function teachingReview(context: TeachingReviewContext, snapshot?: Exerci
         snapshot.savedExerciseVersionId === context.versionId &&
         snapshot.completeness === 'COMPLETE' &&
         !!snapshot.problemStatement?.trim();
-    const tasks = available ? verifiedTasks(snapshot) : [];
+    const statement = available ? statementProse(snapshot.problemStatement ?? '') : '';
+    const tasks = available ? verifiedTasks(snapshot, statement) : [];
     // For a single task the introduction often names the concept while the task itself names the operation.
     // Require a shared term in both the goal and the actual task before considering the wider context.
-    const contextTerms = tasks.length === 1 ? terms(snapshot?.problemStatement?.split(taskRegex, 1)[0] ?? '') : new Set<string>();
+    const contextTerms = tasks.length === 1 ? terms(statement.split(taskRegex, 1)[0]) : new Set<string>();
     const goals: GoalReview[] = briefGoals(context.brief).map(({ text, source }) => {
         const words = terms(text);
         const matches = tasks.filter(({ vocabulary }) => {
