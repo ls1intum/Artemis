@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismAccessApi;
@@ -151,8 +153,31 @@ public class RepositoryAccessService {
      */
     public void checkAccessRepositoryElseThrow(ProgrammingExerciseParticipation programmingParticipation, User user, GitRepositoryAccessDTO exercise,
             RepositoryActionType repositoryActionType) throws AccessForbiddenException {
+        checkAccessRepositoryElseThrow(ParticipationAccessDTO.of(programmingParticipation),
+                () -> programmingParticipation instanceof ProgrammingExerciseStudentParticipation studentParticipation
+                        && authorizationCheckService.isOwnerOfParticipation(studentParticipation, user),
+                user, exercise, repositoryActionType);
+    }
+
+    /**
+     * The same check for a caller that holds projections of both the participation and the exercise.
+     *
+     * @param participation        the projected participation whose repository is being accessed
+     * @param user                 the user who wants to access the repository
+     * @param exercise             the projected exercise behind the repository
+     * @param repositoryActionType what the user wants to do with the repository
+     * @throws AccessForbiddenException if the user may not do it
+     */
+    public void checkAccessRepositoryElseThrow(ParticipationAccessDTO participation, User user, GitRepositoryAccessDTO exercise, RepositoryActionType repositoryActionType)
+            throws AccessForbiddenException {
+        checkAccessRepositoryElseThrow(participation, () -> participationAuthorizationCheckService.isOwnerOfParticipation(participation, user.getLogin()), user, exercise,
+                repositoryActionType);
+    }
+
+    private void checkAccessRepositoryElseThrow(ParticipationAccessDTO participation, BooleanSupplier isOwner, User user, GitRepositoryAccessDTO exercise,
+            RepositoryActionType repositoryActionType) throws AccessForbiddenException {
         long courseId = exercise.courseId();
-        if (repositoryActionType != RepositoryActionType.READ && closesAtCourseEnd(programmingParticipation)) {
+        if (repositoryActionType != RepositoryActionType.READ && (!participation.studentParticipation() || participation.practiceMode())) {
             checkCourseOpenElseThrow(exercise.courseEndDate());
         }
         // Each of these resolves in memory when the user was loaded with its course roles, and costs a query otherwise, so
@@ -163,13 +188,12 @@ public class RepositoryAccessService {
         }
         boolean isTeachingAssistant = authorizationCheckService.isTeachingAssistantInCourse(courseId, user);
         if (isTeachingAssistant && repositoryActionType == RepositoryActionType.READ
-                && (!(programmingParticipation instanceof ProgrammingExerciseStudentParticipation) || !exerciseDateService.isAssessmentAnonymizationActive(exercise))) {
+                && (!participation.studentParticipation() || !exerciseDateService.isAssessmentAnonymizationActive(exercise))) {
             return;
         }
 
-        if (programmingParticipation instanceof ProgrammingExerciseStudentParticipation programmingStudentParticipation
-                && authorizationCheckService.isAtLeastStudentInCourse(courseId, user) && authorizationCheckService.isOwnerOfParticipation(programmingStudentParticipation, user)
-                && hasAccessToOwnStudentParticipation(exercise, repositoryActionType, programmingStudentParticipation, isTeachingAssistant)) {
+        if (participation.studentParticipation() && authorizationCheckService.isAtLeastStudentInCourse(courseId, user) && isOwner.getAsBoolean()
+                && hasAccessToOwnStudentParticipation(exercise, repositoryActionType, participation, isTeachingAssistant)) {
             return;
         }
 
@@ -201,8 +225,8 @@ public class RepositoryAccessService {
      * @param isTeachingAssistant  whether the user is a teaching assistant in the course
      * @return true if the user may access their own participation's repository
      */
-    private boolean hasAccessToOwnStudentParticipation(GitRepositoryAccessDTO exercise, RepositoryActionType repositoryActionType,
-            ProgrammingExerciseStudentParticipation studentParticipation, boolean isTeachingAssistant) {
+    private boolean hasAccessToOwnStudentParticipation(GitRepositoryAccessDTO exercise, RepositoryActionType repositoryActionType, ParticipationAccessDTO studentParticipation,
+            boolean isTeachingAssistant) {
         ZonedDateTime participationStart = exercise.participationStartDate();
         boolean hasStarted = participationStart == null || participationStart.isBefore(ZonedDateTime.now());
 

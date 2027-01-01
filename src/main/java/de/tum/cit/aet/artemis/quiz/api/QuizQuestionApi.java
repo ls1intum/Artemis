@@ -12,7 +12,8 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.core.api.AbstractApi;
-import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 
 @Profile(PROFILE_CORE)
@@ -36,13 +37,13 @@ public class QuizQuestionApi implements AbstractApi {
         return quizQuestionRepository.areQuizExercisesWithDueDateBefore(courseId, now);
     }
 
-    public Slice<QuizQuestion> findAllQuizQuestionsByCourseIdAvailableForPractice(long courseId, Pageable pageable) {
+    public Slice<QuizQuestionWithSolutionDTO> findAllQuizQuestionsByCourseIdAvailableForPractice(long courseId, Pageable pageable) {
         ZonedDateTime now = ZonedDateTime.now();
-        return quizQuestionRepository.findAllQuizQuestionsByCourseIdWithDueDateBefore(courseId, now, pageable);
+        return quizQuestionRepository.findAllQuizQuestionsByCourseIdWithDueDateBefore(courseId, now, pageable).map(QuizQuestionWithSolutionRowDTO::toQuestion);
     }
 
-    public Slice<QuizQuestion> findAllQuizQuestionsByCourseIdAvailableForPracticeNotIn(Set<Long> ids, long courseId, Pageable pageable) {
+    public Slice<QuizQuestionWithSolutionDTO> findAllQuizQuestionsByCourseIdAvailableForPracticeNotIn(Set<Long> ids, long courseId, Pageable pageable) {
         ZonedDateTime now = ZonedDateTime.now();
-        return quizQuestionRepository.findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(ids, courseId, now, pageable);
+        return quizQuestionRepository.findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(ids, courseId, now, pageable).map(QuizQuestionWithSolutionRowDTO::toQuestion);
     }
 }

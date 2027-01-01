@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.core.service;
 
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.argThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,8 +14,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import de.tum.cit.aet.artemis.core.domain.FileUpload;
+import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository.FileUploadRow;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadScheduleService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 
@@ -34,7 +34,8 @@ class FileUploadScheduleServiceTest {
 
     @Test
     void shouldDeleteOrphanedFileUploadsWhenCleanupMethodIsCalled() {
-        List<FileUpload> orphanedConversationUploads = List.of(mock(FileUpload.class), mock(FileUpload.class));
+        List<FileUploadRow> orphanedConversationUploads = List.of(new FileUploadRow(1L, "first.pdf", "first.pdf", 3L, FileUploadEntityType.CONVERSATION),
+                new FileUploadRow(2L, "second.pdf", "second.pdf", 4L, FileUploadEntityType.CONVERSATION));
 
         when(fileUploadRepository.findOrphanedConversationReferences()).thenReturn(orphanedConversationUploads);
 
@@ -48,7 +49,7 @@ class FileUploadScheduleServiceTest {
 
     @Test
     void shouldDeleteNullEntityFileUploadsWhenOlderThanThreeDays() {
-        List<FileUpload> nullEntityUploads = List.of(mock(FileUpload.class), mock(FileUpload.class));
+        List<FileUploadRow> nullEntityUploads = List.of(new FileUploadRow(1L, "first.pdf", "first.pdf", null, null), new FileUploadRow(2L, "second.pdf", "second.pdf", null, null));
 
         ZonedDateTime cutoffDate = ZonedDateTime.now().minusDays(FileUploadScheduleService.DAYS_UNTIL_NULL_ENTITY_FILES_ARE_DELETED);
 

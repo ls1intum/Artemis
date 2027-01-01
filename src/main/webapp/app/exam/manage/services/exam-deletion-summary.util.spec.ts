@@ -5,6 +5,13 @@ describe('exam deletion summary util', () => {
     const prefix = 'artemisApp.examManagement.delete.summary';
 
     describe('buildExamDeletionSummary', () => {
+        it('starts with a warning if other exams lose their bonus', () => {
+            const categories = buildExamDeletionSummary({ numberOfExerciseGroups: 2, examsLosingBonus: ['Final Exam (Databases)'] });
+
+            expect(categories[0]).toEqual({ titleKey: 'entity.delete.summary.lostBonusWarning', items: [], warningLines: ['Final Exam (Databases)'] });
+            expect(categories).toHaveLength(2);
+        });
+
         it('groups everything that is deleted with an exam', () => {
             const categories = buildExamDeletionSummary({
                 numberOfExerciseGroups: 2,

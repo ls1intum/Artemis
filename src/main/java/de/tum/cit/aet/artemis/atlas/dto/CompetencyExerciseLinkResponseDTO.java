@@ -4,7 +4,6 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -17,12 +16,4 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CompetencyExerciseLinkResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double weight,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean generatedByAi, @Nullable ExerciseForCompetencyDTO exercise) {
-
-    @Nullable
-    public static CompetencyExerciseLinkResponseDTO of(@Nullable CompetencyExerciseLink link, LearningObjectStatesDTO states) {
-        if (link == null) {
-            return null;
-        }
-        return new CompetencyExerciseLinkResponseDTO(link.getWeight(), link.isGeneratedByAi(), ExerciseForCompetencyDTO.of(link.getExercise(), states.assignedTeamIds()));
-    }
 }

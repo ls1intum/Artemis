@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.globalsearch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +22,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityAccessFilterService;
@@ -30,6 +34,10 @@ class SearchableEntityAccessFilterServiceTest {
     private final CourseRepository courseRepository = mock(CourseRepository.class);
 
     private final SearchableEntityAccessFilterService filterService = new SearchableEntityAccessFilterService(authCheckService, courseRepository, Optional.empty());
+
+    private static List<SearchedCourseDTO> searchedCourses(Course... courses) {
+        return Stream.of(courses).map(SearchedCourseDTO::of).toList();
+    }
 
     private static Course courseWithId(long id) {
         Course course = new Course();
@@ -79,7 +87,7 @@ class SearchableEntityAccessFilterServiceTest {
         User user = new User();
         user.setId(1L);
         Course courseA = courseWithId(9L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseA));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseA));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.EXERCISE));
 
@@ -92,7 +100,7 @@ class SearchableEntityAccessFilterServiceTest {
     void unscopedWithNoAccessibleCoursesDeniesAccess() {
         User user = new User();
         user.setId(1L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of());
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses());
 
         var result = filterService.buildSearchableItemFilter(user, List.of(), List.of(), Set.of(SearchableEntitySchema.TypeValues.EXERCISE));
 
@@ -107,7 +115,7 @@ class SearchableEntityAccessFilterServiceTest {
         user.setId(1L);
         Course courseA = courseWithId(9L);
         Course courseB = courseWithId(11L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseA, courseB));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseA, courseB));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(11L), Set.of(SearchableEntitySchema.TypeValues.EXERCISE));
 
@@ -120,7 +128,7 @@ class SearchableEntityAccessFilterServiceTest {
         User user = new User();
         user.setId(1L);
         Course courseA = courseWithId(9L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseA));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseA));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(9L), Set.of(SearchableEntitySchema.TypeValues.EXERCISE));
 
@@ -136,7 +144,7 @@ class SearchableEntityAccessFilterServiceTest {
         User user = new User();
         user.setId(1L);
         Course courseA = courseWithId(9L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseA));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseA));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.EXERCISE));
 
@@ -152,7 +160,7 @@ class SearchableEntityAccessFilterServiceTest {
         User user = new User();
         user.setId(1L);
         Course courseA = courseWithId(9L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseA));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseA));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.EXAM));
 
@@ -169,7 +177,7 @@ class SearchableEntityAccessFilterServiceTest {
         User user = new User();
         user.setId(1L);
         Course courseA = courseWithId(9L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseA));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseA));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.EXAM),
                 Set.of(SearchableEntitySchema.TypeValues.EXERCISE), true);
@@ -186,7 +194,7 @@ class SearchableEntityAccessFilterServiceTest {
         User user = new User();
         user.setId(1L);
         Course courseA = courseWithId(9L);
-        when(courseRepository.findAllAccessibleCoursesForUserAndIdIn(1L, false, Set.of(9L, 11L))).thenReturn(List.of(courseA));
+        when(courseRepository.findAccessibleCoursesForSearchByIds(1L, false, Set.of(9L, 11L))).thenReturn(searchedCourses(courseA));
 
         var result = filterService.buildSearchableItemFilter(user, List.of(9L, 11L), List.of(), Set.of(SearchableEntitySchema.TypeValues.EXERCISE), Set.of(), false);
 
@@ -203,7 +211,7 @@ class SearchableEntityAccessFilterServiceTest {
         // apply an exclusion through) — accessibleCourses is narrowed by excludeCourseIds, but that
         // narrowing must also reach the actual Weaviate filter, not just the role/course-name bookkeeping.
         when(authCheckService.isCurrentUserAdminAccessEnabled()).thenReturn(true);
-        when(courseRepository.findAll()).thenReturn(List.of(courseWithId(9L), courseWithId(5L)));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, true)).thenReturn(searchedCourses(courseWithId(9L), courseWithId(5L)));
         User user = new User();
         user.setId(1L);
 
@@ -222,7 +230,7 @@ class SearchableEntityAccessFilterServiceTest {
         // channels only, with no disjunct that could match a message row.
         User user = new User();
         user.setId(1L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseWithId(9L)));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseWithId(9L)));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(),
                 Set.of(SearchableEntitySchema.TypeValues.CHANNEL, SearchableEntitySchema.TypeValues.POST, SearchableEntitySchema.TypeValues.ANSWER_POST));
@@ -239,7 +247,7 @@ class SearchableEntityAccessFilterServiceTest {
         // exercise or exam, so students must not match it (no null branch).
         User user = new User();
         user.setId(1L);
-        when(courseRepository.findAllAccessibleCoursesForUser(1L, false)).thenReturn(List.of(courseWithId(9L)));
+        when(courseRepository.findAllAccessibleCoursesForSearch(1L, false)).thenReturn(searchedCourses(courseWithId(9L)));
 
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.CHANNEL));
 
@@ -274,6 +282,6 @@ class SearchableEntityAccessFilterServiceTest {
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.POST, SearchableEntitySchema.TypeValues.ANSWER_POST));
 
         assertThat(result.hasAccess()).isFalse();
-        verify(courseRepository, never()).findAll();
+        verify(courseRepository, never()).findAllAccessibleCoursesForSearch(anyLong(), anyBoolean());
     }
 }

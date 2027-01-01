@@ -18,6 +18,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.assessment.domain.Bonus;
+import de.tum.cit.aet.artemis.assessment.domain.BonusStrategy;
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
@@ -798,6 +799,28 @@ class GradingScaleIntegrationTest extends AbstractSpringIntegrationIndependentBa
 
         result = request.getSearchResult(url, HttpStatus.OK, GradingScaleDTO.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void gradingScalePageContainsTheValuesOfCourseAndExam() throws Exception {
+        course.setMaxPoints(120);
+        courseRepository.save(course);
+        courseGradingScale.setGradeType(GradeType.BONUS);
+        courseGradingScale.setGradeSteps(gradingScaleUtilService.generateGradeStepSet(courseGradingScale, true));
+        courseGradingScale.setPresentationsNumber(2);
+        courseGradingScale.setPresentationsWeight(15.0);
+        gradingScaleRepository.save(courseGradingScale);
+        examGradingScale.setGradeType(GradeType.BONUS);
+        examGradingScale.setBonusStrategy(BonusStrategy.GRADES_CONTINUOUS);
+        gradingScaleRepository.save(examGradingScale);
+
+        var search = pageableSearchUtilService.configureSearch("");
+        search.setPageSize(100);
+        var result = request.getSearchResult("/api/assessment/grading-scales", HttpStatus.OK, GradingScaleDTO.class, pageableSearchUtilService.searchMapping(search));
+
+        assertThat(result.getResultsOnPage()).containsExactlyInAnyOrder(GradingScaleDTO.of(gradingScaleRepository.findByCourseId(course.getId()).orElseThrow()),
+                GradingScaleDTO.of(gradingScaleRepository.findByExamId(exam.getId()).orElseThrow()));
     }
 
     /**

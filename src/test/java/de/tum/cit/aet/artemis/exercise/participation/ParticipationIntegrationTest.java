@@ -88,6 +88,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.DetailedSubmissionDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDueDateUpdateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationNameExportDTO;
@@ -116,7 +117,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingParticipationLatestResultDTO;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.StudentGitTokenTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -170,7 +171,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     private ParticipationService participationService;
 
     @Autowired
-    private StudentGitTokenRepository studentGitTokenRepository;
+    private StudentGitTokenTestRepository studentGitTokenRepository;
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
@@ -2339,7 +2340,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamParticipation = participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
         var practiceParticipation = participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student1");
 
-        var participations = participationService.findStudentDetails(exercise, student.getId());
+        var participations = participationService.findStudentDetails(ExerciseFieldsDTO.of(exercise), student.getId());
         assertThat(participations).extracting(DetailedParticipationDTO::id).containsExactlyInAnyOrder(teamParticipation.getId(), practiceParticipation.getId());
     }
 
@@ -2359,12 +2360,12 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         participationUtilService.addResultToSubmission(practiceSubmission, AssessmentType.MANUAL, null);
 
         exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(1));
-        for (var participation : participationService.findStudentDetails(exercise, student.getId())) {
+        for (var participation : participationService.findStudentDetails(ExerciseFieldsDTO.of(exercise), student.getId())) {
             assertThat(participation.submissions().getFirst().results()).isEmpty();
         }
         exercise.setAssessmentDueDate(ZonedDateTime.now().minusDays(1));
         queryInterceptor.startQueryCount();
-        var participations = participationService.findStudentDetails(exercise, student.getId());
+        var participations = participationService.findStudentDetails(ExerciseFieldsDTO.of(exercise), student.getId());
         assertThat(queryInterceptor.getQueryCount()).isEqualTo(2);
         assertThat(participations).as("every participation is returned once").extracting(DetailedParticipationDTO::id).doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(teamParticipation.getId(), practiceParticipation.getId());
@@ -2384,7 +2385,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         // the practice participation of a teammate is not the student's
         participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student2");
 
-        var participations = participationService.findStudentDetails(exercise, student.getId());
+        var participations = participationService.findStudentDetails(ExerciseFieldsDTO.of(exercise), student.getId());
 
         assertThat(participations).extracting(DetailedParticipationDTO::id).containsExactly(practiceParticipation.getId());
     }
@@ -2401,7 +2402,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var teamParticipation = participationUtilService.addTeamParticipationForExercise(exercise, team.getId());
         participationUtilService.createAndSavePracticeParticipationForExercise(exercise, TEST_PREFIX + "student2");
 
-        var participations = participationService.findStudentDetails(exercise, student.getId());
+        var participations = participationService.findStudentDetails(ExerciseFieldsDTO.of(exercise), student.getId());
 
         assertThat(participations).as("the practice work of a teammate is private").extracting(DetailedParticipationDTO::id).containsExactly(teamParticipation.getId());
     }
@@ -2473,7 +2474,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         var actualParticipation = request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.OK, TextParticipationDTO.class);
         assertThat(actualParticipation.id()).isEqualTo(participation.getId());
 
-        var participations = participationService.findStudentDetails(exercise, student.getId());
+        var participations = participationService.findStudentDetails(ExerciseFieldsDTO.of(exercise), student.getId());
         assertThat(participations).hasSize(1);
         assertThat(participations.getFirst().id()).isEqualTo(participation.getId());
     }

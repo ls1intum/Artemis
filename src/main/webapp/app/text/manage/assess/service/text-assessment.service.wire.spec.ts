@@ -429,7 +429,7 @@ describe('TextAssessmentService wire contract', () => {
         service.getFeedbackDataForExerciseSubmission(41, correctionRound, resultId).subscribe((participation) => (loaded = participation));
 
         const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: 'GET', path: '/api/text/text-submissions/41/for-assessment', query });
+        expect(parse(req)).toEqual({ method: 'POST', path: '/api/text/text-submissions/41/lock', query });
         req.flush(copy(participationWithResults(firstRoundResult, secondRoundDraft)));
 
         const submission: TextSubmission = loaded!.submissions![0];

@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.CourseRequest;
 import de.tum.cit.aet.artemis.course.domain.CourseRequestStatus;
+import de.tum.cit.aet.artemis.course.dto.CourseRequestDTO;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -79,28 +80,41 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
     void deleteAllByCreatedCourseId(long courseId);
 
     /**
-     * Finds all course requests with the given status, ordered by creation date descending.
-     * The requester is eagerly loaded.
+     * Finds all course requests with the given status and their requester, ordered by creation date descending.
      *
      * @param status the status to filter by
      * @return list of course requests with the given status
      */
-    @EntityGraph(type = LOAD, attributePaths = { "requester" })
-    List<CourseRequest> findAllByStatusOrderByCreatedDateDesc(CourseRequestStatus status);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestDTO(cr.id, cr.title, cr.shortName, cr.semester, cr.startDate, cr.endDate, cr.testCourse, cr.gradeRelevant,
+                cr.additionalTestCourse, cr.reason, cr.status, cr.createdDate, cr.processedDate, cr.decisionReason, cr.createdCourseId, cr.previousCourseId,
+                requester.id, requester.login, requester.firstName, requester.lastName, requester.email)
+            FROM CourseRequest cr
+                JOIN cr.requester requester
+            WHERE cr.status = :status
+            ORDER BY cr.createdDate DESC
+            """)
+    List<CourseRequestDTO> findAllByStatusOrderByCreatedDateDesc(@Param("status") CourseRequestStatus status);
 
     /**
      * Finds all decided (non-pending) course requests with pagination, ordered by processed date descending.
      *
      * @param status   the status to exclude (PENDING)
      * @param pageable pagination information
-     * @return page of decided course requests with requester eagerly loaded
+     * @return page of decided course requests with their requester
      */
-    @Query("""
-            SELECT cr
+    @Query(value = """
+            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestDTO(cr.id, cr.title, cr.shortName, cr.semester, cr.startDate, cr.endDate, cr.testCourse, cr.gradeRelevant,
+                cr.additionalTestCourse, cr.reason, cr.status, cr.createdDate, cr.processedDate, cr.decisionReason, cr.createdCourseId, cr.previousCourseId,
+                requester.id, requester.login, requester.firstName, requester.lastName, requester.email)
             FROM CourseRequest cr
-                LEFT JOIN FETCH cr.requester
+                JOIN cr.requester requester
             WHERE cr.status <> :status
             ORDER BY cr.processedDate DESC
+            """, countQuery = """
+            SELECT COUNT(cr)
+            FROM CourseRequest cr
+            WHERE cr.status <> :status
             """)
-    Page<CourseRequest> findAllByStatusNotOrderByProcessedDateDesc(@Param("status") CourseRequestStatus status, Pageable pageable);
+    Page<CourseRequestDTO> findAllByStatusNotOrderByProcessedDateDesc(@Param("status") CourseRequestStatus status, Pageable pageable);
 }

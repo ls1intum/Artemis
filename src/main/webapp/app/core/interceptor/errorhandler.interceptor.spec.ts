@@ -139,6 +139,7 @@ describe('Forwarded-source HTTP error handling', () => {
 
     it.each([
         { method: 'GET', expected: 'You do not have permission to view the requested content. Contact your course team if you need access.' },
+        { method: 'QUERY', expected: 'You do not have permission to view the requested content. Contact your course team if you need access.' },
         { method: 'POST', expected: 'You do not have permission to perform this action. Contact your course team if you need access.' },
     ])('still explains a forbidden ordinary $method request', ({ method, expected }) => {
         TestBed.inject(HttpClient)

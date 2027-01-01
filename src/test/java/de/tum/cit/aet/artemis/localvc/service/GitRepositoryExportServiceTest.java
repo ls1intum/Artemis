@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -94,7 +95,7 @@ class GitRepositoryExportServiceTest extends AbstractSpringIntegrationLocalCILoc
         assertThat(exportErrors).as("a repository with a commit exports without errors").isEmpty();
         assertThat(exported).as("the download is served the archive").isNotNull();
         assertThat(exported.getFilename()).as("the archive is named after the participant")
-                .isEqualTo(gitRepositoryExportService.getStudentRepositoryName(programmingExercise, participation, false) + ".zip");
+                .isEqualTo(gitRepositoryExportService.getStudentRepositoryName(programmingExercise, StudentRepositoryExportDTO.of(participation), false) + ".zip");
         byte[] zipContent = readAllBytes(exported);
         assertThat(ZipTestUtil.readEntryAsString(zipContent, "src/Main.java")).as("the submitted file is in the archive").isEqualTo("public class Main {}");
         // A snapshot of a student submission must not carry the repository history, which would disclose more than the submission itself.

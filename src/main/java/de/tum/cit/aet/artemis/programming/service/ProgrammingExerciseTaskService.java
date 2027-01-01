@@ -17,6 +17,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -406,7 +407,22 @@ public class ProgrammingExerciseTaskService {
     public void replaceTestIdsWithNames(ProgrammingExercise exercise) {
         // Also replace inactive test cases; don't send any test ids (e.g. ids referring to previously active test cases) to the editor.
         // The client will then show a warning that the mentioned test name no longer exists.
-        replaceInProblemStatement(exercise, this::extractTestNamesFromTestIds, this::convertTestIdToTestName, false);
+        exercise.setProblemStatement(replaceTestIdsWithNames(exercise.getProblemStatement(), exercise.getId()));
+    }
+
+    /**
+     * Replaces the test ids of a saved problem statement with test names, see {@link #replaceTestIdsWithNames(ProgrammingExercise)}.
+     *
+     * @param problemStatement the saved problem statement, may be null
+     * @param exerciseId       the id of the exercise it belongs to
+     * @return the problem statement for editors
+     */
+    public @Nullable String replaceTestIdsWithNames(@Nullable String problemStatement, long exerciseId) {
+        if (problemStatement == null || problemStatement.isEmpty()) {
+            return problemStatement;
+        }
+        return replaceReferences(problemStatement, programmingExerciseTestCaseRepository.findByExerciseId(exerciseId), this::extractTestNamesFromTestIds,
+                this::convertTestIdToTestName);
     }
 
     private String extractTestNamesFromTestIds(String capturedTestCaseIds, Set<ProgrammingExerciseTestCase> testCases) {
@@ -445,7 +461,10 @@ public class ProgrammingExerciseTaskService {
     public void replaceTestNamesWithIds(ProgrammingExercise exercise) {
         // Only replace active test cases (tests that actually exist in the repository).
         // The other test cases will get replaced as soon as they get active.
-        replaceInProblemStatement(exercise, this::extractTestCaseIdReplacementsFromNames, this::convertTestNameToTestIdReplacement, true);
+        String problemStatement = exercise.getProblemStatement();
+        if (problemStatement != null && !problemStatement.isEmpty()) {
+            exercise.setProblemStatement(previewTestReferences(exercise.getId()).apply(problemStatement));
+        }
     }
 
     /**
@@ -475,28 +494,12 @@ public class ProgrammingExerciseTaskService {
     /**
      * Replaces the test references of all tasks and PlantUML diagrams in the problem statement.
      *
-     * @param exercise       the exercise whose problem statement is updated
+     * @param markdown       the problem statement
+     * @param testCases      the test cases used for the lookup
      * @param listReplacer   converts the comma separated test list of a task
      * @param singleReplacer converts the single test reference of a {@code testsColor(...)} element; it must not split at commas, as a test name may contain them
-     * @param onlyActive     whether only active test cases are used for the lookup
+     * @return the new problem statement
      */
-    private void replaceInProblemStatement(ProgrammingExercise exercise, BiFunction<String, Set<ProgrammingExerciseTestCase>, String> listReplacer,
-            BiFunction<String, Set<ProgrammingExerciseTestCase>, String> singleReplacer, boolean onlyActive) {
-        var problemStatement = exercise.getProblemStatement();
-        if (problemStatement == null || problemStatement.isEmpty()) {
-            return;
-        }
-        Set<ProgrammingExerciseTestCase> testCases;
-        if (onlyActive) {
-            testCases = programmingExerciseTestCaseRepository.findByExerciseIdAndActive(exercise.getId(), true);
-        }
-        else {
-            testCases = programmingExerciseTestCaseRepository.findByExerciseId(exercise.getId());
-        }
-
-        exercise.setProblemStatement(replaceReferences(problemStatement, testCases, listReplacer, singleReplacer));
-    }
-
     private String replaceReferences(String markdown, Set<ProgrammingExerciseTestCase> testCases, BiFunction<String, Set<ProgrammingExerciseTestCase>, String> listReplacer,
             BiFunction<String, Set<ProgrammingExerciseTestCase>, String> singleReplacer) {
         if (testCases.isEmpty()) {
@@ -580,8 +583,11 @@ public class ProgrammingExerciseTaskService {
             }
             return TESTID_START + newTestCaseIdByOldId.get(id) + TESTID_END;
         };
-        replaceInProblemStatement(exercise,
-                (capture, testCases) -> extractTestCaseNames(capture).stream().map(testReference -> remapSingleId.apply(testReference, testCases)).collect(Collectors.joining(",")),
-                remapSingleId, false);
+        String problemStatement = exercise.getProblemStatement();
+        if (problemStatement != null && !problemStatement.isEmpty()) {
+            exercise.setProblemStatement(replaceReferences(problemStatement, programmingExerciseTestCaseRepository.findByExerciseId(exercise.getId()), (capture,
+                    testCases) -> extractTestCaseNames(capture).stream().map(testReference -> remapSingleId.apply(testReference, testCases)).collect(Collectors.joining(",")),
+                    remapSingleId));
+        }
     }
 }

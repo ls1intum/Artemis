@@ -26,7 +26,9 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.CoursePostExportDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostReactionDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -246,12 +248,54 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
     long countByConversationId(@Param("conversationId") long conversationId);
 
     /**
-     * Retrieves all {@link AnswerPost} entities with IDs contained in the given list.
+     * Finds the answers with the given IDs.
      *
-     * @param idList a collection of answer post IDs
-     * @return a list of matching answer posts
+     * @param ids the answer IDs
+     * @return the answers without reactions
      */
-    List<AnswerPost> findByIdIn(Collection<Long> idList);
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO(
+                a.id, post.id, post.conversation.id,
+                NEW de.tum.cit.aet.artemis.communication.dto.PostingAuthorRowDTO(author.id, author.firstName, author.lastName, author.login, author.imageUrl),
+                a.creationDate, a.updatedDate, a.content, a.resolvesPost, a.hasForwardedMessages, a.verified)
+            FROM AnswerPost a
+                JOIN a.post post
+                LEFT JOIN a.author author
+            WHERE a.id IN :ids
+            ORDER BY a.id
+            """)
+    List<AnswerPostRowDTO> findRowsByIdIn(@Param("ids") Collection<Long> ids);
+
+    /**
+     * Finds the answers to the given posts.
+     *
+     * @param postIds the post IDs
+     * @return the answers without reactions, the oldest first
+     */
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.communication.dto.AnswerPostRowDTO(
+                a.id, post.id, post.conversation.id,
+                NEW de.tum.cit.aet.artemis.communication.dto.PostingAuthorRowDTO(author.id, author.firstName, author.lastName, author.login, author.imageUrl),
+                a.creationDate, a.updatedDate, a.content, a.resolvesPost, a.hasForwardedMessages, a.verified)
+            FROM AnswerPost a
+                JOIN a.post post
+                LEFT JOIN a.author author
+            WHERE post.id IN :postIds
+            ORDER BY a.creationDate ASC NULLS LAST, a.id
+            """)
+    List<AnswerPostRowDTO> findRowsByPostIdIn(@Param("postIds") Collection<Long> postIds);
+
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.communication.dto.PostReactionDTO(
+                r.answerPost.id, r.id,
+                NEW de.tum.cit.aet.artemis.communication.dto.PostingAuthorRowDTO(u.id, u.firstName, u.lastName, u.login, u.imageUrl),
+                r.emojiId, r.creationDate)
+            FROM Reaction r
+                LEFT JOIN r.user u
+            WHERE r.answerPost.id IN :answerIds
+            ORDER BY r.id
+            """)
+    List<PostReactionDTO> findAnswerReactions(@Param("answerIds") Collection<Long> answerIds);
 
     /**
      * Counts how many of the given AnswerPost IDs are accessible by the given user.

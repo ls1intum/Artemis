@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,7 +51,6 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
-import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -163,20 +163,18 @@ public class SubmissionResource {
     }
 
     /**
-     * GET /test-run-submissions : get test run submission for an exercise.
-     * <p>
-     * Only returns the users test run submission for a specific exercise
+     * POST /test-run-submissions/lock : open the latest submission of the current user's own test run for assessment. The assessment is created if it does not exist yet.
      *
      * @param exerciseId exerciseID for which all submissions should be returned
      * @return the ResponseEntity with status 200 (OK) and the list of the latest test run submission in body
      */
-    @Operation(summary = "List the test run submission of the caller", description = "Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.")
+    @Operation(summary = "Open the test run submission of the caller for assessment", description = "Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.")
     @ApiResponse(responseCode = "200", description = "The latest submission of the test run, or an empty list")
     @ApiResponse(responseCode = "403", description = "The caller is not at least an editor in the course, or the exercise does not belong to an exam.", content = @Content)
     @ApiResponse(responseCode = "404", description = "The exercise does not exist.", content = @Content)
-    @GetMapping("exercises/{exerciseId}/test-run-submissions")
+    @PostMapping("exercises/{exerciseId}/test-run-submissions/lock")
     @EnforceAtLeastEditorInExercise
-    public ResponseEntity<List<SubmissionResponseDTO>> getTestRunSubmissionsForAssessment(@PathVariable Long exerciseId) {
+    public ResponseEntity<List<SubmissionResponseDTO>> lockTestRunSubmissions(@PathVariable Long exerciseId) {
         log.debug("REST request to get all test run submissions for exercise {}", exerciseId);
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
         if (!exercise.isExamExercise()) {
@@ -185,7 +183,7 @@ public class SubmissionResource {
         User user = userRepository.getUserWithAuthorities();
 
         var testRunParticipations = studentParticipationRepository.findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(user.getId(),
-                List.of(exercise));
+                List.of(exerciseId));
         if (!testRunParticipations.isEmpty() && testRunParticipations.getFirst().findLatestSubmission().isPresent()) {
             var latestSubmission = testRunParticipations.getFirst().findLatestSubmission().get();
             if (latestSubmission.getManualResults().isEmpty()) {
@@ -286,9 +284,8 @@ public class SubmissionResource {
 
     private void checkAccessPermissionAtInstructor(Submission submission) {
         Course course = findCourseFromSubmission(submission);
-        User user = userRepository.getUserWithAuthorities();
 
-        if (!authCheckService.isAtLeastInstructorInCourse(course, user)) {
+        if (!authCheckService.isAtLeastInstructorInCourse(course, null)) {
             throw new AccessForbiddenException();
         }
     }
@@ -327,9 +324,8 @@ public class SubmissionResource {
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<List<SubmissionVersionDTO>> getSubmissionVersions(@PathVariable long submissionId) {
-        var submission = submissionRepository.findByIdElseThrow(submissionId);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.INSTRUCTOR, submission.getParticipation().getExercise(), userRepository.getUser());
-        var reference = SubmissionWithParticipationDTO.of(submission);
+        var reference = submissionRepository.findWithParticipationById(submissionId).orElseThrow(() -> new EntityNotFoundException("Submission", submissionId));
+        authCheckService.checkIsAtLeastRoleInExerciseElseThrow(Role.INSTRUCTOR, reference.participation().exercise().id());
         var versions = submissionVersionRepository.findVersionRowsBySubmissionId(submissionId).stream()
                 .map(row -> new SubmissionVersionDTO(row.id(), row.createdDate(), row.content(), reference)).toList();
         return ResponseEntity.ok(versions);

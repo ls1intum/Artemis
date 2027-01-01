@@ -10,6 +10,32 @@
     <div class="flex flex-col gap-y-3" data-testid="hyperion-brief-content">
         <p id="hyperion-brief-intro" class="text-muted-color m-0" jhiTranslate="artemisApp.hyperion.generation.brief.intro"></p>
 
+        @if (languages(); as available) {
+            @if (available.length) {
+                <fieldset [disabled]="busy() || createdExercise() !== undefined" data-testid="hyperion-brief-language">
+                    <legend class="mb-2 font-semibold" jhiTranslate="artemisApp.programmingExercise.programmingLanguage"></legend>
+                    <div class="flex flex-wrap gap-4">
+                        @for (option of available; track option) {
+                            <div class="flex items-center gap-2">
+                                <tumaet-ui-radio-button
+                                    [inputId]="'hyperion-language-' + option"
+                                    name="hyperion-language"
+                                    [value]="option"
+                                    [(ngModel)]="language"
+                                    [disabled]="busy() || createdExercise() !== undefined"
+                                />
+                                <label [for]="'hyperion-language-' + option">{{ 'artemisApp.ProgrammingLanguage.' + option | artemisTranslate }}</label>
+                            </div>
+                        }
+                    </div>
+                </fieldset>
+            } @else if (!createdExercise()) {
+                <tumaet-ui-message severity="warn" live data-testid="hyperion-brief-unavailable">
+                    <span jhiTranslate="error.generationCapacityUnavailable"></span>
+                </tumaet-ui-message>
+            }
+        }
+
         @if (setupFailed()) {
             <tumaet-ui-message severity="error" live data-testid="hyperion-brief-setup-failed">
                 <span jhiTranslate="artemisApp.hyperion.generation.brief.setupFailed"></span>

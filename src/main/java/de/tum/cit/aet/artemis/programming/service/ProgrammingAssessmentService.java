@@ -104,7 +104,7 @@ public class ProgrammingAssessmentService extends AssessmentService {
 
         newManualResult.setSubmission(submission);
         newManualResult.setExerciseId(exercise.getId());
-        newManualResult.setHasComplaint(existingManualResult.getHasComplaint().orElse(false));
+        newManualResult.setHasComplaint(existingManualResult.hasComplaint());
 
         // Stored automatic feedback rows (e.g. submission policy penalties, duplicate test warnings) are written by the server and
         // not editable in the assessment editor, so the copies that the client sends back are dropped and the stored rows are kept below.

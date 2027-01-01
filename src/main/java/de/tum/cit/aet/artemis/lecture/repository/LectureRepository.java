@@ -76,13 +76,6 @@ public interface LectureRepository extends ArtemisJpaRepository<Lecture, Long> {
     List<CourseEntityIdDTO> findLectureIdCourseIdPairsForCourses(@Param("courseIds") Collection<Long> courseIds);
 
     @Query("""
-            SELECT lecture
-            FROM Lecture lecture
-            WHERE lecture.course.id = :courseId
-            """)
-    Set<Lecture> findAllByCourseId(@Param("courseId") Long courseId);
-
-    @Query("""
             SELECT lecture.id
             FROM Lecture lecture
             WHERE lecture.course.id = :courseId

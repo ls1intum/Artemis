@@ -118,8 +118,7 @@ public class IrisMessageResource {
         IrisSession session = irisSessionRepository.findByIdElseThrow(sessionId);
         irisSessionService.checkIsIrisActivated(session);
         irisSessionService.checkHasAccessToIrisSession(session, null);
-        var messages = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(sessionId);
-        return ResponseEntity.ok(IrisMessageResponseDTO.ofDisplayed(messages));
+        return ResponseEntity.ok(irisMessageRepository.findDisplayedBySessionId(sessionId));
     }
 
     /**
@@ -261,7 +260,7 @@ public class IrisMessageResource {
         if (message.getSender() != IrisMessageSender.LLM) {
             throw new BadRequestException("You can only rate messages sent by Iris");
         }
-        if (Boolean.TRUE.equals(message.getIntermediate())) {
+        if (message.isIntermediate()) {
             throw new BadRequestException("Intermediate messages cannot be rated");
         }
         message.setHelpful(helpful);

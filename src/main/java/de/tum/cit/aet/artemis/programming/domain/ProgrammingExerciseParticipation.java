@@ -57,16 +57,27 @@ public interface ProgrammingExerciseParticipation extends ParticipationInterface
      */
     @Nullable
     default String getUserIndependentRepositoryUri() {
-        if (getRepositoryUri() == null) {
+        return userIndependentRepositoryUri(getRepositoryUri());
+    }
+
+    /**
+     * Removes the user name from a repository uri.
+     *
+     * @param repositoryUri the stored repository uri
+     * @return the uri without the user name, or null if there is no valid uri
+     */
+    @Nullable
+    static String userIndependentRepositoryUri(@Nullable String repositoryUri) {
+        if (repositoryUri == null) {
             return null;
         }
         try {
-            URI repoUri = new URI(getRepositoryUri());
+            URI repoUri = new URI(repositoryUri);
             // Note: the following line reconstructs the URL without using the authority, it removes ’username@' before the host
             return new URI(repoUri.getScheme(), null, repoUri.getHost(), repoUri.getPort(), repoUri.getPath(), null, null).toString();
         }
         catch (URISyntaxException e) {
-            log.debug("Cannot create user independent repository uri from {} due to malformed URL exception", getRepositoryUri(), e);
+            log.debug("Cannot create user independent repository uri from {} due to malformed URL exception", repositoryUri, e);
             return null;
         }
     }
@@ -76,7 +87,15 @@ public interface ProgrammingExerciseParticipation extends ParticipationInterface
      */
     @Nullable
     default LocalVCRepositoryUri getVcsRepositoryUri() {
-        var repoUri = getRepositoryUri();
+        return parseRepositoryUri(getRepositoryUri());
+    }
+
+    /**
+     * @param repoUri the stored location of a repository, may be null
+     * @return the location wrapped in an object, or null if there is none or it is malformed
+     */
+    @Nullable
+    static LocalVCRepositoryUri parseRepositoryUri(@Nullable String repoUri) {
         if (repoUri == null) {
             return null;
         }

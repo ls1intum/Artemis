@@ -73,7 +73,7 @@ describe('LearnerProfileComponent', () => {
         const sectionSeparator = () => query('[data-testid="learning-settings-sections"] > hr');
 
         it('should not request the learner profile nor render the atlas sections when the atlas module is inactive', async () => {
-            const getLearnerProfile = vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile');
+            const getLearnerProfile = vi.spyOn(learnerProfileApi, 'getLearnerProfile');
             setActiveModules([MODULE_FEATURE_IRIS]);
 
             await render();
@@ -87,8 +87,8 @@ describe('LearnerProfileComponent', () => {
         });
 
         it('should request the learner profile and render every section when the atlas module is active', async () => {
-            const getLearnerProfile = vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(of({ id: 1, feedbackDetail: 2, feedbackFormality: 2 }));
-            vi.spyOn(TestBed.inject(CourseLearnerProfileApi), 'getCourseLearnerProfiles').mockReturnValue(of([]));
+            const getLearnerProfile = vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of({ id: 1, feedbackDetail: 2, feedbackFormality: 2 }));
+            vi.spyOn(TestBed.inject(CourseLearnerProfileApi), 'createMissingCourseLearnerProfiles').mockReturnValue(of([]));
             setActiveModules([MODULE_FEATURE_ATLAS, MODULE_FEATURE_IRIS]);
 
             await render();
@@ -102,8 +102,8 @@ describe('LearnerProfileComponent', () => {
         });
 
         it('should report a failing atlas request as information and still open the course panel', async () => {
-            vi.spyOn(learnerProfileApi, 'getOrCreateLearnerProfile').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' })));
-            vi.spyOn(TestBed.inject(CourseLearnerProfileApi), 'getCourseLearnerProfiles').mockReturnValue(of([]));
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' })));
+            vi.spyOn(TestBed.inject(CourseLearnerProfileApi), 'createMissingCourseLearnerProfiles').mockReturnValue(of([]));
             setActiveModules([MODULE_FEATURE_ATLAS]);
             const info = vi.spyOn(TestBed.inject(AlertService), 'info');
 

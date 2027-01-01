@@ -18,12 +18,10 @@ import de.tum.cit.aet.artemis.admin.dto.SbomDTO;
 import de.tum.cit.aet.artemis.admin.service.SbomService;
 import de.tum.cit.aet.artemis.admin.service.VulnerabilityScanScheduleService;
 import de.tum.cit.aet.artemis.admin.service.VulnerabilityService;
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.dto.ArtemisVersionDTO;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.ArtemisVersionService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 
 /**
@@ -123,14 +121,13 @@ public class AdminSbomResource {
     }
 
     /**
-     * GET /sbom/vulnerabilities/refresh: Force refresh vulnerability information from OSV API.
+     * POST /sbom/vulnerabilities/refresh: Force refresh vulnerability information from OSV API.
      * This bypasses the cache and fetches fresh data.
      *
      * @return the ResponseEntity with status 200 (OK) and the fresh vulnerability data in the body,
      *         or status 404 (Not Found) if no SBOMs are available
      */
-    @UsageInteraction(FeatureInteraction.ACTION)
-    @GetMapping("sbom/vulnerabilities/refresh")
+    @PostMapping("sbom/vulnerabilities/refresh")
     public ResponseEntity<ComponentVulnerabilitiesDTO> refreshVulnerabilities() {
         log.info("REST request to refresh SBOM vulnerabilities");
         if (!sbomService.isSbomAvailable()) {

@@ -11,7 +11,6 @@ import org.springframework.stereotype.Controller;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.dto.ExerciseCompetencySummaryDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyDemoService;
@@ -57,10 +56,6 @@ public class CompetencyApi extends AbstractAtlasApi {
      */
     public List<ExerciseCompetencySummaryDTO> getExerciseCompetencySummaries(Set<Long> exerciseIds) {
         return competencyService.getExerciseCompetencySummaries(exerciseIds);
-    }
-
-    public Competency loadCompetency(Long competencyId) {
-        return competencyService.loadCompetency(competencyId);
     }
 
     public long countByCourseId(long courseId) {

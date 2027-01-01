@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +22,10 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
+import de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradedPresentationConfigDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingScaleRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
@@ -97,6 +101,60 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
             """)
     Optional<GradingScale> findByExamId(@Param("examId") long examId);
 
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO(gradingScale.id, gradingScale.gradeType, gradingScale.plagiarismGrade,
+                gradingScale.noParticipationGrade, gradingScale.presentationsNumber, gradingScale.presentationsWeight)
+            FROM GradingScale gradingScale
+            WHERE gradingScale.course.id = :courseId
+            ORDER BY gradingScale.id ASC
+            """)
+    List<GradingScaleSettingsDTO> findAllSettingsByCourseId(@Param("courseId") long courseId);
+
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO(gradingScale.id, gradingScale.gradeType, gradingScale.plagiarismGrade,
+                gradingScale.noParticipationGrade, gradingScale.presentationsNumber, gradingScale.presentationsWeight)
+            FROM GradingScale gradingScale
+            WHERE gradingScale.exam.id = :examId
+            ORDER BY gradingScale.id ASC
+            """)
+    List<GradingScaleSettingsDTO> findAllSettingsByExamId(@Param("examId") long examId);
+
+    /**
+     * The settings of the grading scale of a course, for reads. A course is meant to have at most one grading scale, but a concurrent creation can
+     * leave several behind. A read must not repair that, so it takes the oldest scale, which {@link #findByCourseIdOrElseThrow} keeps.
+     *
+     * @param courseId the id of the course
+     * @return the settings of the oldest grading scale, or empty if the course has none
+     */
+    default Optional<GradingScaleSettingsDTO> findSettingsByCourseId(long courseId) {
+        return findAllSettingsByCourseId(courseId).stream().findFirst();
+    }
+
+    /**
+     * The settings of the grading scale of an exam, for reads. As in {@link #findSettingsByCourseId}, this is the oldest scale, which
+     * {@link #findByExamIdOrElseThrow} keeps.
+     *
+     * @param examId the id of the exam
+     * @return the settings of the oldest grading scale, or empty if the exam has none
+     */
+    default Optional<GradingScaleSettingsDTO> findSettingsByExamId(long examId) {
+        return findAllSettingsByExamId(examId).stream().findFirst();
+    }
+
+    /**
+     * Find the grade steps of a grading scale
+     *
+     * @param gradingScaleId the id of the grading scale
+     * @return the grade steps in no particular order
+     */
+    @Query("""
+            SELECT NEW de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO(gradeStep.id, gradeStep.lowerBoundPercentage, gradeStep.lowerBoundInclusive,
+                gradeStep.upperBoundPercentage, gradeStep.upperBoundInclusive, gradeStep.gradeName, gradeStep.isPassingGrade)
+            FROM GradeStep gradeStep
+            WHERE gradeStep.gradingScale.id = :gradingScaleId
+            """)
+    Set<GradeStepDTO> findGradeStepsByGradingScaleId(@Param("gradingScaleId") long gradingScaleId);
+
     /**
      * Find a grading scale for exam by id with applied bonus
      *
@@ -116,6 +174,7 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
      * If there is more the one grading scale for the course, all but the first one saved will get deleted
      * and the first one saved will be returned. This is necessary to avoid potential concurrency issues
      * since only one grading scale can exist for a course at a time.
+     * Because it deletes, only the endpoints that change the grading scale may call it.
      *
      * @param courseId the course to which the grading scale belongs
      * @return the found grading scale
@@ -131,18 +190,19 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
     }
 
     /**
-     * Find all grading scales for a course
+     * Find all grading scales for a course, oldest first
      *
      * @param courseId the id of the course
      * @return a list of grading scales for the course
      */
-    List<GradingScale> findAllByCourseId(long courseId);
+    List<GradingScale> findAllByCourseIdOrderByIdAsc(long courseId);
 
     /**
      * Finds a grading scale for exam by id or throws an exception if no such grading scale exists.
      * If there is more the one grading scale for the exam, all but the first one saved will get deleted
      * and the first one saved will be returned. This is necessary to avoid potential concurrency issues
      * since only one grading scale can exist for an exam at a time.
+     * Because it deletes, only the endpoints that change the grading scale may call it.
      *
      * @param examId the exam to which the grading scale belongs
      * @return the found grading scale
@@ -158,12 +218,12 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
     }
 
     /**
-     * Find all grading scales for an exam
+     * Find all grading scales for an exam, oldest first
      *
      * @param examId the id of the exam
      * @return a list of grading scales for the exam
      */
-    List<GradingScale> findAllByExamId(long examId);
+    List<GradingScale> findAllByExamIdOrderByIdAsc(long examId);
 
     /**
      * Query which fetches all the grading scales with BONUS grade type for which the user is instructor in the course and matching the search criteria.
@@ -174,7 +234,8 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
      * @return Page with search results
      */
     @Query("""
-            SELECT gs
+            SELECT gs.id, gs.gradeType, gs.bonusStrategy, gs.plagiarismGrade, gs.noParticipationGrade, gs.presentationsNumber, gs.presentationsWeight,
+                gs.course.id, gs.course.title, gs.course.maxPoints, gs.exam.title, gs.exam.examMaxPoints
             FROM GradingScale gs
                 LEFT JOIN gs.course
                 LEFT JOIN gs.exam
@@ -191,7 +252,7 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
             """)
     // Note: Removing "LEFT JOIN gs.exam.course" part from the query above would cause the query to exclude GradingScales for Courses and just return the
     // GradingScales for Exams. (It will do so by generating a CROSS JOIN and a WHERE clause which checks for exam.course_id = course.id)
-    Page<GradingScale> findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(@Param("partialTitle") String partialTitle, @Param("userId") long userId,
+    Page<GradingScaleRowDTO> findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(@Param("partialTitle") String partialTitle, @Param("userId") long userId,
             Pageable pageable);
 
     /**
@@ -204,14 +265,34 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
      * @see #findWithBonusGradeTypeByTitleInCourseOrExamAndUserHasAccessToCourse(String, Set, Pageable)
      */
     @Query("""
-            SELECT gs
+            SELECT gs.id, gs.gradeType, gs.bonusStrategy, gs.plagiarismGrade, gs.noParticipationGrade, gs.presentationsNumber, gs.presentationsWeight,
+                gs.course.id, gs.course.title, gs.course.maxPoints, gs.exam.title, gs.exam.examMaxPoints
             FROM GradingScale gs
                 LEFT JOIN gs.course
                 LEFT JOIN gs.exam
             WHERE gs.gradeType = de.tum.cit.aet.artemis.assessment.domain.GradeType.BONUS
                 AND (LOWER(gs.course.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%') OR LOWER(gs.exam.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
             """)
-    Page<GradingScale> findWithBonusGradeTypeByTitleInCourseOrExamForAdmin(@Param("partialTitle") String partialTitle, Pageable pageable);
+    Page<GradingScaleRowDTO> findWithBonusGradeTypeByTitleInCourseOrExamForAdmin(@Param("partialTitle") String partialTitle, Pageable pageable);
+
+    /** One grade step together with the id of its grading scale. */
+    record StepOfScale(long gradingScaleId, GradeStepDTO gradeStep) {
+    }
+
+    /**
+     * Reads the grade steps of several grading scales.
+     *
+     * @param gradingScaleIds the ids of the grading scales
+     * @return the grade steps
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository$StepOfScale(step.gradingScale.id,
+                new de.tum.cit.aet.artemis.assessment.dto.GradeStepDTO(step.id, step.lowerBoundPercentage, step.lowerBoundInclusive, step.upperBoundPercentage,
+                    step.upperBoundInclusive, step.gradeName, step.isPassingGrade))
+            FROM GradeStep step
+            WHERE step.gradingScale.id IN :gradingScaleIds
+            """)
+    List<StepOfScale> findGradeStepsByGradingScaleIds(@Param("gradingScaleIds") Collection<Long> gradingScaleIds);
 
     @EntityGraph(type = LOAD, attributePaths = "bonusFrom")
     Optional<GradingScale> findWithEagerBonusFromByBonusFromId(long bonusId);
@@ -263,10 +344,10 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
     default GradingScale deleteExcessiveGradingScales(long entityId, boolean isExam) {
         List<GradingScale> gradingScales;
         if (isExam) {
-            gradingScales = findAllByExamId(entityId);
+            gradingScales = findAllByExamIdOrderByIdAsc(entityId);
         }
         else {
-            gradingScales = findAllByCourseId(entityId);
+            gradingScales = findAllByCourseIdOrderByIdAsc(entityId);
         }
         for (int i = 1; i < gradingScales.size(); i++) {
             deleteById(gradingScales.get(i).getId());

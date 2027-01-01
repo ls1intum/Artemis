@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,6 +37,17 @@ class LocalVCServicePathValidationTest {
         localVCService = new LocalVCService(null, null, null, null, null, null);
         ReflectionTestUtils.setField(localVCService, "localVCBasePath", baseDir);
         ReflectionTestUtils.setField(localVCService, "localVCBaseUri", URI.create("https://artemis.example.com"));
+    }
+
+    @Test
+    void repositoryPathRejectsCrossProjectAndNestedRepositoryNamesBeforeExtraction() {
+        var baseUri = URI.create("https://artemis.example.com");
+        for (String slug : new String[] { "../OTHER", "abc/nested" }) {
+            var repository = new LocalVCRepositoryUri(baseUri, "ABC", slug);
+            assertThatThrownBy(() -> RepositoryStorage.repositoryPath(repository, baseDir)).isInstanceOf(LocalVCInternalException.class);
+        }
+        var valid = new LocalVCRepositoryUri(baseUri, "ABC", "abc-exercise");
+        assertThat(RepositoryStorage.repositoryPath(valid, baseDir)).isEqualTo(baseDir.resolve("ABC/abc-exercise.git"));
     }
 
     @Test
@@ -119,6 +131,15 @@ class LocalVCServicePathValidationTest {
     }
 
     @Test
+    void isValidGitRepository_withAnArchivedRepository_returnsTrue() throws IOException {
+        // Importing an exercise of a finished course and checking its consistency read repositories that were archived, which must count as valid
+        LocalVCRepositoryUri validUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise");
+        FileUtils.writeStringToFile(baseDir.resolve("ABC").resolve("abc-exercise.git.zip").toFile(), "archive", StandardCharsets.UTF_8);
+
+        assertThat(localVCService.isValidGitRepository(validUri)).isTrue();
+    }
+
+    @Test
     void createRepository_withRepositorySlugEscapingBaseDirectory_throwsBeforeTouchingTheFileSystem() {
         assertThatThrownBy(() -> localVCService.createRepository("ABC", "x/../../../../../../../../../../etc/passwd")).isInstanceOf(LocalVCInternalException.class)
                 .hasMessageContaining("outside the local VC base path");
@@ -145,6 +166,11 @@ class LocalVCServicePathValidationTest {
         assertThat(Files.readString(repositoryPath.resolve("HEAD"))).as("HEAD points at the configured default branch").isEqualTo("ref: refs/heads/main\n");
         assertThat(repositoryPath.resolve("objects")).as("a bare repository has an object database").isDirectory();
         assertThat(repositoryPath.resolve(".git")).as("the repository is bare, so it has no nested .git directory").doesNotExist();
+    }
+
+    @Test
+    void deleteRepository_withoutValidUri_reportsTheMissingUri() {
+        assertThatThrownBy(() -> localVCService.deleteRepository(null)).isInstanceOf(LocalVCInternalException.class).hasMessageContaining("valid repository URI");
     }
 
     @Test

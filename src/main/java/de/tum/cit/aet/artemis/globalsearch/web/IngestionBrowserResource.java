@@ -10,13 +10,16 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
@@ -28,7 +31,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserWeaviateReadS
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeaviateReadService;
 
 /**
- * Admin-only, read-only endpoints for the per-course content browser: what the index holds for a course, and what it is
+ * Admin-only endpoints for the per-course content browser: what the index holds for a course, and what it is
  * missing. Only available when Weaviate is enabled; every endpoint requires admin.
  * <p>
  * Opening a course is one request, because everything it renders derives from the same two id-sets and splitting it up
@@ -60,15 +63,17 @@ public class IngestionBrowserResource {
     }
 
     /**
-     * GET .../courses/{courseId}/browser : everything the content browser renders when it opens a course, in one
+     * POST .../courses/{courseId}/browser : everything the content browser renders when it opens a course, in one
      * response: the stored entities, which units hold content per Iris collection, the entities the index is missing,
-     * and the per-unit content gaps.
+     * and the per-unit content gaps. It is a POST because it also stores the coverage computed from the same data, so
+     * that the matrix agrees with what the browser shows.
      *
      * @param courseId the course to inspect
      * @return the browser payload for the course
      */
-    @GetMapping("courses/{courseId}/browser")
-    public ResponseEntity<CourseBrowserDataDTO> getCourseBrowserData(@PathVariable long courseId) {
+    @PostMapping("courses/{courseId}/browser")
+    @UsageInteraction(FeatureInteraction.VIEW)
+    public ResponseEntity<CourseBrowserDataDTO> openCourseBrowser(@PathVariable long courseId) {
         return ResponseEntity.ok(browserService.loadCourseBrowserData(courseRepository.findByIdElseThrow(courseId)));
     }
 

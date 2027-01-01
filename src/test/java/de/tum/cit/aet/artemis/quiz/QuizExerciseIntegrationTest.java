@@ -1078,6 +1078,23 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetQuizExercisesForExam_withoutDuration() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+        // only course quizzes need a duration, exam quizzes use the working time of the exam
+        quizExercise.setDuration(null);
+        quizExerciseTestRepository.save(quizExercise);
+
+        List<QuizExerciseForCourseDTO> quizExercises = request.getList("/api/quiz/exams/" + quizExercise.getExerciseGroup().getExam().getId() + "/quiz-exercises", OK,
+                QuizExerciseForCourseDTO.class);
+
+        assertThat(quizExercises).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(quizExercise.getId());
+            assertThat(item.duration()).isNull();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamQuizExercise() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(10));
 
@@ -1809,6 +1826,14 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testViewExamQuizOutsideOfTheExamForbidden() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+
+        request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
+    }
+
     /**
      * test non-instructors can't delete an exercise
      */
@@ -2394,11 +2419,11 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(changedQuiz.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course.getId());
         assertThat(changedQuiz.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(exerciseUtilService.teamAssignmentConfigOf(changedQuiz.getId()).getMaxTeamSize()).as("an individual quiz does not take over the team sizes").isEqualTo(1);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(changedQuiz, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(changedQuiz.getId())).isEmpty();
 
         quizExercise = quizExerciseTestRepository.findByIdElseThrow(quizExercise.getId());
         assertThat(quizExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(quizExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(quizExercise.getId())).hasSize(1);
     }
 
     /**

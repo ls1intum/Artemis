@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.fileupload;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
@@ -30,7 +30,7 @@ public abstract class AbstractFileUploadIntegrationTest extends AbstractSpringIn
 
     // External Repositories
     @Autowired
-    protected ComplaintRepository complaintRepository;
+    protected ComplaintTestRepository complaintRepository;
 
     @Autowired
     protected SubmissionTestRepository submissionRepository;

@@ -177,18 +177,18 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     }
 
     private void testAllPreAuthorize() throws Exception {
-        request.post("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testNoSubmissionsForStudent_asInstructor() throws Exception {
         var exportOptions = new SubmissionExportOptionsDTO(false, false, null, "nonexistentstudent");
-        request.post("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
-        request.post("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
-        request.post("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
+        request.query("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
+        request.query("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
+        request.query("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -197,18 +197,18 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         userUtilService.unenrollUserFromCourseByRole(instructor, course, CourseRole.INSTRUCTOR);
         var exportOptions = new SubmissionExportOptionsDTO(false, false, null, "nonexistentstudent");
-        request.post("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testNoSubmissionsForStudent_asTutor() throws Exception {
         var exportOptions = new SubmissionExportOptionsDTO(true, false, null, "nonexistentstudent");
-        request.post("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -216,7 +216,7 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void exportByParticipantIdentifier_asTutor_forbidden(ExerciseType type) throws Exception {
         var options = new SubmissionExportOptionsDTO(false, false, null, TEST_PREFIX + "student1");
-        request.post(exportUrl(type), options, HttpStatus.FORBIDDEN);
+        request.query(exportUrl(type), options, HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -224,7 +224,7 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void exportByParticipantIdentifier_asEditor_forbidden(ExerciseType type) throws Exception {
         var options = new SubmissionExportOptionsDTO(false, false, null, TEST_PREFIX + "student1");
-        request.post(exportUrl(type), options, HttpStatus.FORBIDDEN);
+        request.query(exportUrl(type), options, HttpStatus.FORBIDDEN);
     }
 
     @ParameterizedTest
@@ -232,7 +232,7 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void exportByParticipantIdentifier_asInstructor_keepsNamedSubmission(ExerciseType type) throws Exception {
         var options = new SubmissionExportOptionsDTO(false, false, null, TEST_PREFIX + "student1");
-        File archive = request.postWithResponseBodyFile(exportUrl(type), options, HttpStatus.OK);
+        File archive = request.queryWithResponseBodyFile(exportUrl(type), options, HttpStatus.OK);
         Submission submission = switch (type) {
             case TEXT -> textSubmission1;
             case MODELING -> modelingSubmission1;
@@ -259,31 +259,31 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     void testWrongExerciseId_asInstructor() throws Exception {
         var exportOptions = new SubmissionExportOptionsDTO(false, false, null, "nonexistentstudent");
         long NOT_EXISTING_EXERCISE_ID = 5489218954L;
-        request.post("/api/text/text-exercises/" + NOT_EXISTING_EXERCISE_ID + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/modeling/modeling-exercises/" + NOT_EXISTING_EXERCISE_ID + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
-        request.post("/api/fileupload/file-upload-exercises/" + NOT_EXISTING_EXERCISE_ID + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/text/text-exercises/" + NOT_EXISTING_EXERCISE_ID + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/modeling/modeling-exercises/" + NOT_EXISTING_EXERCISE_ID + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
+        request.query("/api/fileupload/file-upload-exercises/" + NOT_EXISTING_EXERCISE_ID + "/export-submissions", exportOptions, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testNoSubmissionsForDate_asInstructor() throws Exception {
         var exportOptions = new SubmissionExportOptionsDTO(true, true, ZonedDateTime.now().minusDays(2), null);
-        request.post("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
-        request.post("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
-        request.post("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
+        request.query("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
+        request.query("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
+        request.query("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", exportOptions, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportAll() throws Exception {
-        File textZip = request.postWithResponseBodyFile("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.OK);
+        File textZip = request.queryWithResponseBodyFile("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.OK);
         assertZipContains(textZip, textSubmission1, textSubmission2, textSubmission3);
 
-        File modelingZip = request.postWithResponseBodyFile("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", baseExportOptions,
+        File modelingZip = request.queryWithResponseBodyFile("/api/modeling/modeling-exercises/" + modelingExercise.getId() + "/export-submissions", baseExportOptions,
                 HttpStatus.OK);
         assertZipContains(modelingZip, modelingSubmission1, modelingSubmission2, modelingSubmission3);
 
-        File fileUploadUip = request.postWithResponseBodyFile("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", baseExportOptions,
+        File fileUploadUip = request.queryWithResponseBodyFile("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", baseExportOptions,
                 HttpStatus.OK);
         assertZipContains(fileUploadUip, fileUploadSubmission1, fileUploadSubmission2, fileUploadSubmission3);
     }
@@ -292,7 +292,7 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportAll_IOException() throws Exception {
         doThrow(IOException.class).when(zipFileService).createZipFile(any(), any());
-        request.postWithResponseBodyFile("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", baseExportOptions,
+        request.queryWithResponseBodyFile("/api/fileupload/file-upload-exercises/" + fileUploadExercise.getId() + "/export-submissions", baseExportOptions,
                 HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
@@ -300,7 +300,7 @@ class SubmissionExportIntegrationTest extends AbstractSpringIntegrationIndepende
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportTextExerciseSubmission_IOException() throws Exception {
         doThrow(IOException.class).when(zipFileService).createZipFile(any(), any());
-        request.postWithResponseBodyFile("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.INTERNAL_SERVER_ERROR);
+        request.queryWithResponseBodyFile("/api/text/text-exercises/" + textExercise.getId() + "/export-submissions", baseExportOptions, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     private void assertZipContains(File file, Submission... submissions) {

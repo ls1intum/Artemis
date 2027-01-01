@@ -16,6 +16,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.admin.domain.DataExport;
+import de.tum.cit.aet.artemis.admin.dto.DataExportAdminDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -75,20 +76,6 @@ public interface DataExportRepository extends ArtemisJpaRepository<DataExport, L
     List<DataExport> findAllDataExportsByUserIdOrderByRequestDateDesc(@Param("userId") long userId);
 
     /**
-     * Find all data exports with their associated users, ordered by creation date descending.
-     * This is used for the admin overview of all data exports.
-     *
-     * @return a list of all data exports with user information
-     */
-    @Query("""
-            SELECT dataExport
-            FROM DataExport dataExport
-                LEFT JOIN FETCH dataExport.user
-            ORDER BY dataExport.createdDate DESC
-            """)
-    List<DataExport> findAllWithUserOrderByCreatedDateDesc();
-
-    /**
      * Find all data exports with pagination support, ordered by creation date descending.
      * This is used for the admin overview of all data exports with pagination.
      *
@@ -96,15 +83,16 @@ public interface DataExportRepository extends ArtemisJpaRepository<DataExport, L
      * @return a page of data exports with user information
      */
     @Query(value = """
-            SELECT dataExport
+            SELECT new de.tum.cit.aet.artemis.admin.dto.DataExportAdminDTO(dataExport.id, user.id, user.login, user.firstName, user.lastName, dataExport.dataExportState,
+                dataExport.createdDate, dataExport.creationFinishedDate, dataExport.filePath)
             FROM DataExport dataExport
-                LEFT JOIN FETCH dataExport.user
+                LEFT JOIN dataExport.user user
             ORDER BY dataExport.createdDate DESC
             """, countQuery = """
             SELECT COUNT(dataExport)
             FROM DataExport dataExport
             """)
-    Page<DataExport> findAllWithUserOrderByCreatedDateDesc(Pageable pageable);
+    Page<DataExportAdminDTO> findAllWithUserOrderByCreatedDateDesc(Pageable pageable);
 
     /**
      * Find a data export by id with user information.

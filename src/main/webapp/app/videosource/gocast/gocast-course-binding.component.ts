@@ -78,7 +78,7 @@ export class GocastCourseBindingComponent {
         this.error.set(false);
         this.statusAnnouncement.set(announceCompletion ? 'artemisApp.gocast.checking' : undefined);
         this.gocastIntegrationApi
-            .getBinding(courseId)
+            .refreshBinding(courseId)
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
                 finalize(() => sequence === this.requestSequence && this.isCurrentCourse(courseId, courseGeneration) && this.loading.set(false)),

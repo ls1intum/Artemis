@@ -236,9 +236,9 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         assertThat(saved.getSigningImagePath()).isNull();
         assertThat(examUserRepository.isAttendanceChecked(exam1.getId(), registration.getUser().getLogin())).isEqualTo(attended);
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(TEST_PREFIX + "instructor1", before, "UPDATE_EXAM_ATTENDANCE"))
-                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.getData().get("examUserId"))).singleElement().satisfies(event -> {
-                    assertThat(event.getPrincipal()).isEqualTo(TEST_PREFIX + "instructor1");
-                    assertThat(event.getData()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
+                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.data().get("examUserId"))).singleElement().satisfies(event -> {
+                    assertThat(event.principal()).isEqualTo(TEST_PREFIX + "instructor1");
+                    assertThat(event.data()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
                             .containsEntry("studentLogin", registration.getUser().getLogin()).containsEntry("oldDidCheckImage", Boolean.toString(!attended))
                             .containsEntry("newDidCheckImage", Boolean.toString(attended)).containsEntry("oldDidCheckName", Boolean.toString(!attended))
                             .containsEntry("newDidCheckName", Boolean.toString(attended)).containsEntry("oldDidCheckLogin", Boolean.toString(!attended))
@@ -258,7 +258,7 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         request.putWithoutResponseBody(path, new ExamAttendanceUpdateDTO(null), HttpStatus.BAD_REQUEST);
         assertThat(examUserRepository.findByIdElseThrow(registration.getId()).getDidCheckImage()).isFalse();
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(TEST_PREFIX + "instructor1", before, "UPDATE_EXAM_ATTENDANCE"))
-                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.getData().get("examUserId"))).isEmpty();
+                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.data().get("examUserId"))).isEmpty();
     }
 
     @Test
@@ -312,10 +312,10 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
         request.performMvcRequest(buildUpdateExamUser(update, hasSigned, course1.getId(), exam1.getId())).andExpect(status().isOk());
 
         assertThat(applicationAuditEventRepository.findByPrincipalAndAuditEventDateAfterAndAuditEventType(TEST_PREFIX + "instructor1", before, "UPDATE_EXAM_ATTENDANCE"))
-                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.getData().get("examUserId"))).singleElement().satisfies(event -> {
-                    assertThat(event.getPrincipal()).isEqualTo(TEST_PREFIX + "instructor1");
-                    assertThat(event.getAuditEventDate()).isBetween(before, Instant.now());
-                    assertThat(event.getData()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
+                .filteredOn(event -> String.valueOf(registration.getId()).equals(event.data().get("examUserId"))).singleElement().satisfies(event -> {
+                    assertThat(event.principal()).isEqualTo(TEST_PREFIX + "instructor1");
+                    assertThat(event.auditEventDate()).isBetween(before, Instant.now());
+                    assertThat(event.data()).containsEntry("courseId", course1.getId().toString()).containsEntry("examId", exam1.getId().toString())
                             .containsEntry("studentId", registration.getUser().getId().toString()).containsEntry("studentLogin", TEST_PREFIX + "student2")
                             .containsEntry("oldDidCheckImage", "false").containsEntry("newDidCheckImage", "true").containsEntry("oldDidCheckName", "false")
                             .containsEntry("newDidCheckName", "false").containsEntry("oldDidCheckLogin", "false").containsEntry("newDidCheckLogin", "false")

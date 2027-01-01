@@ -87,7 +87,7 @@ export class FeedbackOnboardingModalComponent {
         try {
             const feedbackDetail = this.mapSelectionToFeedbackValue(this.selected()[0]);
             const feedbackFormality = this.mapSelectionToFeedbackValue(this.selected()[1]);
-            const { id } = await firstValueFrom(this.learnerProfileApi.getOrCreateLearnerProfile());
+            const { id } = await firstValueFrom(this.learnerProfileApi.getLearnerProfile());
             await firstValueFrom(this.learnerProfileApi.updateLearnerProfile({ id, feedbackDetail, feedbackFormality, hasSetupFeedbackPreferences: true }));
             this.alertService.closeAll();
             this.alertService.addAlert({

@@ -2,11 +2,13 @@ package de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -47,7 +49,10 @@ public class GenerationReviewService {
 
     private final ExerciseEditorSyncService exerciseEditorSyncService;
 
-    public GenerationReviewService(ExerciseReviewService exerciseReviewService, ExerciseEditorSyncService exerciseEditorSyncService) {
+    private final MessageSource messages;
+
+    public GenerationReviewService(ExerciseReviewService exerciseReviewService, ExerciseEditorSyncService exerciseEditorSyncService, MessageSource messages) {
+        this.messages = messages;
         this.exerciseReviewService = exerciseReviewService;
         this.exerciseEditorSyncService = exerciseEditorSyncService;
     }
@@ -70,11 +75,11 @@ public class GenerationReviewService {
 
     private int attachFindingsInternal(ProgrammingExercise exercise, User user, SpecFidelityReport report, Long savedExerciseVersionId,
             Map<RepositoryType, String> savedRepositoryHeads) {
-        List<ConsistencyIssueDTO> findings = toReviewFindings(report);
-        if (findings.isEmpty()) {
-            return 0;
-        }
         try {
+            List<ConsistencyIssueDTO> findings = toReviewFindings(report, user);
+            if (findings.isEmpty()) {
+                return 0;
+            }
             List<CommentThread> createdThreads = savedExerciseVersionId == null ? exerciseReviewService.createConsistencyCheckThreads(exercise.getId(), findings, user)
                     : exerciseReviewService.createConsistencyCheckThreads(exercise.getId(), findings, user, savedExerciseVersionId, savedRepositoryHeads);
             for (CommentThread thread : createdThreads) {
@@ -90,9 +95,17 @@ public class GenerationReviewService {
         }
     }
 
-    static List<ConsistencyIssueDTO> toReviewFindings(SpecFidelityReport report) {
+    List<ConsistencyIssueDTO> toReviewFindings(SpecFidelityReport report, User user) {
         List<ConsistencyIssueDTO> findings = new ArrayList<>();
         for (SpecFidelityReport.Finding finding : report.findings()) {
+            // Keep any separate provider or worker interruption findings, even when they share this advisory's kind.
+            if (SpecFidelityReport.MANUAL_REVIEW.equals(finding)) {
+                Locale locale = user.getLangKey() == null ? Locale.ENGLISH : Locale.forLanguageTag(user.getLangKey());
+                String title = messages.getMessage("hyperion.generation.review.title", null, locale);
+                String detail = messages.getMessage("hyperion.generation.review.detail", null, locale);
+                findings.add(new ConsistencyIssueDTO(Severity.HIGH, REVIEW_CATEGORY, title, detail, List.of(anchor(finding.location()))));
+                continue;
+            }
             String title = switch (finding.kind()) {
                 case MECHANICS_LEAK -> "Grader-mechanics phrasing in the student-facing problem statement: \"" + finding.requirement() + "\"";
                 case MISSING_WORKED_EXAMPLE -> "Important behaviour may benefit from a concrete worked example: \"" + finding.requirement() + "\"";

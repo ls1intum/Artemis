@@ -34,6 +34,9 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
+import de.tum.cit.aet.artemis.quiz.dto.result.ResultOfSubmissionDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submission.EvaluatedQuizSubmissionRowDTO;
+import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerRowDTO;
 import de.tum.cit.aet.artemis.quiz.exception.QuizEvaluationException;
 import de.tum.cit.aet.artemis.quiz.exception.QuizSubmissionException;
 
@@ -322,17 +325,42 @@ public interface QuizSubmissionRepository extends ArtemisJpaRepository<QuizSubmi
     @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
     QuizSubmission findWithEagerSubmittedAnswersById(long submissionId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "submittedAnswers" })
-    List<QuizSubmission> findWithEagerSubmittedAnswersByParticipationId(long participationId);
+    /**
+     * @param participationId  the participation of the student
+     * @param includingUnrated true for a practice participation, whose results are unrated
+     * @return the latest result and the id of its submission
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.result.ResultOfSubmissionDTO(r.submission.id,
+                new de.tum.cit.aet.artemis.quiz.dto.result.ResultAfterEvaluationDTO(r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType))
+            FROM Result r
+            WHERE r.submission.participation.id = :participationId
+                AND (r.rated = TRUE OR :includingUnrated = TRUE)
+            ORDER BY r.completionDate DESC
+            LIMIT 1
+            """)
+    Optional<ResultOfSubmissionDTO> findLatestEvaluation(long participationId, boolean includingUnrated);
 
     @Query("""
-            SELECT DISTINCT submission
-            FROM QuizSubmission submission
-                LEFT JOIN FETCH submission.submittedAnswers
-                JOIN submission.results r
-            WHERE r.id = :resultId
+            SELECT MIN(s.id)
+            FROM QuizSubmission s
+            WHERE s.participation.id = :participationId
             """)
-    Optional<QuizSubmission> findWithEagerSubmittedAnswersByResultId(@Param("resultId") long resultId);
+    Optional<Long> findOldestIdByParticipationId(long participationId);
+
+    @Query("""
+            SELECT s.id, s.submitted, s.type, s.submissionDate, s.scoreInPoints
+            FROM QuizSubmission s
+            WHERE s.id = :submissionId
+            """)
+    Optional<EvaluatedQuizSubmissionRowDTO> findEvaluatedById(long submissionId);
+
+    @Query("""
+            SELECT answer.id, answer.scoreInPoints, answer.quizQuestion.id, answer.selection
+            FROM SubmittedAnswer answer
+            WHERE answer.submission.id = :submissionId
+            """)
+    List<SubmittedAnswerRowDTO> findSubmittedAnswersBySubmissionId(long submissionId);
 
     /**
      * Get the submissions of a quiz exercise that have no result, with their submitted answers. Re-evaluation reaches submissions through their results, so it

@@ -45,7 +45,7 @@ class GocastIntegrationResourceTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void reportsUnavailableWhenBindingServiceIsDisabled() throws Exception {
-        GocastBindingDTO result = request.get(endpoint(), HttpStatus.OK, GocastBindingDTO.class);
+        GocastBindingDTO result = request.postWithResponseBody(endpoint() + "/refresh", null, GocastBindingDTO.class, HttpStatus.OK);
 
         assertThat(result.available()).isFalse();
         assertThat(result.status()).isEqualTo(GocastBindingConnectionStatus.UNLINKED);
@@ -57,7 +57,7 @@ class GocastIntegrationResourceTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void rejectsEditor() throws Exception {
-        request.get(endpoint(), HttpStatus.FORBIDDEN, GocastBindingDTO.class);
+        request.postWithResponseBody(endpoint() + "/refresh", null, GocastBindingDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -74,7 +74,7 @@ class GocastIntegrationResourceTest extends AbstractSpringIntegrationIndependent
 
     @Test
     void rejectsAnonymous() throws Exception {
-        int status = request.performMvcRequest(MockMvcRequestBuilders.get(endpoint())).andReturn().getResponse().getStatus();
+        int status = request.performMvcRequest(MockMvcRequestBuilders.post(endpoint() + "/refresh")).andReturn().getResponse().getStatus();
         request.restoreSecurityContext();
 
         assertThat(status).isIn(HttpStatus.UNAUTHORIZED.value(), HttpStatus.FORBIDDEN.value());
@@ -83,7 +83,7 @@ class GocastIntegrationResourceTest extends AbstractSpringIntegrationIndependent
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor2", roles = "USER")
     void rejectsInstructorFromAnotherCourse() throws Exception {
-        request.get(endpoint(), HttpStatus.FORBIDDEN, GocastBindingDTO.class);
+        request.postWithResponseBody(endpoint() + "/refresh", null, GocastBindingDTO.class, HttpStatus.FORBIDDEN);
     }
 
     private String endpoint() {

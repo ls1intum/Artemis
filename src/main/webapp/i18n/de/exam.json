@@ -1040,6 +1040,9 @@
             "breadcrumb": "Klausurverlauf",
             "disabledTooltip": "Der Klausurverlauf ist nur verfügbar, wenn die Klausur abgegeben wurde."
         },
+        "timeline": {
+            "fileUploadNotSubmitted": "Es wurde keine Datei hochgeladen."
+        },
         "examStatus": {
             "columnTitle": "Klausurstatus",
             "preparation": {

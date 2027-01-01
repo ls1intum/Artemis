@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
@@ -63,9 +64,13 @@ import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentQueueTeamDTO;
 import de.tum.cit.aet.artemis.exercise.dto.CourseWithTeamExercisesDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionOverviewDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamExerciseRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamInputDTO;
+import de.tum.cit.aet.artemis.exercise.dto.TeamParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamSearchUserDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -393,10 +398,10 @@ public class TeamResource {
     public ResponseEntity<List<TeamResponseDTO>> getTeamsForExercise(@PathVariable long exerciseId,
             @Parameter(description = "Return only the teams that this user owns") @RequestParam(value = "teamOwnerId", required = false) Long teamOwnerId) {
         log.debug("REST request to get all Teams for the exercise with id : {}", exerciseId);
-        Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
-        List<Team> teams = teamRepository.findAllByExerciseIdWithEagerStudents(exercise, teamOwnerId);
-        teams.forEach(Team::filterSensitiveInformation);
-        return ResponseEntity.ok().body(TeamResponseDTO.ofWithRegistrationNumbers(teams));
+        if (!exerciseRepository.existsById(exerciseId)) {
+            throw new EntityNotFoundException("Exercise", exerciseId);
+        }
+        return ResponseEntity.ok().body(teamRepository.findAllWithRegistrationNumbers(exerciseId, teamOwnerId));
     }
 
     /**
@@ -650,46 +655,29 @@ public class TeamResource {
         }
 
         // Get all team instances in course with the given team short name
-        Set<Exercise> exercises = exerciseRepository.findAllTeamExercisesByCourseId(course.getId());
         List<Team> teams = teamRepository.findAllByExerciseCourseIdAndShortName(course.getId(), teamShortName);
         Map<Long, Team> exerciseTeamMap = teams.stream().collect(Collectors.toMap(team -> team.getExercise().getId(), team -> team));
 
-        // Filter course exercises by: team needs to exist for exercise
-        exercises = exercises.stream().filter(exercise -> exerciseTeamMap.containsKey(exercise.getId())).collect(Collectors.toSet());
-
-        // For students: Filter course exercises by their visibility to students
-        if (!staff) {
-            exercises = exercises.stream().filter(Exercise::isVisibleToStudents).collect(Collectors.toSet());
-        }
-
-        // Set teams on exercises
-        exercises.forEach(exercise -> exercise.setTeams(Set.of(exerciseTeamMap.get(exercise.getId()))));
+        // Filter course exercises by: team needs to exist for exercise. For students, also filter them by their visibility to students
+        List<TeamExerciseRowDTO> exercises = exerciseRepository.findTeamExercisesByCourseId(course.getId()).stream()
+                .filter(exercise -> exerciseTeamMap.containsKey(exercise.id()) && (staff || exercise.isVisibleToStudents())).toList();
 
         // Fetch participations for team
-        List<StudentParticipation> participations;
-        if (staff && (authCheckService.isAtLeastInstructorInCourse(course, user) || teams.stream().map(Team::getOwner).allMatch(user::equals))) {
-            // fetch including submissions and results for team tutor and instructors
-            participations = studentParticipationRepository.findAllByCourseIdAndTeamShortNameWithEagerSubmissionsResult(course.getId(), teamShortName);
-            submissionService.reduceParticipationSubmissionsToLatest(participations, false);
-        }
-        else {
-            // for other tutors and for students: submissions not needed, hide results
-            participations = studentParticipationRepository.findAllByCourseIdAndTeamShortName(course.getId(), teamShortName);
-        }
-
+        List<ExerciseParticipationRowDTO> participations = studentParticipationRepository.findRowsByCourseIdAndTeamShortName(course.getId(), teamShortName);
+        // The team tutor and instructors also get the latest submissions with their results. Other tutors and students do not need the submissions.
+        boolean includeSubmissions = staff && (authCheckService.isAtLeastInstructorInCourse(course, user) || teams.stream().map(Team::getOwner).allMatch(user::equals));
+        Map<Long, SubmissionOverviewDTO> latestSubmissions = includeSubmissions
+                ? submissionService.findLatestSubmissions(participations.stream().map(row -> row.participation().id()).toList())
+                : Map.of();
         Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByCourseIdAndTeamShortNameAsMap(courseId, teamShortName);
 
-        // Set studentParticipations on all exercises
-        List<StudentParticipation> finalParticipations = participations;
-        exercises.forEach(exercise -> {
-            Optional<StudentParticipation> studentParticipation = finalParticipations.stream().filter(participation -> participation.getExercise().equals(exercise)).findAny();
-            studentParticipation.ifPresent(participation -> exercise.setStudentParticipations(Set.of(participation)));
-        });
+        Map<Long, TeamParticipationDTO> participationsByExercise = participations.stream().collect(Collectors.toMap(ExerciseParticipationRowDTO::exerciseId, row -> {
+            long participationId = row.participation().id();
+            SubmissionOverviewDTO latestSubmission = latestSubmissions.get(participationId);
+            return TeamParticipationDTO.of(row.participation(), submissionCounts.get(participationId), latestSubmission == null ? Set.of() : Set.of(latestSubmission));
+        }, (first, second) -> first));
 
-        // Filter sensitive information
-        exercises.forEach(Exercise::filterSensitiveInformation);
-
-        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(course, exercises, submissionCounts));
+        return ResponseEntity.ok(CourseWithTeamExercisesDTO.of(courseId, exercises, exerciseTeamMap, participationsByExercise));
     }
 
     /**

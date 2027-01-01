@@ -46,9 +46,12 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.domain.User_;
 import de.tum.cit.aet.artemis.account.dto.LeaderboardStaffDTO;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
 import de.tum.cit.aet.artemis.communication.domain.ConversationNotificationRecipientSummary;
+import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.dto.CourseAccessRightsDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseMemberCountsDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseRoleCountDTO;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -68,6 +71,7 @@ import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.NotificationSettingsUserDTO;
@@ -232,20 +236,38 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @EntityGraph(type = LOAD, attributePaths = { "authorities" })
     Optional<User> findOneWithAuthoritiesByEmailIgnoreCase(String email);
 
-    @EntityGraph(type = LOAD, attributePaths = { "authorities" })
-    Optional<User> findOneWithAuthoritiesByLoginAndInternal(String login, boolean internal);
+    /** One authority of an internal account with the data that decides about a password login. An account without authorities has one row without an authority. */
+    record InternalAccountRow(String login, @Nullable String passwordHash, boolean activated, @Nullable String authority) {
 
-    @EntityGraph(type = LOAD, attributePaths = { "authorities" })
-    Optional<User> findOneWithAuthoritiesByEmailAndInternal(String email, boolean internal);
+        @Override
+        public @NonNull String toString() {
+            return "InternalAccountRow[login=" + login + ", passwordHash=***, activated=" + activated + ", authority=" + authority + "]";
+        }
+    }
+
+    @Query("""
+            SELECT u.login, u.password, u.activated, authority.name
+            FROM User u
+                LEFT JOIN u.authorities authority
+            WHERE u.login = :login
+                AND u.internal = TRUE
+            """)
+    List<InternalAccountRow> findInternalAccountByLogin(String login);
+
+    @Query("""
+            SELECT u.login, u.password, u.activated, authority.name
+            FROM User u
+                LEFT JOIN u.authorities authority
+            WHERE u.email = :email
+                AND u.internal = TRUE
+            """)
+    List<InternalAccountRow> findInternalAccountByEmail(String email);
 
     @EntityGraph(type = LOAD, attributePaths = { "authorities", "organizations" })
     Optional<User> findOneWithAuthoritiesAndOrganizationsByLogin(String login);
 
     @EntityGraph(type = LOAD, attributePaths = { "courseRoles", "authorities", "organizations" })
     Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsById(Long id);
-
-    @EntityGraph(type = LOAD, attributePaths = { "courseRoles", "authorities", "organizations" })
-    Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(String login);
 
     @Query("""
             SELECT u
@@ -285,8 +307,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT new de.tum.cit.aet.artemis.core.dto.UserRoleDTO(user.id, user.login,
                    CASE
-                       WHEN :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities THEN 'INSTRUCTOR'
-                       WHEN :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities THEN 'INSTRUCTOR'
+                       WHEN EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')) THEN 'INSTRUCTOR'
                        WHEN EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user AND ucr.course.id = :courseId
                            AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR) THEN 'INSTRUCTOR'
                        WHEN EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user AND ucr.course.id = :courseId
@@ -403,21 +424,23 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             @Param("courseId") long courseId);
 
     /**
-     * Searches for users by their full name in a course (any role).
+     * Searches for other users by their full name in a course (any role).
      *
-     * @param courseId   ID of the course in which to search
-     * @param nameOfUser name (e.g. Max Mustermann) by which to search
-     * @return list of found users that match the search criteria
+     * @param courseId       ID of the course in which to search
+     * @param nameOfUser     name (e.g. Max Mustermann) by which to search
+     * @param excludedUserId the searching user, who is not part of the result
+     * @return list of found users that match the search criteria, without contact and registration data
      */
     @Query("""
-            SELECT user
+            SELECT user.id, user.login, user.firstName, user.lastName, user.imageUrl, user.activated, user.internal
             FROM User user
             WHERE user.deleted = FALSE
+                AND user.id <> :excludedUserId
                 AND EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user AND ucr.course.id = :courseId)
                 AND LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:nameOfUser AS string)), '%')
             ORDER BY CONCAT(user.firstName, ' ', user.lastName)
             """)
-    List<User> searchByNameInCourse(@Param("courseId") long courseId, @Param("nameOfUser") String nameOfUser);
+    List<CourseMemberDTO> searchByNameInCourse(@Param("courseId") long courseId, @Param("nameOfUser") String nameOfUser, @Param("excludedUserId") long excludedUserId);
 
     @Query("""
             SELECT u.id
@@ -655,7 +678,12 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             """)
     long countByCourseIdAndRole(@Param("courseId") long courseId, @Param("role") CourseRole role);
 
-    List<User> findAllByIdIn(Collection<Long> ids);
+    @Query("""
+            SELECT u.id, u.login, u.email, u.langKey, u.firstName, u.lastName, u.isTestUser
+            FROM User u
+            WHERE u.id IN :ids
+            """)
+    List<CourseNotificationRecipientDTO> findNotificationRecipientsByIdIn(Collection<Long> ids);
 
     /**
      * Finds the ids of all users who currently hold a teaching role (tutor, editor or instructor) in the given course.
@@ -688,7 +716,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @return list of found users that match the search criteria
      */
     @Query("""
-            SELECT user
+            SELECT user.id, user.login, user.firstName, user.lastName, user.email, user.registrationNumber, user.imageUrl, user.activated, user.langKey, user.internal,
+                user.isTestUser, user.createdBy, user.createdDate, user.lastModifiedBy, user.lastModifiedDate
             FROM User user
             WHERE user.deleted = FALSE
                 AND (
@@ -696,7 +725,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                     OR LOWER(CONCAT(user.firstName, ' ', user.lastName)) LIKE CONCAT('%', LOWER(CAST(:loginOrName AS string)), '%')
                 )
             """)
-    Page<User> searchAllByLoginOrName(Pageable page, @Param("loginOrName") String loginOrName);
+    Page<UserDTO.AccountRowDTO> searchAccountRowsByLoginOrName(Pageable page, @Param("loginOrName") String loginOrName);
 
     /**
      * Searches for users whose login, full name, email or registration number contains the search term.
@@ -707,7 +736,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @param searchTerm the search string entered by the user
      * @return a page of matching users
      */
-    default Page<User> searchAllByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, String searchTerm) {
+    default Page<UserContactDTO> searchAllByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, String searchTerm) {
         if (!StringUtils.hasText(searchTerm)) {
             return Page.empty(page);
         }
@@ -721,7 +750,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     }
 
     @Query("""
-            SELECT user
+            SELECT user.id, user.login, user.firstName, user.lastName, user.email, user.registrationNumber, user.imageUrl
             FROM User user
             WHERE user.deleted = FALSE
                 AND (
@@ -731,7 +760,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                     OR LOWER(user.registrationNumber) LIKE %:#{#searchTerm}% ESCAPE '\\'
                 )
             """)
-    Page<User> findAllByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, @Param("searchTerm") String searchTerm);
+    Page<UserContactDTO> findAllByLoginOrNameOrEmailOrRegistrationNumber(Pageable page, @Param("searchTerm") String searchTerm);
 
     /**
      * Appends the id to whatever order the caller asked for, so that the order is total. Two rows a query cannot tell apart are free to swap places between two executions, and
@@ -831,23 +860,23 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     long countUsersByLoginOrNameInCourseWithRoles(@Param("loginOrName") String loginOrName, @Param("courseId") long courseId, @Param("roles") Set<CourseRole> roles);
 
     /**
-     * Searches for users by login or name within a course filtered by specific roles.
+     * Lists the instructors of a course as the contacts for its code of conduct.
      *
-     * @param pageable    the pagination information
-     * @param loginOrName the login or name to search for
-     * @param courseId    the ID of the course to search within
-     * @param roles       the set of {@link CourseRole} values to filter by
-     * @return a paginated list of matching {@link User} entities, or an empty page if none found
+     * @param courseId the ID of the course
+     * @return the name and email address of every non-deleted instructor, ordered by name
      */
-    default Page<User> searchAllWithCourseRolesByLoginOrNameInCourse(Pageable pageable, String loginOrName, long courseId, Set<CourseRole> roles) {
-        List<Long> ids = findUserIdsByLoginOrNameInCourseWithRoles(loginOrName, courseId, roles, withStableOrder(pageable));
-        if (ids.isEmpty()) {
-            return Page.empty(pageable);
-        }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(ids);
-        long total = countUsersByLoginOrNameInCourseWithRoles(loginOrName, courseId, roles);
-        return new PageImpl<>(users, pageable, total);
-    }
+    @Query("""
+            SELECT user.login, user.firstName, user.lastName, user.email
+            FROM User user
+            WHERE user.deleted = FALSE
+                AND EXISTS (
+                    SELECT 1
+                    FROM UserCourseRole ucr
+                    WHERE ucr.user.id = user.id AND ucr.course.id = :courseId AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR
+                )
+            ORDER BY user.firstName, user.lastName, user.id
+            """)
+    List<ResponsibleUserDTO> findResponsibleUsers(@Param("courseId") long courseId);
 
     /**
      * Searches for users by login or name within a course filtered by specific roles and converts results to {@link UserDTO}.
@@ -863,9 +892,16 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
         if (ids.isEmpty()) {
             return Page.empty(pageable);
         }
-        List<User> users = findUsersByIdsWithCourseRolesOrdered(ids);
+        Map<Long, Map<Long, Set<CourseRole>>> rolesByCourseByUser = findCourseRoleRowsByUserIds(ids).stream()
+                .collect(Collectors.groupingBy(CourseRoleRow::userId, Collectors.groupingBy(CourseRoleRow::courseId, Collectors.mapping(CourseRoleRow::role, Collectors.toSet()))));
+        List<UserDTO> users = findAccountRowsByIdsOrdered(ids).stream().map(row -> {
+            var user = new UserDTO(row);
+            user.setCourseRoles(rolesByCourseByUser.getOrDefault(row.id(), Map.of()).entrySet().stream()
+                    .map(courseRoles -> new CourseAccessRightsDTO(courseRoles.getKey(), courseRoles.getValue())).toList());
+            return user;
+        }).toList();
         long total = countUsersByLoginOrNameInCourseWithRoles(loginOrName, courseId, roles);
-        return new PageImpl<>(users, pageable, total).map(UserDTO::new);
+        return new PageImpl<>(users, pageable, total);
     }
 
     // --- courseRoles-based search variants ---
@@ -889,13 +925,24 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             @Param("idOfUser") long idOfUser, Pageable pageable);
 
     @Query("""
-            SELECT DISTINCT user
+            SELECT user.id, user.login, user.firstName, user.lastName, user.email, user.registrationNumber, user.imageUrl, user.activated, user.langKey, user.internal,
+                user.isTestUser, user.createdBy, user.createdDate, user.lastModifiedBy, user.lastModifiedDate
             FROM User user
-                LEFT JOIN FETCH user.courseRoles
             WHERE user.id IN :ids
             ORDER BY user.firstName, user.lastName, user.id
             """)
-    List<User> findUsersByIdsWithCourseRolesOrdered(@Param("ids") List<Long> ids);
+    List<UserDTO.AccountRowDTO> findAccountRowsByIdsOrdered(@Param("ids") List<Long> ids);
+
+    /** One role that a user holds in one course. */
+    record CourseRoleRow(long userId, long courseId, CourseRole role) {
+    }
+
+    @Query("""
+            SELECT ucr.user.id, ucr.course.id, ucr.role
+            FROM UserCourseRole ucr
+            WHERE ucr.user.id IN :userIds
+            """)
+    List<CourseRoleRow> findCourseRoleRowsByUserIds(@Param("userIds") List<Long> userIds);
 
     /**
      * Applies a confirmed e-mail change, as one statement that only matches while the request still exists, is the one identified by the two keys and has been confirmed from both
@@ -1042,9 +1089,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             FROM User user
             WHERE NOT user.deleted
                 AND NOT EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user)
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             ORDER BY user.login
             """)
     List<String> findAllNotEnrolledUsers();
@@ -1065,9 +1111,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             WHERE NOT EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user = user) AND NOT user.deleted
                 AND activity.deletionWarningSentDate IS NULL
                 AND COALESCE(activity.lastLoginDate, user.createdDate) < :inactiveBefore
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             ORDER BY user.login
             """)
     List<User> findNotEnrolledUsersToWarn(@Param("inactiveBefore") Instant inactiveBefore);
@@ -1089,9 +1134,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND activity.deletionWarningSentDate IS NOT NULL
                 AND activity.deletionWarningSentDate < :warnedBefore
                 AND (activity.lastLoginDate IS NULL OR activity.lastLoginDate < activity.deletionWarningSentDate)
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             ORDER BY user.login
             """)
     List<String> findNotEnrolledUserLoginsToDelete(@Param("warnedBefore") Instant warnedBefore);
@@ -1115,9 +1159,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 AND activity.deletionWarningSentDate IS NOT NULL
                 AND activity.deletionWarningSentDate < :warnedBefore
                 AND (activity.lastLoginDate IS NULL OR activity.lastLoginDate < activity.deletionWarningSentDate)
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND NOT :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
-                AND user.login <> :#{T(de.tum.cit.aet.artemis.account.domain.User).IRIS_BOT_LOGIN}
+                AND NOT EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
+                AND user.login <> de.tum.cit.aet.artemis.account.domain.User.IRIS_BOT_LOGIN
             """)
     long countNotEnrolledUserStillDueForDeletion(@Param("login") String login, @Param("warnedBefore") Instant warnedBefore);
 
@@ -1166,7 +1209,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             specification = specification.and(getAllUsersWithoutCourseEnrollment());
         }
 
-        return findAll(specification, sorted).map(UserDTO::ofWithRegistrationNumber);
+        return findBy(specification, query -> query.as(UserDTO.AccountRowDTO.class).page(sorted)).map(UserDTO::ofWithRegistrationNumber);
     }
 
     /**
@@ -1177,8 +1220,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @return all users matching search criteria
      */
     default Page<UserDTO> searchAllUsersByLoginOrName(Pageable pageable, String loginOrName) {
-        Page<User> users = searchAllByLoginOrName(pageable, loginOrName);
-        return users.map(UserDTO::new);
+        return searchAccountRowsByLoginOrName(pageable, loginOrName).map(UserDTO::new);
     }
 
     /**
@@ -1308,18 +1350,6 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     default User getUserWithAuthoritiesAndOrganizations() {
         String currentUserLogin = getCurrentUserLogin();
         return getValueElseThrow(findOneWithAuthoritiesAndOrganizationsByLogin(currentUserLogin));
-    }
-
-    /**
-     * Get the currently logged-in user with authorities, organizations and course roles loaded. Use this for enrollment
-     * paths that both check org membership and perform course-membership authorization checks over many courses.
-     *
-     * @return currently logged-in user with authorities, organizations and course roles
-     */
-    @NonNull
-    default User getUserWithCourseRolesAndAuthoritiesAndOrganizations() {
-        String currentUserLogin = getCurrentUserLogin();
-        return getValueElseThrow(findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(currentUserLogin));
     }
 
     default Optional<User> findUserWithAuthoritiesByRegistrationNumber(String registrationNumber) {
@@ -1556,21 +1586,27 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT user.login
             FROM User user
-            WHERE (:#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities)
+            WHERE EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
                 AND user.activated = TRUE
                 AND user.deleted = FALSE
             """)
     Set<String> findAllActiveAdminLogins();
 
+    /**
+     * Checks whether an account is an active administrator. Authorization checks also run on threads of the common pool, for example in parallel streams. In the packaged server,
+     * these threads do not find application classes, so the query compares the names of the authorities instead of reading constants with an expression.
+     *
+     * @param login the login of the account
+     * @return whether the account is activated, not deleted and has an administrator role
+     */
     @Query("""
             SELECT EXISTS (
                 FROM User user
+                    JOIN user.authorities authority
                 WHERE user.login = :login
                     AND user.activated = TRUE
                     AND user.deleted = FALSE
-                    AND (:#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                        OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities)
+                    AND authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')
             )
             """)
     boolean isAdmin(@Param("login") String login);
@@ -1581,7 +1617,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
                 WHERE user.login = :login
                     AND user.activated = TRUE
                     AND user.deleted = FALSE
-                    AND :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
+                    AND EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name = 'ROLE_SUPER_ADMIN')
             )
             """)
     boolean isSuperAdmin(@Param("login") String login);
@@ -1754,14 +1790,18 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
         return existsByLoginInLectureWithMinRole(login, lectureId, CourseRole.valuesAtLeast(CourseRole.INSTRUCTOR));
     }
 
+    /** The owner of a calendar subscription. The administrator flag classifies the account and does not depend on the current request. */
+    record CalendarSubscriber(long id, String login, boolean administrator) {
+    }
+
     @Query("""
-            SELECT jhiUser
+            SELECT subscriber.id, subscriber.login,
+                CASE WHEN EXISTS (SELECT authority.name FROM subscriber.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')) THEN TRUE ELSE FALSE END
             FROM CalendarSubscriptionTokenStore store
-                JOIN store.user jhiUser
-                LEFT JOIN FETCH jhiUser.authorities
+                JOIN store.user subscriber
             WHERE store.token = :token
             """)
-    Optional<User> findOneWithAuthoritiesByCalendarSubscriptionToken(@Param("token") String token);
+    Optional<CalendarSubscriber> findCalendarSubscriberByToken(@Param("token") String token);
 
     /**
      * Get the IDs of all users flagged as test users.
@@ -1830,13 +1870,13 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @param search   search term and sort info (its page fields are not read)
      * @param courseId the ID of the course
      * @param role     the {@link CourseRole} to filter by
-     * @return page of matching {@link User} entities
+     * @return page of matching users
      */
-    default Page<User> searchUsersInCourseRole(Pageable pageable, PagedSearchDTO search, long courseId, CourseRole role) {
+    default Page<UserContactDTO> searchUsersInCourseRole(Pageable pageable, PagedSearchDTO search, long courseId, CourseRole role) {
         // orderByColumn() applies the sort as a query.orderBy() side effect, so the Pageable itself stays unsorted.
         Specification<User> spec = notSoftDeleted().and(inCourseWithRole(courseId, role)).and(searchByLoginNameEmailOrRegistrationNumber(search.searchTerm()))
                 .and(orderByColumn(search.sortedColumn(), search.sortingOrder()));
-        return findAll(spec, pageable);
+        return findBy(spec, query -> query.as(UserContactDTO.class).page(pageable));
     }
 
     @Query("""

@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
@@ -160,7 +161,7 @@ public class DataExportExerciseCreationService {
         RepositoryExportOptionsDTO repositoryExportOptions = new RepositoryExportOptionsDTO();
         var listOfProgrammingExerciseParticipations = programmingExercise.getStudentParticipations().stream()
                 .filter(studentParticipation -> studentParticipation instanceof ProgrammingExerciseStudentParticipation)
-                .map(studentParticipation -> (ProgrammingExerciseStudentParticipation) studentParticipation).toList();
+                .map(studentParticipation -> StudentRepositoryExportDTO.of((ProgrammingExerciseStudentParticipation) studentParticipation)).toList();
 
         // NOTE: repositoryExportOptions.filterLateSubmissions must be false here because we do not want to filter any submissions for the data export.
         // The export asks for the history: a data export is the student's own copy of their work, so their commits belong in it.

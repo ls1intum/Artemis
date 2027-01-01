@@ -127,7 +127,7 @@ public class UserCreationService {
         }
         newUser.setImageUrl(imageUrl);
         newUser.setLangKey(langKey);
-        // An externally managed account is created activated. The activation key is redeemable exclusively through GET /activate, so an
+        // An externally managed account is created activated. The activation key is redeemable exclusively through POST /activate, so an
         // account that authenticates against an external directory never receives one and could never redeem it; creating such an account
         // unactivated would leave behind an account that nothing can ever activate, which the git authentication paths then refuse.
         //

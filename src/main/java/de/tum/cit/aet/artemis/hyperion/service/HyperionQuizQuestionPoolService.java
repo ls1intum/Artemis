@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
@@ -243,8 +244,7 @@ public class HyperionQuizQuestionPoolService {
         int toJudge = counts.getOrDefault(QuizQuestionPoolItemState.GENERATED, 0) + counts.getOrDefault(QuizQuestionPoolItemState.FILTERING, 0);
         int judged = counts.getOrDefault(QuizQuestionPoolItemState.FILTERED, 0);
         int failed = counts.getOrDefault(QuizQuestionPoolItemState.FAILED_GENERATION, 0) + counts.getOrDefault(QuizQuestionPoolItemState.FAILED_FILTER, 0);
-        QuizQuestionPoolBuildDTO lastBuild = buildRepository.findAllByCourseIdNewestFirst(courseId, PageRequest.of(0, 1)).stream().findFirst().map(QuizQuestionPoolBuildDTO::of)
-                .orElse(null);
+        QuizQuestionPoolBuildDTO lastBuild = buildRepository.findAllByCourseIdNewestFirst(courseId, PageRequest.of(0, 1)).stream().findFirst().orElse(null);
         // Every planned item that is not accepted is worked on by the next build: generated, judged, or retried after a failure or a rejection.
         int toRetry = total - accepted;
         return new QuizQuestionPoolProgressDTO(buildService.isRunning(courseId), total, toGenerate, toJudge, judged, accepted, rejected, failed, toRetry, givenUp, lastBuild,
@@ -400,7 +400,7 @@ public class HyperionQuizQuestionPoolService {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestAlertException("The page must be at least 0 and the size between 1 and " + MAX_PAGE_SIZE, "QuizQuestionPool", "pageOutOfRange");
         }
-        Page<QuizQuestionPoolItem> items = itemRepository.findPoolPageForCourse(courseId, competencyIds, lectureUnitIds, PageRequest.of(page, size));
+        Page<QuizQuestionPoolItemRowDTO> items = itemRepository.findPoolPageForCourse(courseId, competencyIds, lectureUnitIds, PageRequest.of(page, size));
         Map<Long, String> titles = competencyTitles(courseId);
         List<QuizQuestionPoolItemDTO> dtos = toDTOs(items.getContent(), titles);
         List<QuizQuestionPoolCompetencyDTO> competencies = itemRepository.findPoolCompetencyIdsForCourse(courseId).stream()
@@ -417,7 +417,7 @@ public class HyperionQuizQuestionPoolService {
      */
     public QuizQuestionPoolSelectionDTO selectQuestions(long courseId, QuizQuestionPoolSelectionRequestDTO request) {
         HyperionQuizQuestionPoolSelectionService.Selection selection = selectionService.select(courseId, request);
-        List<QuizQuestionPoolItemDTO> questions = toDTOs(selection.items(), competencyTitles(courseId));
+        List<QuizQuestionPoolItemDTO> questions = toDTOs(selection.items().stream().map(QuizQuestionPoolItemRowDTO::of).toList(), competencyTitles(courseId));
         return new QuizQuestionPoolSelectionDTO(questions, request.count(), selection.competencyIdsWithoutQuestions());
     }
 
@@ -431,8 +431,8 @@ public class HyperionQuizQuestionPoolService {
         return selectionService.candidates(courseId);
     }
 
-    private Map<Long, String> unitNamesOf(List<QuizQuestionPoolItem> items) {
-        Set<Long> unitIds = items.stream().map(QuizQuestionPoolItem::getLectureUnitId).collect(Collectors.toSet());
+    private Map<Long, String> unitNamesOf(List<QuizQuestionPoolItemRowDTO> items) {
+        Set<Long> unitIds = items.stream().map(QuizQuestionPoolItemRowDTO::lectureUnitId).collect(Collectors.toSet());
         if (unitIds.isEmpty() || lectureUnitApi.isEmpty()) {
             return Map.of();
         }
@@ -620,7 +620,7 @@ public class HyperionQuizQuestionPoolService {
 
     /** Maps one item to its DTO with the question it holds. */
     private QuizQuestionPoolItemDTO toDTO(long courseId, QuizQuestionPoolItem item) {
-        return toDTOs(List.of(item), competencyTitles(courseId)).getFirst();
+        return toDTOs(List.of(QuizQuestionPoolItemRowDTO.of(item)), competencyTitles(courseId)).getFirst();
     }
 
     /**
@@ -630,18 +630,18 @@ public class HyperionQuizQuestionPoolService {
      * @param titles the titles of the course's competencies, by id
      * @return the DTOs in the order of the items
      */
-    private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItem> items, Map<Long, String> titles) {
-        Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItem::getId).toList());
+    private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItemRowDTO> items, Map<Long, String> titles) {
+        Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItemRowDTO::id).toList());
         Map<Long, String> unitNames = unitNamesOf(items);
         return items.stream()
-                .map(item -> toDTO(item, competencyIds.getOrDefault(item.getId(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
-                        unitNames.get(item.getLectureUnitId())))
+                .map(item -> toDTO(item, competencyIds.getOrDefault(item.id(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
+                        unitNames.get(item.lectureUnitId())))
                 .toList();
     }
 
-    private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, List<QuizQuestionPoolCompetencyDTO> competencies, @Nullable String lectureUnitName) {
-        return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), lectureUnitName, item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
-                shownReviewState(item.getReviewState()), isOnFigureDescription(item), item.getQuestion(), item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt());
+    private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItemRowDTO item, List<QuizQuestionPoolCompetencyDTO> competencies, @Nullable String lectureUnitName) {
+        return new QuizQuestionPoolItemDTO(item.id(), competencies, item.lectureUnitId(), lectureUnitName, item.language(), item.questionType(), item.difficulty(),
+                shownReviewState(item.reviewState()), isOnFigureDescription(item), item.question(), item.generatorModel(), item.judgeModel(), item.updatedAt());
     }
 
     /** The state the client sees: a question approved while the pool still asked for approval is used like one no instructor excluded. */
@@ -650,7 +650,7 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /** Whether the question tests a sentence of the description of a figure, such as {@code p11.i1}, which reviewers should check against the slide. */
-    private static boolean isOnFigureDescription(QuizQuestionPoolItem item) {
-        return item.getTestedLines() != null && item.getTestedLines().stream().anyMatch(HyperionQuizQuestionPoolMaterial::isFigureLine);
+    private static boolean isOnFigureDescription(QuizQuestionPoolItemRowDTO item) {
+        return item.testedLines() != null && item.testedLines().stream().anyMatch(HyperionQuizQuestionPoolMaterial::isFigureLine);
     }
 }

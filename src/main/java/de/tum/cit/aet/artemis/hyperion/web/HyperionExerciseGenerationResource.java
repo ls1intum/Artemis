@@ -173,7 +173,7 @@ public class HyperionExerciseGenerationResource {
     /**
      * GET programming-exercises/generation/supported-languages : the languages whole-exercise generation can be verified for, so clients fetch the set instead of hardcoding it.
      * <p>
-     * Static metadata that is not exercise-scoped, so being authenticated is enough.
+     * Reflects available worker profiles without exposing their identities or execution details. Admission checks capacity again.
      *
      * @return the supported programming languages
      */

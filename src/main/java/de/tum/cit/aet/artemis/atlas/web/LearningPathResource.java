@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyNameDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressForLearningPathDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathAverageProgressDTO;
@@ -38,6 +37,8 @@ import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationObjectDTO.LearningObjectType;
 import de.tum.cit.aet.artemis.atlas.dto.LearningPathNavigationOverviewDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathOwnerDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathNavigationService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathRecommendationService;
@@ -96,6 +97,8 @@ public class LearningPathResource {
 
     private final LearningPathRepositoryService learningPathRepositoryService;
 
+    private final CourseCompetencyRepository courseCompetencyRepository;
+
     private final UserRepository userRepository;
 
     private final LearningPathRecommendationService learningPathRecommendationService;
@@ -103,14 +106,16 @@ public class LearningPathResource {
     private final LearningPathNavigationService learningPathNavigationService;
 
     public LearningPathResource(CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService,
-            LearningPathService learningPathService, LearningPathRepository learningPathRepository, LearningPathRepositoryService learningPathRepositoryService,
-            UserRepository userRepository, LearningPathRecommendationService learningPathRecommendationService, LearningPathNavigationService learningPathNavigationService) {
+            LearningPathService learningPathService, LearningPathRepository learningPathRepository, CourseCompetencyRepository courseCompetencyRepository,
+            UserRepository userRepository, LearningPathRecommendationService learningPathRecommendationService, LearningPathNavigationService learningPathNavigationService,
+            LearningPathRepositoryService learningPathRepositoryService) {
         this.courseService = courseService;
         this.courseRepository = courseRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.learningPathService = learningPathService;
         this.learningPathRepository = learningPathRepository;
         this.learningPathRepositoryService = learningPathRepositoryService;
+        this.courseCompetencyRepository = courseCompetencyRepository;
         this.userRepository = userRepository;
         this.learningPathRecommendationService = learningPathRecommendationService;
         this.learningPathNavigationService = learningPathNavigationService;
@@ -265,12 +270,12 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathCompetencyGraphDTO> getLearningPathCompetencyGraph(@PathVariable long learningPathId) {
         log.debug("REST request to get competency graph for learning path with id: {}", learningPathId);
-        LearningPath learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
+        LearningPathOwnerDTO learningPath = learningPathRepository.findOwnerByIdElseThrow(learningPathId);
         User user = userRepository.getUser();
 
-        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.of(user));
+        checkLearningPathAccessElseThrow(learningPath, Optional.of(user));
 
-        return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath.getCourse().getId(), learningPath.getUser().getId()));
+        return ResponseEntity.ok(learningPathService.generateLearningPathCompetencyGraph(learningPath.courseId(), learningPath.userId()));
     }
 
     /**
@@ -313,7 +318,7 @@ public class LearningPathResource {
             @RequestParam LearningObjectType learningObjectType, @RequestParam long competencyId, @RequestParam(defaultValue = "false") boolean repeatedTest) {
         log.debug("REST request to get navigation for learning path with id: {} relative to learning object with id: {} and type: {} in competency with id: {}", learningPathId,
                 learningObjectId, learningObjectType, competencyId);
-        var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
+        var learningPath = learningPathRepositoryService.findWithCompetenciesAndReleasedLearningObjectsByIdElseThrow(learningPathId);
         checkLearningPathOwnerElseThrow(learningPath.learningPath());
 
         return ResponseEntity
@@ -335,7 +340,7 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<LearningPathNavigationDTO> getLearningPathNavigation(@PathVariable long learningPathId) {
         log.debug("REST request to get navigation for learning path with id: {}", learningPathId);
-        var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
+        var learningPath = learningPathRepositoryService.findWithCompetenciesAndReleasedLearningObjectsByIdElseThrow(learningPathId);
         checkLearningPathOwnerElseThrow(learningPath.learningPath());
         return ResponseEntity.ok(learningPathNavigationService.getNavigation(learningPath));
     }
@@ -430,9 +435,9 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<Set<CompetencyProgressForLearningPathDTO>> getCompetencyProgressForLearningPath(@PathVariable long learningPathId) {
         log.debug("REST request to get competency progress for learning path: {}", learningPathId);
-        var learningPath = learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId);
-        checkLearningPathAccessElseThrow(learningPath.getCourse(), learningPath, Optional.empty());
-        return ResponseEntity.ok(learningPathRepository.findPublishedProgress(learningPath.getCourse().getId(), learningPath.getUser().getId()));
+        var learningPath = learningPathRepository.findOwnerByIdElseThrow(learningPathId);
+        checkLearningPathAccessElseThrow(learningPath, Optional.empty());
+        return ResponseEntity.ok(learningPathRepository.findPublishedProgress(learningPath.courseId(), learningPath.userId()));
     }
 
     /**
@@ -449,9 +454,9 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<List<CompetencyNameDTO>> getCompetencyOrderForLearningPath(@PathVariable long learningPathId) {
         log.debug("REST request to get competency order for learning path: {}", learningPathId);
-        final var learningPath = learningPathService.findWithCompetenciesAndReleasedLearningObjectsAndCompletedUsersById(learningPathId);
+        final var learningPath = learningPathRepositoryService.findWithCompetenciesAndReleasedLearningObjectsByIdElseThrow(learningPathId);
 
-        checkLearningPathAccessElseThrow(learningPath.learningPath().getCourse(), learningPath.learningPath(), Optional.empty());
+        checkLearningPathAccessElseThrow(learningPath.learningPath(), Optional.empty());
 
         var recommendationState = learningPathRecommendationService.getRecommendedOrderOfAllCompetencies(learningPath.competencies());
         List<CompetencyNameDTO> competencyNames = recommendationState.recommendedOrderOfCompetencies().stream()
@@ -476,34 +481,33 @@ public class LearningPathResource {
     @ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content)
     public ResponseEntity<List<LearningPathNavigationObjectDTO>> getLearningObjectsForCompetency(@PathVariable long learningPathId, @PathVariable long competencyId) {
         log.debug("REST request to get learning objects for competency: {} in learning path: {}", competencyId, learningPathId);
-        final var learningPath = learningPathRepositoryService.findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(learningPathId);
+        final var learningPath = learningPathRepository.findOwnerByIdElseThrow(learningPathId);
         final var user = userRepository.getUserWithAuthorities();
 
-        checkLearningPathAccessElseThrow(learningPath.learningPath().getCourse(), learningPath.learningPath(), Optional.of(user));
-        if (learningPath.competencies().stream().noneMatch(competency -> competency.getId() == competencyId)) {
+        checkLearningPathAccessElseThrow(learningPath, Optional.of(user));
+        if (!courseCompetencyRepository.existsByIdAndCourseId(competencyId, learningPath.courseId())) {
             throw new BadRequestAlertException("The competency is not part of the learning path", "learningPath", "competencyNotInLearningPath");
         }
 
-        return ResponseEntity.ok(learningPathRecommendationService.getOrderOfLearningObjectsForCompetency(competencyId, user));
+        return ResponseEntity.ok(learningPathRecommendationService.getOrderOfLearningObjectsForCompetency(competencyId, user.getId()));
     }
 
     /**
      * Checks if the user has access to the learning path. This is the case if the user is the owner of the learning path or an instructor in the course.
      * If not, an AccessForbiddenException is thrown.
      *
-     * @param course       the course whose instructors may view this path
      * @param learningPath the learning path to check the access for
      * @param optionalUser the optional user for which to check the access. If empty, the current user is used.
      */
-    private void checkLearningPathAccessElseThrow(Course course, LearningPath learningPath, Optional<User> optionalUser) {
+    private void checkLearningPathAccessElseThrow(LearningPathOwnerDTO learningPath, Optional<User> optionalUser) {
         User user = optionalUser.orElseGet(userRepository::getUserWithAuthorities);
-        if (!user.equals(learningPath.getUser()) && !authorizationCheckService.isAtLeastInstructorInCourse(course, user)) {
+        if (user.getId() != learningPath.userId() && !authorizationCheckService.isAtLeastInstructorInCourse(learningPath.courseId(), user)) {
             throw new AccessForbiddenException("You are not allowed to access another user's learning path.");
         }
     }
 
-    private void checkLearningPathOwnerElseThrow(LearningPath learningPath) {
-        if (!userRepository.getCurrentUserLogin().equals(learningPath.getUser().getLogin())) {
+    private void checkLearningPathOwnerElseThrow(LearningPathOwnerDTO learningPath) {
+        if (!userRepository.getCurrentUserLogin().equals(learningPath.userLogin())) {
             throw new AccessForbiddenException("You are not allowed to access another user's learning path.");
         }
     }

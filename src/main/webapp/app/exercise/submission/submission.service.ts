@@ -117,8 +117,9 @@ export class SubmissionService {
         }
     }
 
-    getTestRunSubmissionsForExercise(exerciseId: number): Observable<HttpResponse<Submission[]>> {
-        return this.submissionApi.getTestRunSubmissionsForAssessment(exerciseId).pipe(
+    /** Opens the submission of the user's own test run for assessment; the server creates the assessment if there is none yet. */
+    lockTestRunSubmissionsForExercise(exerciseId: number): Observable<HttpResponse<Submission[]>> {
+        return this.submissionApi.lockTestRunSubmissions(exerciseId).pipe(
             // The dashboard reads the submissions of every exercise type and correction round from a response.
             map((dtos) => new HttpResponse({ body: dtos.map(submissionFromResponse) })),
         );

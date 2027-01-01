@@ -100,14 +100,14 @@ class HyperionAuthoringRunResourceIntegrationTest extends AbstractSpringIntegrat
     @WithMockUser(username = PREFIX + "editor1", roles = "USER")
     void bulkAccessUsesCurrentCourseRolesAndDoesNotRevealUnknownRuns() throws Exception {
         var ids = List.of(jobId, UUID.randomUUID().toString());
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", ids, String.class, HttpStatus.OK, null, null)).containsExactly(jobId);
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", ids, String.class, HttpStatus.OK)).containsExactly(jobId);
         request.performMvcRequest(get("/api/hyperion/authoring-runs")).andExpect(status().isOk()).andExpect(jsonPath("$.runs[0].jobId").value(jobId));
         userUtilService.removeUserFromAllCourses(userTestRepository.findOneByLogin(PREFIX + "editor1").orElseThrow());
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", ids, String.class, HttpStatus.OK, null, null)).isEmpty();
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", ids, String.class, HttpStatus.OK)).isEmpty();
         request.performMvcRequest(get("/api/hyperion/authoring-runs")).andExpect(status().isOk()).andExpect(jsonPath("$.runs").isEmpty());
         request.performMvcRequest(get("/api/hyperion/programming-exercises/" + exerciseId + "/generation/runs/" + jobId)).andExpect(status().isForbidden());
         userUtilService.addEditorToCourse(PREFIX + "editor1", course);
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", ids, String.class, HttpStatus.OK, null, null)).containsExactly(jobId);
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", ids, String.class, HttpStatus.OK)).containsExactly(jobId);
         request.performMvcRequest(get("/api/hyperion/authoring-runs")).andExpect(status().isOk()).andExpect(jsonPath("$.runs[0].jobId").value(jobId));
         request.performMvcRequest(get("/api/hyperion/programming-exercises/" + exerciseId + "/generation/runs/" + jobId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.jobId").value(jobId));
@@ -116,30 +116,29 @@ class HyperionAuthoringRunResourceIntegrationTest extends AbstractSpringIntegrat
     @Test
     @WithMockUser(username = PREFIX + "editor2", roles = "USER")
     void bulkAccessDoesNotRevealAnotherEditorsRun() throws Exception {
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", List.of(jobId), String.class, HttpStatus.OK, null, null)).isEmpty();
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", List.of(jobId), String.class, HttpStatus.OK)).isEmpty();
     }
 
     @Test
     @WithMockUser(username = PREFIX + "student1", roles = "USER")
     void studentReceivesNoBulkAccess() throws Exception {
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", List.of(jobId), String.class, HttpStatus.OK, null, null)).isEmpty();
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", List.of(jobId), String.class, HttpStatus.OK)).isEmpty();
     }
 
     @Test
     @WithAnonymousUser
     void anonymousCannotUseBulkAccess() throws Exception {
-        request.postWithoutResponseBody("/api/hyperion/authoring-runs/access", List.of(jobId), HttpStatus.UNAUTHORIZED);
+        request.query("/api/hyperion/authoring-runs/access", List.of(jobId), HttpStatus.UNAUTHORIZED);
     }
 
     @Test
     @WithMockUser(username = PREFIX + "editor1", roles = "USER")
     void bulkAccessRejectsEmptyOversizedAndMalformedBatches() throws Exception {
         for (var invalid : List.of(List.<String>of(), Collections.nCopies(501, jobId), List.of(" "), List.of("x".repeat(129)), Collections.<String>singletonList(null))) {
-            request.postWithoutResponseBody("/api/hyperion/authoring-runs/access", invalid, HttpStatus.BAD_REQUEST);
+            request.query("/api/hyperion/authoring-runs/access", invalid, HttpStatus.BAD_REQUEST);
         }
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", Collections.nCopies(500, jobId), String.class, HttpStatus.OK, null, null))
-                .containsExactly(jobId);
-        assertThat(request.postListWithResponseBody("/api/hyperion/authoring-runs/access", List.of("x".repeat(128)), String.class, HttpStatus.OK, null, null)).isEmpty();
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", Collections.nCopies(500, jobId), String.class, HttpStatus.OK)).containsExactly(jobId);
+        assertThat(request.queryListWithResponseBody("/api/hyperion/authoring-runs/access", List.of("x".repeat(128)), String.class, HttpStatus.OK)).isEmpty();
     }
 
 }

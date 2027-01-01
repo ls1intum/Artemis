@@ -12,6 +12,12 @@ public record GenerationToolchain(String id) {
 
     public static final GenerationToolchain JAVA_GRADLE = new GenerationToolchain("java-gradle");
 
+    public static final GenerationToolchain PYTHON_PYTEST = new GenerationToolchain("python-pytest");
+
+    public static final GenerationToolchain C_GCC = new GenerationToolchain("c-gcc");
+
+    public static final GenerationToolchain OCAML_DUNE = new GenerationToolchain("ocaml-dune");
+
     public GenerationToolchain {
         if (id == null || id.length() > 64 || !ID_PATTERN.matcher(id).matches()) {
             throw new IllegalArgumentException("A bounded language/toolchain identifier is required");

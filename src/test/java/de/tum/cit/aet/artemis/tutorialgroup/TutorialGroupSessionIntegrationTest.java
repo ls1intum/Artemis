@@ -205,6 +205,19 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
             assertThat(sessionDTO.dateChanged()).isFalse();
             assertThat(sessionDTO.attendanceCount()).isNull();
         }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void createSession_directlyAfterFreePeriod_shouldNotCancelSession() throws Exception {
+            tutorialGroupUtilService.addTutorialGroupFreePeriod(exampleConfigurationId, FIRST_SEPTEMBER_MONDAY_00_00, FIRST_SEPTEMBER_MONDAY_10_00, "Holiday");
+            var newSession = new CreateOrUpdateTutorialGroupSessionRequestDTO(FIRST_SEPTEMBER_MONDAY, SESSION_START_10_00, SESSION_END_12_00, SESSION_LOCATION, null);
+
+            var createdSession = request.postWithResponseBody(
+                    "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions", newSession,
+                    TutorialGroupSessionDTO.class, HttpStatus.CREATED);
+
+            assertThat(createdSession.isCancelled()).isFalse();
+        }
     }
 
     @Nested

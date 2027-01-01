@@ -126,7 +126,7 @@ class WorkerContextTest {
     }
 
     @Import(HyperionModel.class)
-    @TestPropertySource(properties = { "artemis.aiworker.workload=hyperion-generation", "artemis.aiworker.profile=java-gradle", "artemis.aiworker.max-concurrent-executions=4" })
+    @TestPropertySource(properties = { "artemis.aiworker.workload=hyperion-generation", "artemis.aiworker.profile=java-gradle" })
     abstract static class HyperionChecksTest extends WorkerChecks {
 
         @Test

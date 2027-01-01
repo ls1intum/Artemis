@@ -38,25 +38,24 @@ public class TestCasePointsService {
     }
 
     /**
-     * Calculates the points that should be awarded for a successful test case.
+     * Calculates the points that should be awarded for a successful test case. A test case with the visibility NEVER does not count for the score and gets no points.
      *
      * @param testCase                for which the points should be calculated
      * @param testCases               all test cases relevant for the score (visibility != NEVER included;
      *                                    the weight sum is computed over the non-invisible ones)
-     * @param exercise                the programming exercise
+     * @param exerciseMaxPoints       the points of the programming exercise
      * @param weightSum               the precomputed weight sum over the non-invisible test cases
      * @param isSolutionParticipation true if the result belongs to the solution participation (with a
      *                                    weight sum of zero, its test cases are weighted equally so that a
      *                                    fully working solution still shows 100%)
      * @return the points which should be awarded for successfully completing the test case
      */
-    public double calculatePointsForTestCase(final ProgrammingExerciseTestCase testCase, Set<ProgrammingExerciseTestCase> testCases, ProgrammingExercise exercise, double weightSum,
+    public double calculatePointsForTestCase(final ProgrammingExerciseTestCase testCase, Set<ProgrammingExerciseTestCase> testCases, double exerciseMaxPoints, double weightSum,
             boolean isSolutionParticipation) {
         final int totalTestCaseCount = testCases.size();
 
         final boolean isWeightSumZero = RoundingUtil.equalsWithinEpsilon(weightSum, 0, 1E-8);
         final double testPoints;
-        double exerciseMaxPoints = exercise.getMaxPoints();
 
         // In case of a weight-sum of zero the instructor must be able to distinguish between a working solution
         // (all tests passed, 0 points) and a solution with test failures.
@@ -64,6 +63,10 @@ public class TestCasePointsService {
         // Therefore, all test cases have equal weight in such a case.
         if (isWeightSumZero && isSolutionParticipation) {
             testPoints = (1.0 / totalTestCaseCount) * exerciseMaxPoints;
+        }
+        else if (testCase.isInvisible()) {
+            // Its weight is not part of the weight sum, so any points, also bonus points, would come on top of the points of the other tests.
+            return 0D;
         }
         else if (isWeightSumZero) {
             // this test case must have zero weight as well; avoid division by zero
@@ -85,20 +88,6 @@ public class TestCasePointsService {
      */
     public static double calculateWeightSum(final Set<ProgrammingExerciseTestCase> testCases) {
         return testCases.stream().filter(testCase -> !testCase.isInvisible()).mapToDouble(ProgrammingExerciseTestCase::getWeight).sum();
-    }
-
-    /**
-     * Derives the points per test-case id for the given test cases.
-     *
-     * @param testCases               the test cases relevant for the score
-     * @param exercise                the programming exercise
-     * @param isSolutionParticipation true if the result belongs to the solution participation
-     * @return derived points per test-case id
-     */
-    public Map<Long, Double> calculateTestCasePoints(Set<ProgrammingExerciseTestCase> testCases, ProgrammingExercise exercise, boolean isSolutionParticipation) {
-        double weightSum = calculateWeightSum(testCases);
-        return testCases.stream().filter(testCase -> testCase.getId() != null).collect(Collectors.toMap(ProgrammingExerciseTestCase::getId,
-                testCase -> calculatePointsForTestCase(testCase, testCases, exercise, weightSum, isSolutionParticipation), (first, second) -> first));
     }
 
     /**
@@ -127,8 +116,22 @@ public class TestCasePointsService {
      * @return derived points per test-case id
      */
     public Map<Long, Double> calculateTestCasePoints(ProgrammingExercise exercise, boolean isSolutionParticipation) {
-        Set<ProgrammingExerciseTestCase> testCases = testCaseRepository.findByExerciseIdAndActive(exercise.getId(), true);
-        return calculateTestCasePoints(testCases, exercise, isSolutionParticipation);
+        return calculateTestCasePoints(exercise.getId(), exercise.getMaxPoints(), isSolutionParticipation);
+    }
+
+    /**
+     * Derives the points per test-case id like {@link #calculateTestCasePoints(ProgrammingExercise, boolean)}, for a caller that does not hold the exercise.
+     *
+     * @param exerciseId              the id of the programming exercise
+     * @param exerciseMaxPoints       its points
+     * @param isSolutionParticipation true if the map is used for results of the solution participation
+     * @return derived points per test-case id
+     */
+    public Map<Long, Double> calculateTestCasePoints(long exerciseId, double exerciseMaxPoints, boolean isSolutionParticipation) {
+        Set<ProgrammingExerciseTestCase> testCases = testCaseRepository.findByExerciseIdAndActive(exerciseId, true);
+        double weightSum = calculateWeightSum(testCases);
+        return testCases.stream().filter(testCase -> testCase.getId() != null).collect(Collectors.toMap(ProgrammingExerciseTestCase::getId,
+                testCase -> calculatePointsForTestCase(testCase, testCases, exerciseMaxPoints, weightSum, isSolutionParticipation), (first, second) -> first));
     }
 
     /**

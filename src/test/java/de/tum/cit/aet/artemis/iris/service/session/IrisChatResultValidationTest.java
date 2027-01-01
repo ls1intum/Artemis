@@ -46,7 +46,7 @@ class IrisChatResultValidationTest {
 
     private IrisChatWebsocketService websocket;
 
-    private de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository messageRepository;
+    private de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository messageRepository;
 
     private de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService jobs;
 
@@ -64,7 +64,7 @@ class IrisChatResultValidationTest {
         sessions = mock(IrisSessionRepository.class);
         messages = mock(IrisMessageService.class);
         websocket = mock(IrisChatWebsocketService.class);
-        messageRepository = mock(de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository.class);
+        messageRepository = mock(de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository.class);
         jobs = mock(de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService.class);
         usage = mock(de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService.class);
         service = mock(AbstractIrisChatSessionService.class,
@@ -79,7 +79,7 @@ class IrisChatResultValidationTest {
         IrisMessage message = handleIntermediate(payload);
         assertThat(message.getContent()).singleElement().isInstanceOfSatisfying(IrisTextMessageContent.class,
                 content -> assertThat(content.getTextContent()).isEqualTo("Sorry, I tried to generate a quiz question but the response was malformed. Please try again."));
-        assertThat(message.getIntermediate()).isTrue();
+        assertThat(message.isIntermediate()).isTrue();
     }
 
     static Stream<String> malformedMcqs() {

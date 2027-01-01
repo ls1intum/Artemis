@@ -97,9 +97,9 @@ public class AdminLtiConfigurationResource {
     @GetMapping("lti-platforms")
     public ResponseEntity<List<LtiPlatformConfigurationDTO>> getAllConfiguredLtiPlatforms(@ParameterObject Pageable pageable) {
         log.info("REST request to get all configured LTI platforms");
-        Page<LtiPlatformConfiguration> platformsPage = ltiPlatformConfigurationRepository.findAll(pageable);
+        Page<LtiPlatformConfigurationDTO> platformsPage = ltiPlatformConfigurationRepository.findAllBy(pageable);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), platformsPage);
-        return new ResponseEntity<>(platformsPage.getContent().stream().map(LtiPlatformConfigurationDTO::of).toList(), headers, HttpStatus.OK);
+        return new ResponseEntity<>(platformsPage.getContent(), headers, HttpStatus.OK);
     }
 
     /**

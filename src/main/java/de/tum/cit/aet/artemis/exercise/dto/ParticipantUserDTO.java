@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -55,5 +56,14 @@ public record ParticipantUserDTO(@Schema(requiredMode = Schema.RequiredMode.REQU
         }
         return new ParticipantUserDTO(user.getId(), user.getCreatedDate(), user.getLogin(), user.getParticipantIdentifier(), user.getFirstName(), user.getLastName(),
                 user.getName(), user.getEmail(), user.getImageUrl(), user.getActivated(), user.getLangKey(), user.isInternal(), user.isTestUser(), user.isBot(), user.isDeleted());
+    }
+
+    /** Used by the queries, which select the stored columns of a user. All columns are null if the query joins a user that does not exist. */
+    public ParticipantUserDTO(@Nullable Long id, @Nullable Instant createdDate, @Nullable String login, @Nullable String firstName, @Nullable String lastName,
+            @Nullable String email, @Nullable String imageUrl, @Nullable Boolean activated, @Nullable String langKey, @Nullable Boolean internal, @Nullable Boolean testUser,
+            @Nullable Boolean deleted) {
+        this(id, createdDate, login, login, firstName, lastName, User.displayName(firstName, lastName, login), email, ServedFileUrl.profilePicture(id, imageUrl),
+                Boolean.TRUE.equals(activated), langKey, Boolean.TRUE.equals(internal), Boolean.TRUE.equals(testUser), User.IRIS_BOT_LOGIN.equals(login),
+                Boolean.TRUE.equals(deleted));
     }
 }

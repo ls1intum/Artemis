@@ -96,13 +96,51 @@ describe('AdminDataExportsService', () => {
         await exportPromise;
     });
 
-    it('should open download link in new window', () => {
-        const windowSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-        const dataExportId = 123;
+    describe('download', () => {
+        const startedCookie = 'data-export-123-download-started';
+        const markAsDownloaded = { method: 'PUT', url: 'api/admin/data-exports/123/mark-as-downloaded' };
 
-        service.downloadDataExport(dataExportId);
+        beforeEach(() => vi.useFakeTimers());
 
-        expect(windowSpy).toHaveBeenCalledWith('api/admin/data-exports/123/download', '_blank');
+        afterEach(() => {
+            vi.useRealTimers();
+            document.cookie = `${startedCookie}=; Max-Age=0; Path=/`;
+        });
+
+        it('should record the download once after the server starts to send the file', () => {
+            document.cookie = `${startedCookie}=true; Path=/`;
+            const windowSpy = vi.spyOn(window, 'open').mockReturnValue(window);
+
+            service.downloadDataExport(123);
+
+            expect(windowSpy).toHaveBeenCalledWith('api/admin/data-exports/123/download', '_blank');
+            vi.advanceTimersByTime(2000);
+            // the cookie of an earlier download does not count
+            httpMock.expectNone(markAsDownloaded);
+
+            document.cookie = `${startedCookie}=true; Path=/`;
+            vi.advanceTimersByTime(2000);
+            httpMock.expectOne(markAsDownloaded).flush(null);
+        });
+
+        it('should not record a download that the server refuses', () => {
+            vi.spyOn(window, 'open').mockReturnValue(window);
+
+            service.downloadDataExport(123);
+            vi.runAllTimers();
+
+            httpMock.expectNone(markAsDownloaded);
+        });
+
+        it('should not record a download that the browser blocks', () => {
+            vi.spyOn(window, 'open').mockReturnValue(null);
+
+            service.downloadDataExport(123);
+            document.cookie = `${startedCookie}=true; Path=/`;
+            vi.runAllTimers();
+
+            httpMock.expectNone(markAsDownloaded);
+        });
     });
 
     it('should convert date strings to dayjs objects', async () => {

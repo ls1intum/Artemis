@@ -195,28 +195,28 @@ public class ModelingSubmissionService extends SubmissionService {
     }
 
     /**
-     * retrieves a modeling submission without assessment for the specified correction round and potentially locks the submission
+     * retrieves a modeling submission without assessment for the specified correction round
      *
-     * @param lockSubmission   whether the submission should be locked
      * @param correctionRound  the correction round (0 = first correction, 1 = second correction
-     * @param modelingExercise the modeling exercise for which a
-     * @param isExamMode       whether the exercise belongs to an exam
+     * @param modelingExercise the modeling exercise to which the submission belongs
      * @return a random modeling submission if present
      */
-    public Optional<ModelingSubmission> findRandomSubmissionWithoutExistingAssessment(boolean lockSubmission, int correctionRound, ModelingExercise modelingExercise,
-            boolean isExamMode) {
-        var submissionWithoutResult = getRandomAssessableSubmissionId(modelingExercise, isExamMode, correctionRound);
-        if (submissionWithoutResult.isEmpty()) {
-            return Optional.empty();
-        }
-
+    public Optional<ModelingSubmission> findRandomSubmissionWithoutExistingAssessment(int correctionRound, ModelingExercise modelingExercise) {
         // NOTE: we load the feedback for the submission eagerly to avoid org.hibernate.LazyInitializationException
-        var submissionId = submissionWithoutResult.get();
-        var submission = modelingSubmissionRepository.findByIdWithEagerResultAndFeedbackAndAssessorAndAssessmentNoteAndParticipationResultsElseThrow(submissionId);
-        if (lockSubmission) {
-            lockSubmission(submission, correctionRound);
-        }
+        return getRandomAssessableSubmissionId(modelingExercise, modelingExercise.isExamExercise(), correctionRound)
+                .map(modelingSubmissionRepository::findByIdWithEagerResultAndFeedbackAndAssessorAndAssessmentNoteAndParticipationResultsElseThrow);
+    }
 
-        return Optional.of(submission);
+    /**
+     * retrieves a modeling submission without assessment for the specified correction round and locks it for the current user
+     *
+     * @param correctionRound  the correction round (0 = first correction, 1 = second correction
+     * @param modelingExercise the modeling exercise to which the submission belongs
+     * @return the locked modeling submission if one was left
+     */
+    public Optional<ModelingSubmission> lockRandomSubmissionWithoutExistingAssessment(int correctionRound, ModelingExercise modelingExercise) {
+        var submission = findRandomSubmissionWithoutExistingAssessment(correctionRound, modelingExercise);
+        submission.ifPresent(nextSubmission -> lockSubmission(nextSubmission, correctionRound));
+        return submission;
     }
 }

@@ -5,21 +5,18 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 
-import org.hibernate.Hibernate;
-
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseRefDTO;
-import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseFieldsDTO;
 import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
-import de.tum.cit.aet.artemis.modeling.util.ModelingDtoCollections;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -47,53 +44,29 @@ public record ModelingExerciseListItemDTO(@Schema(requiredMode = Schema.Required
     }
 
     /**
-     * Creates a {@link ModelingExerciseListItemDTO} from the given {@link ModelingExercise}.
+     * Creates a {@link ModelingExerciseListItemDTO} for a search result, which reports neither categories nor grading criteria.
      *
-     * @param exercise the modeling exercise to convert (may be {@code null})
-     * @return the corresponding DTO, or {@code null} if the input was {@code null}
+     * @param exercise the exercise that was found
+     * @return the corresponding DTO
      */
-    public static ModelingExerciseListItemDTO of(ModelingExercise exercise) {
-        if (exercise == null) {
-            return null;
-        }
-
+    public static ModelingExerciseListItemDTO forSearch(ExerciseDataDTO exercise) {
+        ExerciseFieldsDTO fields = exercise.fields();
         Long courseId = null;
         Long examId = null;
         String examTitle = null;
-        // The cross-course import search table marks exam exercises by the presence of exercise.exerciseGroup; carry a
-        // nested reference for exam exercises so that marker keeps working after the entity payload was replaced.
+        // The cross-course import search table marks exam exercises by the presence of exercise.exerciseGroup.
         ModelingExerciseExamGroupDTO exerciseGroup = null;
-
         if (exercise.isExamExercise()) {
-            exerciseGroup = ModelingExerciseExamGroupDTO.of(exercise.getExerciseGroup(), null);
-            Exam exam = exercise.getExam();
-            if (exam != null) {
-                examId = exam.getId();
-                examTitle = exam.getTitle();
-            }
+            exerciseGroup = ModelingExerciseExamGroupDTO.of(exercise.exerciseGroup());
+            examId = exercise.exerciseGroup().exam().id();
+            examTitle = exercise.exerciseGroup().exam().title();
         }
         else {
-            Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
-            if (course != null) {
-                courseId = course.getId();
-            }
+            courseId = exercise.course().id();
         }
-
-        var gradingCriterionDTOs = exercise.getGradingCriteria() != null && Hibernate.isInitialized(exercise.getGradingCriteria())
-                ? GradingCriterionDTO.ofAll(exercise.getGradingCriteria())
-                : null;
-
-        // Light course reference (id + title) so the client courseTitle pipe can render the course column in the list and
-        // the cross-course import search; resolves the course for both course and exam exercises.
-        CourseRefDTO course = CourseRefDTO.from(exercise.getCourseViaExerciseGroupOrCourseMember());
-
-        // categories is a LAZY @ElementCollection; copy it (guarded) so the DTO never holds the live Hibernate persistent
-        // set (a DTO toString via LoggingAspect would otherwise trigger a LazyInitializationException on Exercise.categories).
-        Set<String> categories = ModelingDtoCollections.copyInitializedSet(exercise.getCategories());
-
-        return new ModelingExerciseListItemDTO(exercise.getId(), exercise.getTitle(), exercise.getShortName(), exercise.getType(), exercise.getExerciseType(),
-                exercise.getDiagramType(), exercise.getReleaseDate(), exercise.getDueDate(), exercise.getAssessmentDueDate(), exercise.getMaxPoints(), exercise.getBonusPoints(),
-                exercise.getIncludedInOverallScore(), exercise.getPresentationScoreEnabled(), exercise.getMode() == ExerciseMode.TEAM, categories, gradingCriterionDTOs, courseId,
-                course, examId, examTitle, exerciseGroup);
+        // The course reference (id and title) lets the client render the course column, for both course and exam exercises.
+        return new ModelingExerciseListItemDTO(fields.id(), fields.title(), fields.shortName(), fields.type().getValue(), fields.type(), fields.diagramType(), fields.releaseDate(),
+                fields.dueDate(), fields.assessmentDueDate(), fields.maxPoints(), fields.bonusPoints(), fields.includedInOverallScore(), fields.presentationScoreEnabled(),
+                fields.isTeamMode(), null, null, courseId, CourseRefDTO.from(exercise.courseOrExamCourse()), examId, examTitle, exerciseGroup);
     }
 }

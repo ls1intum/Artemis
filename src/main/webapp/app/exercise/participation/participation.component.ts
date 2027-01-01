@@ -1,9 +1,10 @@
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewLazyLoadEvent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
 import { buildDbQueryFromLazyEvent } from 'app/shared-ui/table-view/request-builder';
-import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { PROFILE_LOCALCI } from 'app/app.constants';
-import { Subject, Subscription } from 'rxjs';
+import { EMPTY, Subject, Subscription, of, switchMap } from 'rxjs';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ParticipationService } from './participation.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -154,6 +155,8 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     private readonly participationRetrievalApi = inject(ParticipationRetrievalApi);
     private readonly participationUpdateApi = inject(ParticipationUpdateApi);
     private readonly participationDeletionApi = inject(ParticipationDeletionApi);
+    private readonly repositoryReopenService = inject(RepositoryReopenService);
+    private readonly destroyRef = inject(DestroyRef);
     private readonly alertService = inject(AlertService);
     private readonly exerciseService = inject(ExerciseService);
     private readonly programmingSubmissionService = inject(ProgrammingSubmissionService);
@@ -824,10 +827,14 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     saveIndividualDueDate(dto: ParticipationManagementDTO) {
         const previousDueDate = dto.individualDueDate;
         const newDueDate = this.pendingDueDates.get(dto.participationId);
-        const exerciseId = this.exercise()!.id!;
+        const exercise = this.exercise()!;
+        const exerciseId = exercise.id!;
         const update: ParticipationDueDateUpdate = { id: dto.participationId, exerciseId, individualDueDate: convertDateFromClient(newDueDate) };
         this.isSaving.set(true);
-        this.participationUpdateApi.updateParticipationDueDates(exerciseId, [update]).subscribe({
+        // A later due date can make an archived repository writable again, so restore it before saving the date.
+        const needsRestore = newDueDate && exercise.type === ExerciseType.PROGRAMMING && !exercise.exerciseGroup;
+        const readyToSave = needsRestore ? this.repositoryReopenService.prepareIndividualDueDate(exerciseId, dto.participationId, newDueDate, this.destroyRef) : of(true);
+        readyToSave.pipe(switchMap((ready) => (ready ? this.participationUpdateApi.updateParticipationDueDates(exerciseId, [update]) : EMPTY))).subscribe({
             next: () => {
                 dto.individualDueDate = newDueDate;
                 this.pendingDueDates.delete(dto.participationId);
@@ -837,7 +844,6 @@ export class ParticipationComponent implements OnInit, OnDestroy {
                     next.delete(dto.participationId);
                     return next;
                 });
-                this.isSaving.set(false);
                 this.alertService.success('artemisApp.participation.updateDueDates.success', {
                     name: dto.participantName ?? dto.participantIdentifier ?? String(dto.participationId),
                 });
@@ -849,6 +855,8 @@ export class ParticipationComponent implements OnInit, OnDestroy {
                 this.alertService.error('artemisApp.participation.updateDueDates.error');
                 this.isSaving.set(false);
             },
+            // Declining the restore also completes the request without saving.
+            complete: () => this.isSaving.set(false),
         });
     }
 

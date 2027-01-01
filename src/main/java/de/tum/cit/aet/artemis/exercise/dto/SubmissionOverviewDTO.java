@@ -51,4 +51,16 @@ public record SubmissionOverviewDTO(Long id, ZonedDateTime submissionDate, Boole
     public static Set<SubmissionOverviewDTO> of(Set<Submission> submissions) {
         return submissions == null ? Set.of() : submissions.stream().map(SubmissionOverviewDTO::of).collect(java.util.stream.Collectors.toSet());
     }
+
+    /**
+     * Maps a selected submission.
+     *
+     * @param submission the selected submission
+     * @param results    the results of the submission
+     * @return the projected submission
+     */
+    public static SubmissionOverviewDTO of(SubmissionRowDTO submission, List<SubmissionResultRowDTO> results) {
+        return new SubmissionOverviewDTO(submission.id(), submission.submissionDate(), submission.submitted(), submission.type(), submission.exerciseType().getValue(),
+                submission.buildFailed(), submission.commitHash(), results.stream().map(ResultOverviewDTO::of).toList());
+    }
 }

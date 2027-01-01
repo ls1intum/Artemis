@@ -668,7 +668,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
 
-        ModelingSubmissionResponseDTO storedSubmission = request.get("/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK,
+        ModelingSubmissionResponseDTO storedSubmission = request.postWithoutBody("/api/modeling/modeling-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
                 ModelingSubmissionResponseDTO.class);
 
         assertThat(storedSubmission.results()).as("result has been set").isNotEmpty();
@@ -683,20 +683,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
         final Long submissionId = submission.getId();
-        assertThatDb(() -> request.get("/api/modeling/modeling-submissions/" + submissionId + "/for-assessment", HttpStatus.OK, ModelingSubmissionResponseDTO.class))
+        assertThatDb(() -> request.postWithoutBody("/api/modeling/modeling-submissions/" + submissionId + "/lock", HttpStatus.OK, ModelingSubmissionResponseDTO.class))
                 .hasBeenCalledAtMostTimes(40);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getModelSubmissionWithoutResults() throws Exception {
-        ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
-        submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
-
-        ModelingSubmissionResponseDTO storedSubmission = request.get("/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment?withoutResults=true",
-                HttpStatus.OK, ModelingSubmissionResponseDTO.class);
-
-        assertThat(storedSubmission.results()).as("result has not been set").isNullOrEmpty();
     }
 
     @Test
@@ -705,7 +693,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
 
-        request.get("/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment", HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
+        request.postWithoutBody("/api/modeling/modeling-submissions/" + submission.getId() + "/lock", HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
     }
 
     @Test
@@ -742,7 +730,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         submission = modelingExerciseUtilService.addModelingSubmissionWithResultAndAssessor(useCaseExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
 
-        ModelingSubmissionResponseDTO storedSubmission = request.get("/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK,
+        ModelingSubmissionResponseDTO storedSubmission = request.postWithoutBody("/api/modeling/modeling-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
                 ModelingSubmissionResponseDTO.class);
 
         assertThat(storedSubmission.results()).as("result has been set").isNotEmpty();
@@ -758,7 +746,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         ModelingSubmission submission = ParticipationFactory.generateModelingSubmission(validModel, true);
         modelingExerciseUtilService.addModelingSubmission(useCaseExercise, submission, TEST_PREFIX + "student2");
 
-        request.get("/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
+        request.postWithoutBody("/api/modeling/modeling-submissions/" + submission.getId() + "/lock", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
     }
 
     @Test
@@ -828,8 +816,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         submission = modelingExerciseUtilService.addModelingSubmission(classExercise, submission, TEST_PREFIX + "student1");
         exerciseUtilService.updateExerciseDueDate(classExercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        ModelingSubmissionResponseDTO storedSubmission = request.get("/api/modeling/exercises/" + classExercise.getId() + "/modeling-submission-without-assessment?lock=true",
-                HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        ModelingSubmissionResponseDTO storedSubmission = request.postWithoutBody(
+                "/api/modeling/exercises/" + classExercise.getId() + "/modeling-submission-without-assessment/lock", HttpStatus.OK, ModelingSubmissionResponseDTO.class);
 
         assertThat(storedSubmission.id()).as("submission was found").isEqualTo(submission.getId());
         modelingExerciseUtilService.checkModelsAreEqual(storedSubmission.model(), submission.getModel());
@@ -911,8 +899,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         modelingExerciseUtilService.addModelingSubmission(useCaseExercise, newSubmission, TEST_PREFIX + "student1");
         exerciseUtilService.updateExerciseDueDate(useCaseExercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        ModelingSubmissionResponseDTO storedSubmission = request.get("/api/modeling/exercises/" + useCaseExercise.getId() + "/modeling-submission-without-assessment?lock=true",
-                HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        ModelingSubmissionResponseDTO storedSubmission = request.postWithoutBody(
+                "/api/modeling/exercises/" + useCaseExercise.getId() + "/modeling-submission-without-assessment/lock", HttpStatus.OK, ModelingSubmissionResponseDTO.class);
         assertThat(storedSubmission).as("submission was found").isNotNull();
         request.get("/api/modeling/exercises/" + useCaseExercise.getId() + "/modeling-submission-without-assessment", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
     }
@@ -932,8 +920,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         modelingExerciseUtilService.addModelingSubmission(useCaseExercise, newSubmission, TEST_PREFIX + "student1");
         exerciseUtilService.updateExerciseDueDate(useCaseExercise.getId(), ZonedDateTime.now().minusHours(1));
 
-        ModelingSubmissionResponseDTO storedSubmission = request.get("/api/modeling/exercises/" + useCaseExercise.getId() + "/modeling-submission-without-assessment?lock=true",
-                HttpStatus.OK, ModelingSubmissionResponseDTO.class);
+        ModelingSubmissionResponseDTO storedSubmission = request.postWithoutBody(
+                "/api/modeling/exercises/" + useCaseExercise.getId() + "/modeling-submission-without-assessment/lock", HttpStatus.OK, ModelingSubmissionResponseDTO.class);
         assertThat(storedSubmission).as("submission was found").isNotNull();
         request.get("/api/modeling/exercises/" + useCaseExercise.getId() + "/modeling-submission-without-assessment", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
     }
@@ -1830,8 +1818,8 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         userUtilService.enrollUserInCourse(caller, course, role);
         var status = role == CourseRole.STUDENT ? HttpStatus.FORBIDDEN : HttpStatus.OK;
         var editor = "/api/modeling/participations/" + submission.getParticipation().getId();
-        var assessment = "/api/modeling/modeling-submissions/" + submission.getId() + "/for-assessment?withoutResults=true";
-        request.get(assessment, status, ModelingSubmissionResponseDTO.class);
+        var assessment = "/api/modeling/modeling-submissions/" + submission.getId() + "/lock";
+        request.postWithoutBody(assessment, status, ModelingSubmissionResponseDTO.class);
         request.get(editor + "/latest-modeling-submission/for-staff", status, ModelingSubmissionResponseDTO.class);
         request.getList(editor + "/submissions-with-results/for-staff", status, ModelingSubmissionResponseDTO.class);
         request.get("/api/modeling/modeling-submissions/" + submission.getId(), HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
@@ -1839,7 +1827,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         request.getList(editor + "/submissions-with-results", HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
         userUtilService.unenrollUserFromCourse(caller, course);
         userUtilService.enrollUserInCourse(caller, textExercise.getCourseViaExerciseGroupOrCourseMember(), CourseRole.INSTRUCTOR);
-        request.get(assessment, HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
+        request.postWithoutBody(assessment, HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
         request.get(editor + "/latest-modeling-submission/for-staff", HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
         request.getList(editor + "/submissions-with-results/for-staff", HttpStatus.FORBIDDEN, ModelingSubmissionResponseDTO.class);
     }
@@ -1896,7 +1884,13 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
     void byIdReadsRejectExample(boolean staffView) throws Exception {
         var example = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, classExercise));
         var submissionId = example.getSubmission().getId();
-        request.get("/api/modeling/modeling-submissions/" + submissionId + (staffView ? "/for-assessment" : ""), HttpStatus.NOT_FOUND, ModelingSubmissionResponseDTO.class);
+        var url = "/api/modeling/modeling-submissions/" + submissionId;
+        if (staffView) {
+            request.postWithoutBody(url + "/lock", HttpStatus.NOT_FOUND, ModelingSubmissionResponseDTO.class);
+        }
+        else {
+            request.get(url, HttpStatus.NOT_FOUND, ModelingSubmissionResponseDTO.class);
+        }
         var storedExample = exampleParticipationRepository.findByIdWithEagerResultAndFeedbackElseThrow(example.getId());
         assertThat(storedExample.getExercise().getId()).isEqualTo(classExercise.getId());
         assertThat(storedExample.getSubmission().getId()).isEqualTo(submissionId);
@@ -1907,4 +1901,11 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         assertThat(storedSubmission.getModel()).isEqualTo(validModel);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submissionLists_exerciseOfAnotherType_badRequest() throws Exception {
+        String url = "/api/modeling/exercises/" + textExercise.getId() + "/modeling-submissions";
+        request.getList(url, HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
+        request.getList(url + "/assessed-by-me", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
+    }
 }

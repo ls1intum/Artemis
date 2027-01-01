@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
@@ -92,6 +93,36 @@ public record ExerciseCourseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUI
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean learningPathsEnabled, @Nullable String courseArchivePath, @Nullable Boolean athenaGradingFeedbackEnabled,
         @Nullable Boolean athenaFormativeFeedbackEnabled, @Nullable CourseInformationSharingConfiguration courseInformationSharingConfiguration,
         @Nullable String courseInformationSharingMessagingCodeOfConduct) {
+
+    /** Maps the columns of a query. The Athena settings are added with {@link #withAthenaConfig} where a response reports them. */
+    public ExerciseCourseDTO(long id, String title, String description, String shortName, ZonedDateTime startDate, ZonedDateTime endDate, ZonedDateTime enrollmentStartDate,
+            ZonedDateTime enrollmentEndDate, ZonedDateTime unenrollmentEndDate, String semester, boolean testCourse, Language language,
+            ProgrammingLanguage defaultProgrammingLanguage, Boolean onlineCourse, Integer accuracyOfScores, Integer maxComplaints, Integer maxTeamComplaints,
+            int maxComplaintTimeDays, int maxComplaintTextLimit, int maxComplaintResponseTextLimit, int maxRequestMoreFeedbackTimeDays, Integer presentationScore,
+            Integer maxPoints, String timeZone, String color, String storedCourseIcon, Boolean enrollmentEnabled, String enrollmentConfirmationMessage, boolean unenrollmentEnabled,
+            boolean onboardingDone, boolean learningPathsEnabled, String courseArchivePath, CourseInformationSharingConfiguration courseInformationSharingConfiguration,
+            String courseInformationSharingMessagingCodeOfConduct) {
+        this(id, title, description, shortName, startDate, endDate, enrollmentStartDate, enrollmentEndDate, unenrollmentEndDate, semester, testCourse, language,
+                defaultProgrammingLanguage, Boolean.TRUE.equals(onlineCourse), accuracyOfScores, maxComplaints, maxTeamComplaints, maxComplaintTimeDays, maxComplaintTextLimit,
+                maxComplaintResponseTextLimit, maxComplaintTimeDays > 0, maxRequestMoreFeedbackTimeDays > 0, maxRequestMoreFeedbackTimeDays, presentationScore, maxPoints, timeZone,
+                color, ServedFileUrl.courseIcon(id, storedCourseIcon), enrollmentEnabled, enrollmentConfirmationMessage, unenrollmentEnabled, onboardingDone, learningPathsEnabled,
+                courseArchivePath, null, null, courseInformationSharingConfiguration, courseInformationSharingMessagingCodeOfConduct);
+    }
+
+    /**
+     * Adds the Athena settings of the course for a response that reports them.
+     *
+     * @param athenaConfig the Athena settings of the course
+     * @return the same course context with the settings
+     */
+    public ExerciseCourseDTO withAthenaConfig(CourseAthenaConfigDTO athenaConfig) {
+        return new ExerciseCourseDTO(id, title, description, shortName, startDate, endDate, enrollmentStartDate, enrollmentEndDate, unenrollmentEndDate, semester, testCourse,
+                language, defaultProgrammingLanguage, onlineCourse, accuracyOfScores, maxComplaints, maxTeamComplaints, maxComplaintTimeDays, maxComplaintTextLimit,
+                maxComplaintResponseTextLimit, complaintsEnabled, requestMoreFeedbackEnabled, maxRequestMoreFeedbackTimeDays, presentationScore, maxPoints, timeZone, color,
+                courseIcon, enrollmentEnabled, enrollmentConfirmationMessage, unenrollmentEnabled, onboardingDone, learningPathsEnabled, courseArchivePath,
+                athenaConfig.gradingFeedbackEnabled(), athenaConfig.formativeFeedbackEnabled(), courseInformationSharingConfiguration,
+                courseInformationSharingMessagingCodeOfConduct);
+    }
 
     /**
      * Maps a course to the context the exercise views need, without touching any of its associations.

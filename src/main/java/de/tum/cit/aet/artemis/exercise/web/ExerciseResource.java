@@ -6,7 +6,6 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
+import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.TutorParticipationService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -58,12 +58,14 @@ import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.EntityDeletionProgressDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionSummaryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDetailsExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTitleDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -81,7 +83,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.SubmissionPoli
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
-import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchWithPasswordDTO;
 import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 import io.swagger.v3.oas.annotations.Operation;
@@ -106,6 +108,8 @@ public class ExerciseResource {
     private final ExerciseDeletionService exerciseDeletionService;
 
     private final ExerciseRepository exerciseRepository;
+
+    private final ExerciseDataRepository exerciseDataRepository;
 
     private final UserRepository userRepository;
 
@@ -145,7 +149,8 @@ public class ExerciseResource {
             QuizBatchService quizBatchService, ParticipationRepository participationRepository, ExerciseVersionService exerciseVersionService,
             Optional<ExamAccessApi> examAccessApi, Optional<PlagiarismCaseApi> plagiarismCaseApi, CourseAthenaConfigRepository courseAthenaConfigRepository,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository,
-            SubmissionPolicyRepository submissionPolicyRepository) {
+            SubmissionPolicyRepository submissionPolicyRepository, ExerciseDataRepository exerciseDataRepository) {
+        this.exerciseDataRepository = exerciseDataRepository;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
@@ -227,12 +232,11 @@ public class ExerciseResource {
     @EnforceAtLeastStudentInExercise
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ExerciseResponseDTO> getExercise(@PathVariable Long exerciseId) {
-        Exercise exercise = loadExerciseForKind(exerciseId, false);
+        ExerciseDataDTO exercise = loadExerciseForKind(exerciseId, false);
         if (!exercise.isVisibleToStudents()) {
             throw new AccessForbiddenException();
         }
-        exercise.filterSensitiveInformation();
-        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, teamAssignmentConfigRepository.loadFor(exercise)));
+        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise.withoutSensitiveInformation(), loadTeamAssignmentConfig(exercise), null));
     }
 
     /**
@@ -264,9 +268,10 @@ public class ExerciseResource {
     @GetMapping("exercises/{exerciseId}/for-exam-assessment")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<ExerciseResponseDTO> getExerciseForExamAssessment(@PathVariable Long exerciseId) {
-        Exercise exercise = loadExerciseForKind(exerciseId, true);
+        ExerciseDataDTO exercise = loadExerciseForKind(exerciseId, true);
         ExamDateApi api = examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class));
-        ZonedDateTime latestEnd = api.getLatestIndividualExamEndDate(exercise.getExam());
+        var exam = exercise.exerciseGroup().exam();
+        ZonedDateTime latestEnd = api.getLatestIndividualExamEndDate(exam.id(), exam.startDate(), exam.endDate());
         if (latestEnd == null || latestEnd.isAfter(ZonedDateTime.now())) {
             throw new AccessForbiddenException();
         }
@@ -289,17 +294,21 @@ public class ExerciseResource {
         return exerciseForStaff(loadExerciseForKind(exerciseId, true));
     }
 
-    private Exercise loadExerciseForKind(Long exerciseId, boolean examExercise) {
-        Exercise exercise = exerciseRepository.findByIdWithCategoriesElseThrow(exerciseId);
+    private ExerciseDataDTO loadExerciseForKind(Long exerciseId, boolean examExercise) {
+        ExerciseDataDTO exercise = exerciseDataRepository.findByIdElseThrow(exerciseId);
         if (examExercise ? !exercise.isExamExercise() : !exercise.isCourseExercise()) {
             throw new AccessForbiddenException();
         }
         return exercise;
     }
 
-    private ResponseEntity<ExerciseResponseDTO> exerciseForStaff(Exercise exercise) {
-        exercise.setGradingCriteria(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId()));
-        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, teamAssignmentConfigRepository.loadFor(exercise)));
+    private ResponseEntity<ExerciseResponseDTO> exerciseForStaff(ExerciseDataDTO exercise) {
+        var gradingCriteria = GradingCriterionDTO.ofAll(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.fields().id()));
+        return ResponseEntity.ok(ExerciseResponseDTO.of(exercise, loadTeamAssignmentConfig(exercise), gradingCriteria));
+    }
+
+    private TeamAssignmentConfigDTO loadTeamAssignmentConfig(ExerciseDataDTO exercise) {
+        return teamAssignmentConfigRepository.loadFor(exercise.fields().id(), exercise.fields().mode());
     }
 
     /**
@@ -327,7 +336,6 @@ public class ExerciseResource {
 
         log.debug("REST request to get exercise with example solution: {}", exerciseId);
 
-        User user = userRepository.getUserWithAuthorities();
         Exercise exercise = exerciseRepository.findByIdElseThrow(exerciseId);
 
         if (exercise.isExamExercise()) {
@@ -336,7 +344,7 @@ public class ExerciseResource {
         }
         else {
             // Course exercise
-            if (!authCheckService.isAllowedToSeeCourseExercise(exercise, user)) {
+            if (!authCheckService.isAllowedToSeeCourseExercise(exercise, null)) {
                 throw new AccessForbiddenException("You are not allowed to see this exercise!");
             }
             if (!exercise.isExampleSolutionPublished()) {
@@ -536,7 +544,7 @@ public class ExerciseResource {
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<ExerciseDetailsDTO> getExerciseDetails(@PathVariable Long exerciseId) {
-        Exercise exercise = exerciseService.findOneWithDetailsForStudents(exerciseId);
+        ExerciseDataDTO exercise = exerciseDataRepository.findByIdElseThrow(exerciseId);
         if (exercise.isExamExercise()) {
             throw new AccessForbiddenException();
         }
@@ -544,30 +552,29 @@ public class ExerciseResource {
         // if exercise is not yet released to the students they should not have any
         // access to it, but course staff still open it from the course overview, which lists unreleased exercises for them
         CourseRole minimum = exercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT;
-        var user = authCheckService.getCurrentUserWithCourseAccessElseThrow(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(), minimum);
-        Long assignedTeamId = exerciseService.findAssignedTeamIds(List.of(exercise), user.id()).get(exerciseId);
+        long courseId = exercise.course().id();
+        var user = authCheckService.getCurrentUserWithCourseAccessElseThrow(courseId, minimum);
+        Long assignedTeamId = exerciseService.findAssignedTeamId(exercise.fields(), user.id());
         // the page offers the AI feedback request based on these settings
-        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExercise(exercise);
+        CourseAthenaConfigDTO athenaConfig = courseAthenaConfigRepository.findConfigForExerciseOfCourse(courseId);
 
-        var participations = participationService.findStudentDetails(exercise, user.id());
+        var participations = participationService.findStudentDetails(exercise.fields(), user.id());
 
-        if (exercise instanceof QuizExercise quizExercise) {
-            quizExercise.setQuizBatches(null);
-            quizExercise.setQuizBatches(quizBatchService.getQuizBatchForStudentByLogin(quizExercise, user.login()).stream().collect(Collectors.toSet()));
-        }
+        var quiz = exercise.fields().quiz();
+        List<QuizBatchWithPasswordDTO> quizBatches = quiz == null ? null
+                : quizBatchService.findBatchForDetails(exerciseId, quiz.quizMode(), quiz.duration(), user.login()).stream().toList();
         // TODO: we should also check that the submissions do not contain sensitive data
 
-        // remove sensitive information for students
-        exercise.filterSensitiveInformation();
-
-        PlagiarismCaseInfoDTO plagiarismCaseInfo = plagiarismCaseApi.flatMap(api -> api.getPlagiarismCaseInfoForExerciseAndUser(exercise.getId(), user.id())).orElse(null);
+        PlagiarismCaseInfoDTO plagiarismCaseInfo = plagiarismCaseApi.flatMap(api -> api.getPlagiarismCaseInfoForExerciseAndUser(exerciseId, user.id())).orElse(null);
 
         // students are told why a push is not built, which needs the build time window of the exercise
-        BuildTimeWindow buildTimeWindow = exercise instanceof ProgrammingExercise ? programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(exerciseId)
-                : null;
-        SubmissionPolicy submissionPolicy = exercise instanceof ProgrammingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exerciseId) : null;
-        return ResponseEntity.ok(new ExerciseDetailsDTO(ExerciseDetailsExerciseDTO.of(exercise, athenaConfig, assignedTeamId, buildTimeWindow, submissionPolicy, participations),
-                plagiarismCaseInfo));
+        boolean programmingExercise = exercise.fields().programming() != null;
+        BuildTimeWindow buildTimeWindow = programmingExercise ? programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(exerciseId) : null;
+        SubmissionPolicy submissionPolicy = programmingExercise ? submissionPolicyRepository.findByProgrammingExerciseId(exerciseId) : null;
+        // remove sensitive information for students
+        ExerciseDataDTO filteredExercise = exercise.withoutSensitiveInformation().withAthenaConfig(athenaConfig);
+        return ResponseEntity.ok(new ExerciseDetailsDTO(
+                ExerciseDetailsExerciseDTO.of(filteredExercise, assignedTeamId, buildTimeWindow, submissionPolicy, quizBatches, participations), plagiarismCaseInfo));
     }
 
     /**

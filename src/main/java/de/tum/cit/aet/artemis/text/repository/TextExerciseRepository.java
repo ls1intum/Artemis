@@ -58,9 +58,6 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
             """)
     List<TextExercise> findByCourseIdWithCategories(@Param("courseId") long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency", "categories" })
-    Optional<TextExercise> findWithEagerCompetenciesAndCategoriesById(long exerciseId);
-
     @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency", "categories", "gradingCriteria", "exampleParticipations.submissions" })
     Optional<TextExercise> findWithCompetenciesCategoriesAndGradingCriteriaById(long exerciseId);
 
@@ -68,9 +65,6 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
     default TextExercise findWithCompetenciesCategoriesAndGradingCriteriaByIdElseThrow(long exerciseId) {
         return getValueElseThrow(findWithCompetenciesCategoriesAndGradingCriteriaById(exerciseId), exerciseId);
     }
-
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "competencyLinks.competency", "exerciseVariantGroup" })
-    Optional<TextExercise> findWithEagerCategoriesAndCompetenciesById(long exerciseId);
 
     @Query("""
             SELECT t
@@ -150,11 +144,6 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
     }
 
     @NonNull
-    default TextExercise findWithEagerCompetenciesAndCategoriesByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithEagerCompetenciesAndCategoriesById(exerciseId), exerciseId);
-    }
-
-    @NonNull
     default TextExercise findByIdWithExampleSubmissionsAndResultsElseThrow(long exerciseId) {
         return getValueElseThrow(findWithExampleSubmissionsAndResultsById(exerciseId), exerciseId);
     }
@@ -168,7 +157,4 @@ public interface TextExerciseRepository extends ArtemisJpaRepository<TextExercis
     default TextExercise findByIdWithStudentParticipationsAndSubmissionsElseThrow(long exerciseId) {
         return getValueElseThrow(findWithStudentParticipationsAndSubmissionsById(exerciseId), exerciseId);
     }
-
-    @EntityGraph(type = LOAD, attributePaths = { "categories" })
-    List<TextExercise> findAllWithCategoriesByCourseId(Long courseId);
 }

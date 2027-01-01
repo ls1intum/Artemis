@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
@@ -94,23 +95,6 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
      */
     public static ProgrammingExerciseStudentParticipationDTO of(ProgrammingExerciseStudentParticipation participation, ProgrammingExerciseResponseDTO exercise,
             List<ProgrammingSubmissionWithResultsDTO> submissions) {
-        return of(participation, null, exercise, submissions);
-    }
-
-    /**
-     * Converts a student participation that is embedded in one of its submissions. It carries neither its exercise nor its
-     * submissions, but the number of its submissions.
-     *
-     * @param participation   the participation to convert (may be {@code null})
-     * @param submissionCount the number of submissions, or {@code null} if it is not known
-     * @return the converted DTO, or {@code null} if the input was {@code null}
-     */
-    public static ProgrammingExerciseStudentParticipationDTO ofWithSubmissionCount(ProgrammingExerciseStudentParticipation participation, @Nullable Integer submissionCount) {
-        return of(participation, submissionCount, null, null);
-    }
-
-    private static ProgrammingExerciseStudentParticipationDTO of(ProgrammingExerciseStudentParticipation participation, @Nullable Integer submissionCount,
-            ProgrammingExerciseResponseDTO exercise, List<ProgrammingSubmissionWithResultsDTO> submissions) {
         if (participation == null || !Hibernate.isInitialized(participation)) {
             return null;
         }
@@ -120,7 +104,7 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
         UserNameDTO student = participation.getStudent().filter(Hibernate::isInitialized).map(UserNameDTO::of).orElse(null);
         return new ProgrammingExerciseStudentParticipationDTO(participation.getId(), TYPE, participation.getInitializationState(), participation.getInitializationDate(),
                 participation.getIndividualDueDate(), participation.isTestRun(), participation.getRepositoryUri(), participation.getBranch(), participation.getBuildPlanId(),
-                participation.getParticipantName(), participation.getParticipantIdentifier(), student, team, submissionCount, exercise, submissions);
+                participation.getParticipantName(), participation.getParticipantIdentifier(), student, team, null, exercise, submissions);
     }
 
     /**
@@ -149,5 +133,20 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
         }
         return participation.getSubmissions().stream().filter(ProgrammingSubmission.class::isInstance).map(ProgrammingSubmission.class::cast)
                 .map(ProgrammingSubmissionWithResultsDTO::of).toList();
+    }
+
+    /**
+     * Maps a selected participation without its exercise.
+     *
+     * @param participation   the selected participation
+     * @param submissionCount the number of submissions, or {@code null} if it is not known
+     * @param submissions     the submissions to report, or {@code null} to leave them out
+     * @return the participation response
+     */
+    public static ProgrammingExerciseStudentParticipationDTO of(ParticipationRowDTO participation, @Nullable Integer submissionCount,
+            @Nullable List<ProgrammingSubmissionWithResultsDTO> submissions) {
+        return new ProgrammingExerciseStudentParticipationDTO(participation.id(), participation.type(), participation.initializationState(), participation.initializationDate(),
+                participation.individualDueDate(), participation.testRun(), participation.repositoryUri(), participation.branch(), participation.buildPlanId(),
+                participation.participantName(), participation.participantIdentifier(), participation.student(), participation.team(), submissionCount, null, submissions);
     }
 }

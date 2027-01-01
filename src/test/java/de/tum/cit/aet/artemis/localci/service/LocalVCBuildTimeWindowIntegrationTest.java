@@ -176,8 +176,8 @@ class LocalVCBuildTimeWindowIntegrationTest extends AbstractProgrammingIntegrati
         assertThat(outcome.pushResult().getMessages()).contains("not built or graded");
         // the push is part of the repository although no build follows, so its entry carries the commit
         await().untilAsserted(() -> assertThat(vcsAccessLogRepository.findAllByParticipationId(outcome.participationId()))
-                .filteredOn(accessLog -> accessLog.getRepositoryActionType() == RepositoryActionType.PUSH).singleElement()
-                .satisfies(accessLog -> assertThat(accessLog.getCommitHash()).isEqualTo(outcome.commit())));
+                .filteredOn(accessLog -> accessLog.repositoryActionType() == RepositoryActionType.PUSH).singleElement()
+                .satisfies(accessLog -> assertThat(accessLog.commitHash()).isEqualTo(outcome.commit())));
     }
 
     @Test

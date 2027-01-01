@@ -17,7 +17,6 @@ import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import { GradeSteps } from '../model/grade-steps';
 import { Grade } from '../model/grade';
-import { GradeStep } from '../model/grade-step';
 import { appendQueryParam } from './query-params';
 
 @Service()
@@ -81,31 +80,6 @@ export class GradeStepApi {
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/grading-scale/match-grade-step${query}`;
         return this.http.get<(Grade) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param courseId
-     * @param gradeStepId
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getGradeStepsByIdForCourse(courseId: number, gradeStepId: number, options?: import('./request-options').RequestOptions): Observable<GradeStep> {
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/grading-scale/grade-steps/${gradeStepId}`;
-        return this.http.get<GradeStep>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param courseId
-     * @param examId
-     * @param gradeStepId
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getGradeStepsByIdForExam(courseId: number, examId: number, gradeStepId: number, options?: import('./request-options').RequestOptions): Observable<GradeStep> {
-        const url = `${this.basePath}/api/assessment/courses/${courseId}/exams/${examId}/grading-scale/grade-steps/${gradeStepId}`;
-        return this.http.get<GradeStep>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

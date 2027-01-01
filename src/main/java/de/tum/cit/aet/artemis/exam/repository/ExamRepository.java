@@ -31,11 +31,13 @@ import de.tum.cit.aet.artemis.core.dto.CourseEntityIdDTO;
 import de.tum.cit.aet.artemis.core.dto.UserWithIdAndLoginDTO;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ActiveExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamContentScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
@@ -91,7 +93,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                     FROM StudentExam se
                     WHERE se.exam.id IN (SELECT e.id FROM realExams e)
                         AND se.started = TRUE
-                        AND (se.testRun IS NULL OR se.testRun = FALSE)
+                        AND se.testRun = FALSE
                         AND se.user.deleted = FALSE
                         AND se.user.isTestUser = FALSE)
             )
@@ -178,7 +180,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * <p>
      * Deliberately a projection rather than the entity: everything an exam contains — exercise groups, exercises,
      * registered users, grading — belongs to the exam itself and is loaded when a student opens it, not when the
-     * sidebar lists it. Mirrors the visibility predicate of {@link #findByCourseIdForUser}.
+     * sidebar lists it. Visible exams are those the user is registered for, practice exams, and for the staff of the course all exams whose visible date has passed.
      *
      * @param courseId the course whose exams should be loaded
      * @param login    the login of the user requesting them
@@ -201,21 +203,6 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                 )
             """)
     Set<ExamForOverviewDTO> findAllForOverviewByCourseIdForUser(@Param("courseId") long courseId, @Param("login") String login, @Param("now") ZonedDateTime now);
-
-    @Query("""
-            SELECT DISTINCT e
-            FROM Exam e
-                LEFT JOIN e.examUsers eu
-                LEFT JOIN e.course c
-            WHERE c.id = :courseId
-                AND e.visibleDate <= :now
-                AND (
-                    eu.user.id = :userId
-                    OR EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = c.id AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
-                    OR e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-                )
-            """)
-    Set<Exam> findByCourseIdForUser(@Param("courseId") Long courseId, @Param("userId") long userId, @Param("now") ZonedDateTime now);
 
     @Query("""
             SELECT exam.id, exam.title, exam.examMode, course.id, course.title, exam.visibleDate, exam.startDate, exam.endDate
@@ -589,16 +576,34 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     }
 
     @Query("""
-            SELECT e
+            SELECT new de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO(e.id, e.title, e.startDate, e.endDate, e.examMode, COALESCE(e.examMaxPoints, 0),
+                new de.tum.cit.aet.artemis.course.dto.ActiveExamForCourseDashboardDTO$ActiveExamCourseReferenceDTO(course.id, course.title))
             FROM Exam e
+                JOIN e.course course
                 LEFT JOIN e.examUsers registeredUsers
-            WHERE e.course.id IN :courseIds
+            WHERE course.id IN :courseIds
                 AND e.visibleDate <= :visible
                 AND e.endDate >= :end
                 AND e.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND registeredUsers.user.id = :userId
             """)
-    Set<Exam> findActiveExams(@Param("courseIds") Set<Long> courseIds, @Param("userId") long userId, @Param("visible") ZonedDateTime visible, @Param("end") ZonedDateTime end);
+    Set<ActiveExamForCourseDashboardDTO> findActiveExams(@Param("courseIds") Set<Long> courseIds, @Param("userId") long userId, @Param("visible") ZonedDateTime visible,
+            @Param("end") ZonedDateTime end);
+
+    /**
+     * Reads the settings that decide whether a student may read the content of an exam exercise.
+     *
+     * @param exerciseId the id of the exercise
+     * @return the settings of the exam of the exercise, or empty if the exercise does not belong to an exam
+     */
+    @Query("""
+            SELECT exam.id, exam.course.id, exam.examMode, exam.startDate, exam.gracePeriod, exam.examSummaryPublicationDate, exam.publishResultsDate
+            FROM Exercise exercise
+                JOIN exercise.exerciseGroup exerciseGroup
+                JOIN exerciseGroup.exam exam
+            WHERE exercise.id = :exerciseId
+            """)
+    Optional<ExamContentScheduleDTO> findContentScheduleByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.calendar.dto.ExamCalendarEventDTO(

@@ -98,12 +98,26 @@ export class TextAssessmentApi {
      *
      * @param submissionId
      * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockTextSubmission(submissionId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<TextParticipation> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/text-submissions/${submissionId}/lock${query}`;
+        return this.http.post<TextParticipation>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param submissionId
      * @param resultId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    retrieveParticipationForSubmission(submissionId: number, correctionRound?: number, resultId?: number, options?: import('./request-options').RequestOptions): Observable<TextParticipation> {
+    retrieveParticipationForSubmission(submissionId: number, resultId: number, options?: import('./request-options').RequestOptions): Observable<TextParticipation> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'correction-round', correctionRound);
         appendQueryParam(queryParams, 'resultId', resultId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.exam.dto;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
@@ -17,9 +19,10 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
  * @param numberOfTestRuns           count of the test runs of the instructors
  * @param numberOfExamSessions       count of the sessions that were recorded while students worked on the exam
  * @param numberOfExamLiveEvents     count of the live events such as announcements and working time updates
+ * @param examsLosingBonus           the titles of the exams that use the grades of this exam as a bonus, with the titles of their courses
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamDeletionSummaryDTO(@JsonUnwrapped ExamExerciseDeletionCountsDTO exerciseCounts, long numberOfCommunicationPosts, long numberOfAnswerPosts,
         long numberRegisteredStudents, long numberNotStartedExams, long numberStartedExams, long numberSubmittedExams, long numberOfExerciseGroups, long numberOfTestRuns,
-        long numberOfExamSessions, long numberOfExamLiveEvents) {
+        long numberOfExamSessions, long numberOfExamLiveEvents, List<String> examsLosingBonus) {
 }
