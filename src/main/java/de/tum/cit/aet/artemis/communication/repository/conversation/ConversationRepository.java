@@ -31,30 +31,61 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface ConversationRepository extends ArtemisJpaRepository<Conversation, Long> {
 
     /**
-     * Deletes the conversations of a course. The database also deletes their participants, posts, answers and reactions.
+     * Deletes a course's posts before its conversations. MySQL can leave replies behind when the database cascades
+     * from a conversation through multiple posts. Participants are deleted with their conversations.
+     *
+     * @param courseId the id of the course
+     */
+    @Transactional // ok because both deletes must succeed together
+    default void deleteAllByCourseId(long courseId) {
+        deletePostsByCourseId(courseId);
+        deleteConversationsByCourseId(courseId);
+    }
+
+    /**
+     * Deletes the posts of a course without removing the conversations, also used when resetting the course.
      *
      * @param courseId the id of the course
      */
     @Transactional // ok because of delete
     @Modifying
     @Query("""
+            DELETE FROM Post p
+            WHERE p.conversation.course.id = :courseId
+            """)
+    void deletePostsByCourseId(@Param("courseId") long courseId);
+
+    @Modifying
+    @Query("""
             DELETE FROM Conversation conversation
             WHERE conversation.course.id = :courseId
             """)
-    void deleteAllByCourseId(@Param("courseId") long courseId);
+    void deleteConversationsByCourseId(@Param("courseId") long courseId);
 
     /**
-     * Deletes a conversation. The database also deletes its participants, posts, answers and reactions.
+     * Deletes the posts first for the same reason as {@link #deleteAllByCourseId(long)}.
      *
      * @param conversationId the id of the conversation
      */
-    @Transactional // ok because of delete
+    @Transactional // ok because a failed conversation delete must leave its posts intact
+    default void deleteConversation(long conversationId) {
+        deletePostsByConversationId(conversationId);
+        deleteConversationById(conversationId);
+    }
+
+    @Modifying
+    @Query("""
+            DELETE FROM Post p
+            WHERE p.conversation.id = :conversationId
+            """)
+    void deletePostsByConversationId(@Param("conversationId") long conversationId);
+
     @Modifying
     @Query("""
             DELETE FROM Conversation conversation
             WHERE conversation.id = :conversationId
             """)
-    void deleteConversation(@Param("conversationId") long conversationId);
+    void deleteConversationById(@Param("conversationId") long conversationId);
 
     @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);

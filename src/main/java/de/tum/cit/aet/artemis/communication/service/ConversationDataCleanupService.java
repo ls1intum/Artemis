@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
-import de.tum.cit.aet.artemis.communication.repository.PostRepository;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 
 @Lazy
@@ -17,15 +17,15 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateServi
 @Profile(PROFILE_CORE)
 public class ConversationDataCleanupService {
 
-    private final PostRepository postRepository;
+    private final ConversationRepository conversationRepository;
 
     private final ConversationParticipantRepository conversationParticipantRepository;
 
     private final Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService;
 
-    public ConversationDataCleanupService(PostRepository postRepository, ConversationParticipantRepository conversationParticipantRepository,
+    public ConversationDataCleanupService(ConversationRepository conversationRepository, ConversationParticipantRepository conversationParticipantRepository,
             Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService) {
-        this.postRepository = postRepository;
+        this.conversationRepository = conversationRepository;
         this.conversationParticipantRepository = conversationParticipantRepository;
         this.searchableEntityWeaviateService = searchableEntityWeaviateService;
     }
@@ -39,7 +39,7 @@ public class ConversationDataCleanupService {
      * @param courseId the ID of the course whose conversation data should be deleted
      */
     public void deleteAllConversationDataForCourse(long courseId) {
-        postRepository.deleteAllByCourseId(courseId);
+        conversationRepository.deletePostsByCourseId(courseId);
         conversationParticipantRepository.deleteAllByConversationCourseId(courseId);
         searchableEntityWeaviateService.ifPresent(service -> service.deleteAllPostsForCourseAsync(courseId));
     }

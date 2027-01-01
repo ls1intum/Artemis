@@ -62,20 +62,6 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     void deletePost(@Param("postId") long postId);
 
     /**
-     * Deletes all posts associated with the given course ID via conversations.
-     * This keeps the conversation/channel structure but removes all posts.
-     *
-     * @param courseId ID of the course
-     */
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM Post p
-            WHERE p.conversation.course.id = :courseId
-            """)
-    void deleteAllByCourseId(@Param("courseId") long courseId);
-
-    /**
      * Finds the posts of a plagiarism case.
      *
      * @param plagiarismCaseId ID of the plagiarism case

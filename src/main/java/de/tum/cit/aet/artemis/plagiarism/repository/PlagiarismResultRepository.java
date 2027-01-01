@@ -42,17 +42,32 @@ public interface PlagiarismResultRepository extends ArtemisJpaRepository<Plagiar
     }
 
     /**
-     * Deletes all plagiarism results associated to the given exercise id. The database also deletes their comparisons and similarity distribution.
+     * Deletes the comparisons first. When a result has multiple comparisons, cascading from the result on MySQL
+     * can leave plagiarism submissions and their elements behind.
      *
-     * @param exerciseId ID of exercise with plagiarism results that will be deleted.
+     * @param exerciseId the exercise whose plagiarism results should be deleted
      */
+    @Transactional // ok because both deletes must succeed together
+    default void deletePlagiarismResultsByExerciseId(Long exerciseId) {
+        deleteComparisonsByExerciseId(exerciseId);
+        deleteResultsByExerciseId(exerciseId);
+    }
+
     @Modifying
-    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM PlagiarismComparison comparison
+            WHERE comparison.plagiarismResult.id IN (
+                SELECT result.id FROM PlagiarismResult result WHERE result.exercise.id = :exerciseId
+            )
+            """)
+    void deleteComparisonsByExerciseId(@Param("exerciseId") Long exerciseId);
+
+    @Modifying
     @Query("""
             DELETE FROM PlagiarismResult result
             WHERE result.exercise.id = :exerciseId
             """)
-    void deletePlagiarismResultsByExerciseId(@Param("exerciseId") Long exerciseId);
+    void deleteResultsByExerciseId(@Param("exerciseId") Long exerciseId);
 
     /**
      * Finds the ids of the plagiarism results of the given exercise that were created before the one with the given id. A newer result is left out, so

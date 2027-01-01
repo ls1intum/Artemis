@@ -1221,30 +1221,43 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         assertThat(names).extracting(ChannelIdAndNameDTO::id).containsExactlyInAnyOrderElementsOf(visible);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void deletingAConversation_deletesItsContentWithOneStatement() {
-        var reply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(TEST_PREFIX + "student1", exampleCourse, "deleted");
-        var keptReply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(TEST_PREFIX + "student1", exampleCourse, "kept");
-        var conversation = reply.getPost().getConversation();
+    void deletingConversations_removesEveryThreadAndKeepsUnrelatedContent(boolean deleteWholeCourse) {
+        String login = TEST_PREFIX + "student1";
+        var firstReply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(login, exampleCourse, "first");
+        var conversation = firstReply.getPost().getConversation();
+        var secondPost = conversationUtilService.addMessageToConversation(login, conversation);
+        var secondReply = conversationUtilService.addThreadReplyWithReactionForUserToPost(login, secondPost);
+        var keptCourse = deleteWholeCourse ? courseUtilService.createCourseWithMessagingEnabled() : exampleCourse;
+        var keptReply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(login, keptCourse, "kept");
         var participant = new ConversationParticipant();
         participant.setConversation(conversation);
         participant.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         var participantId = conversationParticipantRepository.save(participant).getId();
 
         assertThatDb(() -> {
-            conversationService.deleteConversation(conversation.getId());
+            if (deleteWholeCourse) {
+                conversationRepository.deleteAllByCourseId(exampleCourse.getId());
+            }
+            else {
+                conversationService.deleteConversation(conversation.getId());
+            }
             return null;
-        }).hasBeenCalledTimes(1);
+        }).hasBeenCalledAtMostTimes(2);
 
         assertThat(conversationRepository.existsById(conversation.getId())).isFalse();
         assertThat(conversationParticipantRepository.existsById(participantId)).isFalse();
-        assertThat(conversationMessageRepository.existsById(reply.getPost().getId())).isFalse();
-        assertThat(answerPostRepository.existsById(reply.getId())).isFalse();
-        assertThat(reactionRepository.findReactionsByPostId(reply.getPost().getId())).isEmpty();
-        assertThat(reactionRepository.findReactionsByAnswerPostId(reply.getId())).isEmpty();
+        for (var reply : List.of(firstReply, secondReply)) {
+            assertThat(conversationMessageRepository.existsById(reply.getPost().getId())).isFalse();
+            assertThat(answerPostRepository.existsById(reply.getId())).isFalse();
+            assertThat(reactionRepository.findReactionsByPostId(reply.getPost().getId())).isEmpty();
+            assertThat(reactionRepository.findReactionsByAnswerPostId(reply.getId())).isEmpty();
+        }
         assertThat(conversationMessageRepository.existsById(keptReply.getPost().getId())).isTrue();
         assertThat(answerPostRepository.existsById(keptReply.getId())).isTrue();
         assertThat(reactionRepository.findReactionsByPostId(keptReply.getPost().getId())).isNotEmpty();
+        assertThat(reactionRepository.findReactionsByAnswerPostId(keptReply.getId())).isNotEmpty();
     }
 }

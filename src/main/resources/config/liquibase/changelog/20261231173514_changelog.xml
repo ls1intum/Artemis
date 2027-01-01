@@ -4,8 +4,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <!--
-        The database deletes rows that have no meaning without their parent. The application therefore sends one DELETE for the parent and does not load the
-        rows below it. No row is changed or deleted by this changelog. All columns already have an index, so a cascade does not scan a table.
+        The database deletes rows that have no meaning without their parent. Keep the existing RESTRICT keys from posts to conversations and from
+        comparisons to plagiarism results. MySQL can skip descendants of siblings in a multi-level cascade, so the repository deletes those children first.
+        No row is changed or deleted by this changelog.
 
         Submissions, results and complaints are left out on purpose. They must never disappear as a side effect.
 
@@ -40,16 +41,7 @@
         </rollback>
     </changeSet>
 
-    <!-- Posts and participants of a conversation -->
-    <changeSet id="20261231173514-04-cascade-post-conversation-id" author="krusche">
-        <dropForeignKeyConstraint baseTableName="post" constraintName="fk_post_conversation_id"/>
-        <addForeignKeyConstraint constraintName="fk_post_conversation_id" baseTableName="post" baseColumnNames="conversation_id" referencedTableName="conversation" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
-        <rollback>
-            <dropForeignKeyConstraint baseTableName="post" constraintName="fk_post_conversation_id"/>
-            <addForeignKeyConstraint constraintName="fk_post_conversation_id" baseTableName="post" baseColumnNames="conversation_id" referencedTableName="conversation" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
-        </rollback>
-    </changeSet>
-
+    <!-- Participants of a conversation -->
     <changeSet id="20261231173514-05-cascade-conversation-participant-conversation-id" author="krusche">
         <dropForeignKeyConstraint baseTableName="conversation_participant" constraintName="fk_conversation_participant_conversation_id"/>
         <addForeignKeyConstraint constraintName="fk_conversation_participant_conversation_id" baseTableName="conversation_participant" baseColumnNames="conversation_id" referencedTableName="conversation" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
@@ -69,16 +61,7 @@
         </rollback>
     </changeSet>
 
-    <!-- Comparisons of a plagiarism result -->
-    <changeSet id="20261231173514-07-cascade-plagiarism-comparison-plagiarism-result-id" author="krusche">
-        <dropForeignKeyConstraint baseTableName="plagiarism_comparison" constraintName="fk_plagiarism_result_comparison"/>
-        <addForeignKeyConstraint constraintName="fk_plagiarism_result_comparison" baseTableName="plagiarism_comparison" baseColumnNames="plagiarism_result_id" referencedTableName="plagiarism_result" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
-        <rollback>
-            <dropForeignKeyConstraint baseTableName="plagiarism_comparison" constraintName="fk_plagiarism_result_comparison"/>
-            <addForeignKeyConstraint constraintName="fk_plagiarism_result_comparison" baseTableName="plagiarism_comparison" baseColumnNames="plagiarism_result_id" referencedTableName="plagiarism_result" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
-        </rollback>
-    </changeSet>
-
+    <!-- Similarity distribution of a plagiarism result -->
     <changeSet id="20261231173514-08-cascade-plagiarism-result-similarity-distribution-plagiarism-result-id" author="krusche">
         <dropForeignKeyConstraint baseTableName="plagiarism_result_similarity_distribution" constraintName="fk_plagiarism_result_similarity_distribution"/>
         <addForeignKeyConstraint constraintName="fk_plagiarism_result_similarity_distribution" baseTableName="plagiarism_result_similarity_distribution" baseColumnNames="plagiarism_result_id" referencedTableName="plagiarism_result" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>

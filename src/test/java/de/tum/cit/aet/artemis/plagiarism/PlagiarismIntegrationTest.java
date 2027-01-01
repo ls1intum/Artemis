@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.communication.domain.Post;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismMatch;
@@ -73,6 +75,12 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private PlagiarismSubmissionRepository plagiarismSubmissionRepository;
+
+    @Autowired
+    private SubmissionTestRepository submissionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private PostTestRepository postRepository;
@@ -315,6 +323,13 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     @Test
     @WithMockUser(username = TEST_PREFIX + "student3", roles = "USER")
     void testGetPlagiarismComparisonsForSplitView_studentComparisonOfOtherCourse_notFound() throws Exception {
+        var otherComparison = createComparisonInAnotherCourse();
+
+        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + otherComparison.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
+                PlagiarismComparisonDTO.class);
+    }
+
+    private PlagiarismComparison createComparisonInAnotherCourse() {
         var otherCourse = textExerciseUtilService.addEnrolledCourseWithOneFinishedTextExercise(TEST_PREFIX);
         var otherTextExercise = textExerciseRepository.findByCourseIdWithCategories(otherCourse.getId()).getFirst();
         var otherComparison = new PlagiarismComparison();
@@ -326,10 +341,7 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
         submissionB.setStudentLogin(TEST_PREFIX + "student2");
         otherComparison.setSubmissionA(submissionA);
         otherComparison.setSubmissionB(submissionB);
-        otherComparison = plagiarismComparisonRepository.save(otherComparison);
-
-        request.get("/api/plagiarism/courses/" + course.getId() + "/plagiarism-comparisons/" + otherComparison.getId() + "/for-split-view", HttpStatus.NOT_FOUND,
-                PlagiarismComparisonDTO.class);
+        return plagiarismComparisonRepository.save(otherComparison);
     }
 
     @Test
@@ -437,13 +449,42 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testDeletePlagiarismComparisons_instructor_deleteAll() throws Exception {
+        var otherComparison = createComparisonInAnotherCourse();
+        var sides = List.of(plagiarismComparison1.getSubmissionA(), plagiarismComparison1.getSubmissionB(), plagiarismComparison2.getSubmissionA(),
+                plagiarismComparison2.getSubmissionB());
+        for (var side : sides) {
+            side.setElements(List.of(createSubmissionElement(side, 1)));
+        }
+        plagiarismSubmissionRepository.saveAllAndFlush(sides);
+        for (var side : sides) {
+            assertThat(countElements(side.getId())).isOne();
+        }
+        // Only the second comparison has a match. Count the collection rows directly so a missing parent cannot hide them.
+        String matches = "SELECT COUNT(*) FROM plagiarism_comparison_matches WHERE plagiarism_comparison_id = ?";
+        String bins = "SELECT COUNT(*) FROM plagiarism_result_similarity_distribution WHERE plagiarism_result_id = ?";
+        assertThat(jdbcTemplate.queryForObject(matches, Integer.class, plagiarismComparison2.getId())).isOne();
+        assertThat(jdbcTemplate.queryForObject(bins, Integer.class, textPlagiarismResult.getId())).isPositive();
+
         request.delete("/api/plagiarism/exercises/" + textExercise.getId() + "/plagiarism-results/" + textPlagiarismResult.getId() + "/plagiarism-comparisons?deleteAll=true",
                 HttpStatus.OK);
-        var result = plagiarismResultRepository.findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(textExercise.getId());
-        assertThat(result).isNull();
-        assertThat(plagiarismComparisonRepository.existsById(plagiarismComparison1.getId())).as("the comparisons are deleted with the result").isFalse();
+
+        assertThat(plagiarismResultRepository.existsById(textPlagiarismResult.getId())).isFalse();
+        assertThat(plagiarismComparisonRepository.existsById(plagiarismComparison1.getId())).isFalse();
         assertThat(plagiarismComparisonRepository.existsById(plagiarismComparison2.getId())).isFalse();
-        assertThat(plagiarismSubmissionRepository.existsById(plagiarismComparison1.getSubmissionA().getId())).as("the submissions are deleted with the comparison").isFalse();
+        assertThat(jdbcTemplate.queryForObject(matches, Integer.class, plagiarismComparison2.getId())).isZero();
+        assertThat(jdbcTemplate.queryForObject(bins, Integer.class, textPlagiarismResult.getId())).isZero();
+        for (var side : sides) {
+            assertThat(plagiarismSubmissionRepository.existsById(side.getId())).isFalse();
+            assertThat(countElements(side.getId())).isZero();
+            assertThat(submissionRepository.existsById(side.getSubmissionId())).isTrue();
+        }
+        assertThat(plagiarismComparisonRepository.existsById(otherComparison.getId())).isTrue();
+        assertThat(plagiarismSubmissionRepository.existsById(otherComparison.getSubmissionA().getId())).isTrue();
+        assertThat(plagiarismSubmissionRepository.existsById(otherComparison.getSubmissionB().getId())).isTrue();
+    }
+
+    private int countElements(long plagiarismSubmissionId) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM plagiarism_submission_element WHERE plagiarism_submission_id = ?", Integer.class, plagiarismSubmissionId);
     }
 
     @Test
