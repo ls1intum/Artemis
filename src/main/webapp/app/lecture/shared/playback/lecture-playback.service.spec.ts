@@ -138,13 +138,55 @@ describe('LecturePlaybackService', () => {
     it('does not skip to a different target after order or access changes', async () => {
         playback.start(10);
         playback.finish(10);
-        get.mockReturnValueOnce(of({ courseId: 1, units: [{ unitId: 10 }, { unitId: 20 }] }));
+        get.mockReturnValueOnce(of({ courseId: 1, units: [{ unitId: 10, mediaRevision: 'a' }, { unitId: 20 }] }));
         await vi.advanceTimersByTimeAsync(8000);
         expect(playback.current()?.id).toBe(10);
         expect(playback.changed()).toBe(true);
         expect(navigate).not.toHaveBeenCalled();
         get.mockReturnValueOnce(throwError(() => new Error('offline')));
         await playback.advance();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { current: 30, initial: 'a', replacement: 'b' },
+        { current: 10, initial: 'a', replacement: 'b' },
+        { current: 10, initial: 'a', replacement: undefined },
+        { current: 30, initial: undefined, replacement: 'b' },
+    ])('keeps unit $current open until details refresh for revision $initial to $replacement', async ({ current, initial, replacement }) => {
+        const sequence = (mediaRevision?: string) => of({ courseId: 1, units: [{ unitId: 30 }, { unitId: 10, mediaRevision }, { unitId: 20 }] });
+        get.mockReturnValue(sequence(initial));
+        await playback.load(lecture, 1);
+        playback.start(current);
+        const history = playback.entry(10)?.history;
+        get.mockReturnValue(sequence(replacement));
+        await playback.advance();
+        expect(playback.current()?.id).toBe(current);
+        expect(playback.entry(10)?.history).toBe(history);
+        expect(playback.entry(10)?.history?.mediaRevision).toBe(initial);
+        expect(playback.reloadLecture()).toBe(1);
+        expect(playback.changed()).toBe(true);
+        expect(navigate).not.toHaveBeenCalled();
+
+        await playback.load(lecture, 1);
+        expect(playback.entry(10)?.history?.mediaRevision).toBe(replacement);
+    });
+
+    it('refreshes a replaced video without leaving an open exercise', async () => {
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 20 }, { unitId: 10, mediaRevision: 'a' }] }));
+        await playback.load(lecture, 1);
+        playback.start(20);
+        route('/courses/1/exercises/9');
+        playback.guardExercise(TestBed.inject(DestroyRef), () => false);
+        navigate.mockClear();
+        const replacement = { id: 10, type: LectureUnitType.ATTACHMENT_VIDEO, videoSource: 'new.mp4' };
+        findWithDetails.mockReturnValue(of({ id: 6, lectureUnits: [exercise, replacement] }));
+        get.mockReturnValue(of({ courseId: 1, units: [{ unitId: 20 }, { unitId: 10, mediaRevision: 'b' }] }));
+        await playback.advance();
+        expect(findWithDetails).toHaveBeenCalledWith(6);
+        expect(playback.next()?.unit).toBe(replacement);
+        expect(playback.next()?.history?.mediaRevision).toBe('b');
+        expect(playback.current()?.id).toBe(20);
         expect(navigate).not.toHaveBeenCalled();
     });
 

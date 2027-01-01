@@ -310,13 +310,18 @@ export class LecturePlaybackService {
                 this.changed.set(true);
                 return;
             }
-            this.update(data);
-            if (!this.current()) {
+            // A replacement can keep the same unit id. Keep the mounted player on its original history until the details refresh.
+            const revisions = new Map(data.units.map(({ unitId, mediaRevision }) => [unitId, mediaRevision ?? undefined]));
+            const mediaChanged = this.entries().some(({ id, history }) => revisions.has(id) && revisions.get(id) !== history?.mediaRevision);
+            if (!mediaChanged) {
+                this.update(data);
+            }
+            if (!revisions.has(before.id)) {
                 this.stop();
                 this.reloadLecture.update((value) => value + 1);
                 return;
             }
-            if (this.entries().length !== data.units.length) {
+            if (mediaChanged || this.entries().length !== data.units.length) {
                 if (before.exerciseId) {
                     // The lecture component is not mounted while an exercise is open. Refresh without leaving the editor.
                     const refreshed = await firstValueFrom(this.injector.get(LectureService).findWithDetails(this.lecture!.id!)).catch(() => undefined);
