@@ -1716,11 +1716,15 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String prefix = projectKey.toLowerCase(Locale.ROOT);
             userUtilService.changeUser(TEST_PREFIX + "student1");
             mockDockerClientForStudentBuild();
-            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            var participation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class,
+                    HttpStatus.CREATED);
             String gradedSlug = prefix + "-" + student1.getLogin();
             var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
             reloaded.setDueDate(ZonedDateTime.now().minusDays(60));
             reloaded = programmingExerciseRepository.save(reloaded);
+            var graded = programmingExerciseStudentParticipationRepository.findById(participation.id()).orElseThrow();
+            graded.setIndividualDueDate(ZonedDateTime.now().minusDays(45));
+            programmingExerciseStudentParticipationRepository.save(graded);
             course.setEndDate(ZonedDateTime.now().minusDays(100));
             course = courseRepository.save(course);
             archiveAll(projectKey, List.of(gradedSlug, prefix + "-tests"));
@@ -1731,6 +1735,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                     reloaded.getAssessmentType(), null, null, null);
             request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
 
+            assertThat(programmingExerciseStudentParticipationRepository.findById(participation.id()).orElseThrow().getIndividualDueDate()).isNull();
             assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
             assertThat(RepositoryArchive.zipPath(pathOf(projectKey, gradedSlug))).doesNotExist();
             // The tests repository follows the course end and not the due date of the exercise

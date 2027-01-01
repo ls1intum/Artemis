@@ -117,6 +117,14 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             """)
     List<ArchiveParticipationDTO> findArchiveParticipationsByExerciseId(@Param("exerciseId") long exerciseId);
 
+    /** Recheck only the participations whose repositories were just archived. */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.id, p.repositoryUri, p.testRun, p.individualDueDate)
+            FROM ProgrammingExerciseStudentParticipation p
+            WHERE p.exercise.id = :exerciseId AND p.id IN :ids AND p.repositoryUri IS NOT NULL
+            """)
+    List<ArchiveParticipationDTO> findArchiveParticipationsByIds(long exerciseId, Collection<Long> ids);
+
     @EntityGraph(type = LOAD, attributePaths = { "submissions.results", "exercise", "team.students" })
     List<ProgrammingExerciseStudentParticipation> findWithResultsAndExerciseAndTeamStudentsByBuildPlanId(String buildPlanId);
 

@@ -4,7 +4,8 @@
             "title": "Repository",
             "reopen": {
                 "title": "Archivierte Repositories wiederherstellen",
-                "text": "{{ repositories }} archivierte Repositories werden mit diesem Datum wieder beschreibbar und deshalb zuerst wiederhergestellt. Das kann einen Moment dauern. Möchtest du fortfahren?"
+                "single": "Möchtest du {{ repositories }} archiviertes Repository wiederherstellen, bevor du dieses Datum speicherst? Danach kannst du es wieder bearbeiten. Das kann einen Moment dauern.",
+                "text": "Möchtest du {{ repositories }} archivierte Repositories wiederherstellen, bevor du dieses Datum speicherst? Danach kannst du sie wieder bearbeiten. Das kann einen Moment dauern."
             },
             "source": "Quellcode",
             "toggleInlineFeedback": {

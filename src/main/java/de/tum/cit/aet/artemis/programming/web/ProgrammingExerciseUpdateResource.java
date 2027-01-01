@@ -7,7 +7,6 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -37,13 +36,11 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseService;
-import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.lecture.api.SlideApi;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryReopenService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResponseDTO;
@@ -97,10 +94,6 @@ public class ProgrammingExerciseUpdateResource {
 
     private final ExerciseVersionService exerciseVersionService;
 
-    private final ParticipationRepository participationRepository;
-
-    private final RepositoryReopenService repositoryReopenService;
-
     private final ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard;
 
     private final ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard;
@@ -115,11 +108,10 @@ public class ProgrammingExerciseUpdateResource {
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             CourseService courseService, ExerciseService exerciseService, ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService,
             ProgrammingExerciseRepositoryService programmingExerciseRepositoryService, AuxiliaryRepositoryService auxiliaryRepositoryService, Optional<SlideApi> slideApi,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, ExerciseVersionService exerciseVersionService, ParticipationRepository participationRepository,
+            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, ExerciseVersionService exerciseVersionService,
             ProgrammingExerciseMutationGuardService programmingExerciseMutationGuard, ProgrammingExerciseDraftGuardService programmingExerciseDraftGuard,
             ProgrammingExerciseUpdateMappingService programmingExerciseUpdateMappingService, SubmissionPolicyRepository submissionPolicyRepository,
-            RepositoryReopenService repositoryReopenService, ExerciseConfigurationService exerciseConfigurationService) {
-        this.repositoryReopenService = repositoryReopenService;
+            ExerciseConfigurationService exerciseConfigurationService) {
         this.exerciseConfigurationService = exerciseConfigurationService;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.programmingExerciseUpdateMappingService = programmingExerciseUpdateMappingService;
@@ -136,7 +128,6 @@ public class ProgrammingExerciseUpdateResource {
         this.slideApi = slideApi;
         this.automaticAfterDueDateService = automaticAfterDueDateService;
         this.exerciseVersionService = exerciseVersionService;
-        this.participationRepository = participationRepository;
         this.programmingExerciseMutationGuard = programmingExerciseMutationGuard;
     }
 
@@ -254,10 +245,7 @@ public class ProgrammingExerciseUpdateResource {
 
             exerciseService.logUpdate(updatedProgrammingExercise, updatedProgrammingExercise.getCourseViaExerciseGroupOrCourseMember(), user);
 
-            participationRepository.removeIndividualDueDatesIfBeforeDueDate(savedProgrammingExercise, originalDueDate);
-            if (savedProgrammingExercise.isCourseExercise() && !Objects.equals(originalDueDate, savedProgrammingExercise.getDueDate())) {
-                repositoryReopenService.reopenAfterDateChange(savedProgrammingExercise.getId(), null);
-            }
+            programmingExerciseCreationUpdateService.handleDueDateChange(savedProgrammingExercise, originalDueDate);
             slideApi.ifPresent(api -> api.handleDueDateChange(originalDueDate, updatedProgrammingExercise));
             if (lease.coordinated()) {
                 exerciseVersionService.createExerciseVersionSynchronously(savedProgrammingExercise, user);

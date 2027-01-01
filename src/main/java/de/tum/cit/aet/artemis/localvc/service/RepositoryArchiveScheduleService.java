@@ -9,9 +9,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
@@ -50,6 +52,9 @@ public class RepositoryArchiveScheduleService {
     private static final Logger log = LoggerFactory.getLogger(RepositoryArchiveScheduleService.class);
 
     private static final int PAGE_SIZE = 100;
+
+    // An extension during a long run must not wait for the last repository in a large exercise.
+    private static final int RECHECK_BATCH_SIZE = 16;
 
     /** Directories of an archiving or reading that was cut short, they are deleted when they are this old. */
     private static final Duration STALE_STAGING = Duration.ofDays(1);
@@ -124,7 +129,7 @@ public class RepositoryArchiveScheduleService {
             return 0;
         }
         int archived = 0;
-        var published = new ArrayList<Path>();
+        var published = new HashMap<Path, Long>();
         try {
             List<Path> liveRepositories = prepareAndListLiveRepositories(projectDirectory);
             Map<String, ArchiveParticipationDTO> students = null;
@@ -135,7 +140,8 @@ public class RepositoryArchiveScheduleService {
                 if (students == null) {
                     students = RepositoryArchivePolicy.studentsByRepositoryFolder(participationRepository.findArchiveParticipationsByExerciseId(exercise.id()));
                 }
-                var deadline = RepositoryArchivePolicy.deadline(exercise, students.get(repository.getFileName().toString()));
+                var student = students.get(repository.getFileName().toString());
+                var deadline = RepositoryArchivePolicy.deadline(exercise, student);
                 boolean eligible = RepositoryArchivePolicy.isEligible(deadline, now, margin);
                 if (dryRun) {
                     if (eligible && !Files.exists(RepositoryArchive.zipPath(repository))) {
@@ -146,8 +152,12 @@ public class RepositoryArchiveScheduleService {
                 }
                 try {
                     if (archiveIfEligible(repository, eligible)) {
-                        published.add(repository);
+                        published.put(repository, student == null ? null : student.id());
                         archived++;
+                        if (published.size() == RECHECK_BATCH_SIZE) {
+                            archived -= recheckDeadlines(exercise.id(), published);
+                            published.clear();
+                        }
                     }
                 }
                 catch (IOException | RuntimeException e) {
@@ -160,17 +170,20 @@ public class RepositoryArchiveScheduleService {
             // The folder or the participations of one exercise cannot be read, the next night tries again
             log.warn("Could not archive the repositories of the exercise {}", exercise.id(), e);
         }
-        // An extension can commit after selection, even while the pack is being written. Only re-read
-        // deadlines after publishing a ZIP or finishing an interrupted archive, once per exercise.
-        if (!published.isEmpty()) {
-            try {
-                archived -= reopenExtendedRepositories(exercise.id(), published);
-            }
-            catch (RuntimeException e) {
-                log.error("Could not verify the current deadlines after archiving repositories of exercise {}", exercise.id(), e);
-            }
+        return archived - recheckDeadlines(exercise.id(), published);
+    }
+
+    private int recheckDeadlines(long exerciseId, Map<Path, Long> published) {
+        if (published.isEmpty()) {
+            return 0;
         }
-        return archived;
+        try {
+            return reopenExtendedRepositories(exerciseId, published);
+        }
+        catch (RuntimeException e) {
+            log.error("Could not verify the current deadlines after archiving repositories of exercise {}", exerciseId, e);
+            return 0;
+        }
     }
 
     /** Returns true when archiving or repairing removed the live directory, so the final deadline check must include it. */
@@ -193,15 +206,16 @@ public class RepositoryArchiveScheduleService {
         return true;
     }
 
-    private int reopenExtendedRepositories(long exerciseId, List<Path> published) {
+    private int reopenExtendedRepositories(long exerciseId, Map<Path, Long> published) {
         var current = exerciseRepository.findArchiveExerciseById(exerciseId);
         if (current.isEmpty()) {
             return 0;
         }
-        var students = RepositoryArchivePolicy.studentsByRepositoryFolder(participationRepository.findArchiveParticipationsByExerciseId(exerciseId));
+        var ids = published.values().stream().filter(Objects::nonNull).toList();
+        var students = RepositoryArchivePolicy.studentsByRepositoryFolder(ids.isEmpty() ? List.of() : participationRepository.findArchiveParticipationsByIds(exerciseId, ids));
         var now = ZonedDateTime.now();
         int reopened = 0;
-        for (Path repository : published) {
+        for (Path repository : published.keySet()) {
             var deadline = RepositoryArchivePolicy.deadline(current.get(), students.get(repository.getFileName().toString()));
             if (!RepositoryArchivePolicy.isEligible(deadline, now, margin)) {
                 try {

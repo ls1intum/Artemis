@@ -417,7 +417,7 @@ public class ExerciseVariantGroupService {
     /**
      * Programming counterpart of {@link #runPostTimelineUpdateSideEffects}: {@code updateTimeline} already reschedules the
      * jobs and sends notifications, but version creation lives in the REST layer and would otherwise be skipped here.
-     * Individual-due-date cleanup and slide handling are intentionally omitted, matching that endpoint.
+     * The timeline update also removes superseded individual deadlines and reopens archived repositories.
      *
      * @param savedProgrammingExercise the exercise as returned by the programming timeline update flow
      */

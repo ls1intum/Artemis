@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.course.dto.InitialCommitAuthorDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
@@ -128,6 +129,8 @@ public class ProgrammingExerciseCreationUpdateService {
 
     private final CourseConfigurationRepository courseConfigurationRepository;
 
+    private final ParticipationRepository participationRepository;
+
     private final RepositoryReopenService repositoryReopenService;
 
     private final SubmissionPolicyRepository submissionPolicyRepository;
@@ -167,7 +170,8 @@ public class ProgrammingExerciseCreationUpdateService {
             Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, StaffGitTokenService staffGitTokenService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository, RepositoryReopenService repositoryReopenService,
-            SubmissionPolicyRepository submissionPolicyRepository) {
+            SubmissionPolicyRepository submissionPolicyRepository, ParticipationRepository participationRepository) {
+        this.participationRepository = participationRepository;
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.repositoryReopenService = repositoryReopenService;
         this.submissionPolicyRepository = submissionPolicyRepository;
@@ -554,6 +558,7 @@ public class ProgrammingExerciseCreationUpdateService {
         programmingExerciseBeforeUpdate.setReleaseDate(programmingExercise.getReleaseDate());
         programmingExerciseBeforeUpdate.setStartDate(programmingExercise.getStartDate());
         programmingExerciseBeforeUpdate.setAssessmentDueDate(programmingExercise.getAssessmentDueDate());
+        var originalDueDate = programmingExercise.getDueDate();
         // Apply the DTO values to the existing exercise
         timelineUpdateDTO.applyTo(programmingExercise);
 
@@ -577,11 +582,24 @@ public class ProgrammingExerciseCreationUpdateService {
         repositoryReopenService.reopenForExerciseDueDate(programmingExercise.getId(), programmingExercise.getDueDate(), false);
 
         ProgrammingExercise savedProgrammingExercise = programmingExerciseRepository.save(programmingExercise);
-        // A ZIP may have appeared since the pre-save check. Some callers remove superseded individual dates only after this method returns.
-        repositoryReopenService.reopenForExerciseDueDate(savedProgrammingExercise.getId(), savedProgrammingExercise.getDueDate(), false);
+        handleDueDateChange(savedProgrammingExercise, originalDueDate);
         programmingExerciseCreationScheduleService.scheduleOperations(savedProgrammingExercise.getId());
         programmingExerciseCreationScheduleService.createNotificationsOnUpdate(programmingExerciseBeforeUpdate, savedProgrammingExercise, notificationText);
         return savedProgrammingExercise;
+    }
+
+    /**
+     * Applies the same deadline rules to form saves, re-evaluations and timeline updates.
+     * Remove superseded extensions before rechecking the repositories against the saved dates.
+     *
+     * @param exercise        the saved exercise
+     * @param originalDueDate its due date before the update
+     */
+    public void handleDueDateChange(ProgrammingExercise exercise, @Nullable ZonedDateTime originalDueDate) {
+        if (exercise.isCourseExercise() && !Objects.equals(originalDueDate, exercise.getDueDate())) {
+            participationRepository.removeIndividualDueDatesIfBeforeDueDate(exercise, originalDueDate);
+            repositoryReopenService.reopenAfterDateChange(exercise.getId(), null);
+        }
     }
 
     /**

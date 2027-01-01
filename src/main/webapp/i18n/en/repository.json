@@ -4,7 +4,8 @@
             "title": "Repository",
             "reopen": {
                 "title": "Restore archived repositories",
-                "text": "{{ repositories }} archived repositories become writable again with this date, so they are restored first. This can take a moment. Do you want to continue?"
+                "single": "Restore {{ repositories }} archived repository before saving this date? It will be writable again. This may take a moment.",
+                "text": "Restore {{ repositories }} archived repositories before saving this date? They will be writable again. This may take a moment."
             },
             "source": "Source",
             "toggleInlineFeedback": {

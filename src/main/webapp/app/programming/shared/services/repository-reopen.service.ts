@@ -90,7 +90,7 @@ export class RepositoryReopenService {
     private confirm(repositories: number, owner: DestroyRef): Observable<boolean> {
         const dialogRef = openConfirmAutofocusDialog(this.dialogService, {
             title: 'artemisApp.repository.reopen.title',
-            text: this.translateService.instant('artemisApp.repository.reopen.text', { repositories }),
+            text: this.translateService.instant(repositories === 1 ? 'artemisApp.repository.reopen.single' : 'artemisApp.repository.reopen.text', { repositories }),
         });
         return new Observable<boolean>((subscriber) => {
             const subscription = dialogRef.onClose.subscribe((result: ConfirmAutofocusModalResult | undefined) => {

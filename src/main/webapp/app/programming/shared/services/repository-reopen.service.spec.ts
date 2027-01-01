@@ -69,6 +69,16 @@ describe('RepositoryReopenService', () => {
         expect(openDialog).not.toHaveBeenCalled();
     });
 
+    it.each([
+        [1, 'artemisApp.repository.reopen.single'],
+        [2, 'artemisApp.repository.reopen.text'],
+    ] as const)('uses the correct prompt for %i archived repositories', (repositories, text) => {
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe();
+        http.expectOne(url).flush({ repositories });
+        expect(openDialog.mock.calls[0][1].data.text).toBe(text);
+        dialogClosed.next({ confirmed: false });
+    });
+
     it('should restore the repositories after the instructor confirmed', () => {
         let ready: boolean | undefined;
         service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));

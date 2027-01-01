@@ -19,6 +19,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -85,7 +86,8 @@ class RepositoryArchiveTest {
         when(exercises.findArchiveCandidatesAfter(eq(0L), any(), any())).thenReturn(List.of(exercise));
         when(exercises.findArchiveExerciseById(42L)).thenReturn(Optional.of(exercise));
         // The extension commits after the job selected this learner but before its final deadline check.
-        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(List.of(student)).thenReturn(List.of(student.withIndividualDueDate(now.plusDays(1))));
+        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(List.of(student));
+        when(participations.findArchiveParticipationsByIds(42L, List.of(7L))).thenReturn(List.of(student.withIndividualDueDate(now.plusDays(1))));
 
         new RepositoryArchiveScheduleService(exercises, participations, temp, Duration.ofDays(30), Duration.ofMinutes(1), false).archiveIdleRepositories();
 
@@ -95,6 +97,41 @@ class RepositoryArchiveTest {
             assertThat(git.getRepository().resolve("refs/heads/main")).isEqualTo(tip);
         }
         assertThat(RepositoryArchive.isArchived(other)).isTrue();
+    }
+
+    @Test
+    void rechecksExtensionsBeforeTheEntireExerciseIsArchived() throws Exception {
+        var exercises = mock(ProgrammingExerciseRepository.class);
+        var participations = mock(ProgrammingExerciseStudentParticipationRepository.class);
+        var now = ZonedDateTime.now();
+        var exercise = new ArchiveExerciseDTO(42L, "PROJECT", now.minusDays(60), now.minusDays(50), null, null);
+        var students = IntStream.range(0, 17).mapToObj(i -> new ArchiveParticipationDTO(i, "/PROJECT/student" + i + ".git", false, null)).toList();
+        var source = temp.resolve("source.git");
+        createBareRepository(source);
+        for (var student : students) {
+            FileUtils.copyDirectory(source.toFile(), temp.resolve("PROJECT/student" + student.id() + ".git").toFile());
+        }
+        when(exercises.findArchiveCandidatesAfter(eq(0L), any(), any())).thenReturn(List.of(exercise));
+        when(exercises.findArchiveExerciseById(42L)).thenReturn(Optional.of(exercise));
+        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(students);
+        var rechecked = new ArrayList<Long>();
+        when(participations.findArchiveParticipationsByIds(eq(42L), any())).thenAnswer(invocation -> {
+            List<Long> ids = invocation.getArgument(1);
+            if (rechecked.isEmpty()) {
+                try (var files = Files.list(temp.resolve("PROJECT"))) {
+                    assertThat(files.anyMatch(path -> Files.isRegularFile(path.resolve("HEAD")))).isTrue();
+                }
+            }
+            rechecked.addAll(ids);
+            return ids.stream().map(id -> students.get(id.intValue()).withIndividualDueDate(now.plusDays(1))).toList();
+        });
+
+        new RepositoryArchiveScheduleService(exercises, participations, temp, Duration.ofDays(30), Duration.ofMinutes(1), false).archiveIdleRepositories();
+
+        assertThat(rechecked).containsExactlyInAnyOrderElementsOf(students.stream().map(ArchiveParticipationDTO::id).toList());
+        for (var student : students) {
+            assertThat(temp.resolve("PROJECT/student" + student.id() + ".git/HEAD")).isRegularFile();
+        }
     }
 
     @ParameterizedTest
@@ -116,7 +153,8 @@ class RepositoryArchiveTest {
         when(exercises.findArchiveCandidatesAfter(eq(0L), any(), any())).thenReturn(List.of(exercise));
         when(exercises.findArchiveExerciseById(42L)).thenReturn(Optional.of(exercise));
         var selected = extendedBeforeSelection ? extended : extended.withIndividualDueDate(null);
-        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(List.of(selected)).thenReturn(List.of(extended));
+        when(participations.findArchiveParticipationsByExerciseId(42L)).thenReturn(List.of(selected));
+        when(participations.findArchiveParticipationsByIds(42L, List.of(7L))).thenReturn(List.of(extended));
 
         new RepositoryArchiveScheduleService(exercises, participations, temp, Duration.ofDays(30), Duration.ofMinutes(1), false).archiveIdleRepositories();
 
