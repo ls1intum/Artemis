@@ -110,6 +110,18 @@
                     ON older.id &lt; younger.id AND (older.course_id = younger.course_id OR older.exam_id = younger.exam_id)
             )
         </sql>
+        <!-- The bonus of another exam can use the deleted scale as its source. It now uses the one that the course or the exam keeps. -->
+        <sql>
+            UPDATE bonus SET source_grading_scale_id = (
+                SELECT MIN(kept.id) FROM grading_scale deleted JOIN grading_scale kept
+                    ON kept.course_id = deleted.course_id OR kept.exam_id = deleted.exam_id
+                WHERE deleted.id = bonus.source_grading_scale_id
+            )
+            WHERE source_grading_scale_id IN (
+                SELECT younger.id FROM grading_scale younger JOIN grading_scale older
+                    ON older.id &lt; younger.id AND (older.course_id = younger.course_id OR older.exam_id = younger.exam_id)
+            )
+        </sql>
         <sql>
             DELETE FROM grade_step WHERE grading_scale_id IN (
                 SELECT younger.id FROM grading_scale younger JOIN grading_scale older
