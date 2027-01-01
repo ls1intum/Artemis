@@ -51,14 +51,16 @@ export class TextSubmissionService {
     /**
      *
      * @param exerciseId id of the exerciser
-     * @param option 'head': Do not optimize assessment order. Only used to check if assessments available.
+     * @param lock whether to select the submission that should be assessed next and lock it for the current assessor, instead of only checking whether one is left
      * @param correctionRound: The correction round for which we want to get a new assessment
      * @returns the submission, or undefined when the server answers with an empty body because none is left
      */
-    getSubmissionWithoutAssessment(exerciseId: number, option?: 'lock' | 'head', correctionRound = 0): Observable<TextSubmission | undefined> {
-        return this.textSubmissionApi
-            .getTextSubmissionWithoutAssessment(exerciseId, option === 'head' || undefined, option === 'lock' || undefined, sentCorrectionRound(correctionRound))
-            .pipe(map((response) => (response ? toSubmissionToAssess(response) : undefined)));
+    getSubmissionWithoutAssessment(exerciseId: number, lock = false, correctionRound = 0): Observable<TextSubmission | undefined> {
+        const sentRound = sentCorrectionRound(correctionRound);
+        const request = lock
+            ? this.textSubmissionApi.lockTextSubmissionWithoutAssessment(exerciseId, sentRound)
+            : this.textSubmissionApi.getTextSubmissionWithoutAssessment(exerciseId, sentRound);
+        return request.pipe(map((response) => (response ? toSubmissionToAssess(response) : undefined)));
     }
 
     /** hydrate already copied the response, so this uses the converter that works in place rather than the one that copies again. */

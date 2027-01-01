@@ -264,7 +264,7 @@ export class ExamAPIRequests {
      */
     async getOwnStudentExamForConduction(exam: Exam): Promise<StudentExam> {
         const studentExamId = await this.getOwnStudentExamId(exam);
-        const conduction = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, { failOnStatusCode: true });
+        const conduction = await this.request.post(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/student-exams/${studentExamId}/conduction`, { failOnStatusCode: true });
         return (await conduction.json()) as StudentExam;
     }
 
@@ -482,7 +482,7 @@ export class ExamAPIRequests {
      * Gets the id of the logged-in student's own student exam of a real exam.
      */
     async getOwnStudentExamId(exam: Exam): Promise<number> {
-        const own = await this.request.get(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/own-student-exam`, { failOnStatusCode: true });
+        const own = await this.request.put(`api/exam/courses/${exam.course!.id}/exams/${exam.id}/own-student-exam`, { failOnStatusCode: true });
         return (await own.json()).id;
     }
 

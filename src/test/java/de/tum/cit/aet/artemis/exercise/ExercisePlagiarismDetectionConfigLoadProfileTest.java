@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -51,6 +52,9 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     private static final String TEST_PREFIX = "plagconfigloadprofile";
 
     private static final Pattern PLAGIARISM_DETECTION_CONFIG_TABLE = Pattern.compile("\\bplagiarism_detection_config\\b");
+
+    @Autowired
+    private ExerciseDataRepository exerciseDataRepository;
 
     @Autowired
     private CourseTestRepository courseRepository;
@@ -146,8 +150,8 @@ class ExercisePlagiarismDetectionConfigLoadProfileTest extends AbstractSpringInt
     void theFindersThatUsedToFetchTheConfigurationNoLongerReadIt() throws Exception {
         assertThat(readsTheTable(() -> programmingExerciseRepository.findForUpdateByIdElseThrow(programmingExerciseId))).isFalse();
         assertThat(readsTheTable(() -> programmingExerciseRepository.findByIdForImportElseThrow(programmingExerciseId))).isFalse();
-        assertThat(readsTheTable(() -> programmingExerciseRepository.findByIdWithGradingCriteriaAndCategoriesElseThrow(programmingExerciseId))).isFalse();
-        assertThat(readsTheTable(() -> textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(textExerciseId))).isFalse();
+        assertThat(readsTheTable(() -> programmingExerciseRepository.findDetailsById(programmingExerciseId))).isFalse();
+        assertThat(readsTheTable(() -> exerciseDataRepository.findByIdElseThrow(textExerciseId))).isFalse();
         assertThat(readsTheTable(() -> textExerciseRepository.findForVersioningById(textExerciseId))).isFalse();
     }
 

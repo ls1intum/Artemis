@@ -15,8 +15,8 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnitCompletion;
-import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.service.LectureUnitService;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureUnitCompletionTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
@@ -28,7 +28,7 @@ class LectureUnitServiceTest extends AbstractSpringIntegrationIndependentBatchTe
     private LectureUnitService lectureUnitService;
 
     @Autowired
-    private LectureUnitCompletionRepository lectureUnitCompletionRepository;
+    private LectureUnitCompletionTestRepository lectureUnitCompletionRepository;
 
     @Autowired
     private LectureUtilService lectureUtilService;

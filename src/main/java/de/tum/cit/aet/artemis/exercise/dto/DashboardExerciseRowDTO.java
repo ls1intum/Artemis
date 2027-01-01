@@ -13,4 +13,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 public record DashboardExerciseRowDTO(long courseId, ExerciseForCourseOverviewDTO details, @Nullable ZonedDateTime solutionDate, @Nullable String gradingInstructions,
         @Nullable String exampleSolution, @Nullable String solutionModel, @Nullable String solutionExplanation, @Nullable Boolean allowOnlineIde,
         @Nullable ProgrammingLanguage programmingLanguage, @Nullable Boolean showTestNames, @Nullable Integer maxPenalty) {
+
+    /**
+     * JPQL constructor for a page that shows neither grading instructions nor example solutions.
+     */
+    public DashboardExerciseRowDTO(long courseId, ExerciseForCourseOverviewDTO details, @Nullable Boolean allowOnlineIde, @Nullable ProgrammingLanguage programmingLanguage,
+            @Nullable Boolean showTestNames, @Nullable Integer maxPenalty) {
+        this(courseId, details, null, null, null, null, null, allowOnlineIde, programmingLanguage, showTestNames, maxPenalty);
+    }
 }

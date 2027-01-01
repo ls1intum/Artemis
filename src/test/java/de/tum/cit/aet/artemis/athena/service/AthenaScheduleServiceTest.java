@@ -2,8 +2,8 @@ package de.tum.cit.aet.artemis.athena.service;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.scheduling.TaskScheduler;
 
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
@@ -56,28 +57,28 @@ class AthenaScheduleServiceTest {
     private AthenaScheduleService athenaScheduleService;
 
     /** An exercise the way both callers hand it over: without the Athena settings of its course. */
-    private static Exercise exerciseOfCourse() {
+    private static AthenaExerciseDTO exerciseOfCourse() {
         Course course = new Course();
         course.setId(7L);
         Exercise exercise = new TextExercise();
         exercise.setId(EXERCISE_ID);
         exercise.setCourse(course);
         exercise.setDueDate(ZonedDateTime.now().plusDays(1));
-        return exercise;
+        return AthenaExerciseDTO.of(exercise);
     }
 
     private void answerWithGradingFeedback(boolean enabled) {
-        when(courseAthenaConfigRepository.findConfigForExercise(any())).thenReturn(new CourseAthenaConfigDTO(enabled, false, 0, 0));
+        when(courseAthenaConfigRepository.findConfigForExerciseOfCourse(any())).thenReturn(new CourseAthenaConfigDTO(enabled, false, 0, 0));
     }
 
     @Test
     void shouldScheduleWhenTheCourseHasGradingFeedbackEnabled() {
         answerWithGradingFeedback(true);
-        Exercise exercise = exerciseOfCourse();
+        AthenaExerciseDTO exercise = exerciseOfCourse();
 
         athenaScheduleService.scheduleExerciseForAthenaIfRequired(exercise);
 
-        verify(exerciseLifecycleService).scheduleTask(eq(exercise), eq(ExerciseLifecycle.DUE), any(Runnable.class));
+        verify(exerciseLifecycleService).scheduleTask(eq(EXERCISE_ID), eq(exercise.title()), eq(exercise.dueDate()), eq(ExerciseLifecycle.DUE), any(Runnable.class));
     }
 
     @Test
@@ -86,6 +87,6 @@ class AthenaScheduleServiceTest {
 
         athenaScheduleService.scheduleExerciseForAthenaIfRequired(exerciseOfCourse());
 
-        verify(exerciseLifecycleService, never()).scheduleTask(any(Exercise.class), any(ExerciseLifecycle.class), any(Runnable.class));
+        verifyNoInteractions(exerciseLifecycleService);
     }
 }

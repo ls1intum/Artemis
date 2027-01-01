@@ -26,6 +26,11 @@ public class CourseLearnerProfile extends DomainObject {
     public static final int MIN_PROFILE_VALUE = 1;
 
     /**
+     * Default value for profile fields, in the middle of the Likert scale.
+     */
+    public static final int DEFAULT_PROFILE_VALUE = 3;
+
+    /**
      * Maximum value allowed for profile fields representing values on a Likert scale.
      */
     public static final int MAX_PROFILE_VALUE = 5;

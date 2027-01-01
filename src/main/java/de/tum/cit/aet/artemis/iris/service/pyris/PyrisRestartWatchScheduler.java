@@ -15,11 +15,9 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 /**
  * Polls Pyris health on a fixed schedule so restarts are detected promptly.
  * <p>
- * Without this, health is only fetched when a user or Actuator happens to ask for it, so a Pyris
- * restart could go unnoticed for a long time and in-flight ingestion jobs would wait for the
- * staleness timeout instead of being re-dispatched immediately. The health indicator itself feeds
- * every response's boot id into {@link PyrisRestartWatchService}, so this scheduler only has to
- * guarantee a regular observation.
+ * This is the only place that passes the boot id of a health response to {@link PyrisRestartWatchService}.
+ * A health check requested by a user or Actuator only reads. Without this poll, in-flight ingestion jobs
+ * would wait for the staleness timeout after a Pyris restart instead of being re-dispatched immediately.
  */
 @Conditional(IrisEnabled.class)
 @Profile(PROFILE_SCHEDULING)
@@ -31,18 +29,22 @@ public class PyrisRestartWatchScheduler {
 
     private final PyrisHealthIndicator pyrisHealthIndicator;
 
-    public PyrisRestartWatchScheduler(PyrisHealthIndicator pyrisHealthIndicator) {
+    private final PyrisRestartWatchService restartWatchService;
+
+    public PyrisRestartWatchScheduler(PyrisHealthIndicator pyrisHealthIndicator, PyrisRestartWatchService restartWatchService) {
         this.pyrisHealthIndicator = pyrisHealthIndicator;
+        this.restartWatchService = restartWatchService;
     }
 
     /**
-     * Fetch Pyris health every minute. The health indicator handles restart detection as a side
-     * effect of parsing the response; a failed fetch is already logged and reflected there.
+     * Fetches Pyris health every 30 seconds, without the cache, and passes on the boot id it reports. A failed fetch is reflected in the health
+     * and has no boot id.
      */
-    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
+    @Scheduled(fixedDelay = 30000, initialDelay = 60000)
     public void pollPyrisHealth() {
         try {
-            pyrisHealthIndicator.health(true);
+            pyrisHealthIndicator.health(false);
+            restartWatchService.observeBootId(pyrisHealthIndicator.getBootId());
         }
         catch (Exception e) {
             log.debug("Scheduled Pyris health poll failed: {}", e.getMessage());

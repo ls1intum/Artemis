@@ -51,12 +51,17 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseForConductionDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.conduction.StudentParticipationForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
+import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -79,6 +84,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentP
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingTriggerService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
+import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSubmittedAnswer;
 import de.tum.cit.aet.artemis.quiz.domain.SubmittedAnswer;
@@ -147,6 +153,8 @@ public class StudentExamService {
 
     private final SubmissionPolicyRepository submissionPolicyRepository;
 
+    private final ExamSessionRepository examSessionRepository;
+
     public StudentExamService(StudentExamRepository studentExamRepository, UserRepository userRepository, ParticipationService participationService,
             QuizSubmissionRepository quizSubmissionRepository, SubmittedAnswerRepository submittedAnswerRepository, Optional<TextSubmissionApi> textSubmissionApi,
             Optional<ModelingSubmissionApi> modelingSubmissionApi, SubmissionVersionService submissionVersionService, SubmissionService submissionService,
@@ -154,7 +162,8 @@ public class StudentExamService {
             ProgrammingTriggerService programmingTriggerService, ExerciseRepository exerciseRepository, ExamRepository examRepository, ExamUserRepository examUserRepository,
             CacheManager cacheManager, WebsocketMessagingService websocketMessagingService, @Qualifier("taskScheduler") TaskScheduler scheduler, ExamService examService,
             StudentExamSubmitMapper studentExamSubmitMapper, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, SubmissionPolicyRepository submissionPolicyRepository) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, SubmissionPolicyRepository submissionPolicyRepository, ExamSessionRepository examSessionRepository) {
+        this.examSessionRepository = examSessionRepository;
         this.submissionPolicyRepository = submissionPolicyRepository;
         this.participationService = participationService;
         this.studentExamRepository = studentExamRepository;
@@ -408,36 +417,48 @@ public class StudentExamService {
      * @return the StudentExamWithGradeDTO for the given studentExam
      */
     public StudentExamWithGradeDTO getStudentExamWithGradeDTO(long examId, long studentExamId) {
-        StudentExam studentExam = studentExamRepository.findForInstructorDetailByIdElseThrow(studentExamId);
-        var submissionPolicies = submissionPolicyRepository.findAllByExerciseId(studentExam.getExercises());
-        examService.loadQuizExercisesForStudentExam(studentExam);
+        var studentExam = studentExamRepository.findDetailRowById(studentExamId).orElseThrow(() -> new EntityNotFoundException("StudentExam", String.valueOf(studentExamId)));
+        var exercises = studentExamRepository.findExerciseRowsById(studentExamId);
+        var exerciseIds = exercises.stream().map(ExamExerciseRowDTO::id).toList();
+        var submissionPolicies = submissionPolicyRepository
+                .findAllByExerciseIds(exercises.stream().filter(exercise -> exercise.type() == ExerciseType.PROGRAMMING).map(ExamExerciseRowDTO::id).toList());
+        boolean revealQuizSolutions = studentExam.shouldRevealQuizSolutions();
+        var quizQuestions = examService
+                .findQuizQuestions(exercises.stream().filter(exercise -> exercise.type() == ExerciseType.QUIZ).map(ExamExerciseRowDTO::id).collect(Collectors.toSet()));
+        if (!revealQuizSolutions) {
+            quizQuestions.values().forEach(questions -> questions.forEach(QuizQuestion::filterForStudentsDuringQuiz));
+        }
         // fetch participations, latest submissions and results for these exercises, note: exams only contain individual exercises for now
         // fetching all participations at once is more effective
-        List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, true);
+        Long studentId = studentExam.user().id();
+        List<StudentParticipation> participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExamId, studentExam.testRun(),
+                studentExam.attemptMode(), studentId, exerciseIds);
         // fetch all submitted answers for quizzes
         submittedAnswerRepository.loadQuizSubmissionsSubmittedAnswers(participations);
         // Filtering mutates answers and results. Capture the grade inputs first, from this same attempt.
-        var submissions = examService.submissionSnapshot(studentExam, participations);
-
-        // connect the exercises and student participations correctly and make sure all relevant associations are available
-        for (Exercise exercise : studentExam.getExercises()) {
-            // add participation with submission and result to each exercise
-            if (exercise != null) {
-                examService.filterParticipationForExercise(studentExam, exercise, participations, ExamReadAudience.INSTRUCTOR);
-            }
-        }
+        var submissions = examService.submissionSnapshot(studentExamId, studentExam.attemptMode(), participations);
+        var participationByExerciseId = participations.stream()
+                .collect(Collectors.toMap(participation -> participation.getExercise().getId(), Function.identity(), (first, _) -> first));
 
         // This response feeds the exam result summary, which offers the AI feedback request on a test run.
-        boolean athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.getExam().getCourse().getId()).formativeFeedbackEnabled();
-        Set<ExamGradeScoreDTO> examGrades;
-        if (studentExam.isTestRun()) {
-            examGrades = studentParticipationRepository.findGradesByExamIdAndStudentIdForTestRun(examId, studentExam.getUser().getId());
+        boolean athenaFormativeFeedbackEnabled = courseAthenaConfigRepository.findConfigOrDisabled(studentExam.exam().exam().course().id()).formativeFeedbackEnabled();
+        List<ExamExerciseForConductionDTO> exerciseDetails = new ArrayList<>();
+        for (var exercise : exercises) {
+            // add participation with submission and result to each exercise
+            var participation = participationByExerciseId.get(exercise.id());
+            if (participation != null) {
+                ExamService.filterParticipation(participation, true, revealQuizSolutions, ExamReadAudience.INSTRUCTOR);
+            }
+            var participationDetails = participation == null ? List.<StudentParticipationForConductionDTO>of() : List.of(StudentParticipationForConductionDTO.of(participation));
+            exerciseDetails.add(ExamExerciseForConductionDTO.of(exercise, participationDetails, quizQuestions.getOrDefault(exercise.id(), List.of()), revealQuizSolutions,
+                    submissionPolicies.get(exercise.id()), athenaFormativeFeedbackEnabled));
         }
-        else {
-            examGrades = studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentExam.getUser().getId());
-        }
-        var studentExamDetails = StudentExamForDetailDTO.ofForInstructor(studentExam, submissionPolicies, athenaFormativeFeedbackEnabled);
-        return examService.calculateStudentResultWithGradeAndPoints(studentExam, examGrades, submissions, studentExamDetails);
+
+        Set<ExamGradeScoreDTO> examGrades = studentExam.testRun() ? studentParticipationRepository.findGradesByExamIdAndStudentIdForTestRun(examId, studentId)
+                : studentParticipationRepository.findGradesByExamIdAndStudentId(examId, studentId);
+        var studentExamDetails = StudentExamForDetailDTO.ofForInstructor(studentExam, examSessionRepository.findForDetailByStudentExamId(studentExamId), exerciseDetails,
+                athenaFormativeFeedbackEnabled);
+        return examService.calculateStudentResultWithGradeAndPoints(examId, ExamService.ScoreAttempt.of(studentExam, exercises), examGrades, submissions, studentExamDetails);
     }
 
     /**
@@ -500,7 +521,7 @@ public class StudentExamService {
                 // A student can repeat the same exercise in different practice attempts.
                 var exerciseIds = attempt.getExercises().stream().filter(Objects::nonNull).filter(exercise -> !(exercise instanceof QuizExercise)).map(Exercise::getId)
                         .collect(Collectors.toSet());
-                studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt, false).stream()
+                studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(attempt).stream()
                         .filter(participation -> exerciseIds.contains(participation.getExercise().getId())).forEach(participations::add);
             }
             else {

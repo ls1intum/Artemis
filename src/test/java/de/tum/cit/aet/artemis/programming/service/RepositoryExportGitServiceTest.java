@@ -22,11 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 
 /**
@@ -99,14 +98,8 @@ class RepositoryExportGitServiceTest {
         return repository;
     }
 
-    private ProgrammingExerciseStudentParticipation participation() {
-        ProgrammingExerciseStudentParticipation participation = new ProgrammingExerciseStudentParticipation();
-        User student = new User();
-        student.setFirstName("Anna");
-        student.setLastName("Studentin");
-        student.setEmail(STUDENT_EMAIL);
-        participation.setParticipant(student);
-        return participation;
+    private StudentRepositoryExportDTO participation() {
+        return new StudentRepositoryExportDTO(1L, 1L, null, false, null, "anna", "Anna Studentin", STUDENT_EMAIL);
     }
 
     private List<RevCommit> commitsOnHead() throws Exception {

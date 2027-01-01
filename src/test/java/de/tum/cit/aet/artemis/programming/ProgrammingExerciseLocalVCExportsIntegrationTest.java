@@ -76,7 +76,7 @@ class ProgrammingExerciseLocalVCExportsIntegrationTest extends AbstractProgrammi
         var participationIds = programmingExerciseStudentParticipationTestRepository.findByExerciseId(exercise.getId()).stream().map(p -> p.getId().toString()).toList();
         var url = "/api/programming/programming-exercises/" + exercise.getId() + "/export-repos-by-participation-ids/" + String.join(",", participationIds) + "/for-instructor";
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
-        var file = request.postWithResponseBodyFile(url, exportOptions, HttpStatus.OK);
+        var file = request.queryWithResponseBodyFile(url, exportOptions, HttpStatus.OK);
         assertThat(file).exists();
 
         // Unzip and assert that both participant repos are present (by login suffix) and contain .git
@@ -104,7 +104,7 @@ class ProgrammingExerciseLocalVCExportsIntegrationTest extends AbstractProgrammi
 
         var url = "/api/programming/programming-exercises/" + exercise.getId() + "/export-repos-by-participant-identifiers/" + team.getShortName();
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
-        var file = request.postWithResponseBodyFile(url, exportOptions, HttpStatus.OK);
+        var file = request.queryWithResponseBodyFile(url, exportOptions, HttpStatus.OK);
 
         Path extracted = zipFileTestUtilService.extractZipFileRecursively(file.getAbsolutePath());
         try (var stream = Files.walk(extracted)) {

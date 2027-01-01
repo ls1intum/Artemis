@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.lecture.web;
 
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -163,7 +162,7 @@ public class LectureUnitResource {
     public ResponseEntity<CompetencyProgressDTO> completeLectureUnit(@PathVariable Long lectureUnitId, @PathVariable Long lectureId, @RequestParam("completed") boolean completed,
             @RequestParam(required = false) Long competencyId) {
         log.info("REST request to mark lecture unit as completed: {}", lectureUnitId);
-        var access = lectureUnitRepository.findCompletionAccess(lectureUnitId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME));
+        var access = lectureUnitRepository.findAccess(lectureUnitId, userRepository.getCurrentUserLogin()).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME));
 
         if (access.lectureId() == null || access.courseId() == null) {
             throw new BadRequestAlertException("Lecture unit must be associated to a lecture of a course", ENTITY_NAME, "lectureOrCourseMissing");
@@ -173,7 +172,7 @@ public class LectureUnitResource {
             throw new BadRequestAlertException("Requested lecture unit is not part of the specified lecture", ENTITY_NAME, "lectureIdMismatch");
         }
 
-        if (access.examExercise() || (access.releaseDate() != null && !access.releaseDate().isBefore(ZonedDateTime.now()))) {
+        if (!access.isVisibleToStudents()) {
             throw new BadRequestAlertException("Requested lecture unit is not yet visible for students", ENTITY_NAME, "lectureUnitNotReleased");
         }
 

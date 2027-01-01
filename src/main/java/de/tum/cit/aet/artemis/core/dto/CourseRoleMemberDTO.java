@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.core.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 
 /**
  * A DTO representing a single row in a course's paginated member list (students/tutors/editors/instructors).
@@ -18,7 +18,7 @@ public record CourseRoleMemberDTO(Long id, String login, String name, String ema
      * @param user the user to convert
      * @return the member row
      */
-    public static CourseRoleMemberDTO of(User user) {
-        return new CourseRoleMemberDTO(user.getId(), user.getLogin(), user.getName(), user.getEmail(), user.getRegistrationNumber(), user.getImageUrl());
+    public static CourseRoleMemberDTO of(UserContactDTO user) {
+        return new CourseRoleMemberDTO(user.id(), user.login(), user.name(), user.email(), user.registrationNumber(), user.profilePictureUrl());
     }
 }

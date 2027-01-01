@@ -93,6 +93,7 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
@@ -247,7 +248,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThatNoException().as("toString on a DTO built from an exercise without fetched categories").isThrownBy(responseDTO::toString);
         assertThat(responseDTO.categories()).as("uninitialized categories map to null instead of a live collection").isNull();
 
-        TextExerciseListItemDTO listItemDTO = TextExerciseListItemDTO.of(detached);
+        TextExerciseListItemDTO listItemDTO = TextExerciseListItemDTO.forSearch(ExerciseDataDTO.of(detached, null));
         assertThatNoException().as("toString on a list-item DTO built from an exercise without fetched categories").isThrownBy(listItemDTO::toString);
         assertThat(listItemDTO.categories()).as("uninitialized categories map to null instead of a live collection").isNull();
 
@@ -389,7 +390,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(response.teamAssignmentConfig().minTeamSize()).as("min team size was persisted").isEqualTo(2);
         assertThat(response.teamAssignmentConfig().maxTeamSize()).as("max team size was persisted").isEqualTo(5);
 
-        TextExercise reloaded = textExerciseRepository.findWithEagerCategoriesAndCompetenciesById(response.id()).orElseThrow();
+        TextExercise reloaded = textExerciseRepository.findById(response.id()).orElseThrow();
         assertThat(reloaded.getMode()).as("team mode was persisted on the entity").isEqualTo(ExerciseMode.TEAM);
         TeamAssignmentConfig storedConfig = exerciseUtilService.teamAssignmentConfigOf(response.id());
         assertThat(storedConfig.getMinTeamSize()).as("min team size was stored").isEqualTo(2);
@@ -1983,13 +1984,13 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
         assertThat(importedConfig.getMinTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
         assertThat(importedConfig.getMaxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.getId())).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(teamAssignmentConfigRepository.findByExerciseId(sourceExercise.getId())).as("the import stores no team settings for the source").isEmpty();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).isEmpty();
     }
 
     @Test
@@ -2026,12 +2027,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         assertThat(importedExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(importedDto.teamAssignmentConfig()).isNull();
         assertThat(exerciseUtilService.teamAssignmentConfigOf(importedDto.id()).getMaxTeamSize()).as("an individual exercise does not take over the team sizes").isEqualTo(1);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(importedExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedExercise.getId())).isEmpty();
 
         sourceExercise = textExerciseRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).hasSize(1);
     }
 
     @Test
@@ -2066,7 +2067,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseUtilService.createSubmissionForTextExercise(textExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), longText);
 
         var path = "/api/text/text-exercises/" + textExercise.getId() + "/check-plagiarism";
-        var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        var result = request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertThat(result.plagiarismResult().comparisons()).hasSize(1);
         var plagiarismResult = result.plagiarismResult();
 
@@ -2107,20 +2108,20 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         textExerciseUtilService.createSubmissionForTextExercise(textExercise, userUtilService.getUserByLogin(TEST_PREFIX + "student2"), shortText);
 
         var path = "/api/text/text-exercises/" + textExercise.getId() + "/check-plagiarism";
-        request.get(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getPlagiarismOptions(50, 0, 5));
+        request.postWithoutBody(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getPlagiarismOptions(50, 0, 5));
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCheckPlagiarismNoSubmissions() throws Exception {
         var path = "/api/text/text-exercises/" + textExercise.getId() + "/check-plagiarism";
-        request.get(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        request.postWithoutBody(path, HttpStatus.BAD_REQUEST, String.class, plagiarismUtilService.getDefaultPlagiarismOptions());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCheckPlagiarism_isNotAtLeastInstructorInCourse_forbidden() throws Exception {
-        request.get("/api/text/text-exercises/" + unenrolledTextExercise.getId() + "/check-plagiarism", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class,
+        request.postWithoutBody("/api/text/text-exercises/" + unenrolledTextExercise.getId() + "/check-plagiarism", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class,
                 plagiarismUtilService.getDefaultPlagiarismOptions());
     }
 
@@ -2145,6 +2146,12 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
     void testGetPlagiarismResultWithoutExercise() throws Exception {
         String result = request.get("/api/text/text-exercises/" + 10000000 + "/plagiarism-result", HttpStatus.FORBIDDEN, String.class);
         assertThat(result).isNullOrEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        request.get("/api/text/text-exercises/10000000/plagiarism-result", HttpStatus.NOT_FOUND, String.class);
     }
 
     @Test

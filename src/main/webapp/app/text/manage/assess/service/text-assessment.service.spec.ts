@@ -99,7 +99,7 @@ describe('TextAssessment Service', () => {
         resolver.resolve(snapshot);
 
         expect(newStudentParticipationStub).toHaveBeenCalledOnce();
-        expect(newStudentParticipationStub).toHaveBeenCalledWith(1, 'lock', 1);
+        expect(newStudentParticipationStub).toHaveBeenCalledWith(1, true, 1);
     });
 
     it('should resolve the needed StudentParticipations for TextSubmissionAssessmentComponent', () => {

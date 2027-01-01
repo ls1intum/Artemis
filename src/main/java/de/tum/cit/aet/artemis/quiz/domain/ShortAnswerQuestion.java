@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.quiz.domain;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -9,6 +10,8 @@ import java.util.Set;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+
+import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.quiz.domain.scoring.ScoringStrategy;
@@ -160,28 +163,7 @@ public class ShortAnswerQuestion extends QuizQuestion {
      * @return the resolved correct mappings
      */
     public Set<ShortAnswerMapping> getCorrectMappings() {
-        Set<ShortAnswerMapping> result = new HashSet<>();
-        List<ShortAnswerSpot> spots = saContent().getSpots();
-        List<ShortAnswerSolution> solutions = saContent().getSolutions();
-        for (ShortAnswerCorrectMapping entry : saContent().getCorrectMappings()) {
-            ShortAnswerSpot spot = findSpotById(entry.getSpotId());
-            ShortAnswerSolution solution = findSolutionById(entry.getSolutionId());
-            // skip stale mappings whose spot or solution no longer exists (e.g. removed during re-evaluation)
-            if (spot == null || solution == null) {
-                continue;
-            }
-            ShortAnswerMapping mapping = new ShortAnswerMapping();
-            mapping.setId(entry.getId());
-            mapping.setInvalid(entry.isInvalid());
-            mapping.setSpot(spot);
-            mapping.setSolution(solution);
-            int spotIndex = spots.indexOf(spot);
-            mapping.setShortAnswerSpotIndex(spotIndex >= 0 ? spotIndex : null);
-            int solutionIndex = solutions.indexOf(solution);
-            mapping.setShortAnswerSolutionIndex(solutionIndex >= 0 ? solutionIndex : null);
-            result.add(mapping);
-        }
-        return result;
+        return saContent().resolveCorrectMappings();
     }
 
     /**
@@ -274,6 +256,30 @@ public class ShortAnswerQuestion extends QuizQuestion {
         this.matchLetterCase = matchLetterCase;
     }
 
+    /**
+     * @param submittedSelection the stored selection of a student, null if the student entered nothing
+     * @return the submitted texts whose spot still exists on this question, in the stored order
+     */
+    public Set<ShortAnswerSubmittedText> resolveSubmittedTexts(@Nullable SubmittedAnswerSelection submittedSelection) {
+        // Keeps the stored order: the client sends it back, and texts in another order would count as a changed answer.
+        Set<ShortAnswerSubmittedText> result = new LinkedHashSet<>();
+        if (!(submittedSelection instanceof ShortAnswerSubmittedAnswerSelection selection)) {
+            return result;
+        }
+        for (ShortAnswerTextSelection entry : selection.getSubmittedTexts()) {
+            ShortAnswerSpot spot = findSpotById(entry.getSpotId());
+            // Skip texts whose spot no longer exists on the question (deleted during re-evaluation / orphaned entry): the wire, DTO and data-export consumers dereference the spot,
+            // so a null spot would NPE. Mirrors the DnD resolveSubmittedMappings() and MC resolveSelectedOptions() null-skip.
+            if (spot == null) {
+                continue;
+            }
+            ShortAnswerSubmittedText submittedText = new ShortAnswerSubmittedText(entry);
+            submittedText.setSpot(spot);
+            result.add(submittedText);
+        }
+        return result;
+    }
+
     @Override
     public Boolean isValid() {
         // check general validity (using superclass)
@@ -316,14 +322,7 @@ public class ShortAnswerQuestion extends QuizQuestion {
      * @return the solution with the given ID, or null if the solution is not contained in this question
      */
     public ShortAnswerSolution findSolutionById(Long solutionId) {
-        if (solutionId != null) {
-            for (ShortAnswerSolution solution : saContent().getSolutions()) {
-                if (solutionId.equals(solution.getId())) {
-                    return solution;
-                }
-            }
-        }
-        return null;
+        return saContent().findSolutionById(solutionId);
     }
 
     /**
@@ -333,14 +332,7 @@ public class ShortAnswerQuestion extends QuizQuestion {
      * @return the spot with the given ID, or null if the spot is not contained in this question
      */
     public ShortAnswerSpot findSpotById(Long spotId) {
-        if (spotId != null) {
-            for (ShortAnswerSpot spot : saContent().getSpots()) {
-                if (spotId.equals(spot.getId())) {
-                    return spot;
-                }
-            }
-        }
-        return null;
+        return saContent().findSpotById(spotId);
     }
 
     @Override

@@ -283,13 +283,8 @@ public class ExamRoomDistributionService {
      * @return A DTO containing information about all seats of the room
      */
     public SeatsOfExamRoomDTO getSeatsOfExamRoom(long examRoomId) {
-        Optional<ExamRoom> room = examRoomRepository.findById(examRoomId);
-
-        if (room.isEmpty()) {
-            throw new BadRequestAlertException("Exam room does not exist", ENTITY_NAME, "room.notFound");
-        }
-
-        return SeatsOfExamRoomDTO.from(room.get());
+        return examRoomRepository.findSeatsById(examRoomId).map(room -> new SeatsOfExamRoomDTO(room.seats().stream().map(ExamSeatDTO::name).toList()))
+                .orElseThrow(() -> new BadRequestAlertException("Exam room does not exist", ENTITY_NAME, "room.notFound"));
     }
 
     /**

@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -94,7 +95,9 @@ public final class OpenApiSpecification {
         }
         // Spring keeps the regular expression of a path variable in the pattern, the specification only has the name of the variable.
         String path = pattern.toString().replaceAll("\\{(\\w+):[^{}]*}", "{$1}");
-        String endpoint = "/paths/" + path.replace("~", "~0").replace("/", "~1") + "/" + result.getRequest().getMethod().toLowerCase(Locale.ROOT);
+        // The specification lists QUERY as post, because OpenAPI 3.1 does not know it.
+        String method = HttpMethod.QUERY.matches(result.getRequest().getMethod()) ? HttpMethod.POST.name() : result.getRequest().getMethod();
+        String endpoint = "/paths/" + path.replace("~", "~0").replace("/", "~1") + "/" + method.toLowerCase(Locale.ROOT);
         String schemaPointer = responseSchema(endpoint, response.getStatus());
         if (schemaPointer == null) {
             return;

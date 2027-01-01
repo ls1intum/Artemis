@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -59,6 +60,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
@@ -336,20 +338,12 @@ class HyperionQuizQuestionPoolServiceTest {
     void getProgress_carriesTheLastBuild() {
         when(buildService.isRunning(5L)).thenReturn(false);
         when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of());
-        QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
-        build.setId(3L);
-        build.setCourse(course);
-        build.setTrigger(QuizQuestionPoolBuildTrigger.SCHEDULED);
-        build.setEnqueued(12);
-        build.setGenerated(12);
-        build.setJudged(12);
-        build.setAccepted(9);
-        build.setRejected(3);
+        var build = new QuizQuestionPoolBuildDTO(3L, QuizQuestionPoolBuildTrigger.SCHEDULED, ZonedDateTime.now(), null, 12, 12, 12, 9, 3, 0, null);
         when(buildRepository.findAllByCourseIdNewestFirst(eq(5L), any())).thenReturn(List.of(build));
 
         QuizQuestionPoolProgressDTO progress = service.getProgress(5L);
 
-        assertThat(progress.lastBuild()).isEqualTo(QuizQuestionPoolBuildDTO.of(build));
+        assertThat(progress.lastBuild()).isEqualTo(build);
         assertThat(progress.lastBuild().trigger()).isEqualTo(QuizQuestionPoolBuildTrigger.SCHEDULED);
         assertThat(progress.lastBuild().accepted()).isEqualTo(9);
     }
@@ -494,7 +488,8 @@ class HyperionQuizQuestionPoolServiceTest {
         item.setQuestionType(QuizQuestionGenerationType.SINGLE_CHOICE);
         item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
         item.setUpdatedAt(ZonedDateTime.now());
-        when(itemRepository.findPoolPageForCourse(5L, List.of(9L, 11L), List.of(4L), PageRequest.of(0, 100))).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 100), 1));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(9L, 11L), List.of(4L), PageRequest.of(0, 100)))
+                .thenReturn(new PageImpl<>(List.of(QuizQuestionPoolItemRowDTO.of(item)), PageRequest.of(0, 100), 1));
         when(itemRepository.findCompetencyIdsPerItem(List.of(1L))).thenReturn(Map.of(1L, Set.of(9L, 10L)));
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of(9L, 10L));
 
@@ -520,7 +515,8 @@ class HyperionQuizQuestionPoolServiceTest {
             item.setTestedLines(testedLines);
             items.add(item);
         }
-        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100))).thenReturn(new PageImpl<>(items, PageRequest.of(0, 100), 3));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100)))
+                .thenReturn(new PageImpl<>(items.stream().map(QuizQuestionPoolItemRowDTO::of).toList(), PageRequest.of(0, 100), 3));
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 100);
 
@@ -532,7 +528,8 @@ class HyperionQuizQuestionPoolServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
         QuizQuestionPoolItem item = judgedItem(2L, true);
-        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(1, 50))).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(1, 50), 51));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(1, 50)))
+                .thenReturn(new PageImpl<>(List.of(QuizQuestionPoolItemRowDTO.of(item)), PageRequest.of(1, 50), 51));
         when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 1, 50);
@@ -585,7 +582,7 @@ class HyperionQuizQuestionPoolServiceTest {
         QuizQuestionPoolItem excluded = judgedItem(3L, true);
         excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
         when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 50)))
-                .thenReturn(new PageImpl<>(List.of(approved, excluded), PageRequest.of(0, 50), 2));
+                .thenReturn(new PageImpl<>(Stream.of(approved, excluded).map(QuizQuestionPoolItemRowDTO::of).toList(), PageRequest.of(0, 50), 2));
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 50);
 

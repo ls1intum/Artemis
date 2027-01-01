@@ -34,12 +34,12 @@ the nested test name so the shell passes the `$` through to Gradle.
 
 Open `StudentExamIntegrationTest.java` and compare `setUpStudentExamWithExercises` with
 `testConductionQueryCount`. Setup generates an exam, prepares the exercises and opens the exam once.
-The assertion measures **the second GET** to
+The assertion measures **the second POST** to
 `/api/exam/courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/conduction`.
-To measure the first open too, call `queryInterceptor.startQueryCount()` just before the GET in setup
+To measure the first open too, call `queryInterceptor.startQueryCount()` just before the POST in setup
 and inspect `queryInterceptor.getStatements()` as soon as it returns.
 
-In a local PostgreSQL run with six exercises, the first GET issued nine statements and the second issued
+In a local PostgreSQL run with six exercises, the first POST issued nine statements and the second issued
 eight. The extra statement marked the student exam as started. Both requests inserted an exam session.
 Only the second request has a limit in this test. Repeat the measurement if the fixture or code changes.
 
@@ -47,7 +47,7 @@ Only the second request has a limit in this test. Repeat the measurement if the 
 
 Look for **Repeated SELECTs in one request** at the end of the run or CI shard. Match the method and
 route first. A line for `POST …/generate-student-exams` belongs to setup. Improving that query can speed
-up exam preparation without changing the student's GET.
+up exam preparation without changing the student's request.
 
 `RepeatedQueryReport` tracks identical SELECT text within one synchronous MockMvc request through
 `RequestUtilService`. At five executions it samples the call site. The summary shows up to ten peaks,
@@ -60,8 +60,8 @@ The exam test uses the following assertion.
 
 ```java
 assertThatDb(
-        () -> request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class))
+        () -> request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExamForConduction.id() + "/conduction",
+                null, StudentExamForConductionDTO.class, HttpStatus.OK))
         .hasBeenCalledAtMostTimes(CONDUCTION_QUERY_COUNT);
 ```
 
@@ -85,7 +85,7 @@ synchronously. An autosave assertion can include work that runs on a different t
 
 ### Load the acting user once
 
-Follow `StudentExamConductionResource.getStudentExamForConduction`. It loads the user with
+Follow `StudentExamConductionResource.startStudentExamConduction`. It loads the user with
 `getUserWithCourseRolesAndAuthorities()` and passes that user to the course access check.
 The roles are already available. Keep the checks for ownership, the course and exam IDs, current
 membership and the time window when changing the query.

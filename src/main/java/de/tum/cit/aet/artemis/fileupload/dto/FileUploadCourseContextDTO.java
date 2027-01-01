@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -43,5 +44,17 @@ public record FileUploadCourseContextDTO(@Schema(requiredMode = Schema.RequiredM
         return new FileUploadCourseContextDTO(course.getId(), course.getTitle(), course.getShortName(), course.getAccuracyOfScores(), course.getMaxComplaints(),
                 course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(), course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(),
                 course.getMaxComplaintResponseTextLimit(), course.getComplaintsEnabled(), course.getRequestMoreFeedbackEnabled());
+    }
+
+    /**
+     * Maps a course that was read as a projection.
+     *
+     * @param course the course
+     * @return the course as the file upload pages report it
+     */
+    static FileUploadCourseContextDTO of(CourseForQuizExerciseDTO course) {
+        return new FileUploadCourseContextDTO(course.id(), course.title(), course.shortName(), course.accuracyOfScores(), course.maxComplaints(), course.maxTeamComplaints(),
+                course.maxComplaintTimeDays(), course.maxRequestMoreFeedbackTimeDays(), course.maxComplaintTextLimit(), course.maxComplaintResponseTextLimit(),
+                course.complaintsEnabled(), course.requestMoreFeedbackEnabled());
     }
 }

@@ -31,7 +31,7 @@ public class CourseHomeVisitService {
     }
 
     public VisitState read(long courseId, long userId) {
-        return repository.findByCourseIdAndUserId(courseId, userId).map(v -> new VisitState(v.getFirstSeenAt(), v.getLastSeenAt(), v.getVariantCursor()))
+        return repository.findByCourseIdAndUserId(courseId, userId).map(v -> new VisitState(v.firstSeenAt(), v.lastSeenAt(), v.variantCursor()))
                 .orElse(new VisitState(null, null, 0));
     }
 

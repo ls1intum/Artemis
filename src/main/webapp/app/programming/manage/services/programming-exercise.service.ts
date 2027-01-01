@@ -105,7 +105,7 @@ export class ProgrammingExerciseService {
      */
     checkPlagiarism(exerciseId: number, options?: PlagiarismOptions): Observable<PlagiarismResultDTO> {
         return this.http
-            .get<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, {
+            .post<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, undefined, {
                 observe: 'response',
                 params: deepClone(options?.toParams()),
             })
@@ -203,7 +203,7 @@ export class ProgrammingExerciseService {
 
     previewAutomaticAfterDueDateDate(requestData: AutomaticAfterDueDatePreviewRequest): Observable<dayjs.Dayjs | undefined> {
         return this.http
-            .post<string | undefined>(`${this.localCIResourceUrl}/timeline/automatic-after-due-date-preview`, requestData, { observe: 'response' })
+            .request<string | undefined>('QUERY', `${this.localCIResourceUrl}/timeline/automatic-after-due-date-preview`, { body: requestData, observe: 'response' })
             .pipe(map((res) => (res.body ? dayjs(res.body) : undefined)));
     }
 

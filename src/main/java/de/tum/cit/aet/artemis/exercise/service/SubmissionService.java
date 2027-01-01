@@ -7,6 +7,7 @@ import static java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +15,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -23,18 +26,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Complaint;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintDTO;
+import de.tum.cit.aet.artemis.assessment.dto.ComplaintRowDTO;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
@@ -56,9 +59,14 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.AssessmentCandidateDTO;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionDateRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionOwnerDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithComplaintDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithResultsRowDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -184,37 +192,47 @@ public class SubmissionService {
      * Get simultaneously locked submissions (i.e. unfinished assessments) for the current user in the given course.
      *
      * @param courseId the id of the course
-     * @param user     the current user
      * @return the locked submissions for the current user in the given course
      */
-    public List<Submission> getLockedSubmissions(long courseId, User user) {
-        return submissionRepository.getLockedSubmissionsAndResultsByUserIdAndCourseId(user.getId(), courseId);
+    public List<LockedSubmissionRowDTO> getLockedSubmissions(long courseId) {
+        return submissionRepository.findLockedSubmissionsByUserIdAndCourseId(userRepository.getUserIdElseThrow(), courseId);
     }
 
     /**
-     * Given an exercise id and a tutor id, it returns all the submissions where the tutor has a result associated.
+     * Lists the submissions a tutor has assessed in an exercise, without test runs.
+     * <p>
+     * An exam shows the latest submission of each participation if the tutor has assessed it in the given correction round. Its results also contain those without an
+     * assessor, such as the results of builds. A course exercise shows every submission the tutor has assessed, only with the results of the tutor.
      *
-     * @param exerciseId      - the id of the exercise we are looking for
-     * @param correctionRound - the correction round we want our submission to have results for
-     * @param tutor           - the tutor we are interested in
-     * @param examMode        - flag should be set to ignore the test run submissions
-     * @param <T>             the submission type
-     * @return list of submissions
+     * @param exerciseId      the id of the exercise we are looking for
+     * @param tutorId         the id of the tutor we are interested in
+     * @param examMode        whether the exercise belongs to an exam
+     * @param correctionRound the correction round the exam submissions need a result for
+     * @return the submissions, ordered by id
      */
-    public <T extends Submission> List<T> getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(Long exerciseId, User tutor, boolean examMode,
+    public List<SubmissionWithResultsRowDTO> getAllSubmissionsAssessedByTutorForCorrectionRoundAndExerciseIgnoreTestRuns(long exerciseId, long tutorId, boolean examMode,
             int correctionRound) {
-        List<T> submissions;
-        if (examMode) {
-            var participations = this.studentParticipationRepository.findAllByParticipationExerciseIdAndResultAssessorAndCorrectionRoundIgnoreTestRuns(exerciseId, tutor);
-            submissions = participations.stream().map(StudentParticipation::findLatestSubmission).filter(Optional::isPresent).map(Optional::get).map(submission -> (T) submission)
-                    .filter(submission -> submission.hasResultForCorrectionRound(correctionRound)).collect(Collectors.toCollection(ArrayList::new));
+        if (!examMode) {
+            return withSubmissions(groupBySubmission(submissionRepository.findResultRowsByExerciseIdAndAssessorId(exerciseId, tutorId).stream()), null);
         }
-        else {
-            submissions = this.submissionRepository.findAllByParticipationExerciseIdAndResultAssessorIgnoreTestRuns(exerciseId, tutor);
-        }
+        // The exam lists have never reported the assessor, which is always the requesting tutor.
+        Map<Long, List<SubmissionResultRowDTO>> results = groupBySubmission(
+                submissionRepository.findExamResultRowsByExerciseIdAndAssessorId(exerciseId, tutorId).stream().map(SubmissionResultRowDTO::withoutAssessor));
+        results.values().removeIf(
+                submissionResults -> submissionResults.stream().noneMatch(result -> result.isCorrectionRoundResult() && Objects.equals(result.correctionRound(), correctionRound)));
+        return withSubmissions(results, null);
+    }
 
-        submissions.forEach(submission -> submission.getLatestResult().setSubmission(null));
-        return submissions;
+    private static Map<Long, List<SubmissionResultRowDTO>> groupBySubmission(Stream<SubmissionResultRowDTO> results) {
+        return results.collect(Collectors.groupingBy(SubmissionResultRowDTO::submissionId, HashMap::new, Collectors.toCollection(ArrayList::new)));
+    }
+
+    private List<SubmissionWithResultsRowDTO> withSubmissions(Map<Long, List<SubmissionResultRowDTO>> resultsBySubmission, @Nullable Map<Long, Integer> submissionCounts) {
+        if (resultsBySubmission.isEmpty()) {
+            return List.of();
+        }
+        return submissionRepository.findRowsWithParticipationByIds(resultsBySubmission.keySet()).stream().map(row -> new SubmissionWithResultsRowDTO(row.submission(),
+                row.participation(), resultsBySubmission.get(row.submission().id()), submissionCounts == null ? null : submissionCounts.get(row.participation().id()))).toList();
     }
 
     private List<Long> assessableSubmissionIds(Exercise exercise, boolean examMode, int correctionRound) {
@@ -308,17 +326,11 @@ public class SubmissionService {
      * Get all currently locked submissions across the given exercises (used for an exam).
      * These are all submissions for which users started, but did not yet finish the assessment.
      *
-     * @param exerciseIds - the ids of the exam's exercises
-     * @param user        - the user trying to access the locked submissions
-     * @return - list of submissions that have locked results in the exam
+     * @param exerciseIds the ids of the exam's exercises
+     * @return the submissions that have locked results in the exam
      */
-    public List<Submission> getLockedSubmissions(Collection<Long> exerciseIds, User user) {
-        List<Submission> submissions = submissionRepository.getLockedSubmissionsAndResultsByExerciseIds(exerciseIds);
-
-        for (Submission submission : submissions) {
-            hideDetails(submission, user);
-        }
-        return submissions;
+    public List<LockedSubmissionRowDTO> getLockedSubmissions(Collection<Long> exerciseIds) {
+        return submissionRepository.findLockedSubmissionsByExerciseIds(exerciseIds);
     }
 
     /**
@@ -652,22 +664,28 @@ public class SubmissionService {
     }
 
     /**
-     * Filters the submissions on each participation so that only the latest submission for each participation remains
+     * Loads the latest submission of each given participation with its results.
      *
-     * @param participations Participations for which to reduce the submissions
-     * @param submittedOnly  Flag whether to only consider submitted submissions when finding the latest one
+     * @param participationIds the ids of student participations
+     * @return the latest submission by participation; a participation without a submission has no entry
      */
-    public void reduceParticipationSubmissionsToLatest(List<StudentParticipation> participations, boolean submittedOnly) {
-        participations.forEach(participation -> {
-            participation.getExercise().setStudentParticipations(null);
-            Optional<Submission> optionalSubmission = participation.findLatestSubmission();
-            if (optionalSubmission.isPresent() && (!submittedOnly || optionalSubmission.get().isSubmitted())) {
-                participation.setSubmissions(Set.of(optionalSubmission.get()));
-            }
-            else {
-                participation.setSubmissions(Set.of());
-            }
-        });
+    public Map<Long, SubmissionOverviewDTO> findLatestSubmissions(Collection<Long> participationIds) {
+        if (participationIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> latestSubmissionIds = submissionRepository.findSubmissionDatesByParticipationIds(participationIds).stream()
+                .collect(Collectors.toMap(SubmissionDateRowDTO::participationId, Function.identity(), BinaryOperator.maxBy(SubmissionDateRowDTO.OLDEST_FIRST))).values().stream()
+                .map(SubmissionDateRowDTO::id).collect(Collectors.toSet());
+        return withSubmissions(findResultsBySubmission(latestSubmissionIds), null).stream()
+                .collect(Collectors.toMap(row -> row.participation().id(), row -> SubmissionOverviewDTO.of(row.submission(), row.results())));
+    }
+
+    private Map<Long, List<SubmissionResultRowDTO>> findResultsBySubmission(Collection<Long> submissionIds) {
+        Map<Long, List<SubmissionResultRowDTO>> results = submissionIds.stream().collect(Collectors.toMap(Function.identity(), submissionId -> new ArrayList<>()));
+        if (!results.isEmpty()) {
+            submissionRepository.findResultRowsBySubmissionIds(results.keySet()).forEach(result -> results.get(result.submissionId()).add(result));
+        }
+        return results;
     }
 
     /**
@@ -792,29 +810,20 @@ public class SubmissionService {
     }
 
     /**
-     * Given an exerciseId, returns all the submissions for that exercise, including their results. Submissions can be filtered to include only already submitted
-     * submissions
+     * Lists the latest submission of every participation in an exercise with all its results. Submissions can be filtered to include only already submitted submissions.
      *
-     * @param exerciseId    - the id of the exercise we are interested into
-     * @param submittedOnly - if true, it returns only submission with submitted flag set to true
-     * @param examMode      - set flag to ignore exam test run submissions
-     * @param <T>           the submission type
-     * @return a list of modeling submissions for the given exercise id
+     * @param exerciseId    the id of the exercise we are interested into
+     * @param submittedOnly if true, it returns only submissions with submitted flag set to true
+     * @param examMode      set flag to ignore exam test run submissions
+     * @return the submissions, ordered by id
      */
-    public <T extends Submission> List<T> getAllSubmissionsForExercise(Long exerciseId, boolean submittedOnly, boolean examMode) {
-        Collection<StudentParticipation> participations;
-        if (examMode) {
-            participations = studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseIdIgnoreTestRuns(exerciseId);
-        }
-        else {
-            participations = studentParticipationRepository.findAllWithEagerSubmissionsAndEagerResultsAndEagerAssessorByExerciseId(exerciseId);
-        }
-        List<T> submissions = new ArrayList<>();
-        // we don't have illegal submissions for other exercises than programming
-        participations.stream().peek(participation -> participation.getExercise().setStudentParticipations(null)).map(StudentParticipation::findLatestSubmission)
-                // filter out non submitted submissions if the flag is set to true
-                .filter(submission -> submission.isPresent() && (!submittedOnly || submission.get().isSubmitted())).forEach(submission -> submissions.add((T) submission.get()));
-        return submissions;
+    public List<SubmissionWithResultsRowDTO> getAllSubmissionsForExercise(long exerciseId, boolean submittedOnly, boolean examMode) {
+        Map<Long, List<SubmissionDateRowDTO>> submissionsByParticipation = submissionRepository.findSubmissionDatesByExerciseId(exerciseId, !examMode).stream()
+                .collect(Collectors.groupingBy(SubmissionDateRowDTO::participationId));
+        List<Long> latestSubmissionIds = submissionsByParticipation.values().stream().map(submissions -> submissions.stream().max(SubmissionDateRowDTO.OLDEST_FIRST).orElseThrow())
+                .filter(submission -> !submittedOnly || Boolean.TRUE.equals(submission.submitted())).map(SubmissionDateRowDTO::id).toList();
+        Map<Long, Integer> submissionCounts = submissionsByParticipation.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().size()));
+        return withSubmissions(findResultsBySubmission(latestSubmissionIds), submissionCounts);
     }
 
     /**
@@ -826,11 +835,11 @@ public class SubmissionService {
      */
     public List<SubmissionWithComplaintDTO> getSubmissionsWithComplaintsForExercise(Long exerciseId, boolean instructorQueue) {
         // get all complaints which belong to the exercise
-        List<Complaint> complaints = complaintRepository.getAllComplaintsByExerciseIdAndComplaintType(exerciseId, ComplaintType.COMPLAINT);
+        List<ComplaintRowDTO> complaints = complaintRepository.findRowsByExerciseIds(Set.of(exerciseId), ComplaintType.COMPLAINT, null);
 
-        User caller = userRepository.getUser();
-        complaints = complaints.stream().filter(complaint -> complaint.getStudent() == null || !complaint.getStudent().equals(complaint.getResult().getAssessor()))
-                .filter(complaint -> instructorQueue || !caller.equals(complaint.getResult().getAssessor())).toList();
+        Long callerId = userRepository.getUserIdElseThrow();
+        complaints = complaints.stream().filter(complaint -> !complaint.isAssessedByStudent()).filter(complaint -> instructorQueue || !callerId.equals(complaint.assessorId()))
+                .toList();
 
         return getSubmissionsWithComplaintsFromComplaints(complaints);
     }
@@ -852,49 +861,27 @@ public class SubmissionService {
      * @param complaints the list of complaints that should be split
      * @return the list of DTOs
      */
-    private List<SubmissionWithComplaintDTO> getSubmissionsWithComplaintsFromComplaints(List<Complaint> complaints) {
+    private List<SubmissionWithComplaintDTO> getSubmissionsWithComplaintsFromComplaints(List<ComplaintRowDTO> complaints) {
         List<SubmissionWithComplaintDTO> submissionWithComplaintDTOs = new ArrayList<>();
 
         if (!complaints.isEmpty()) {
-            var complaintMap = complaints.stream().collect(Collectors.toMap(complaint -> complaint.getResult().getId(), value -> value));
+            var complaintMap = complaints.stream().collect(Collectors.toMap(ComplaintRowDTO::resultId, Function.identity()));
             // get the ids of all results which have a complaint, and with those fetch all their submissions
-            List<Long> submissionIds = complaints.stream().map(complaint -> complaint.getResult().getSubmission().getId()).toList();
-            List<Submission> submissions = List.of();
-            if (!submissionIds.isEmpty()) {
-                // avoid the database query if the list is empty to prevent performance issues
-                submissions = submissionRepository.findBySubmissionIdsWithEagerResults(submissionIds);
-            }
+            List<Long> submissionIds = complaints.stream().map(ComplaintRowDTO::submissionId).distinct().toList();
 
             // add each submission with its complaint to the DTO
-            submissions.forEach(submission -> {
-                Result complainedResult = submission.getResultWithComplaint();
-                if (complainedResult == null) {
+            withSubmissions(findResultsBySubmission(submissionIds), null).forEach(submission -> {
+                Optional<SubmissionResultRowDTO> complainedResult = submission.results().stream().filter(result -> Boolean.TRUE.equals(result.hasComplaint())).findFirst();
+                if (complainedResult.isEmpty()) {
                     return;
                 }
-                submission.setResults(submission.getNonAthenaResults());
-                Complaint complaintOfSubmission = complaintMap.get(complainedResult.getId());
-                prepareComplaintAndSubmission(complaintOfSubmission, submission);
-                submissionWithComplaintDTOs.add(SubmissionWithComplaintDTO.of(submission, complaintOfSubmission));
+                ComplaintDTO complaint = complaintMap.get(complainedResult.get().id()).toComplaint().withoutParticipant().withoutExercise();
+                SubmissionResponseDTO submissionDTO = SubmissionResponseDTO.ofWithoutParticipant(submission.withResults(result -> !result.isAthenaBased()));
+                submissionWithComplaintDTOs.add(new SubmissionWithComplaintDTO(submissionDTO, complaint));
             });
         }
 
         return submissionWithComplaintDTOs;
-    }
-
-    /**
-     * Helper method to prepare the complaint for the client
-     *
-     * @param complaint the complaint which gets prepared
-     */
-    private void prepareComplaintAndSubmission(Complaint complaint, Submission submission) {
-        StudentParticipation studentParticipation = (StudentParticipation) complaint.getResult().getSubmission().getParticipation();
-        studentParticipation.setParticipant(null);
-        studentParticipation.setExercise(null);
-        complaint.setParticipant(null);
-
-        StudentParticipation submissionsParticipation = (StudentParticipation) submission.getParticipation();
-        submissionsParticipation.setParticipant(null);
-        submissionsParticipation.setExercise(null);
     }
 
     /**
@@ -909,11 +896,23 @@ public class SubmissionService {
     public SearchResultPageDTO<SubmissionResponseDTO> getSubmissionsOnPageWithSize(SearchTermPageableSearchDTO<String> search, Long exerciseId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.STUDENT_PARTICIPATION);
         String searchTerm = search.getSearchTerm();
-        Page<StudentParticipation> studentParticipationPage = studentParticipationRepository.findAllWithEagerSubmissionsAndResultsByExerciseId(exerciseId, searchTerm, pageable);
+        Page<Long> participationIds = studentParticipationRepository.findIdPageByExerciseIdAndStudentName(exerciseId, searchTerm, pageable);
+        if (participationIds.isEmpty()) {
+            return new SearchResultPageDTO<>(List.of(), participationIds.getTotalPages());
+        }
 
-        var latestSubmissions = studentParticipationPage.getContent().stream().map(Participation::findLatestSubmission).filter(Optional::isPresent).map(Optional::get)
-                .map(SubmissionResponseDTO::ofWithParticipationSubmissions).toList();
-        final Page<SubmissionResponseDTO> submissionPage = new PageImpl<>(latestSubmissions, pageable, latestSubmissions.size());
-        return new SearchResultPageDTO<>(submissionPage.getContent(), studentParticipationPage.getTotalPages());
+        Map<Long, List<SubmissionDateRowDTO>> submissionsByParticipation = submissionRepository.findSubmissionDatesByParticipationIds(participationIds.getContent()).stream()
+                .collect(Collectors.groupingBy(SubmissionDateRowDTO::participationId));
+        // This list does not report the assessors.
+        Map<Long, List<SubmissionResultRowDTO>> results = findResultsBySubmission(
+                submissionsByParticipation.values().stream().flatMap(Collection::stream).map(SubmissionDateRowDTO::id).toList());
+        results.values().forEach(submissionResults -> submissionResults.replaceAll(SubmissionResultRowDTO::withoutAssessor));
+
+        Map<Long, List<SubmissionResultRowDTO>> resultsOfLatestSubmissions = submissionsByParticipation.values().stream()
+                .map(submissions -> submissions.stream().max(SubmissionDateRowDTO.OLDEST_FIRST).orElseThrow().id()).collect(Collectors.toMap(Function.identity(), results::get));
+        Map<Long, SubmissionResponseDTO> latestSubmissions = withSubmissions(resultsOfLatestSubmissions, null).stream().collect(Collectors.toMap(row -> row.participation().id(),
+                row -> SubmissionResponseDTO.ofWithParticipationSubmissions(row, submissionsByParticipation.get(row.participation().id()), results)));
+        List<SubmissionResponseDTO> submissionsOnPage = participationIds.stream().map(latestSubmissions::get).filter(Objects::nonNull).toList();
+        return new SearchResultPageDTO<>(submissionsOnPage, participationIds.getTotalPages());
     }
 }

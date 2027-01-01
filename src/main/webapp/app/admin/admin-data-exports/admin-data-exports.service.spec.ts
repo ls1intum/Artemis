@@ -103,6 +103,7 @@ describe('AdminDataExportsService', () => {
         service.downloadDataExport(dataExportId);
 
         expect(windowSpy).toHaveBeenCalledWith('api/admin/data-exports/123/download', '_blank');
+        httpMock.expectOne({ method: 'PUT', url: 'api/admin/data-exports/123/mark-as-downloaded' }).flush(null);
     });
 
     it('should convert date strings to dayjs objects', async () => {

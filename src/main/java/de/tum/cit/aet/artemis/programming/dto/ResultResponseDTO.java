@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackItemDTO;
 import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
+import de.tum.cit.aet.artemis.exercise.dto.SubmissionResultRowDTO;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 
@@ -117,5 +118,16 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
         return new ResultResponseDTO(result.getId(), result.getCompletionDate(), result.isSuccessful(), result.getScore(), result.isRated(), submission, participation,
                 feedbackDTOs, result.getAssessmentType(), result.getCorrectionRound(), result.hasComplaint(), result.getTestCaseCount(), result.getPassedTestCaseCount(),
                 result.getCodeIssueCount());
+    }
+
+    /**
+     * Maps a selected result that is nested in its submission, without its assessor and feedback.
+     *
+     * @param result the selected result
+     * @return the nested result
+     */
+    public static ResultResponseDTO ofNested(SubmissionResultRowDTO result) {
+        return new ResultResponseDTO(result.id(), result.completionDate(), result.successful(), result.score(), result.rated(), null, null, null, result.assessmentType(),
+                result.correctionRound(), result.hasComplaint(), result.testCaseCount(), result.passedTestCaseCount(), result.codeIssueCount());
     }
 }

@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -91,11 +92,10 @@ public class FileUploadSubmissionService extends SubmissionService {
     /**
      * Checks that the content of an exam exercise is already available to the owner of a participation.
      *
-     * @param exercise      the exam exercise
-     * @param participation the participation of the owner
+     * @param context the participation of the owner in the exam exercise
      */
-    public void checkExamContentReleasedToOwnerElseThrow(FileUploadExercise exercise, StudentParticipation participation) {
-        examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentReleasedToOwnerElseThrow(exercise, participation);
+    public void checkExamContentReleasedToOwnerElseThrow(ParticipationContextDTO context) {
+        examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentReleasedToOwnerElseThrow(context);
     }
 
     /**

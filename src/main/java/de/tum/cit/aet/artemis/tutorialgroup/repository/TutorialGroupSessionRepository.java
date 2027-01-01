@@ -34,6 +34,22 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
             """)
     Set<TutorialGroupSession> findAllByTutorialGroupId(@Param("tutorialGroupId") Long tutorialGroupId);
 
+    /**
+     * Reads the sessions of all tutorial groups in a course for the overview.
+     *
+     * @param courseId the ID of the course
+     * @return the sessions of the course with the free period that cancelled them, if any
+     */
+    @Query("""
+            SELECT session.tutorialGroup.id, session.id, session.start, session.end, session.status, session.statusExplanation, session.location, session.attendanceCount,
+                freePeriod.id, freePeriod.start, freePeriod.end, freePeriod.reason
+            FROM TutorialGroupSession session
+                LEFT JOIN session.tutorialGroupFreePeriod freePeriod
+            WHERE session.tutorialGroup.course.id = :courseId
+            ORDER BY session.id
+            """)
+    List<TutorialGroupOverviewSession> findAllForCourseOverview(@Param("courseId") long courseId);
+
     @Query("""
             SELECT new de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO(
                     CONCAT('tutorialStartAndEndEvent-', CAST(session.id AS string)),

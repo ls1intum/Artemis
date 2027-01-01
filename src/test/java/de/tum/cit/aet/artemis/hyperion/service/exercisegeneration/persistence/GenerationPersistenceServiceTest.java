@@ -1124,7 +1124,7 @@ class GenerationPersistenceServiceTest {
         assertThat(preservation.getWeight()).isZero();
         assertThat(preservation.getBonusPoints()).isZero();
         assertThat(new de.tum.cit.aet.artemis.programming.service.TestCasePointsService(testCaseRepository).calculatePointsForTestCase(preservation, Set.of(assessed, preservation),
-                exercise, 3.0, false)).isZero();
+                exercise.getMaxPoints(), 3.0, false)).isZero();
         preservation.setBonusPoints(1.0);
         assertThat(service.canRestoreGrading(1L, saved.previousGrading(), saved.savedGrading())).isFalse();
         preservation.setBonusPoints(0.0);

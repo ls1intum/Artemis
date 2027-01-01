@@ -19,7 +19,6 @@ import { SubmissionVersion } from '../model/submission-version';
 import { SearchResultPageDTOSubmissionResponse } from '../model/search-result-page-dto-submission-response';
 import { SortingOrder } from '../model/sorting-order';
 import { SubmissionWithComplaint } from '../model/submission-with-complaint';
-import { SubmissionResponse } from '../model/submission-response';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -122,21 +121,5 @@ export function getSubmissionsWithMoreFeedbackRequestForAssessmentDashboardResou
             return undefined;
         }
         return `${BASE_PATH}/api/exercise/exercises/${exerciseIdValue}/more-feedback-requests-with-complaints`;
-    });
-}
-
-/**
- * List the test run submission of the caller
- * Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.
- * Creates a reactive HTTP resource that automatically refetches when signals change.
- * @param exerciseId
- */
-export function getTestRunSubmissionsForAssessmentResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<Array<SubmissionResponse> | undefined> {
-    return httpResource<Array<SubmissionResponse>>(() => {
-        const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
-        if (exerciseIdValue === undefined) {
-            return undefined;
-        }
-        return `${BASE_PATH}/api/exercise/exercises/${exerciseIdValue}/test-run-submissions`;
     });
 }

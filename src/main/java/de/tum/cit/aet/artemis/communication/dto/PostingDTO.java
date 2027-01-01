@@ -6,8 +6,6 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
-import de.tum.cit.aet.artemis.communication.domain.Posting;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,26 +20,28 @@ public record PostingDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Lo
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PostingConversationDTO conversation, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PostingType postingType,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "ID of the message, or of the message that the answer belongs to") Long referencePostId) {
 
-    public PostingDTO(Posting post, boolean isSaved, SavedPostStatus savedPostStatus) {
-        this(post.getId(), new AuthorDTO(post.getAuthor()), post.getCreationDate(), post.getUpdatedDate(), post.getContent(), isSaved, savedPostStatus,
-                post.getReactions().stream().map(ReactionDTO::new).toList(), new PostingConversationDTO(post.getConversation()), getSavedPostType(post), getReferencePostId(post));
+    /**
+     * @param post         the saved post
+     * @param conversation the conversation of the post
+     * @param reactions    the reactions on the post
+     * @param status       the status under which the user saved the post
+     * @return the saved post
+     */
+    public static PostingDTO of(PostRowDTO post, PostingConversationRowDTO conversation, List<PostReactionDTO> reactions, SavedPostStatus status) {
+        return new PostingDTO(post.id(), post.author().toAuthor(), post.creationDate(), post.updatedDate(), post.content(), true, status,
+                reactions.stream().map(reaction -> ReactionDTO.of(reaction, PostingType.POST)).toList(), PostingConversationDTO.of(conversation), PostingType.POST, post.id());
     }
 
-    static PostingType getSavedPostType(Posting posting) {
-        if (posting instanceof AnswerPost) {
-            return PostingType.ANSWER;
-        }
-        else {
-            return PostingType.POST;
-        }
-    }
-
-    static Long getReferencePostId(Posting posting) {
-        if (posting instanceof AnswerPost) {
-            return ((AnswerPost) posting).getPost().getId();
-        }
-        else {
-            return posting.getId();
-        }
+    /**
+     * @param answer       the saved answer
+     * @param conversation the conversation of the answered post
+     * @param reactions    the reactions on the answer
+     * @param status       the status under which the user saved the answer
+     * @return the saved answer
+     */
+    public static PostingDTO of(AnswerPostRowDTO answer, PostingConversationRowDTO conversation, List<PostReactionDTO> reactions, SavedPostStatus status) {
+        return new PostingDTO(answer.id(), answer.author().toAuthor(), answer.creationDate(), answer.updatedDate(), answer.content(), true, status,
+                reactions.stream().map(reaction -> ReactionDTO.of(reaction, PostingType.ANSWER)).toList(), PostingConversationDTO.of(conversation), PostingType.ANSWER,
+                answer.postId());
     }
 }

@@ -21,15 +21,23 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.dto.BuildConfigAdvancedSettingsProjectionDTO;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationSubmissionDateDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseDetailsDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionRowDTO;
+import de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentParticipationRowDTO;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 
 /**
  * Spring Data JPA repository for the Participation entity.
@@ -94,43 +102,6 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             """)
     Optional<BuildAccess> findBuildAccess(long participationId, String login);
 
-    /**
-     * Loads a {@link ProgrammingExerciseStudentParticipation} by id with all related submissions and results in one query (avoiding N+1 issues via {@code LEFT JOIN FETCH}).
-     *
-     * <p>
-     * Includes results if:
-     * <ul>
-     * <li>they are automatic (including Athena automatic feedback),</li>
-     * <li>they are completed and the assessment due date is before {@code dateTime} (or not set), or</li>
-     * <li>no result exists yet.</li>
-     * </ul>
-     *
-     * <p>
-     * This ensures automatic feedback is always visible, manual assessments are only shown
-     * after due dates, and participations without results remain accessible.
-     * </p>
-     *
-     * @param participationId the participation id
-     * @param dateTime        reference time for assessment due date checks
-     * @return the participation with submissions and relevant results, if found
-     */
-    @Query("""
-            SELECT DISTINCT p
-            FROM ProgrammingExerciseStudentParticipation p
-                LEFT JOIN FETCH p.submissions s
-                LEFT JOIN FETCH s.results r
-                LEFT JOIN FETCH r.feedbacks
-            WHERE p.id = :participationId
-                AND (
-                    r.assessmentType = 'AUTOMATIC'
-                    OR r.assessmentType = 'AUTOMATIC_ATHENA'
-                    OR (r.completionDate IS NOT NULL AND (p.exercise.assessmentDueDate IS NULL OR p.exercise.assessmentDueDate < :dateTime))
-                    OR r.id IS NULL
-                    )
-            """)
-    Optional<ProgrammingExerciseStudentParticipation> findByIdWithAllResultsAndRelatedSubmissions(@Param("participationId") long participationId,
-            @Param("dateTime") ZonedDateTime dateTime);
-
     @EntityGraph(type = LOAD, attributePaths = { "submissions.results", "exercise", "team.students" })
     List<ProgrammingExerciseStudentParticipation> findWithResultsAndExerciseAndTeamStudentsByBuildPlanId(String buildPlanId);
 
@@ -154,15 +125,59 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
         return getValueElseThrow(findWithSubmissionsByRepositoryUri(repositoryUri));
     }
 
-    // exercise and student are eager @ManyToOne associations, so without fetching them here Hibernate issues a secondary
-    // select for each. Git authorization resolves a participation by repository uri on every git request and then reads
-    // both, so those two selects would repeat on every fetch and every push.
-    @EntityGraph(type = LOAD, attributePaths = { "exercise", "exercise.course", "student" })
-    Optional<ProgrammingExerciseStudentParticipation> findByRepositoryUri(String repositoryUri);
+    /**
+     * Reads the participation behind a repository for the access checks. This runs on every fetch and every push.
+     *
+     * @param repositoryUri the uri of the repository, without the git service suffix
+     * @return the participation, or empty if no student repository has that uri
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id, p.testRun, p.individualDueDate, s.id, s.login, t.id)
+            FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
+            WHERE p.repositoryUri = :repositoryUri
+            """)
+    Optional<ParticipationAccessDTO> findAccessByRepositoryUri(@Param("repositoryUri") String repositoryUri);
 
-    default ProgrammingExerciseStudentParticipation findByRepositoryUriElseThrow(String repositoryUri) {
-        return getValueElseThrow(findByRepositoryUri(repositoryUri));
+    /**
+     * The participation behind a repository as a client shows it, with the values the access checks need.
+     *
+     * @param access         the owner of the participation
+     * @param exerciseAccess the course, the dates and the assessment of the exercise
+     * @param participation  the response
+     */
+    record ParticipationOfRepository(ParticipationAccessDTO access, GitRepositoryAccessDTO exerciseAccess, RepoNameProgrammingStudentParticipationDTO participation) {
     }
+
+    /**
+     * Reads the participation behind a repository with its exercise and course.
+     *
+     * @param repositoryUri the uri of the repository, without the git service suffix
+     * @return the participation, or empty if no student repository has that uri
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository$ParticipationOfRepository(
+                new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id, p.testRun, p.individualDueDate, s.id, s.login, t.id),
+                new de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO(
+                    e.id, c.id, c.endDate, e.mode, e.allowOfflineIde, e.startDate, e.releaseDate, e.dueDate, e.assessmentType, exam.id, exam.startDate, exam.examMode),
+                new de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO(
+                    p.id, p.individualDueDate, s.firstName, s.lastName, s.login, t.name, t.shortName, p.repositoryUri, p.buildPlanId, p.branch,
+                    new de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO$RepoNameProgrammingExerciseDTO(
+                        e.id, e.problemStatement, e.title, e.shortName, e.releaseDate, e.startDate, e.dueDate, e.assessmentDueDate, e.maxPoints, e.bonusPoints, e.assessmentType,
+                        e.allowComplaintsForAutomaticAssessments, e.difficulty, e.mode, e.includedInOverallScore, e.exampleSolutionPublicationDate,
+                        new de.tum.cit.aet.artemis.programming.dto.RepoNameProgrammingStudentParticipationDTO$RepoNameCourseDTO(c.id, c.title, c.shortName),
+                        e.projectKey, e.programmingLanguage, e.showTestNamesToStudents)))
+            FROM ProgrammingExerciseStudentParticipation p
+                JOIN ProgrammingExercise e ON e.id = p.exercise.id
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
+            WHERE p.repositoryUri = :repositoryUri
+            """)
+    Optional<ParticipationOfRepository> findWithExerciseByRepositoryUri(@Param("repositoryUri") String repositoryUri);
 
     /**
      * The id of the student participation a repository uri belongs to.
@@ -366,10 +381,6 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     @EntityGraph(type = LOAD, attributePaths = "team.students")
     Optional<ProgrammingExerciseStudentParticipation> findWithTeamStudentsById(long participationId);
 
-    default Optional<ProgrammingExerciseStudentParticipation> findByIdWithAllResultsAndRelatedSubmissions(long participationId) {
-        return findByIdWithAllResultsAndRelatedSubmissions(participationId, ZonedDateTime.now());
-    }
-
     default ProgrammingExerciseStudentParticipation findWithTeamStudentsByIdElseThrow(long participationId) {
         return getValueElseThrow(findWithTeamStudentsById(participationId), participationId);
     }
@@ -403,36 +414,108 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
     Set<Long> findIdsByExerciseIdAndParticipantIdentifier(@Param("exerciseId") long exerciseId, @Param("participantIdentifierList") Set<String> participantIdentifierList);
 
     @Query("""
-            SELECT p
+            SELECT new de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO(
+                p.id,
+                p.exercise.id,
+                p.repositoryUri,
+                p.testRun,
+                p.individualDueDate,
+                t.shortName,
+                s.login,
+                s.firstName,
+                s.lastName,
+                s.email
+            )
             FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
             WHERE p.exercise.id = :exerciseId
+            ORDER BY p.id
             """)
-    Set<ProgrammingExerciseStudentParticipation> findByExerciseId(@Param("exerciseId") long exerciseId);
+    List<StudentRepositoryExportDTO> findRepositoryExportsByExerciseId(@Param("exerciseId") long exerciseId);
 
     @Query("""
-            SELECT p
+            SELECT new de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO(
+                p.id,
+                p.exercise.id,
+                p.repositoryUri,
+                p.testRun,
+                p.individualDueDate,
+                t.shortName,
+                s.login,
+                s.firstName,
+                s.lastName,
+                s.email
+            )
             FROM ProgrammingExerciseStudentParticipation p
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
             WHERE p.id IN :participationIds
+            ORDER BY p.id
             """)
-    Set<ProgrammingExerciseStudentParticipation> findByIds(@Param("participationIds") Collection<Long> participationIds);
+    List<StudentRepositoryExportDTO> findRepositoryExportsByIds(@Param("participationIds") Collection<Long> participationIds);
 
+    /**
+     * A student participation with its exercise and its latest submission.
+     *
+     * @param participation    the participation
+     * @param exercise         its exercise
+     * @param buildSettings    the rarely used build settings of the exercise
+     * @param latestSubmission the latest submission, null if there is none
+     */
+    record DetailedParticipation(StudentParticipationRowDTO participation, ProgrammingExerciseDetailsDTO exercise, BuildConfigAdvancedSettingsProjectionDTO buildSettings,
+            @Nullable ProgrammingSubmissionRowDTO latestSubmission) {
+
+        /** Constructor for the query. The values of the submission are null if there is none. */
+        public DetailedParticipation(StudentParticipationRowDTO participation, ProgrammingExerciseDetailsDTO exercise, BuildConfigAdvancedSettingsProjectionDTO buildSettings,
+                Long submissionId, SubmissionType type, Boolean submitted, ZonedDateTime submissionDate, String commitHash, Boolean buildFailed) {
+            this(participation, exercise, buildSettings, submissionId == null ? null
+                    : new ProgrammingSubmissionRowDTO(participation.access().participationId(), submissionId, type, submitted, submissionDate, commitHash, buildFailed));
+        }
+    }
+
+    /**
+     * Selects a participation with its exercise, the build settings of the exercise and its latest submission.
+     *
+     * @param participationId the id of the participation
+     * @return the participation, or empty if there is no student participation in a programming exercise with that id
+     */
     @Query("""
-            SELECT p
+            SELECT new de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository$DetailedParticipation(
+                new de.tum.cit.aet.artemis.programming.dto.StudentParticipationRowDTO(
+                    new de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO(p.id, p.testRun, p.individualDueDate, s.id, s.login, t.id),
+                    p.initializationState, p.initializationDate, p.repositoryUri, p.branch, p.buildPlanId, s.firstName, s.lastName, t.name, t.shortName),
+                """ + ProgrammingExerciseRepository.DETAILS + """
+                , new de.tum.cit.aet.artemis.programming.dto.BuildConfigAdvancedSettingsProjectionDTO(config.advancedSettings),
+                sub.id, sub.type, sub.submitted, sub.submissionDate, sub.commitHash, sub.buildFailed)
             FROM ProgrammingExerciseStudentParticipation p
-                LEFT JOIN FETCH p.student
-                LEFT JOIN FETCH p.exercise e
-                LEFT JOIN FETCH e.course
-                LEFT JOIN FETCH p.submissions s
+                JOIN ProgrammingExercise e ON e.id = p.exercise.id
+                LEFT JOIN e.exerciseGroup g
+                LEFT JOIN g.exam exam
+                JOIN Course c ON c.id = COALESCE(e.course.id, exam.course.id)
+                LEFT JOIN e.exerciseVariantGroup v
+                LEFT JOIN ProgrammingExerciseBuildConfig config ON config.programmingExercise.id = e.id
+                LEFT JOIN p.student s
+                LEFT JOIN p.team t
+                LEFT JOIN ProgrammingSubmission sub ON sub.participation.id = p.id
+                AND sub.id = (SELECT MAX(latest.id) FROM Submission latest WHERE latest.participation.id = p.id)
             WHERE p.id = :participationId
-                AND (s.id IS NULL OR s.id = (SELECT MAX(last.id) FROM Submission last WHERE last.participation = p))
             """)
-    Optional<ProgrammingExerciseStudentParticipation> findWithLatestEditorSubmission(long participationId);
+    Optional<DetailedParticipation> findDetailsById(@Param("participationId") long participationId);
 
+    /**
+     * Selects the latest official result and the latest Athena result of a submission that students may see.
+     *
+     * @param submissionId the id of the submission
+     * @param dateTime     the time at which to check whether assessments are visible
+     * @return at most two results, the official one first
+     */
     @Query("""
-            SELECT r
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ProgrammingResultRowDTO(
+                s.id, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.correctionRound, r.hasComplaint, r.testCaseCount, r.passedTestCaseCount,
+                r.codeIssueCount)
             FROM Submission s
                 JOIN s.results r
-                LEFT JOIN FETCH r.feedbacks
             WHERE s.id = :submissionId
                 AND r.id IN (
                     SELECT MAX(r2.id)
@@ -454,26 +537,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
                 )
             ORDER BY CASE WHEN r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA THEN 1 ELSE 0 END
             """)
-    List<Result> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(long submissionId, ZonedDateTime dateTime);
-
-    record EditorParticipation(ProgrammingExerciseStudentParticipation participation, Optional<Submission> submission, List<Result> results) {
-    }
-
-    /**
-     * Load the editor data in one persistence context. The submission and results reuse the participation
-     * and submission already loaded, including when feedback filtering walks back to the exercise.
-     *
-     * @param participationId the requested participation
-     * @param now             the time at which to check assessment visibility
-     * @return the participation, its latest submission if present, and the visible results in official-first order
-     */
-    @Transactional(readOnly = true) // ok because both reads share the same participation and submission
-    default EditorParticipation findEditorParticipationElseThrow(long participationId, ZonedDateTime now) {
-        var participation = getValueElseThrow(findWithLatestEditorSubmission(participationId), participationId);
-        var submission = participation.getSubmissions().stream().findFirst();
-        var results = submission.map(latest -> findLatestOfficialAndAthenaResultsWithFeedbacksBySubmissionId(latest.getId(), now)).orElseGet(List::of);
-        return new EditorParticipation(participation, submission, results);
-    }
+    List<ProgrammingResultRowDTO> findLatestOfficialAndAthenaResultsBySubmissionId(@Param("submissionId") long submissionId, @Param("dateTime") ZonedDateTime dateTime);
 
     @Modifying
     @Transactional // ok because of modifying query

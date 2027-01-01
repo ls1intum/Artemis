@@ -60,41 +60,4 @@ public record CourseCompetencyResponseDTO(@Schema(requiredMode = Schema.Required
                 competency.getMasteryThreshold(), competency.isOptional(), competency.isGeneratedByAi(), competency.getType(),
                 LinkedCourseCompetencyDTO.of(competency.getLinkedCourseCompetency()), linkedStandardizedCompetencyId, progress, null, List.of(), List.of());
     }
-
-    /**
-     * Maps a course competency to a response DTO including course info.
-     *
-     * @param competency the competency to map
-     * @return the DTO
-     */
-    public static CourseCompetencyResponseDTO ofWithCourse(CourseCompetency competency) {
-        var base = of(competency);
-        return new CourseCompetencyResponseDTO(base.id(), base.title(), base.description(), base.taxonomy(), base.softDueDate(), base.masteryThreshold(), base.optional(),
-                base.generatedByAi(), base.type(), base.linkedCourseCompetency(), base.linkedStandardizedCompetencyId(), base.userProgress(),
-                CourseInfoDTO.of(competency.getCourse()), List.of(), List.of());
-    }
-
-    /**
-     * Maps a course competency to a response DTO including learning object links.
-     *
-     * @param competency the competency to map
-     * @param states     what the requesting user has already done with the learning objects
-     * @return the DTO
-     */
-    public static CourseCompetencyResponseDTO ofWithLearningObjects(CourseCompetency competency, LearningObjectStatesDTO states) {
-        var base = of(competency);
-        List<CompetencyExerciseLinkResponseDTO> exerciseLinks = List.of();
-        if (Hibernate.isInitialized(competency.getExerciseLinks())) {
-            exerciseLinks = Optional.ofNullable(competency.getExerciseLinks()).orElse(Set.of()).stream().map(link -> CompetencyExerciseLinkResponseDTO.of(link, states)).toList();
-        }
-        List<CompetencyLectureUnitLinkResponseDTO> lectureUnitLinks = List.of();
-        if (Hibernate.isInitialized(competency.getLectureUnitLinks())) {
-            lectureUnitLinks = Optional.ofNullable(competency.getLectureUnitLinks()).orElse(Set.of()).stream().map(link -> CompetencyLectureUnitLinkResponseDTO.of(link, states))
-                    .toList();
-        }
-
-        return new CourseCompetencyResponseDTO(base.id(), base.title(), base.description(), base.taxonomy(), base.softDueDate(), base.masteryThreshold(), base.optional(),
-                base.generatedByAi(), base.type(), base.linkedCourseCompetency(), base.linkedStandardizedCompetencyId(), base.userProgress(),
-                CourseInfoDTO.of(competency.getCourse()), exerciseLinks, lectureUnitLinks);
-    }
 }

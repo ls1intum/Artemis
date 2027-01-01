@@ -25,7 +25,6 @@ public interface ForwardedMessageTestRepository extends ForwardedMessageReposito
      * @param destinationPostIds Set of destination post IDs
      * @return Set of ForwardedMessage entities
      */
-    @Override
     @Query("SELECT fm FROM ForwardedMessage fm WHERE fm.destinationPost.id IN :destinationPostIds")
     Set<ForwardedMessage> findAllByDestinationPostIds(@Param("destinationPostIds") Set<Long> destinationPostIds);
 
@@ -35,7 +34,6 @@ public interface ForwardedMessageTestRepository extends ForwardedMessageReposito
      * @param destinationAnswerPostIds Set of destination answer post IDs
      * @return Set of ForwardedMessage entities
      */
-    @Override
     @Query("SELECT fm FROM ForwardedMessage fm WHERE fm.destinationAnswerPost.id IN :destinationAnswerPostIds")
     Set<ForwardedMessage> findAllByDestinationAnswerPostIds(@Param("destinationAnswerPostIds") Set<Long> destinationAnswerPostIds);
 

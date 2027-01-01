@@ -1,5 +1,8 @@
 package de.tum.cit.aet.artemis.communication.dto;
 
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -28,6 +31,21 @@ public record FaqDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long i
 
     public FaqDTO(Faq faq) {
         this(faq.getId(), faq.getQuestionTitle(), faq.getQuestionAnswer(), faq.getCategories(), faq.getFaqState());
+    }
+
+    /**
+     * @param rows the rows of the FAQs, one for each category
+     * @return the FAQs in the order of their first rows
+     */
+    public static List<FaqDTO> ofRows(List<FaqCategoryRowDTO> rows) {
+        var faqs = new LinkedHashMap<Long, FaqDTO>();
+        for (var row : rows) {
+            var faq = faqs.computeIfAbsent(row.id(), id -> new FaqDTO(id, row.questionTitle(), row.questionAnswer(), new HashSet<>(), row.faqState()));
+            if (row.category() != null) {
+                faq.categories().add(row.category());
+            }
+        }
+        return List.copyOf(faqs.values());
     }
 
 }

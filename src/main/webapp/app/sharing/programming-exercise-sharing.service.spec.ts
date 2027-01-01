@@ -72,7 +72,7 @@ describe('ProgrammingExercise Sharing Service', () => {
                     validate: () => {},
                 })
                 .subscribe((res: ProgrammingExercise) => expect(res).toEqual(programmingExercise));
-            const req = httpMock.expectOne({ method: 'POST' });
+            const req = httpMock.expectOne({ method: 'QUERY' });
             req.flush(programmingExercise);
         });
 
@@ -85,7 +85,7 @@ describe('ProgrammingExercise Sharing Service', () => {
                 expect(dayjs.isDayjs(start)).toBe(true);
                 expect(start!.isSame(dayjs('2026-10-01T10:00:00Z'))).toBe(true);
             });
-            const req = httpMock.expectOne({ method: 'POST' });
+            const req = httpMock.expectOne({ method: 'QUERY' });
             req.flush(programmingExercise);
         });
 

@@ -114,7 +114,8 @@ public record SpecifiedEndpoint(String operation, Class<?> controller, Method ha
         return Stream.of(prefixes).flatMap(prefix -> Stream.of(paths).map(path -> "/" + prefix + "/" + path))
                 // A path variable with a pattern, {name:regex}, is documented as {name}.
                 .map(path -> path.replaceAll("/+", "/").replaceAll("\\{([^}:]+):[^}]*}", "{$1}").replaceAll("(.)/$", "$1"))
-                .flatMap(path -> Stream.of(mapping.method()).map(method -> method.name() + " " + path)).distinct();
+                // The specification lists QUERY as post, because OpenAPI 3.1 does not know it.
+                .flatMap(path -> Stream.of(mapping.method()).map(method -> (method == RequestMethod.QUERY ? RequestMethod.POST : method).name() + " " + path)).distinct();
     }
 
     private static SortedMap<String, SortedSet<Integer>> readSpecification() {

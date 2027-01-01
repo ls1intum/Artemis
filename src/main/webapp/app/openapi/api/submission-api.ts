@@ -107,14 +107,14 @@ export class SubmissionApi {
     }
 
     /**
-     * List the test run submission of the caller
+     * Open the test run submission of the caller for assessment
      * Creates a draft assessment for the caller if there is no manual result, even if there is an automatic one. The draft starts with the automatic feedback.
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getTestRunSubmissionsForAssessment(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<Array<SubmissionResponse>> {
-        const url = `${this.basePath}/api/exercise/exercises/${exerciseId}/test-run-submissions`;
-        return this.http.get<Array<SubmissionResponse>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    lockTestRunSubmissions(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<Array<SubmissionResponse>> {
+        const url = `${this.basePath}/api/exercise/exercises/${exerciseId}/test-run-submissions/lock`;
+        return this.http.post<Array<SubmissionResponse>>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

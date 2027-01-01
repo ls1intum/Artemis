@@ -10,9 +10,9 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 describe('ActivateService', () => {
     let activateService: ActivateService;
     let httpService: HttpClient;
-    let getStub: ReturnType<typeof vi.spyOn>;
+    let postStub: ReturnType<typeof vi.spyOn>;
 
-    const getURL = 'api/core/public/activate';
+    const activateURL = 'api/core/public/activate';
 
     beforeEach(async () => {
         TestBed.configureTestingModule({
@@ -22,7 +22,7 @@ describe('ActivateService', () => {
 
         httpService = TestBed.inject(HttpClient);
         activateService = TestBed.inject(ActivateService);
-        getStub = vi.spyOn(httpService, 'get');
+        postStub = vi.spyOn(httpService, 'post');
     });
 
     afterEach(() => {
@@ -34,8 +34,8 @@ describe('ActivateService', () => {
 
         activateService.activate(activationKey).subscribe();
 
-        expect(getStub).toHaveBeenCalledOnce();
-        expect(getStub).toHaveBeenCalledWith(getURL, {
+        expect(postStub).toHaveBeenCalledOnce();
+        expect(postStub).toHaveBeenCalledWith(activateURL, null, {
             params: new HttpParams().set('key', activationKey),
         });
     });

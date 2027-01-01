@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.ScaFeedback;
+import de.tum.cit.aet.artemis.assessment.dto.ScaCategoryOfResultDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -46,6 +47,20 @@ public interface ScaFeedbackRepository extends ArtemisJpaRepository<ScaFeedback,
             WHERE feedback.result.id IN :resultIds
             """)
     List<ScaFeedback> findWithMessageByResultIds(@Param("resultIds") Collection<Long> resultIds);
+
+    /**
+     * Reads the category of every issue of the given results. Issues without a category are left out.
+     *
+     * @param resultIds the ids of the results
+     * @return one entry per issue
+     */
+    @Query("""
+            SELECT feedback.result.id, feedback.category
+            FROM ScaFeedback feedback
+            WHERE feedback.result.id IN :resultIds
+                AND feedback.category IS NOT NULL
+            """)
+    List<ScaCategoryOfResultDTO> findCategoriesByResultIds(@Param("resultIds") Collection<Long> resultIds);
 
     @Modifying
     @Transactional // ok because of delete

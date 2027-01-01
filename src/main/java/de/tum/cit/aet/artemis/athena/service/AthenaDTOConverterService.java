@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.athena.dto.ExerciseBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.FeedbackBaseDTO;
 import de.tum.cit.aet.artemis.athena.dto.ModelingExerciseDTO;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.artemis.athena.dto.TextFeedbackDTO;
 import de.tum.cit.aet.artemis.athena.dto.TextSubmissionDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -64,26 +64,25 @@ public class AthenaDTOConverterService {
      * @param exercise the exercise to convert
      * @return *ExerciseDTO for Athena
      */
-    public ExerciseBaseDTO ofExercise(Exercise exercise) {
-        switch (exercise.getExerciseType()) {
+    public ExerciseBaseDTO ofExercise(AthenaExerciseDTO exercise) {
+        switch (exercise.type()) {
             case TEXT -> {
                 // Fetch text exercise with grade criteria
-                var textExercise = textRepositoryApi.orElseThrow(() -> new TextApiNotPresentException(TextApi.class)).findWithGradingCriteriaByIdElseThrow(exercise.getId());
+                var textExercise = textRepositoryApi.orElseThrow(() -> new TextApiNotPresentException(TextApi.class)).findWithGradingCriteriaByIdElseThrow(exercise.id());
                 return TextExerciseDTO.of(textExercise);
             }
             case PROGRAMMING -> {
                 // Fetch programming exercise with grading criteria
-                var programmingExercise = programmingExerciseRepository.findByIdWithGradingCriteriaElseThrow(exercise.getId());
+                var programmingExercise = programmingExerciseRepository.findByIdWithGradingCriteriaElseThrow(exercise.id());
                 return ProgrammingExerciseDTO.of(programmingExercise, artemisServerUrl);
             }
             case MODELING -> {
                 // Fetch grading criteria for modeling exercise
-                var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.getId());
-                exercise.setGradingCriteria(gradingCriteria);
-                return ModelingExerciseDTO.of((ModelingExercise) exercise);
+                var gradingCriteria = gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exercise.id());
+                return ModelingExerciseDTO.of(exercise, gradingCriteria);
             }
         }
-        throw new IllegalArgumentException("Exercise type not supported: " + exercise.getExerciseType());
+        throw new IllegalArgumentException("Exercise type not supported: " + exercise.type());
     }
 
     /**

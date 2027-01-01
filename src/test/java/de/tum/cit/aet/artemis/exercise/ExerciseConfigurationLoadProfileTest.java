@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
@@ -242,11 +243,11 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
         teamAssignmentConfigRepository.applyTo(textExerciseId, replacement);
         teamAssignmentConfigRepository.applyTo(textExerciseId, replacement);
 
-        List<TeamAssignmentConfig> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
+        List<ExerciseTeamAssignmentConfigDTO> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
         assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst().getId()).as("the permanent row is updated in place, never replaced").isEqualTo(idBefore);
-        assertThat(rows.getFirst().getMinTeamSize()).isEqualTo(3);
-        assertThat(rows.getFirst().getMaxTeamSize()).isEqualTo(6);
+        assertThat(rows.getFirst().id()).as("the permanent row is updated in place, never replaced").isEqualTo(idBefore);
+        assertThat(rows.getFirst().minTeamSize()).isEqualTo(3);
+        assertThat(rows.getFirst().maxTeamSize()).isEqualTo(6);
     }
 
     @Test
@@ -265,10 +266,10 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
         exerciseConfigurationService.initialize(exerciseRepository.findByIdElseThrow(textExerciseId));
         exerciseConfigurationService.initialize(exerciseRepository.findByIdElseThrow(textExerciseId));
 
-        List<TeamAssignmentConfig> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
+        List<ExerciseTeamAssignmentConfigDTO> rows = teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId));
         assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst().getId()).isEqualTo(idBefore);
-        assertThat(rows.getFirst().getMinTeamSize()).as("the stored settings are not reset by the idempotent insert").isEqualTo(2);
+        assertThat(rows.getFirst().id()).isEqualTo(idBefore);
+        assertThat(rows.getFirst().minTeamSize()).as("the stored settings are not reset by the idempotent insert").isEqualTo(2);
     }
 
     @Test
@@ -315,7 +316,7 @@ class ExerciseConfigurationLoadProfileTest extends AbstractSpringIntegrationInde
     void anExerciseOfAnotherTypeHasItsOwnConfiguration() {
         // one row per exercise, matched through the key on the configuration
         assertThat(teamAssignmentConfigRepository.findAllByExerciseIdIn(List.of(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId))).hasSize(4)
-                .extracting(TeamAssignmentConfig::getExerciseId).containsExactlyInAnyOrder(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId);
+                .extracting(ExerciseTeamAssignmentConfigDTO::exerciseId).containsExactlyInAnyOrder(textExerciseId, modelingExerciseId, fileUploadExerciseId, programmingExerciseId);
         assertThat(exerciseRepository.findByIdElseThrow(textExerciseId)).isInstanceOf(TextExercise.class);
     }
 

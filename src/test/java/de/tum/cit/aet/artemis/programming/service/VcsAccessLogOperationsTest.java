@@ -7,14 +7,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
-import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 class VcsAccessLogOperationsTest {
@@ -25,7 +21,9 @@ class VcsAccessLogOperationsTest {
 
     private final User bob = user(2L);
 
-    private final List<VcsAccessLog> log = new ArrayList<>();
+    private final List<VcsAccessLogEntryDTO> log = new ArrayList<>();
+
+    private long nextId = 1;
 
     private static User user(long id) {
         var user = new User();
@@ -33,33 +31,22 @@ class VcsAccessLogOperationsTest {
         return user;
     }
 
-    private VcsAccessLog add(User user, RepositoryActionType action, AuthenticationMechanism mechanism, String ip, long secondsAfterStart) {
+    private VcsAccessLogEntryDTO add(User user, RepositoryActionType action, AuthenticationMechanism mechanism, String ip, long secondsAfterStart) {
         return add(user, action, mechanism, ip, secondsAfterStart, "hash");
     }
 
-    private VcsAccessLog add(User user, RepositoryActionType action, AuthenticationMechanism mechanism, String ip, long secondsAfterStart, String commitHash) {
-        var entry = new VcsAccessLog(user, null, "name", "mail", action, mechanism, commitHash, ip);
-        ReflectionTestUtils.setField(entry, "timestamp", START.plusSeconds(secondsAfterStart));
+    private VcsAccessLogEntryDTO add(User user, RepositoryActionType action, AuthenticationMechanism mechanism, String ip, long secondsAfterStart, String commitHash) {
+        var entry = entry(user, action, mechanism, ip, secondsAfterStart, commitHash);
         log.add(entry);
         return entry;
     }
 
-    private VcsAccessLog add(User user, RepositoryActionType action, long secondsAfterStart) {
+    private VcsAccessLogEntryDTO add(User user, RepositoryActionType action, long secondsAfterStart) {
         return add(user, action, AuthenticationMechanism.PASSWORD, "10.0.0.1", secondsAfterStart);
     }
 
-    private static VcsStaffRepositoryAccessLog staffEntry(User user, RepositoryActionType action, long secondsAfterStart) {
-        return new VcsStaffRepositoryAccessLog(new ProgrammingExercise(), RepositoryType.TESTS, null, null, user, "name", "mail", action, AuthenticationMechanism.PASSWORD, "hash",
-                "10.0.0.1", START.plusSeconds(secondsAfterStart));
-    }
-
-    @Test
-    void theEntriesOfTheTestsAndAuxiliaryRepositoriesAreJoinedToOperationsLikeThoseOfAParticipation() {
-        var advertisement = staffEntry(alice, RepositoryActionType.READ, 0);
-        var clone = staffEntry(alice, RepositoryActionType.CLONE, 1);
-        var otherUsersAccess = staffEntry(bob, RepositoryActionType.READ, 2);
-
-        assertThat(VcsAccessLogOperations.oneEntryPerOperation(List.of(advertisement, clone, otherUsersAccess))).containsExactly(clone, otherUsersAccess);
+    private VcsAccessLogEntryDTO entry(User user, RepositoryActionType action, AuthenticationMechanism mechanism, String ip, long secondsAfterStart, String commitHash) {
+        return new VcsAccessLogEntryDTO(nextId++, user == null ? null : user.getId(), "name", "mail", action, mechanism, commitHash, ip, START.plusSeconds(secondsAfterStart));
     }
 
     @Test
@@ -90,7 +77,7 @@ class VcsAccessLogOperationsTest {
         var read = add(alice, RepositoryActionType.READ, 6);
         add(alice, RepositoryActionType.PUSH, 7);
 
-        assertThat(VcsAccessLogOperations.oneEntryPerOperation(log)).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.PULL,
+        assertThat(VcsAccessLogOperations.oneEntryPerOperation(log)).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.PULL,
                 RepositoryActionType.PUSH, RepositoryActionType.PUSH_FAIL, RepositoryActionType.READ, RepositoryActionType.PUSH);
         assertThat(VcsAccessLogOperations.oneEntryPerOperation(log)).contains(read);
     }
@@ -107,7 +94,7 @@ class VcsAccessLogOperationsTest {
         add(alice, RepositoryActionType.CLONE, 3);
         add(alice, RepositoryActionType.CLONE, 4);
 
-        assertThat(VcsAccessLogOperations.oneEntryPerOperation(log)).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.READ,
+        assertThat(VcsAccessLogOperations.oneEntryPerOperation(log)).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.READ,
                 RepositoryActionType.CLONE, RepositoryActionType.CLONE);
     }
 
@@ -183,9 +170,7 @@ class VcsAccessLogOperationsTest {
         var counted = new CountingList();
         for (int i = 0; i < 2_000; i++) {
             var action = i % 3 == 0 ? RepositoryActionType.CLONE : i % 3 == 1 ? RepositoryActionType.PULL : RepositoryActionType.PUSH;
-            var entry = new VcsAccessLog(alice, null, "name", "mail", action, AuthenticationMechanism.PASSWORD, "hash", "10.0.0.1");
-            ReflectionTestUtils.setField(entry, "timestamp", START.plusSeconds(i));
-            counted.add(entry);
+            counted.add(entry(alice, action, AuthenticationMechanism.PASSWORD, "10.0.0.1", i, "hash"));
         }
         counted.reads = 0;
 
@@ -196,12 +181,12 @@ class VcsAccessLogOperationsTest {
     }
 
     /** Counts how often an element is read by its position, which is what a scan back through the history does for every entry. */
-    private static final class CountingList extends ArrayList<VcsAccessLog> {
+    private static final class CountingList extends ArrayList<VcsAccessLogEntryDTO> {
 
         private int reads;
 
         @Override
-        public VcsAccessLog get(int index) {
+        public VcsAccessLogEntryDTO get(int index) {
             reads++;
             return super.get(index);
         }
@@ -245,6 +230,6 @@ class VcsAccessLogOperationsTest {
         VcsAccessLogOperations.oneEntryPerOperation(log);
 
         assertThat(log).hasSize(2);
-        assertThat(log).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.READ, RepositoryActionType.CLONE);
+        assertThat(log).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.READ, RepositoryActionType.CLONE);
     }
 }

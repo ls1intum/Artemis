@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.ExerciseGenerationRevertService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.ExerciseTitleAndCourse;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 class GenerationHistoryServiceTest {
@@ -51,6 +52,8 @@ class GenerationHistoryServiceTest {
     private final User user = new User();
 
     private final ProgrammingExercise exercise = new ProgrammingExercise();
+
+    private final ExerciseTitleAndCourse destination = new ExerciseTitleAndCourse(12L, "Stack", 8L);
 
     private final AuthoringRun run = mock(AuthoringRun.class);
 
@@ -73,6 +76,7 @@ class GenerationHistoryServiceTest {
         when(runs.findByJobId("old-job")).thenReturn(Optional.of(run));
         when(exercises.findWithEagerCourseAndExamById(12L)).thenReturn(Optional.of(exercise));
         when(authorization.isAtLeastEditorForExercise(exercise, user)).thenReturn(true);
+        when(authorization.isAtLeastEditorInCourse(8L, user)).thenReturn(true);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -189,21 +193,21 @@ class GenerationHistoryServiceTest {
             return row;
         }).toList();
         when(runs.findOwnedBefore(eq(7L), eq(null), any())).thenReturn(rows);
-        when(exercises.findAllWithEagerCourseAndExamByIdIn(Set.of(12L))).thenReturn(List.of(exercise));
+        when(exercises.findTitlesAndCoursesByIdIn(Set.of(12L))).thenReturn(List.of(destination));
         var page = history.history(user, null);
         assertThat(page.runs()).hasSize(50).allSatisfy(row -> assertThat(row.status()).isEqualTo(AuthoringRun.Status.UNKNOWN));
         assertThat(page.nextBeforeId()).isEqualTo(51L);
         var request = ArgumentCaptor.forClass(Pageable.class);
         verify(runs).findOwnedBefore(eq(7L), eq(null), request.capture());
         assertThat(request.getValue().getPageSize()).isEqualTo(51);
-        verify(exercises).findAllWithEagerCourseAndExamByIdIn(Set.of(12L));
+        verify(exercises).findTitlesAndCoursesByIdIn(Set.of(12L));
     }
 
     @Test
     void historyDoesNotExposeRunsAfterCoursePermissionIsRemoved() {
         when(runs.findOwnedBefore(eq(7L), eq(42L), any())).thenReturn(List.of(run));
-        when(exercises.findAllWithEagerCourseAndExamByIdIn(Set.of(12L))).thenReturn(List.of(exercise));
-        when(authorization.isAtLeastEditorForExercise(exercise, user)).thenReturn(false);
+        when(exercises.findTitlesAndCoursesByIdIn(Set.of(12L))).thenReturn(List.of(destination));
+        when(authorization.isAtLeastEditorInCourse(8L, user)).thenReturn(false);
         assertThat(history.history(user, 42L).runs()).isEmpty();
         verifyNoInteractions(jobs);
     }
@@ -218,23 +222,23 @@ class GenerationHistoryServiceTest {
             return candidate;
         }).toList();
         when(runs.findByOwnerIdAndJobIdIn(7L, ids)).thenReturn(owned);
-        when(exercises.findAllWithEagerCourseAndExamByIdIn(Set.of(12L))).thenReturn(List.of(exercise));
+        when(exercises.findTitlesAndCoursesByIdIn(Set.of(12L))).thenReturn(List.of(destination));
 
         assertThat(history.authorizedRunIds(user, ids)).containsExactlyElementsOf(ids);
 
         verify(runs).findByOwnerIdAndJobIdIn(7L, ids);
-        verify(exercises).findAllWithEagerCourseAndExamByIdIn(Set.of(12L));
-        verify(authorization).isAtLeastEditorForExercise(exercise, user);
+        verify(exercises).findTitlesAndCoursesByIdIn(Set.of(12L));
+        verify(authorization).isAtLeastEditorInCourse(8L, user);
         verifyNoInteractions(jobs, recovery);
     }
 
     @Test
     void bulkAccessOmitsRevokedAndMissingDestinationsWithoutLoadingReplay() {
         when(runs.findByOwnerIdAndJobIdIn(7L, List.of("old-job"))).thenReturn(List.of(run));
-        when(exercises.findAllWithEagerCourseAndExamByIdIn(Set.of(12L))).thenReturn(List.of(exercise));
-        when(authorization.isAtLeastEditorForExercise(exercise, user)).thenReturn(false);
+        when(exercises.findTitlesAndCoursesByIdIn(Set.of(12L))).thenReturn(List.of(destination));
+        when(authorization.isAtLeastEditorInCourse(8L, user)).thenReturn(false);
         assertThat(history.authorizedRunIds(user, List.of("old-job"))).isEmpty();
-        when(exercises.findAllWithEagerCourseAndExamByIdIn(Set.of(12L))).thenReturn(List.of());
+        when(exercises.findTitlesAndCoursesByIdIn(Set.of(12L))).thenReturn(List.of());
         assertThat(history.authorizedRunIds(user, List.of("old-job"))).isEmpty();
         verifyNoInteractions(jobs, recovery);
     }

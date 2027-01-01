@@ -49,13 +49,13 @@ describe('MetisService', () => {
     let exerciseConfigApi: { getConfig: Mock; updateConfig: Mock; getGroupWindows: Mock; updateGroupWindows: Mock; getTutorialGroups: Mock };
     let dashboardApi: { getDashboard: Mock; getQuestions: Mock; exportCsv: Mock; generateChecks: Mock };
     let questionReviewApi: { getReviewPage: Mock; approveQuestion: Mock; approveAllQuestions: Mock; updateQuestionText: Mock; regenerateQuestion: Mock };
-    let studentCheckApi: { getExerciseStatus: Mock; getOwnCheck: Mock; startOwnCheck: Mock; submitAnswer: Mock };
+    let studentCheckApi: { getExerciseStatus: Mock; refreshOwnCheck: Mock; startOwnCheck: Mock; submitAnswer: Mock };
 
     beforeEach(() => {
         exerciseConfigApi = { getConfig: vi.fn(), updateConfig: vi.fn(), getGroupWindows: vi.fn(), updateGroupWindows: vi.fn(), getTutorialGroups: vi.fn() };
         dashboardApi = { getDashboard: vi.fn(), getQuestions: vi.fn(), exportCsv: vi.fn(), generateChecks: vi.fn() };
         questionReviewApi = { getReviewPage: vi.fn(), approveQuestion: vi.fn(), approveAllQuestions: vi.fn(), updateQuestionText: vi.fn(), regenerateQuestion: vi.fn() };
-        studentCheckApi = { getExerciseStatus: vi.fn(), getOwnCheck: vi.fn(), startOwnCheck: vi.fn(), submitAnswer: vi.fn() };
+        studentCheckApi = { getExerciseStatus: vi.fn(), refreshOwnCheck: vi.fn(), startOwnCheck: vi.fn(), submitAnswer: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
                 { provide: MetisExerciseConfigApi, useValue: exerciseConfigApi },
@@ -460,12 +460,12 @@ describe('MetisService', () => {
         });
 
         it('should read the own check by the exercise alone and map it', async () => {
-            studentCheckApi.getOwnCheck.mockReturnValue(of(ownCheck));
+            studentCheckApi.refreshOwnCheck.mockReturnValue(of(ownCheck));
 
             const check = await result(service.studentCheck(7));
 
-            expect(studentCheckApi.getOwnCheck).toHaveBeenCalledOnce();
-            expect(studentCheckApi.getOwnCheck).toHaveBeenCalledWith(7);
+            expect(studentCheckApi.refreshOwnCheck).toHaveBeenCalledOnce();
+            expect(studentCheckApi.refreshOwnCheck).toHaveBeenCalledWith(7);
             expect(check.status).toBe(MetisCheckStatus.IN_PROGRESS);
             expect(check.windowStart?.isSame(dayjs(WINDOW_START))).toBe(true);
             expect(check.windowEnd?.isSame(dayjs(WINDOW_END))).toBe(true);
@@ -481,7 +481,7 @@ describe('MetisService', () => {
         });
 
         it('should keep the failure reason of a skipped check and leave the absent fields undefined', async () => {
-            studentCheckApi.getOwnCheck.mockReturnValue(
+            studentCheckApi.refreshOwnCheck.mockReturnValue(
                 of({ status: 'SKIPPED', mainQuestionCount: 3, likertScalePoints: 5, answeredQuestions: [], ratingsVisible: false, failureReason: 'CLOUD_AI_REQUIRED' }),
             );
 

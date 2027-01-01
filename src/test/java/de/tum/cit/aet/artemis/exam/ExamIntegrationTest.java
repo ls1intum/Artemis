@@ -19,8 +19,8 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.springframework.http.HttpStatus.CREATED;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -162,7 +162,7 @@ import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -200,7 +200,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
-    private PlagiarismResultRepository plagiarismResultRepository;
+    private PlagiarismResultTestRepository plagiarismResultRepository;
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
@@ -2415,8 +2415,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGetStudentExamForStart() throws Exception {
         Exam exam = examUtilService.addActiveExamWithRegisteredUser(course1, student1);
         exam.setVisibleDate(ZonedDateTime.now().minusHours(1).minusMinutes(5));
-        StudentExamForConductionDTO response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO response = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
         assertThat(response.exam().id()).isEqualTo(exam.getId());
         verify(examAccessService).getOrCreateStudentExamElseThrow(course1.getId(), exam.getId());
     }
@@ -2446,8 +2446,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setPublishResultsDate(publishResultsDate);
         examRepository.save(exam);
 
-        StudentExamForConductionDTO response = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", HttpStatus.OK,
-                StudentExamForConductionDTO.class);
+        StudentExamForConductionDTO response = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam", null,
+                StudentExamForConductionDTO.class, HttpStatus.OK);
 
         // the student-exam scalars the conduction UI reads
         assertThat(response.testRun()).isFalse();
@@ -2643,24 +2643,24 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamScore_wrongCourseAndMissingExam() throws Exception {
         var page = Map.of("page", 0, "size", 50, "sort", "name", "ascending", true);
-        request.postWithoutResponseBody("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/scores/page", page, HttpStatus.CONFLICT);
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/999999999/scores/page", page, HttpStatus.NOT_FOUND);
+        request.query("/api/exam/courses/" + course2.getId() + "/exams/" + exam1.getId() + "/scores/page", page, HttpStatus.CONFLICT);
+        request.query("/api/exam/courses/" + course1.getId() + "/exams/999999999/scores/page", page, HttpStatus.NOT_FOUND);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor6", roles = "USER")
     void testGetExamScore_tutorNotInCourse_forbidden() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores", HttpStatus.FORBIDDEN, ExamScoresDTO.class);
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores/page",
-                Map.of("page", 0, "size", 50, "sort", "name", "ascending", true), HttpStatus.FORBIDDEN);
+        request.query("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores/page", Map.of("page", 0, "size", 50, "sort", "name", "ascending", true),
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamScore_tutor_forbidden() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores", HttpStatus.FORBIDDEN, ExamScoresDTO.class);
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores/page",
-                Map.of("page", 0, "size", 50, "sort", "name", "ascending", true), HttpStatus.FORBIDDEN);
+        request.query("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/scores/page", Map.of("page", 0, "size", 50, "sort", "name", "ascending", true),
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -2723,7 +2723,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         queryInterceptor.startQueryCount();
         var counts = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/statistics/conduction", HttpStatus.OK, ExamConductionCountsDTO.class);
         assertThat(counts).isEqualTo(new ExamConductionCountsDTO(5, 3, 2));
-        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("count(")).singleElement().satisfies(sql -> assertThat(sql).contains(" from student_exam "));
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("count(") && sql.contains(" from student_exam ")).hasSize(1);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from complaint ") || sql.contains(" from result ") || sql.contains(" from participation ")
                 || sql.contains(" from exercise ") || sql.contains("initialization_state"));
     }
@@ -3498,7 +3498,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         studentExam.setUser(student1);
         studentExamRepository.save(studentExam);
 
-        request.performMvcRequest(get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam")).andExpect(status().isOk())
+        request.performMvcRequest(put("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/own-student-exam")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(studentExam.getId())).andExpect(jsonPath("$.exercises").doesNotExist()).andExpect(jsonPath("$.exam.id").value(exam.getId()))
                 .andExpect(jsonPath("$.exam.studentExams").doesNotExist()).andExpect(jsonPath("$.exam.examUsers").doesNotExist())
                 .andExpect(jsonPath("$.exam.exerciseGroups").doesNotExist());
@@ -3515,13 +3515,15 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examUser1 = examUserRepository.save(examUser1);
         exam.addExamUser(examUser1);
         examRepository.save(exam);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRetrieveOwnStudentExam_instructor() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExamForConductionDTO.class);
+        request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/own-student-exam", null, StudentExamForConductionDTO.class,
+                HttpStatus.FORBIDDEN);
     }
 
     @Test

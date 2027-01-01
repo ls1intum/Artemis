@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionVersion;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.LockedSubmissionRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionVersionDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionWithParticipationDTO;
@@ -172,8 +173,8 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetLockedSubmissionsAndResultsWithoutExercises() {
-        assertThat(submissionRepository.getLockedSubmissionsAndResultsByExerciseIds(Set.of())).isEmpty();
+    void testFindLockedSubmissionsWithoutExercises() {
+        assertThat(submissionRepository.findLockedSubmissionsByExerciseIds(Set.of())).isEmpty();
     }
 
     @Test
@@ -189,7 +190,7 @@ class SubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatc
 
         Set<Long> exerciseIds = Set.of(exercise.getId());
         assertThat(submissionRepository.countLockedSubmissionsByExerciseIds(exerciseIds)).isEqualTo(1);
-        assertThat(submissionRepository.getLockedSubmissionsAndResultsByExerciseIds(exerciseIds)).extracting(Submission::getId).containsExactly(submission.getId());
+        assertThat(submissionRepository.findLockedSubmissionsByExerciseIds(exerciseIds)).extracting(LockedSubmissionRowDTO::submissionId).containsExactly(submission.getId());
     }
 
     @Test

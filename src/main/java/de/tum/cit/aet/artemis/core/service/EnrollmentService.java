@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.EnrollableCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 
 /**
@@ -57,20 +59,32 @@ public class EnrollmentService {
      */
     @CheckReturnValue
     public EnrollmentAuthorization getUserEnrollmentAuthorizationForCourse(User user, Course course) {
-        if (allowedCourseEnrollmentUsernamePattern != null && !allowedCourseEnrollmentUsernamePattern.matcher(user.getLogin()).matches()) {
+        return getEnrollmentAuthorization(user.getLogin(), course.isEnrollmentEnabled(), course.enrollmentIsActive(), () -> {
+            Set<Organization> courseOrganizations = course.getOrganizations();
+            return courseOrganizations != null && !courseOrganizations.isEmpty() && !courseRepository.checkIfUserIsMemberOfCourseOrganizations(user, course);
+        }, course.isOnlineCourse());
+    }
+
+    private EnrollmentAuthorization getUserEnrollmentAuthorizationForCourse(String login, EnrollableCourseDTO course) {
+        return getEnrollmentAuthorization(login, course.enrollmentEnabled(), Course.isEnrollmentActive(course.enrollmentStartDate(), course.enrollmentEndDate()),
+                course::limitedToOtherOrganizations, Boolean.TRUE.equals(course.onlineCourse()));
+    }
+
+    private EnrollmentAuthorization getEnrollmentAuthorization(String login, @Nullable Boolean enrollmentEnabled, boolean enrollmentActive,
+            BooleanSupplier limitedToOtherOrganizations, boolean onlineCourse) {
+        if (allowedCourseEnrollmentUsernamePattern != null && !allowedCourseEnrollmentUsernamePattern.matcher(login).matches()) {
             return EnrollmentAuthorization.USERNAME_PATTERN;
         }
-        if (!course.isEnrollmentEnabled()) {
+        if (!Boolean.TRUE.equals(enrollmentEnabled)) {
             return EnrollmentAuthorization.ENROLLMENT_STATUS;
         }
-        if (!course.enrollmentIsActive()) {
+        if (!enrollmentActive) {
             return EnrollmentAuthorization.ENROLLMENT_PERIOD;
         }
-        Set<Organization> courseOrganizations = course.getOrganizations();
-        if (courseOrganizations != null && !courseOrganizations.isEmpty() && !courseRepository.checkIfUserIsMemberOfCourseOrganizations(user, course)) {
+        if (limitedToOtherOrganizations.getAsBoolean()) {
             return EnrollmentAuthorization.ORGANIZATIONS;
         }
-        if (course.isOnlineCourse()) {
+        if (onlineCourse) {
             return EnrollmentAuthorization.ONLINE;
         }
         return EnrollmentAuthorization.ALLOWED;
@@ -78,15 +92,15 @@ public class EnrollmentService {
 
     /**
      * Checks if the user is allowed to self enroll in the given course.
-     * See also: {@link #checkUserAllowedToEnrollInCourseElseThrow(User, Course)}
+     * See also: {@link #checkUserAllowedToEnrollInCourseElseThrow(String, EnrollableCourseDTO)}
      *
-     * @param user   The user that wants to self enroll
-     * @param course The course to which the user wants to self enroll
+     * @param login  The login of the user that wants to self enroll
+     * @param course The course to which the user wants to self enroll, read for this user
      * @return boolean, true if the user is allowed to self enroll in the course, false otherwise
      */
     @CheckReturnValue
-    public boolean isUserAllowedToSelfEnrollInCourse(User user, Course course) {
-        return EnrollmentAuthorization.ALLOWED.equals(getUserEnrollmentAuthorizationForCourse(user, course));
+    public boolean isUserAllowedToSelfEnrollInCourse(String login, EnrollableCourseDTO course) {
+        return EnrollmentAuthorization.ALLOWED.equals(getUserEnrollmentAuthorizationForCourse(login, course));
     }
 
     /**
@@ -98,7 +112,21 @@ public class EnrollmentService {
      * @param course The course to which the user wants to self enroll
      */
     public void checkUserAllowedToEnrollInCourseElseThrow(User user, Course course) throws AccessForbiddenException {
-        EnrollmentAuthorization auth = getUserEnrollmentAuthorizationForCourse(user, course);
+        checkAllowedElseThrow(getUserEnrollmentAuthorizationForCourse(user, course));
+    }
+
+    /**
+     * Checks if the user is allowed to self enroll in the given course.
+     * Throws an AccessForbiddenException if the user is not allowed to self enroll in the course.
+     *
+     * @param login  The login of the user that wants to self enroll
+     * @param course The course to which the user wants to self enroll, read for this user
+     */
+    public void checkUserAllowedToEnrollInCourseElseThrow(String login, EnrollableCourseDTO course) throws AccessForbiddenException {
+        checkAllowedElseThrow(getUserEnrollmentAuthorizationForCourse(login, course));
+    }
+
+    private static void checkAllowedElseThrow(EnrollmentAuthorization auth) throws AccessForbiddenException {
         switch (auth) {
             case USERNAME_PATTERN -> throw new AccessForbiddenException("Enrollment with this username is not allowed.");
             case ENROLLMENT_STATUS -> throw new AccessForbiddenException("The course does not allow enrollment.");

@@ -2,13 +2,13 @@ package de.tum.cit.aet.artemis.plagiarism.api;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismAccessService;
@@ -41,14 +41,14 @@ public class PlagiarismAccessApi extends AbstractPlagiarismApi {
     /**
      * Check if a student may see the submission of another student it was compared with, which requires that its plagiarism case was communicated by a post.
      *
-     * @param exerciseId    the id of the exercise the submission belongs to
-     * @param submissionId  the id of the submission of the other student
-     * @param userLogin     the login of the student
-     * @param participation the participation of the submission
+     * @param exerciseId   the id of the exercise the submission belongs to
+     * @param submissionId the id of the submission of the other student
+     * @param userLogin    the login of the student
+     * @param afterDueDate whether the due date of the participation of the submission has passed, only evaluated for the submission of another student
      * @return true if the student has access to the submission, false otherwise
      */
-    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, Participation participation) {
-        return plagiarismAccessService.hasAccessToComparedSubmission(exerciseId, submissionId, userLogin, participation);
+    public boolean hasAccessToComparedSubmission(Long exerciseId, Long submissionId, String userLogin, BooleanSupplier afterDueDate) {
+        return plagiarismAccessService.hasAccessToComparedSubmission(exerciseId, submissionId, userLogin, afterDueDate);
     }
 
     /**
@@ -80,12 +80,12 @@ public class PlagiarismAccessApi extends AbstractPlagiarismApi {
     /**
      * Check if the user is involved in a plagiarism case and was notified by the instructor about the plagiarism result.
      *
-     * @param exerciseId the id of the exercise the submission belongs to
-     * @param submission the submission
-     * @param userLogin  the login of the user
+     * @param exerciseId   the id of the exercise the submission belongs to
+     * @param submissionId the id of the submission
+     * @param userLogin    the login of the user
      * @return true if the user is involved in a plagiarism case and was notified by the instructor, false otherwise
      */
-    public boolean wasUserNotifiedByInstructor(Long exerciseId, Submission submission, String userLogin) {
-        return plagiarismAccessService.wasUserNotifiedByInstructor(exerciseId, submission, userLogin);
+    public boolean wasUserNotifiedByInstructor(Long exerciseId, Long submissionId, String userLogin) {
+        return plagiarismAccessService.wasUserNotifiedByInstructor(exerciseId, submissionId, userLogin);
     }
 }

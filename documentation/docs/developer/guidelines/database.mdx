@@ -3,7 +3,7 @@ id: database
 title: Database and Persistence
 sidebar_label: Database
 toc_max_heading_level: 2
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-31
 ---
 
 Start with one row. Find what owns it, how the server reads it and what should happen when the owner is deleted.
@@ -203,6 +203,27 @@ public int hashCode() {
 
 ## Load entities and settings {/* #retrieving-and-building-objects */}
 
+### Load entities only to change them {/* #entities-only-for-writes */}
+
+Return a DTO projection from every query whose result is only read. Load an entity when the same code path changes
+and saves it. A projection reads only the columns it names, and nothing in it can trigger another query.
+
+`EntityReadArchitectureTest` follows the calls from each repository query to its callers. It fails when a query
+returns an entity although no code path that uses it can write. This also covers a `POST` request that only searches.
+The test counts a caller as writing if any of its paths can write, so a passing test does not prove that the entity
+is needed.
+
+The list of exceptions, `src/test/resources/architecture/entity-reads-without-write.txt`, is empty. Do not add lines.
+
+A projection of several tables can need many joins. PostgreSQL reorders at most eight of them
+([`join_collapse_limit`](https://www.postgresql.org/docs/current/runtime-config-query.html#GUC-JOIN-COLLAPSE-LIMIT)) and
+otherwise keeps the order of the query. Filter by a column of the first table, if necessary with a subquery such as
+`p.id = (SELECT s.participation.id FROM Submission s WHERE s.id = :submissionId)`. A filter on a table that is joined
+last reads all rows of the first table.
+
+For an access check, pass the course ID or `null` for the current user to `AuthorizationCheckService`. It answers
+from the course roles and does not need the `User` or `Course` entity.
+
 ### Keep associations lazy {/* #eager-fetching-is-not-allowed */}
 
 Choose the data each use case needs at the repository method. `ArchitectureTest.testNoEagerFetching`
@@ -336,12 +357,6 @@ The method name describes this query's fetch plan. The entity mapping stays lazy
         """)
 Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") long resultId);
 ```
-
-### DynamicSpecificationRepository
-
-When callers need different combinations, use the repository's typed `FetchOptions`. For example,
-`ProgrammingExerciseService` passes its choices to `findByIdWithDynamicFetchElseThrow`.
-`DynamicSpecificationRepository.getDynamicSpecification` builds the fetch plan from those options.
 
 ### Reading an exercise reads its course
 

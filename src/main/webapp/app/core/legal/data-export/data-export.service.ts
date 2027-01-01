@@ -11,9 +11,13 @@ export class DataExportService {
         return this.http.post<DataExport>(`api/core/data-exports`, {});
     }
 
+    /**
+     * Opens the download in a new window, so that the browser streams the file to the disk, and stores that the user downloaded the export.
+     */
     downloadDataExport(dataExportId: number) {
         const url = `api/core/data-exports/${dataExportId}`;
         window.open(url, '_blank');
+        this.http.put<void>(`${url}/mark-as-downloaded`, null).subscribe();
     }
 
     canRequestDataExport(): Observable<boolean> {

@@ -391,7 +391,7 @@ public class ProgrammingExerciseIntegrationTestService {
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + String.join(",", participationIds);
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, excludePracticeSubmissions, false, false, false, false);
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         return unzipExportedFile();
@@ -441,7 +441,7 @@ public class ProgrammingExerciseIntegrationTestService {
                 + String.join(",", List.of(participation.get().getId().toString()));
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         // Read exported project files and assert participant identifier appended
@@ -472,7 +472,7 @@ public class ProgrammingExerciseIntegrationTestService {
         // addParticipantName is on, so the export tries to rename the project and runs into the unparseable files
         var exportOptions = new RepositoryExportOptionsDTO(false, false, false, null, false, true, false, false, false);
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         // The export still succeeds, and the files it could not rename are exported unchanged instead of being corrupted or dropped.
@@ -499,7 +499,7 @@ public class ProgrammingExerciseIntegrationTestService {
         // all options false by default, only test if export works at all
         var exportOptions = new RepositoryExportOptionsDTO();
 
-        downloadedFile = request.postWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path + "/for-instructor", exportOptions, HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         List<Path> entries = unzipExportedFile();
@@ -532,7 +532,7 @@ public class ProgrammingExerciseIntegrationTestService {
 
         // Rest call with options (combine + anonymize enabled in getOptions())
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + participation1.getId();
-        downloadedFile = request.postWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
+        downloadedFile = request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
         assertThat(downloadedFile).exists();
 
         List<Path> entries = unzipExportedFile();
@@ -565,14 +565,14 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void testExportSubmissionsByParticipationIds_nonExistentParticipationId_notFound() throws Exception {
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + Long.MAX_VALUE;
-        request.postWithResponseBodyFile(path, getOptions(), HttpStatus.NOT_FOUND);
+        request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.NOT_FOUND);
     }
 
     void testExportSubmissionsByParticipationIds_instructorNotInCourse_forbidden() throws Exception {
         createParticipations();
         var participationIds = programmingExerciseStudentParticipationRepository.findAll().stream().map(participation -> participation.getId().toString()).toList();
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participation-ids/" + String.join(",", participationIds);
-        request.postWithResponseBodyFile(path, getOptions(), HttpStatus.FORBIDDEN);
+        request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.FORBIDDEN);
     }
 
     void testExportSubmissionsByStudentLogins() throws Exception {
@@ -592,7 +592,7 @@ public class ProgrammingExerciseIntegrationTestService {
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-repos-by-participant-identifiers/" + userPrefix + "student1,"
                 + userPrefix + "student2";
-        return request.postWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
+        return request.queryWithResponseBodyFile(path, getOptions(), HttpStatus.OK);
     }
 
     private RepositoryExportOptionsDTO getOptions() {
@@ -1556,7 +1556,7 @@ public class ProgrammingExerciseIntegrationTestService {
     }
 
     void exportSubmissionsByStudentLogins_notInstructorForExercise_forbidden() throws Exception {
-        request.post(getDefaultAPIEndpointForExportRepos(), getOptions(), HttpStatus.FORBIDDEN);
+        request.query(getDefaultAPIEndpointForExportRepos(), getOptions(), HttpStatus.FORBIDDEN);
     }
 
     @NonNull
@@ -1566,7 +1566,7 @@ public class ProgrammingExerciseIntegrationTestService {
 
     void exportSubmissionsByStudentLogins_exportAllAsTutor_forbidden() throws Exception {
         final var options = new RepositoryExportOptionsDTO(true, true, false, null, false, true, true, true, true);
-        request.post(getDefaultAPIEndpointForExportRepos(), options, HttpStatus.FORBIDDEN);
+        request.query(getDefaultAPIEndpointForExportRepos(), options, HttpStatus.FORBIDDEN);
     }
 
     void generateStructureOracleForExercise_exerciseDoesNotExist_forbidden() throws Exception {
@@ -1792,7 +1792,7 @@ public class ProgrammingExerciseIntegrationTestService {
         prepareTwoStudentAndOneInstructorRepositoriesForPlagiarismChecks(programmingExercise);
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/check-plagiarism";
-        var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        var result = request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertPlagiarismResult(programmingExercise, result, 100.0);
 
         // the compared commit of each side is stored, the compared ids of a programming comparison are participation ids;
@@ -1820,7 +1820,7 @@ public class ProgrammingExerciseIntegrationTestService {
         prepareTwoTeamRepositoriesForPlagiarismChecks(programmingExercise);
 
         final var path = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/check-plagiarism";
-        var result = request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
+        var result = request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismUtilService.getDefaultPlagiarismOptions());
         assertPlagiarismResult(programmingExercise, result, 100.0);
     }
 
@@ -2020,6 +2020,10 @@ public class ProgrammingExerciseIntegrationTestService {
     void testGetPlagiarismResultWithoutExercise() throws Exception {
         var result = request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.FORBIDDEN, PlagiarismResultDTO.class);
         assertThat(result).isNull();
+    }
+
+    void shouldReturnNotFoundForPlagiarismResultOfMissingExerciseAsAdmin() throws Exception {
+        request.get("/api/programming/programming-exercises/-1/plagiarism-result", HttpStatus.NOT_FOUND, PlagiarismResultDTO.class);
     }
 
     void testValidateValidAuxiliaryRepository() throws Exception {

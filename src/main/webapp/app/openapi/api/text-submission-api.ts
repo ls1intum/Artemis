@@ -99,20 +99,32 @@ export class TextSubmissionApi {
      *
      *
      * @param exerciseId
-     * @param head
-     * @param lock
      * @param correctionRound
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getTextSubmissionWithoutAssessment(exerciseId: number, head?: boolean, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(TextSubmissionWithoutAssessment) | null> {
+    getTextSubmissionWithoutAssessment(exerciseId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(TextSubmissionWithoutAssessment) | null> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'head', head);
-        appendQueryParam(queryParams, 'lock', lock);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submission-without-assessment${query}`;
         return this.http.get<(TextSubmissionWithoutAssessment) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockTextSubmissionWithoutAssessment(exerciseId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(TextSubmissionWithoutAssessment) | null> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/text/exercises/${exerciseId}/text-submission-without-assessment/lock${query}`;
+        return this.http.post<(TextSubmissionWithoutAssessment) | null>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

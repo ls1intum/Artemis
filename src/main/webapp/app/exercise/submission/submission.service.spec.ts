@@ -145,7 +145,7 @@ describe('Submission Service', () => {
         expect(participation.student).toBeUndefined();
     });
 
-    it('should get test run submission for a given exercise', () => {
+    it('should open the test run submission for a given exercise', () => {
         const dto: SubmissionResponse = {
             id: 1,
             submissionExerciseType: 'text',
@@ -161,8 +161,8 @@ describe('Submission Service', () => {
         };
         let submissions: Submission[] = [];
 
-        service.getTestRunSubmissionsForExercise(42).subscribe((response) => (submissions = response.body!));
-        httpMock.expectOne({ url: '/api/exercise/exercises/42/test-run-submissions', method: 'GET' }).flush([dto]);
+        service.lockTestRunSubmissionsForExercise(42).subscribe((response) => (submissions = response.body!));
+        httpMock.expectOne({ url: '/api/exercise/exercises/42/test-run-submissions/lock', method: 'POST' }).flush([dto]);
 
         expect(submissions).toHaveLength(1);
         expect(submissions[0]).toBeInstanceOf(TextSubmission);

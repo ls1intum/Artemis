@@ -15,6 +15,7 @@ describe('RegisterService', () => {
     let service: RegisterService;
     let httpClient: HttpClient;
     let postSpy: ReturnType<typeof vi.spyOn>;
+    let requestSpy: ReturnType<typeof vi.spyOn>;
 
     const postURL = 'api/core/public/register';
 
@@ -27,6 +28,7 @@ describe('RegisterService', () => {
         service = TestBed.inject(RegisterService);
         httpClient = TestBed.inject(HttpClient);
         postSpy = vi.spyOn(httpClient, 'post');
+        requestSpy = vi.spyOn(httpClient, 'request');
     });
 
     afterEach(() => {
@@ -52,28 +54,28 @@ describe('RegisterService', () => {
         const checkURL = 'api/core/public/email-allowed';
 
         it.each([true, false])('should ask the server and return its answer: allowed=%s', (allowed) => {
-            postSpy.mockReturnValue(of({ allowed }));
+            requestSpy.mockReturnValue(of({ allowed }));
             let result: boolean | undefined;
 
             service.isEmailAllowed('ada@example.com').subscribe((value) => (result = value));
 
-            expect(postSpy).toHaveBeenCalledExactlyOnceWith(checkURL, { email: 'ada@example.com' }, { context: expect.any(HttpContext) });
+            expect(requestSpy).toHaveBeenCalledExactlyOnceWith('QUERY', checkURL, { body: { email: 'ada@example.com' }, context: expect.any(HttpContext) });
             expect(result).toBe(allowed);
         });
 
         it('should not show the alert for failed requests, because a failure of this background check is not an error for the person', () => {
-            postSpy.mockReturnValue(of({ allowed: true }));
+            requestSpy.mockReturnValue(of({ allowed: true }));
 
             service.isEmailAllowed('ada@example.com').subscribe();
 
-            const options = postSpy.mock.calls[0][2] as { context: HttpContext };
+            const options = requestSpy.mock.calls[0][2] as { context: HttpContext };
             expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         });
 
         it('should let the person continue when the server does not answer in time', async () => {
             vi.useFakeTimers();
             try {
-                postSpy.mockReturnValue(NEVER);
+                requestSpy.mockReturnValue(NEVER);
                 let result: boolean | undefined;
 
                 service.isEmailAllowed('ada@example.com').subscribe((value) => (result = value));
@@ -88,7 +90,7 @@ describe('RegisterService', () => {
         });
 
         it('should not block the form when the server cannot answer, because the server decides again when the form is sent', () => {
-            postSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 429 })));
+            requestSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 429 })));
             let result: boolean | undefined;
 
             service.isEmailAllowed('ada@example.com').subscribe((value) => (result = value));

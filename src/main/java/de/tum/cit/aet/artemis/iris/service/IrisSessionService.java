@@ -209,7 +209,7 @@ public class IrisSessionService {
     }
 
     /**
-     * Get all IrisChatSessions for a course and map the IrisChatSessionDAO to IrisChatSessionDTO
+     * Get all chat sessions of a user in a course
      *
      * @param course The course
      * @param userId The id of the user
@@ -221,7 +221,6 @@ public class IrisSessionService {
             return List.of();
         }
 
-        return irisChatSessionRepository.findByCourseIdAndUserId(course.getId(), userId).stream().map(dao -> new IrisChatSessionDTO(dao.session().getId(), dao.entityId(),
-                dao.entityName(), dao.session().getTitle(), dao.session().getCreationDate(), dao.lastActivityDate(), dao.session().getMode())).toList();
+        return irisChatSessionRepository.findByCourseIdAndUserId(course.getId(), userId);
     }
 }

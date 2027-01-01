@@ -14,8 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,10 +28,12 @@ import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.CourseLearnerProfileDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseLearnerProfileRepository;
 import de.tum.cit.aet.artemis.atlas.service.profile.CourseLearnerProfileService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseAtlasService;
@@ -68,20 +70,21 @@ public class CourseLearnerProfileResource {
     }
 
     /**
-     * GET course-learner-profiles : get a Set of a {@link de.tum.cit.aet.artemis.course.domain.Course} id
+     * POST course-learner-profiles : create the missing course learner profiles of the logged-in user and get a Set of a {@link de.tum.cit.aet.artemis.course.domain.Course} id
      * to the corresponding {@link CourseLearnerProfile} of the logged-in user.
      *
      * @return The ResponseEntity with status 200 (OK) and with the body containing a set of DTOs, which contains per course profile data.
      */
-    @GetMapping("course-learner-profiles")
+    @UsageInteraction(FeatureInteraction.VIEW)
+    @PostMapping("course-learner-profiles")
     @EnforceAtLeastStudent
-    @Operation(summary = "List your course learner profiles", description = """
-            Returns the profiles of the active courses in which the caller is a student. Creates a missing profile for \
-            each active course with learning paths that the caller can access, and returns it too.""")
+    @Operation(summary = "Create your missing course learner profiles", description = """
+            Creates a missing profile for each active course with learning paths that the caller can access. Returns all \
+            profiles of the active courses in which the caller is a student.""")
     @ApiResponse(responseCode = "200", description = "The course learner profiles, in no particular order")
-    public ResponseEntity<Set<CourseLearnerProfileDTO>> getCourseLearnerProfiles() {
+    public ResponseEntity<Set<CourseLearnerProfileDTO>> createMissingCourseLearnerProfiles() {
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        log.debug("REST request to get all CourseLearnerProfiles of user {}", user.getLogin());
+        log.debug("REST request to create the missing CourseLearnerProfiles of user {}", user.getLogin());
         Set<CourseLearnerProfile> courseLearnerProfiles = courseLearnerProfileRepository.findAllByLoginAndCourseActive(user.getLogin(), ZonedDateTime.now()).stream()
                 .filter(profile -> authorizationCheckService.isStudentInCourse(profile.getCourse(), user)).collect(Collectors.toSet());
 

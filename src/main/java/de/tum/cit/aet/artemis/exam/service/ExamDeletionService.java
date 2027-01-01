@@ -461,7 +461,7 @@ public class ExamDeletionService {
         var testRun = studentExamRepository.findByIdWithExercisesElseThrow(testRunId);
         User instructor = testRun.getUser();
         var participations = studentParticipationRepository.findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(instructor.getId(),
-                testRun.getExercises());
+                testRun.getExercises().stream().map(Exercise::getId).toList());
         testRun.getExercises().forEach(exercise -> {
             var relevantParticipation = exercise.findParticipation(participations);
             if (relevantParticipation != null) {

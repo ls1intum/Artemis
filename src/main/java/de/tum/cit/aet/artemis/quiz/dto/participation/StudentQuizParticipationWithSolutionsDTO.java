@@ -45,6 +45,17 @@ public record StudentQuizParticipationWithSolutionsDTO(@JsonUnwrapped StudentQui
             Map<Long, QuizQuestionWithSolutionDTO> questions) {
         var submission = QuizSubmissionAfterEvaluationDTO.of((QuizSubmission) result.getSubmission(), List.of(ResultAfterEvaluationDTO.of(result)),
                 answer -> SubmittedAnswerAfterEvaluationDTO.of(answer, questions.get(answer.getQuizQuestion().getId())));
+        return of(participation, exercise, submission);
+    }
+
+    /**
+     * @param participation the participation of the student
+     * @param exercise      the quiz and its solutions
+     * @param submission    the only submission to include
+     * @return the participation with this submission
+     */
+    public static StudentQuizParticipationWithSolutionsDTO of(StudentParticipation participation, QuizExerciseWithSolutionDTO exercise,
+            QuizSubmissionAfterEvaluationDTO submission) {
         return new StudentQuizParticipationWithSolutionsDTO(StudentQuizParticipationBaseDTO.of(participation), exercise, Set.of(submission),
                 StudentQuizParticipationDTO.AFTER_QUIZ_END);
     }
