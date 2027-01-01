@@ -113,6 +113,11 @@ number is a better grade, and **+** adds it, for scales where higher is better. 
 of type **Bonus** are offered, and the one you pick has its grade steps listed underneath so you can see what each
 band is worth.
 
+Artemis calculates the bonus from the current results of the bonus source. When you delete or reset a course or an exam
+that is a bonus source, the exams that use it lose the bonus, and their grades can change. The confirmation dialog names
+these exams. Export their scores first if you need the current grades. The grading key of a bonus source cannot be
+deleted on its own while an exam uses it.
+
 <Callout variant={CalloutVariant.warning}>
 
   Artemis warns you when the strategy and the calculation together would make a student's grade worse rather than

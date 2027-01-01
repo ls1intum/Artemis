@@ -531,6 +531,18 @@ describe('CourseManagementContainerComponent', () => {
         expect(communicationCategory?.items.find((i: any) => i.labelKey === 'artemisApp.course.delete.summary.numberOfPosts')?.value).toBe(20);
     });
 
+    it('should warn in the delete and the reset dialog about exams that lose their bonus', () => {
+        component.course.set(course1);
+        getCourseSummarySpy.mockReturnValue(of(new HttpResponse({ body: { numberOfStudents: 1, examsLosingBonus: ['Final Exam (Databases)'] } })));
+        const warning = { titleKey: 'entity.delete.summary.lostBonusWarning', items: [], warningLines: ['Final Exam (Databases)'] };
+        const firstCategories: unknown[] = [];
+
+        component.fetchCourseDeletionSummary().subscribe((categories) => firstCategories.push(categories[0]));
+        component.fetchCourseResetSummary().subscribe((categories) => firstCategories.push(categories[0]));
+
+        expect(firstCategories).toEqual([warning, warning]);
+    });
+
     it('should return empty array if course id is undefined when fetching deletion summary', () => {
         component.course.set({});
 

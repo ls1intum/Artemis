@@ -28135,6 +28135,9 @@ components:
           numberOfTestRuns: {type: integer, format: int64}
           numberOfExamSessions: {type: integer, format: int64}
           numberOfExamLiveEvents: {type: integer, format: int64}
+          examsLosingBonus:
+            type: array
+            items: {type: string}
     AttendanceCheckerAppExamInformation:
       type: object
       properties:

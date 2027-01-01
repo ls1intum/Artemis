@@ -1,5 +1,5 @@
 import { EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
-import { summaryCategories, summaryCategory, summaryItem } from 'app/shared-ui/delete-dialog/entity-summary.util';
+import { lostBonusWarning, summaryCategories, summaryCategory, summaryItem } from 'app/shared-ui/delete-dialog/entity-summary.util';
 import { ExamDeletionSummaryDTO } from 'app/exam/shared/entities/exam-deletion-summary.model';
 import { ExerciseGroupDeletionSummaryDTO } from 'app/exam/shared/entities/exercise-group-deletion-summary.model';
 
@@ -10,6 +10,7 @@ const PREFIX = 'artemisApp.examManagement.delete.summary';
  */
 export function buildExamDeletionSummary(summary: ExamDeletionSummaryDTO): EntitySummaryCategory[] {
     return summaryCategories([
+        lostBonusWarning(summary.examsLosingBonus),
         summaryCategory(`${PREFIX}.category.structure`, [
             summaryItem(`${PREFIX}.numberExerciseGroups`, summary.numberOfExerciseGroups),
             summaryItem(`${PREFIX}.numberProgrammingExercises`, summary.numberOfProgrammingExercises),
