@@ -117,7 +117,13 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             """)
     List<ArchiveParticipationDTO> findArchiveParticipationsByExerciseId(@Param("exerciseId") long exerciseId);
 
-    /** Recheck only the participations whose repositories were just archived. */
+    /**
+     * Rechecks the participations whose repositories were just archived.
+     *
+     * @param exerciseId the exercise to which the participations must belong
+     * @param ids        the participation IDs to recheck
+     * @return the current archive data for matching participations that still have a repository
+     */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.id, p.repositoryUri, p.testRun, p.individualDueDate)
             FROM ProgrammingExerciseStudentParticipation p
