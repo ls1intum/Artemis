@@ -178,8 +178,8 @@ public class ProgrammingExerciseRepositoryExportResource {
     }
 
     /**
-     * Exports the solution snapshot for staff, including before publication for course exercises and opted-in test exams.
-     * The separate tests repository of an exam exercise still requires publication.
+     * Exports the same solution snapshot for staff, including before publication in courses.
+     * Exam example solutions still require publication, as on the student-requested operation.
      *
      * @param exerciseId   the programming exercise
      * @param includeTests whether to include the released tests
@@ -194,9 +194,6 @@ public class ProgrammingExerciseRepositoryExportResource {
                 .orElseThrow(() -> new EntityNotFoundException("Programming Exercise", exerciseId));
         if (exercise.isExamExercise()) {
             examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamExerciseForExampleSolutionAccessElseThrow(exercise);
-            if (includeTests && !exercise.isExampleSolutionPublished()) {
-                throw new AccessForbiddenException(RepositoryType.TESTS.getName(), exerciseId);
-            }
         }
         return exportSolutionSnapshot(exercise, includeTests);
     }

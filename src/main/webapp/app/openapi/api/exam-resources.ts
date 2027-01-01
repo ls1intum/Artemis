@@ -33,10 +33,9 @@ import { ExamForOverview } from '../model/exam-for-overview';
 import { ExamForQuestionPool } from '../model/exam-for-question-pool';
 import { ExamInformation } from '../model/exam-information';
 import { LockedExamSubmission } from '../model/locked-exam-submission';
+import { PracticeExamSolutionGroup } from '../model/practice-exam-solution-group';
 import { ExamSidebarData } from '../model/exam-sidebar-data';
 import { StatsForDashboard } from '../model/stats-for-dashboard';
-import { QuizQuestionWithSolution } from '../model/quiz-question-with-solution';
-import { TestExamSolutionGroup } from '../model/test-exam-solution-group';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -539,6 +538,27 @@ export function getLockedSubmissionsForExamResource(courseId: Signal<number | un
  *
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
+ * @param examId
+ */
+export function getPracticeExamSolutionGroupsResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<Array<PracticeExamSolutionGroup> | undefined> {
+    return httpResource<Array<PracticeExamSolutionGroup>>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        const examIdValue = typeof examId === 'function' ? examId() : examId;
+        if (examIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/solutions`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
  */
 export function getSidebarDataForRealExamsResource(courseId: Signal<number | undefined> | number): HttpResourceRef<Array<ExamSidebarData> | undefined> {
     return httpResource<Array<ExamSidebarData>>(() => {
@@ -568,52 +588,5 @@ export function getStatsForExamAssessmentDashboardResource(courseId: Signal<numb
             return undefined;
         }
         return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/stats-for-exam-assessment-dashboard`;
-    });
-}
-
-/**
- *
- *
- * Creates a reactive HTTP resource that automatically refetches when signals change.
- * @param courseId
- * @param examId
- * @param exerciseId
- */
-export function getTestExamQuizSolutionResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number, exerciseId: Signal<number | undefined> | number): HttpResourceRef<Array<QuizQuestionWithSolution> | undefined> {
-    return httpResource<Array<QuizQuestionWithSolution>>(() => {
-        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
-        if (courseIdValue === undefined) {
-            return undefined;
-        }
-        const examIdValue = typeof examId === 'function' ? examId() : examId;
-        if (examIdValue === undefined) {
-            return undefined;
-        }
-        const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
-        if (exerciseIdValue === undefined) {
-            return undefined;
-        }
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/solutions/quiz-exercises/${exerciseIdValue}`;
-    });
-}
-
-/**
- *
- *
- * Creates a reactive HTTP resource that automatically refetches when signals change.
- * @param courseId
- * @param examId
- */
-export function getTestExamSolutionGroupsResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<Array<TestExamSolutionGroup> | undefined> {
-    return httpResource<Array<TestExamSolutionGroup>>(() => {
-        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
-        if (courseIdValue === undefined) {
-            return undefined;
-        }
-        const examIdValue = typeof examId === 'function' ? examId() : examId;
-        if (examIdValue === undefined) {
-            return undefined;
-        }
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/solutions`;
     });
 }

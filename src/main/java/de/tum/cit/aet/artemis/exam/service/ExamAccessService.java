@@ -476,8 +476,9 @@ public class ExamAccessService {
     }
 
     /**
-     * Checks whether the user may view an exam exercise's example solution. Course tutors can view test exam
-     * solutions before publication when the instructor has enabled access.
+     * Checks if the current user is eligible to access the example solutions for the given exercise and
+     * if the example solution is published.
+     * Eligibility conditions vary based on user roles.
      *
      * @param examExercise The exercise which must belong to an exam
      */
@@ -486,11 +487,7 @@ public class ExamAccessService {
             throw new ConflictException("Given exercise does not belong to an exam", "Exercise", "notExamExercise");
         }
         Exam exam = examExercise.getExerciseGroup().getExam();
-        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null);
-        if (isTutor && !exam.getExamMode().isReal() && exam.isExampleSolutionsVisibleToTutors()) {
-            return;
-        }
-        if (!isTutor) {
+        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null)) {
             checkCourseAndExamAccessForStudentElseThrow(exam.getCourse().getId(), exam.getId());
             checkOwnWorkingTimeOverElseThrow(exam, userRepository.getUser());
         }
@@ -517,17 +514,17 @@ public class ExamAccessService {
     }
 
     /**
-     * Checks that an exam belongs to the given course and has enabled tutor access to test exam solutions.
+     * Checks course ownership and the same publication date as the individual example solution endpoints.
      * The caller must enforce the course role.
      *
      * @param courseId the course id from the request
      * @param examId   the exam id from the request
      */
-    public void checkTutorSolutionAccessElseThrow(long courseId, long examId) {
-        var access = examRepository.findTestExamSolutionAccessById(examId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, examId));
+    public void checkPracticeExamSolutionsPublishedElseThrow(long courseId, long examId) {
+        var access = examRepository.findPracticeExamSolutionAccessById(examId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, examId));
         checkCourseId(courseId, access.courseId());
-        if (access.examMode().isReal() || !access.exampleSolutionsVisibleToTutors()) {
-            throw new AccessForbiddenException("Tutor access to example solutions is disabled for this exam");
+        if (access.examMode().isReal() || !Exercise.isExampleSolutionPublished(access.exampleSolutionPublicationDate())) {
+            throw new AccessForbiddenException("No published practice exam solutions are available");
         }
     }
 

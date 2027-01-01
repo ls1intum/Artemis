@@ -13954,7 +13954,7 @@ paths:
   /api/exam/courses/{courseId}/exams/{examId}/solutions:
     get:
       tags: [exam]
-      operationId: Exam_getTestExamSolutionGroups
+      operationId: Exam_getPracticeExamSolutionGroups
       parameters:
       - name: courseId
         in: path
@@ -13971,32 +13971,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: {$ref: '#/components/schemas/TestExamSolutionGroup'}
-  /api/exam/courses/{courseId}/exams/{examId}/solutions/quiz-exercises/{exerciseId}:
-    get:
-      tags: [exam]
-      operationId: Exam_getTestExamQuizSolution
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: examId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: exerciseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items: {$ref: '#/components/schemas/QuizQuestionWithSolution'}
+                items: {$ref: '#/components/schemas/PracticeExamSolutionGroup'}
   /api/exam/courses/{courseId}/exams/{examId}/scores:
     get:
       tags: [exam]
@@ -21080,7 +21055,6 @@ components:
         exampleSolutionPublicationDate: {type: string, format: date-time}
         examSummaryPublicationDate: {type: string, format: date-time}
         channelName: {type: string}
-        exampleSolutionsVisibleToTutors: {type: boolean}
       required: [endDate, examMode, startDate, title, visibleDate]
       x-parent: true
     CourseForExam:
@@ -21120,7 +21094,6 @@ components:
         course: {$ref: '#/components/schemas/CourseForExam'}
         channelName: {type: string}
         examArchivePath: {type: string}
-        exampleSolutionsVisibleToTutors: {type: boolean}
       x-parent: true
     CourseForStudentExam:
       type: object
@@ -27974,20 +27947,22 @@ components:
         numberOfExamsStarted: {type: integer, format: int64}
         numberOfExamsSubmitted: {type: integer, format: int64}
       required: [numberOfExamsStarted, numberOfExamsSubmitted, numberOfGeneratedStudentExams]
-    TestExamSolutionExercise:
+    PracticeExamSolutionExercise:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
-        type: {$ref: '#/components/schemas/ExerciseType'}
-    TestExamSolutionGroup:
+        programming: {type: boolean}
+      required: [id, programming]
+    PracticeExamSolutionGroup:
       type: object
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
         exercises:
           type: array
-          items: {$ref: '#/components/schemas/TestExamSolutionExercise'}
+          items: {$ref: '#/components/schemas/PracticeExamSolutionExercise'}
+      required: [exercises, id]
     ExamScores:
       type: object
       properties:

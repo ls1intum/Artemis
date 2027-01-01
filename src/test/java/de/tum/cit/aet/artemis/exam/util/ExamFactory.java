@@ -86,7 +86,7 @@ public class ExamFactory {
                 values.publishResultsDate(), values.examStudentReviewStart(), values.examStudentReviewEnd(), values.gracePeriod(), values.workingTime(), values.startText(),
                 values.endText(), values.confirmationStartText(), values.confirmationEndText(), values.examMaxPoints(), values.randomizeExerciseOrder(),
                 values.numberOfExercisesInExam(), values.numberOfCorrectionRoundsInExam(), values.examiner(), values.moduleNumber(), values.courseName(),
-                values.exampleSolutionPublicationDate(), values.examSummaryPublicationDate(), channelName, values.exampleSolutionsVisibleToTutors());
+                values.exampleSolutionPublicationDate(), values.examSummaryPublicationDate(), channelName);
     }
 
     /**

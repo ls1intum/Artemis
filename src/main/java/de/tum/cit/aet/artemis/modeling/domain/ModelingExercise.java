@@ -76,11 +76,6 @@ public class ModelingExercise extends Exercise {
     }
 
     @Override
-    public void filterSensitiveInformationForExampleSolution() {
-        super.filterSensitiveInformation();
-    }
-
-    @Override
     public ExerciseType getExerciseType() {
         return MODELING;
     }

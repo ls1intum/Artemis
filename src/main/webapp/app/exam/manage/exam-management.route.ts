@@ -282,7 +282,7 @@ export const examManagementRoutes: Routes = [
             },
             {
                 path: ':examId/solutions',
-                loadComponent: () => import('app/exam/manage/test-exam-solutions/test-exam-solutions.component').then((m) => m.TestExamSolutionsComponent),
+                loadComponent: () => import('app/exam/manage/practice-exam-solutions/practice-exam-solutions.component').then((m) => m.PracticeExamSolutionsComponent),
                 data: {
                     authorities: IS_AT_LEAST_TUTOR,
                     pageTitle: 'artemisApp.examManagement.solutions',

@@ -59,7 +59,7 @@
                                             [title]="'artemisApp.examManagement.exerciseGroups' | artemisTranslate"
                                         />
                                     }
-                                    @if (course().isAtLeastTutor && !isRealExam(exam) && exam.exampleSolutionsVisibleToTutors) {
+                                    @if (course().isAtLeastTutor && !isRealExam(exam) && exam.exampleSolutionPublicationDate?.isBefore(serverDateService.now())) {
                                         <jhi-sidebar-subpage-item
                                             [subjectId]="exam.id"
                                             subpage="solutions"

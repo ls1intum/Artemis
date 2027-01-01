@@ -47,7 +47,6 @@ import de.tum.cit.aet.artemis.core.service.ArchivalReportEntry;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
@@ -895,40 +894,6 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         exam.setExampleSolutionPublicationDate(ZonedDateTime.now().minusDays(1));
         examTestRepository.save(exam);
         request.getFile("/api/programming/programming-exercises/" + programmingExercise.getId() + suffix, HttpStatus.OK);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void tutorCanDownloadTheOptedInTestExamSolutionBeforeStudentPublication() throws Exception {
-        createExamSnapshotFixture();
-        var exam = programmingExercise.getExerciseGroup().getExam();
-        exam.setExamMode(ExamMode.PRACTICE);
-        exam.setExampleSolutionsVisibleToTutors(true);
-        exam.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(1));
-        examTestRepository.save(exam);
-
-        String exportUrl = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/export-student-requested-repository";
-        String staffUrl = exportUrl + "/for-staff?includeTests=";
-        var archive = request.getFile(staffUrl + "false", HttpStatus.OK);
-        byte[] zip = Files.readAllBytes(archive.toPath());
-        assertThat(ZipTestUtil.readEntryAsString(zip, "src/Main.java")).isEqualTo("public class Main { int solved; }");
-        ZipTestUtil.verifyZipDoesNotContainGitDirectory(zip);
-        request.getFile(staffUrl + "true", HttpStatus.FORBIDDEN);
-
-        // Sharing a practice solution early must not move up the release of the separate tests repository.
-        programmingExercise.setReleaseTestsWithExampleSolution(true);
-        programmingExerciseRepository.save(programmingExercise);
-        request.getFile(staffUrl + "true", HttpStatus.FORBIDDEN);
-
-        examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
-        userUtilService.changeUser(TEST_PREFIX + "student1");
-        request.getFile(staffUrl + "false", HttpStatus.FORBIDDEN);
-        request.getFile(exportUrl + "?includeTests=false", HttpStatus.FORBIDDEN);
-
-        userUtilService.changeUser(TEST_PREFIX + "tutor1");
-        exam.setExampleSolutionPublicationDate(ZonedDateTime.now().minusDays(1));
-        examTestRepository.save(exam);
-        request.getFile(staffUrl + "true", HttpStatus.OK);
     }
 
     @Test

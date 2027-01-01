@@ -1,3 +1,4 @@
+import dayjs from 'dayjs/esm';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ExamManagementNavigationSidebarComponent } from './exam-management-navigation-sidebar.component';
@@ -310,39 +311,18 @@ describe('ExamManagementNavigationSidebarComponent', () => {
         });
 
         it.each([
-            { examMode: ExamMode.PRACTICE, enabled: undefined, expected: [] },
-            { examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, enabled: true, expected: ['sidebar-subpage-solutions'] },
-            { examMode: ExamMode.REAL, enabled: true, expected: ['sidebar-subpage-assessment-dashboard'] },
-        ])('renders tutor subpages for $examMode with example solutions $enabled', ({ examMode, enabled, expected }) => {
-            fixture.componentRef.setInput('course', {
-                id: 1,
-                isAtLeastInstructor: false,
-                isAtLeastEditor: false,
-                isAtLeastTutor: true,
-            } as Course);
-            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Exam', examMode, exampleSolutionsVisibleToTutors: enabled } as Exam]);
-            fixture.detectChanges();
-
-            const actualSubpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]')).map((el) => el.nativeElement.getAttribute('data-testid'));
-            expect(actualSubpages).toEqual(expected);
-        });
-
-        it('shows and hides the Example Solutions link as a practice exam opts in and out', () => {
+            { examMode: ExamMode.PRACTICE, publication: undefined, expected: [] },
+            { examMode: ExamMode.PRACTICE, publication: dayjs().add(1, 'day'), expected: [] },
+            { examMode: ExamMode.PRACTICE, publication: dayjs().subtract(1, 'day'), expected: ['sidebar-subpage-solutions'] },
+            { examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, publication: dayjs().subtract(1, 'day'), expected: ['sidebar-subpage-solutions'] },
+            { examMode: ExamMode.REAL, publication: dayjs().subtract(1, 'day'), expected: ['sidebar-subpage-assessment-dashboard'] },
+        ])('renders tutor subpages for $examMode with publication $publication', ({ examMode, publication, expected }) => {
             fixture.componentRef.setInput('course', { id: 1, isAtLeastTutor: true } as Course);
-            const exam = { id: 1, title: 'Practice exam', examMode: ExamMode.PRACTICE } as Exam;
-            const solutionsLink = By.css('[data-testid="sidebar-subpage-solutions"]');
-
-            fixture.componentRef.setInput('exams', [{ ...exam, exampleSolutionsVisibleToTutors: false }]);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Exam', examMode, exampleSolutionPublicationDate: publication } as Exam]);
             fixture.detectChanges();
-            expect(fixture.debugElement.query(solutionsLink)).toBeNull();
 
-            fixture.componentRef.setInput('exams', [{ ...exam, exampleSolutionsVisibleToTutors: true }]);
-            fixture.detectChanges();
-            expect(fixture.debugElement.query(solutionsLink)).not.toBeNull();
-
-            fixture.componentRef.setInput('exams', [{ ...exam, exampleSolutionsVisibleToTutors: false }]);
-            fixture.detectChanges();
-            expect(fixture.debugElement.query(solutionsLink)).toBeNull();
+            const subpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]')).map((el) => el.nativeElement.getAttribute('data-testid'));
+            expect(subpages).toEqual(expected);
         });
 
         it('should render the empty state when there are no exams', () => {

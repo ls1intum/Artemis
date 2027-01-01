@@ -957,6 +957,8 @@ model/posting-conversation.ts
 model/posting-type.ts
 model/posting.ts
 model/practice-answer-option.ts
+model/practice-exam-solution-exercise.ts
+model/practice-exam-solution-group.ts
 model/practice-question-review.ts
 model/practice-question.ts
 model/practice-session-review.ts
@@ -1283,8 +1285,6 @@ model/team.ts
 model/template-solution-participation.ts
 model/termination-reason.ts
 model/test-case.ts
-model/test-exam-solution-exercise.ts
-model/test-exam-solution-group.ts
 model/test-feedback-input.ts
 model/test-run-complaints-query.ts
 model/text-assessment-update.ts

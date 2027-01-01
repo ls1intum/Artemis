@@ -29,7 +29,7 @@ import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO;
 @Repository
 public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestion, Long> {
 
-    String QUESTIONS_WITH_SOLUTIONS = """
+    String PRACTICE_QUESTIONS = """
             SELECT new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO(
                 new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionBaseDTO(q.id, q.title, q.text, q.hint, q.points, q.scoringType, q.randomizeOrder, COALESCE(q.invalid, FALSE),
                     CASE TYPE(q)
@@ -40,9 +40,6 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
                 q.explanation, q.content, TREAT(q AS MultipleChoiceQuestion).singleChoice, TREAT(q AS DragAndDropQuestion).backgroundFilePath,
                 TREAT(q AS ShortAnswerQuestion).similarityValue, TREAT(q AS ShortAnswerQuestion).matchLetterCase)
             FROM QuizQuestion q
-            """;
-
-    String PRACTICE_QUESTIONS = QUESTIONS_WITH_SOLUTIONS + """
             WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
             """;
 
@@ -53,19 +50,6 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             ORDER BY question.exercise.id, question.sortOrder, question.id
             """)
     List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    @Query(QUESTIONS_WITH_SOLUTIONS + """
-            WHERE q.exercise.id = :exerciseId AND q.exercise.exerciseGroup.exam.id = :examId
-            ORDER BY q.sortOrder, q.id
-            """)
-    List<QuizQuestionWithSolutionRowDTO> findSolutionsByExamIdAndExerciseId(long examId, long exerciseId);
-
-    @Query("""
-            SELECT COUNT(quiz) > 0
-            FROM QuizExercise quiz
-            WHERE quiz.id = :exerciseId AND quiz.exerciseGroup.exam.id = :examId
-            """)
-    boolean existsQuizInExam(long examId, long exerciseId);
 
     @Query(PRACTICE_QUESTIONS)
     Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);

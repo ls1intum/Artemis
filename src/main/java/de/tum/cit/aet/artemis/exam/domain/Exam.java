@@ -143,9 +143,6 @@ public class Exam extends DomainObject {
     @Column(name = "example_solution_publication_date")
     private ZonedDateTime exampleSolutionPublicationDate;
 
-    @Column(name = "example_solutions_visible_to_tutors", nullable = false)
-    private boolean exampleSolutionsVisibleToTutors;
-
     @ManyToOne
     @JoinColumn(name = "course_id", nullable = false)
     @Parent
@@ -599,14 +596,6 @@ public class Exam extends DomainObject {
 
     public void setExampleSolutionPublicationDate(@Nullable ZonedDateTime exampleSolutionPublicationDate) {
         this.exampleSolutionPublicationDate = exampleSolutionPublicationDate;
-    }
-
-    public boolean isExampleSolutionsVisibleToTutors() {
-        return exampleSolutionsVisibleToTutors;
-    }
-
-    public void setExampleSolutionsVisibleToTutors(boolean exampleSolutionsVisibleToTutors) {
-        this.exampleSolutionsVisibleToTutors = exampleSolutionsVisibleToTutors;
     }
 
     /**

@@ -32,7 +32,6 @@ export interface ExamUpdateDTO {
     moduleNumber?: string;
     courseName?: string;
     exampleSolutionPublicationDate?: string;
-    exampleSolutionsVisibleToTutors?: boolean;
     examSummaryPublicationDate?: string;
     channelName?: string;
 }
@@ -71,7 +70,6 @@ export function toExamUpdateDTO(exam: Exam): ExamUpdateDTO {
         moduleNumber: exam.moduleNumber,
         courseName: exam.courseName,
         exampleSolutionPublicationDate: convertDateFromClient(exam.exampleSolutionPublicationDate),
-        exampleSolutionsVisibleToTutors: exam.exampleSolutionsVisibleToTutors,
         examSummaryPublicationDate: convertDateFromClient(exam.examSummaryPublicationDate),
         channelName: exam.channelName,
     };

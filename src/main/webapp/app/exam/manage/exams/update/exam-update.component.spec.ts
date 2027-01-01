@@ -601,18 +601,6 @@ describe('ExamUpdateComponent', () => {
             expect(component.isValidExamSummaryPublicationDate).toBe(true);
         });
 
-        it('passes the original tutor access choice when saving another field', () => {
-            examWithoutExercises.examMode = ExamMode.PRACTICE;
-            examWithoutExercises.exampleSolutionsVisibleToTutors = true;
-            fixture.detectChanges();
-            const update = vi.spyOn(examManagementService, 'update').mockReturnValue(of());
-
-            component.exam.title = 'Updated practice exam';
-            component.save();
-
-            expect(update).toHaveBeenCalledExactlyOnceWith(course.id, component.exam, true);
-        });
-
         it('should update', async () => {
             const eventManager = TestBed.inject(EventManager);
             const broadcastSpy = vi.spyOn(eventManager, 'broadcast');

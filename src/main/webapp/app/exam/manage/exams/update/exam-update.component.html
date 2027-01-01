@@ -301,13 +301,6 @@
                         }
                     </div>
                 </div>
-                @if (!realExam && !isImport()) {
-                    <div class="mt-4 flex items-center gap-2">
-                        <tumaet-ui-checkbox inputId="exampleSolutionsVisibleToTutors" name="exampleSolutionsVisibleToTutors" [(ngModel)]="exam.exampleSolutionsVisibleToTutors" />
-                        <label for="exampleSolutionsVisibleToTutors" jhiTranslate="artemisApp.examManagement.exampleSolutionsVisibleToTutors"></label>
-                        <jhi-help-icon text="artemisApp.examManagement.exampleSolutionsVisibleToTutorsTooltip" />
-                    </div>
-                }
             </jhi-form-section>
             @if (realExam) {
                 <jhi-form-section titleKey="artemisApp.examManagement.sections.review" helpKey="artemisApp.examManagement.sections.emptyDates">

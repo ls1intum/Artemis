@@ -39,7 +39,6 @@ export class QuizExamSummaryComponent {
     readonly quizParticipation = input<QuizParticipation>(undefined!);
     readonly submission = input<QuizSubmission>(undefined!);
     readonly resultsPublished = input<boolean>(undefined!);
-    readonly showExampleSolution = input(false);
     readonly exam = input<Exam>(undefined!);
 
     readonly result = signal<Result | undefined>(undefined);

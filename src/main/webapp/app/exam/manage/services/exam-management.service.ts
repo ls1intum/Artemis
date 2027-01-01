@@ -27,33 +27,17 @@ import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamImportResultDTO, ExerciseGroupImportResultDTO } from 'app/exam/shared/entities/exam-import-result.model';
 import { ScorePage, ScorePageRequest } from 'app/assessment/manage/score-table/score-table';
 import { ExamScoreDTO, ExamScoreSummary, StudentResult } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import type { ExamImport } from 'app/openapi/model/exam-import';
 import type { ExerciseGroupImport } from 'app/openapi/model/exercise-group-import';
 import type { ExerciseImport } from 'app/openapi/model/exercise-import';
 import { ExamImportProgress } from 'app/exam/shared/entities/exam-import-progress.model';
-import { QuizQuestion } from 'app/quiz/shared/entities/quiz-question.model';
-import { toQuizQuestion } from 'app/quiz/shared/util/generated-quiz-question.util';
 import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
 import { ExamSource, toExam, toRows } from 'app/exam/manage/util/generated-exam.util';
 
 /** The error of a save that the server would reject for a missing mandatory field. The exam form cannot be submitted that way, so this is a guard for the types. */
 function missingMandatoryField(url: string): Observable<never> {
     return throwError(() => new HttpErrorResponse({ status: 400, statusText: 'Bad Request', url }));
-}
-
-/** An exercise reference used to open a test exam solution on demand. */
-export interface TestExamSolutionExercise {
-    id: number;
-    title?: string;
-    type: ExerciseType;
-}
-
-/** The exercise variants available in a test exam solution group. The server leaves out an empty list. */
-export interface TestExamSolutionGroup {
-    id: number;
-    title?: string;
-    exercises?: TestExamSolutionExercise[];
 }
 
 @Service()
@@ -68,16 +52,6 @@ export class ExamManagementService {
     private websocketService = inject(WebsocketService);
 
     public resourceUrl = 'api/exam/courses';
-
-    /** Loads the exercise references for a test exam whose tutor solution sharing is enabled. */
-    getTestExamSolutionGroups(courseId: number, examId: number): Observable<TestExamSolutionGroup[]> {
-        return this.examApi.getTestExamSolutionGroups(courseId, examId).pipe(map((groups) => toRows<TestExamSolutionGroup>(groups)));
-    }
-
-    /** Loads and hydrates the selected quiz's questions and correct answers for the solutions view. */
-    getTestExamQuizSolutions(courseId: number, examId: number, exerciseId: number): Observable<QuizQuestion[]> {
-        return this.examApi.getTestExamQuizSolution(courseId, examId, exerciseId).pipe(map((questions) => questions.map(toQuizQuestion)));
-    }
 
     /**
      * Create an exam on the server.
@@ -97,14 +71,9 @@ export class ExamManagementService {
      * Update an exam on the server.
      * @param courseId The course id.
      * @param exam The exam to update.
-     * @param originalTutorSolutionAccess The setting when the instructor opened the form.
      */
-    update(courseId: number, exam: Exam, originalTutorSolutionAccess?: boolean): Observable<Exam> {
+    update(courseId: number, exam: Exam): Observable<Exam> {
         const dto = toExamUpdateDTO(exam);
-        // An unrelated edit in an older tab must not undo another instructor's revocation.
-        if (dto.exampleSolutionsVisibleToTutors === originalTutorSolutionAccess) {
-            dto.exampleSolutionsVisibleToTutors = undefined;
-        }
         const { title, visibleDate, startDate, endDate } = dto;
         if (!title || !visibleDate || !startDate || !endDate) {
             return missingMandatoryField(`/api/exam/courses/${courseId}/exams`);

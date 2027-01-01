@@ -8,10 +8,10 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
-import type { ExerciseType } from './exercise-type';
+import type { PracticeExamSolutionExercise } from './practice-exam-solution-exercise';
 
-export interface TestExamSolutionExercise {
-    id?: number;
+export interface PracticeExamSolutionGroup {
+    id: number;
     title?: string;
-    type?: ExerciseType;
+    exercises: Array<PracticeExamSolutionExercise>;
 }

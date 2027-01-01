@@ -48,8 +48,8 @@ import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
-import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionAccessDTO;
-import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO;
+import de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionAccessDTO;
+import de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
@@ -147,42 +147,33 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     List<Exam> findByCourseId(long courseId);
 
     /**
-     * Loads the tutor solutions access settings without hydrating the exam or its course.
+     * Reads the publication policy without loading the exam and its course.
      *
-     * @param examId the id of the exam
-     * @return the access settings, or empty if the exam does not exist
+     * @param examId the requested exam
+     * @return the fields required for the access check
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exam.dto.TestExamSolutionAccessDTO(exam.course.id, exam.examMode, exam.exampleSolutionsVisibleToTutors)
+            SELECT new de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionAccessDTO(exam.course.id, exam.examMode, exam.exampleSolutionPublicationDate)
             FROM Exam exam
             WHERE exam.id = :examId
             """)
-    Optional<TestExamSolutionAccessDTO> findTestExamSolutionAccessById(long examId);
+    Optional<PracticeExamSolutionAccessDTO> findPracticeExamSolutionAccessById(long examId);
 
     /**
-     * Loads the solution index for an authorized exam in one query, retaining empty groups and their configured order.
+     * Lists the variants of a published practice exam. Quiz answers are feedback on individual submitted attempts.
      *
-     * @param examId the id of the exam
-     * @return one row per exercise, and one row without exercise fields per empty group
+     * @param examId the authorized exam
+     * @return one row per non-quiz exercise in group order
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO$TestExamSolutionRowDTO(
-                exerciseGroup.id, exerciseGroup.title, exercise.id, exercise.title,
-                CASE TYPE(exercise)
-                    WHEN TextExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.TEXT
-                    WHEN ModelingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.MODELING
-                    WHEN FileUploadExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.FILE_UPLOAD
-                    WHEN ProgrammingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.PROGRAMMING
-                    WHEN QuizExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.QUIZ
-                    ELSE NULL
-                END)
-            FROM Exam exam
-                JOIN exam.exerciseGroups exerciseGroup
-                LEFT JOIN exerciseGroup.exercises exercise
-            WHERE exam.id = :examId
+            SELECT new de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionGroupDTO$PracticeExamSolutionRowDTO(
+                exerciseGroup.id, exerciseGroup.title, exercise.id, exercise.title, TYPE(exercise) = ProgrammingExercise)
+            FROM ExerciseGroup exerciseGroup
+                JOIN exerciseGroup.exercises exercise
+            WHERE exerciseGroup.exam.id = :examId AND TYPE(exercise) <> QuizExercise
             ORDER BY exerciseGroup.sortOrder, exerciseGroup.id, exercise.id
             """)
-    List<TestExamSolutionGroupDTO.TestExamSolutionRowDTO> findTestExamSolutionGroupRows(long examId);
+    List<PracticeExamSolutionGroupDTO.PracticeExamSolutionRowDTO> findPracticeExamSolutionGroupRows(long examId);
 
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO(

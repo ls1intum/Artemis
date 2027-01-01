@@ -706,20 +706,6 @@ describe('Exam management wire contract', () => {
             expect(vi.mocked(accountService.setAccessRightsForCourse).mock.calls[0][0]).toBe(exam!.course);
         });
 
-        it.each([
-            [true, true, undefined],
-            [false, false, undefined],
-            [false, true, true],
-            [true, false, false],
-        ])('only sends an explicit change to tutor access from %s to %s', (original, current, expected) => {
-            const exam = formExam();
-            exam.exampleSolutionsVisibleToTutors = current;
-            service.update(7, exam, original).subscribe();
-            const request = answer('PUT', 'api/exam/courses/7/exams', examDto());
-
-            expect(JSON.parse(request.request.serializeBody() as string).exampleSolutionsVisibleToTutors).toBe(expected);
-        });
-
         it('updates an exam with the update body and maps the response', () => {
             let exam: Exam | undefined;
             service.update(7, formExam()).subscribe((result) => (exam = bodyOf<Exam>(result)));

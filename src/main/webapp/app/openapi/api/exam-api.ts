@@ -41,10 +41,9 @@ import { ExamForQuestionPool } from '../model/exam-for-question-pool';
 import { ExamInformation } from '../model/exam-information';
 import { LockedExamSubmission } from '../model/locked-exam-submission';
 import { OwnStudentExam } from '../model/own-student-exam';
+import { PracticeExamSolutionGroup } from '../model/practice-exam-solution-group';
 import { ExamSidebarData } from '../model/exam-sidebar-data';
 import { StatsForDashboard } from '../model/stats-for-dashboard';
-import { QuizQuestionWithSolution } from '../model/quiz-question-with-solution';
-import { TestExamSolutionGroup } from '../model/test-exam-solution-group';
 import { ExamImport } from '../model/exam-import';
 import { ExamImportResult } from '../model/exam-import-result';
 import { appendQueryParam } from './query-params';
@@ -492,6 +491,18 @@ export class ExamApi {
      *
      *
      * @param courseId
+     * @param examId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPracticeExamSolutionGroups(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<Array<PracticeExamSolutionGroup>> {
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/solutions`;
+        return this.http.get<Array<PracticeExamSolutionGroup>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
     getSidebarDataForRealExams(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<ExamSidebarData>> {
@@ -509,31 +520,6 @@ export class ExamApi {
     getStatsForExamAssessmentDashboard(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<StatsForDashboard> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/stats-for-exam-assessment-dashboard`;
         return this.http.get<StatsForDashboard>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param courseId
-     * @param examId
-     * @param exerciseId
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getTestExamQuizSolution(courseId: number, examId: number, exerciseId: number, options?: import('./request-options').RequestOptions): Observable<Array<QuizQuestionWithSolution>> {
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/solutions/quiz-exercises/${exerciseId}`;
-        return this.http.get<Array<QuizQuestionWithSolution>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
-    }
-
-    /**
-     *
-     *
-     * @param courseId
-     * @param examId
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getTestExamSolutionGroups(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<Array<TestExamSolutionGroup>> {
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/solutions`;
-        return this.http.get<Array<TestExamSolutionGroup>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
