@@ -198,10 +198,10 @@ class NotificationOpenApiContractTest {
         assertEnumReference("$.components.schemas.UserCourseNotificationStatusUpdateRequest.properties.statusType", "UserCourseNotificationStatusType", "UNSEEN", "SEEN",
                 "ARCHIVED");
         assertValue("$.components.schemas.UserCourseNotificationSeenRequest.required", containsInAnyOrder("notificationIds"));
-        assertValue("$.components.schemas.CourseNotification.oneOf", hasSize(29));
+        assertValue("$.components.schemas.CourseNotification.oneOf", hasSize(30));
         assertValue("$.components.schemas.CourseNotification.discriminator.propertyName", "notificationType");
-        assertValue("$.components.schemas.NullableCourseNotification.oneOf", hasSize(30));
-        assertValue("$.components.schemas.NullableCourseNotification.oneOf[29].type", "null");
+        assertValue("$.components.schemas.NullableCourseNotification.oneOf", hasSize(31));
+        assertValue("$.components.schemas.NullableCourseNotification.oneOf[30].type", "null");
         assertValue("$.components.schemas.CourseNotificationPage.properties.content.items['$ref']", "#/components/schemas/NullableCourseNotification");
         assertValue("$.components.schemas.CourseNotificationPage.required", containsInAnyOrder("pageNumber", "pageSize", "totalElements", "totalPages"));
         assertValue("$.components.schemas.UserCourseNotificationSettingPreset.required", containsInAnyOrder("identifier", "typeId"));

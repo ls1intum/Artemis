@@ -1334,6 +1334,8 @@ model/tutorial-group-schedule.ts
 model/tutorial-group-session-cancelled-course-notification.ts
 model/tutorial-group-session-cancelled-payload.ts
 model/tutorial-group-session-count.ts
+model/tutorial-group-session-reactivated-course-notification.ts
+model/tutorial-group-session-reactivated-payload.ts
 model/tutorial-group-session-status.ts
 model/tutorial-group-session.ts
 model/tutorial-group-student-import-data.ts

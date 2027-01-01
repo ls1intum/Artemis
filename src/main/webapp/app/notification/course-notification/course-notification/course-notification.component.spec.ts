@@ -341,6 +341,21 @@ describe('CourseNotificationComponent rendering translated content', () => {
         expect((await renderContent('exerciseUpdatedNotification', { exerciseTitle: 'Essay on sorting' })).textContent).toBe('Essay on sorting was updated.');
         expect((await renderContent('attachmentChangedNotification', { unitName: 'Sorting algorithms' })).textContent).toBe('An attachment in Sorting algorithms changed.');
     });
+
+    it('should show the dates of cancelled and reactivated tutorial group sessions', async () => {
+        const payload = { groupTitle: 'Mo 10', sessionDates: '24.12.2027 10:00 CET, 31.12.2027 10:00 CET' };
+
+        expect((await renderContent('tutorialGroupSessionCancelledNotification', { ...payload, notificationText: 'Christmas holidays' })).textContent).toBe(
+            'Tutorial group Mo 10 does not take place on 24.12.2027 10:00 CET, 31.12.2027 10:00 CET: Christmas holidays',
+        );
+        expect((await renderContent('tutorialGroupSessionCancelledNotification', payload)).textContent).toBe(
+            'Tutorial group Mo 10 does not take place on 24.12.2027 10:00 CET, 31.12.2027 10:00 CET.',
+        );
+        expect((await renderContent('tutorialGroupSessionReactivatedNotification', payload)).textContent).toBe(
+            'Tutorial group Mo 10 takes place after all on 24.12.2027 10:00 CET, 31.12.2027 10:00 CET.',
+        );
+    });
+
     // The course title reaches the translation as courseName for every notification type. The channel notifications once used courseTitle,
     // which nothing supplies, so the user saw the placeholder itself.
     it.each([

@@ -46,9 +46,7 @@ import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.DeregisteredFromTutorialGroupNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RegisteredToTutorialGroupNotification;
-import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupSessionCancelledNotification;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
-import de.tum.cit.aet.artemis.notification.service.notifications.GroupNotificationService;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
@@ -800,18 +798,5 @@ public class TutorialGroupService {
     public Set<CalendarEventDTO> getCalendarEventDTOsFromTutorialsGroups(long userId, long courseId) {
         Set<Long> tutorialGroupIds = tutorialGroupRepository.findTutorialGroupIdsWhereUserParticipatesForCourseId(courseId, userId);
         return tutorialGroupSessionRepository.getCalendarEventDTOsFromActiveSessionsForTutorialGroupIds(tutorialGroupIds);
-    }
-
-    /**
-     * Notifies all registered students that a session of their tutorial group was cancelled.
-     *
-     * @param tutorialGroup the tutorial group with its course
-     * @param session       the cancelled session
-     */
-    public void notifyStudentsAboutCancelledSession(TutorialGroup tutorialGroup, TutorialGroupSession session) {
-        var course = tutorialGroup.getCourse();
-        var notification = new TutorialGroupSessionCancelledNotification(course.getId(), course.getTitle(), course.getCourseIcon(), tutorialGroup.getTitle(), tutorialGroup.getId(),
-                GroupNotificationService.formatDateInCourseTimeZone(session.getStart(), course), session.getStatusExplanation());
-        courseNotificationService.sendCourseNotificationToRecipients(notification, tutorialGroupRegistrationRepository.findStudentNotificationRecipients(tutorialGroup.getId()));
     }
 }

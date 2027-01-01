@@ -20,7 +20,7 @@
         <span th:text="#{email.courseNotification.tutorialGroupSessionCancelledNotification.text(
             ${parameters['groupTitle']},
             ${parameters['courseTitle']},
-            ${parameters['sessionDate']}
+            ${parameters['sessionDates']}
             )}">A tutorial group session was cancelled
         </span>
         <p th:if="${parameters['notificationText']}" th:text="#{email.courseNotification.tutorialGroupSessionCancelledNotification.reason(${parameters['notificationText']})}">Reason</p>

@@ -38,7 +38,8 @@ ext {
         : includedModules as ArrayList
 
     ignoredDirectories = [
-        "$BasePath/**/domain/**/*_*",
+        // Generated metamodel classes, such as Course_. Folders with an underscore in their name have to stay in the report.
+        "$BasePath/**/domain/**/*_*.class",
         "$BasePath/core/config/migration/entries/**",
         "org/gradle/**",
         "**/gradle-wrapper.jar/**"

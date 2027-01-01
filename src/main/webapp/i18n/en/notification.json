@@ -339,9 +339,14 @@
             },
             "tutorialGroupSessionCancelledNotification": {
                 "title": "Tutorial session cancelled",
-                "content": "The session of tutorial group {{groupTitle}} on {{sessionDate}} was cancelled.",
-                "contentWithNotificationText": "The session of tutorial group {{groupTitle}} on {{sessionDate}} was cancelled: {{notificationText}}",
+                "content": "Tutorial group {{groupTitle}} does not take place on {{sessionDates}}.",
+                "contentWithNotificationText": "Tutorial group {{groupTitle}} does not take place on {{sessionDates}}: {{notificationText}}",
                 "settingsTitle": "Tutorial session cancelled"
+            },
+            "tutorialGroupSessionReactivatedNotification": {
+                "title": "Tutorial session takes place",
+                "content": "Tutorial group {{groupTitle}} takes place after all on {{sessionDates}}.",
+                "settingsTitle": "Tutorial session takes place"
             },
             "irisResponseNotification": {
                 "title": "Iris responded - {{chatTitle}}",

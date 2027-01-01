@@ -8,9 +8,9 @@ import de.tum.cit.aet.artemis.notification.dto.payload.TutorialGroupSessionCance
 import de.tum.cit.aet.artemis.notification.util.CourseNotificationPayloads;
 
 /**
- * Notification that tells the students of a tutorial group that one of its sessions was cancelled.
+ * Notification that tells the students of a tutorial group that one or more of its sessions were cancelled.
  */
-@CourseNotificationType(29)
+@CourseNotificationType(30)
 public class TutorialGroupSessionCancelledNotification extends CourseNotification {
 
     private final TutorialGroupSessionCancelledPayloadDTO payload;
@@ -18,10 +18,10 @@ public class TutorialGroupSessionCancelledNotification extends CourseNotificatio
     /**
      * Default constructor used when creating the notification.
      */
-    public TutorialGroupSessionCancelledNotification(Long courseId, String courseTitle, String courseImageUrl, String groupTitle, Long groupId, String sessionDate,
+    public TutorialGroupSessionCancelledNotification(Long courseId, String courseTitle, String courseImageUrl, String groupTitle, Long groupId, String sessionDates,
             String notificationText) {
         super(null, courseId, courseTitle, courseImageUrl, ZonedDateTime.now());
-        this.payload = new TutorialGroupSessionCancelledPayloadDTO(groupTitle, groupId, sessionDate, notificationText);
+        this.payload = new TutorialGroupSessionCancelledPayloadDTO(groupTitle, groupId, sessionDates, notificationText);
     }
 
     /**

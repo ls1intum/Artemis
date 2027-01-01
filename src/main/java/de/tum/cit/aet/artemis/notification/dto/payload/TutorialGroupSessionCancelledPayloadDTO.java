@@ -9,10 +9,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *
  * @param groupTitle       the title of the tutorial group
  * @param groupId          the tutorial group involved
- * @param sessionDate      when the session would have started, formatted in the time zone of the course
- * @param notificationText why the session was cancelled, absent when no reason was given
+ * @param sessionDates     when the cancelled sessions would have started, formatted in the time zone of the course and separated by commas
+ * @param notificationText why the sessions were cancelled, absent when no reason was given
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TutorialGroupSessionCancelledPayloadDTO(@Nullable String groupTitle, @Nullable Long groupId, @Nullable String sessionDate, @Nullable String notificationText)
+public record TutorialGroupSessionCancelledPayloadDTO(@Nullable String groupTitle, @Nullable Long groupId, @Nullable String sessionDates, @Nullable String notificationText)
         implements CourseNotificationPayloadDTO {
 }

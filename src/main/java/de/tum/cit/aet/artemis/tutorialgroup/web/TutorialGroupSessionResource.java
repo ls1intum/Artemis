@@ -5,7 +5,7 @@ import static de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupSchedule
 import java.net.URISyntaxException;
 import java.time.DateTimeException;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -51,7 +51,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupScheduleRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupSessionRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurationRepository;
-import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupService;
+import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupSessionNotificationService;
 
 @Conditional(TutorialGroupEnabled.class)
 @Lazy
@@ -74,7 +74,7 @@ public class TutorialGroupSessionResource {
 
     private final TutorialGroupsConfigurationRepository tutorialGroupsConfigurationRepository;
 
-    private final TutorialGroupService tutorialGroupService;
+    private final TutorialGroupSessionNotificationService tutorialGroupSessionNotificationService;
 
     private final CourseRepository courseRepository;
 
@@ -84,14 +84,14 @@ public class TutorialGroupSessionResource {
 
     public TutorialGroupSessionResource(TutorialGroupSessionRepository tutorialGroupSessionRepository, TutorialGroupScheduleRepository tutorialGroupScheduleRepository,
             TutorialGroupRepository tutorialGroupRepository, TutorialGroupFreePeriodRepository tutorialGroupFreePeriodRepository,
-            TutorialGroupsConfigurationRepository tutorialGroupsConfigurationRepository, TutorialGroupService tutorialGroupService, CourseRepository courseRepository,
-            UserRepository userRepository, AuthorizationCheckService authorizationCheckService) {
+            TutorialGroupsConfigurationRepository tutorialGroupsConfigurationRepository, TutorialGroupSessionNotificationService tutorialGroupSessionNotificationService,
+            CourseRepository courseRepository, UserRepository userRepository, AuthorizationCheckService authorizationCheckService) {
         this.tutorialGroupSessionRepository = tutorialGroupSessionRepository;
         this.tutorialGroupScheduleRepository = tutorialGroupScheduleRepository;
         this.tutorialGroupRepository = tutorialGroupRepository;
         this.tutorialGroupFreePeriodRepository = tutorialGroupFreePeriodRepository;
         this.tutorialGroupsConfigurationRepository = tutorialGroupsConfigurationRepository;
-        this.tutorialGroupService = tutorialGroupService;
+        this.tutorialGroupSessionNotificationService = tutorialGroupSessionNotificationService;
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
         this.authorizationCheckService = authorizationCheckService;
@@ -252,9 +252,8 @@ public class TutorialGroupSessionResource {
             sessionToCancel.setStatusExplanation(explanation.trim());
         }
         tutorialGroupSessionRepository.save(sessionToCancel);
-        // Nobody can miss a session that is already over, and one notification per cancellation is enough
-        if (!wasAlreadyCancelled && sessionToCancel.getEnd().isAfter(ZonedDateTime.now())) {
-            tutorialGroupService.notifyStudentsAboutCancelledSession(tutorialGroup, sessionToCancel);
+        if (!wasAlreadyCancelled) {
+            tutorialGroupSessionNotificationService.notifyAboutCancelledSessions(tutorialGroup.getCourse(), List.of(sessionToCancel), sessionToCancel.getStatusExplanation());
         }
         return ResponseEntity.noContent().build();
     }
@@ -286,9 +285,13 @@ public class TutorialGroupSessionResource {
         }
         checkIfSessionMatchesPathIds(sessionToActivate, Optional.of(courseId), Optional.of(tutorialGroupId), Optional.of(sessionId));
 
+        boolean wasCancelled = sessionToActivate.getStatus() == TutorialGroupSessionStatus.CANCELLED;
         sessionToActivate.setStatus(TutorialGroupSessionStatus.ACTIVE);
         sessionToActivate.setStatusExplanation(null);
         tutorialGroupSessionRepository.save(sessionToActivate);
+        if (wasCancelled) {
+            tutorialGroupSessionNotificationService.notifyAboutReactivatedSessions(tutorialGroup.getCourse(), List.of(sessionToActivate));
+        }
         return ResponseEntity.noContent().build();
     }
 

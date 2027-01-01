@@ -12,6 +12,6 @@
 export interface TutorialGroupSessionCancelledPayload {
     groupTitle?: string;
     groupId?: number;
-    sessionDate?: string;
+    sessionDates?: string;
     notificationText?: string;
 }

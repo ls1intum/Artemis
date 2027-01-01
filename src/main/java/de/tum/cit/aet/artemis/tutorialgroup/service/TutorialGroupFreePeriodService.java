@@ -105,8 +105,9 @@ public class TutorialGroupFreePeriodService {
      *
      * @param course                  the course in which the free period is defined
      * @param tutorialGroupFreePeriod the free period
+     * @return the sessions that were active before and are cancelled now
      */
-    public void cancelOverlappingSessions(Course course, TutorialGroupFreePeriod tutorialGroupFreePeriod) {
+    public Set<TutorialGroupSession> cancelOverlappingSessions(Course course, TutorialGroupFreePeriod tutorialGroupFreePeriod) {
         var overlappingSessions = tutorialGroupSessionRepository.findAllBetween(course, tutorialGroupFreePeriod.getStart(), tutorialGroupFreePeriod.getEnd());
 
         // Only cancel active sessions
@@ -119,6 +120,7 @@ public class TutorialGroupFreePeriodService {
             session.setTutorialGroupFreePeriod(tutorialGroupFreePeriod);
         });
         tutorialGroupSessionRepository.saveAll(sessionsToCancel);
+        return sessionsToCancel;
     }
 
     /**
@@ -128,8 +130,9 @@ public class TutorialGroupFreePeriodService {
      * @param course            the course in which the free period is defined
      * @param freePeriod        the free period that is changed or deleted
      * @param updatedFreePeriod the new value of the free period, or null if it is deleted
+     * @return the sessions that are active again
      */
-    public void releaseCancelledSessions(Course course, TutorialGroupFreePeriod freePeriod, @Nullable TutorialGroupFreePeriod updatedFreePeriod) {
+    public Set<TutorialGroupSession> releaseCancelledSessions(Course course, TutorialGroupFreePeriod freePeriod, @Nullable TutorialGroupFreePeriod updatedFreePeriod) {
         // The reference decides, not the time span: no session may reference the free period when it is deleted, and sessions that a tutor cancelled stay cancelled.
         Set<TutorialGroupSession> sessionsToUpdate = tutorialGroupSessionRepository.findAllByTutorialGroupFreePeriodId(freePeriod.getId()).stream()
                 .filter(session -> updatedFreePeriod == null || !session.getStart().isBefore(updatedFreePeriod.getEnd()) || !session.getEnd().isAfter(updatedFreePeriod.getStart()))
@@ -143,6 +146,7 @@ public class TutorialGroupFreePeriodService {
             session.setTutorialGroupFreePeriod(otherFreePeriod.orElse(null));
         });
         tutorialGroupSessionRepository.saveAll(sessionsToUpdate);
+        return getActiveSessionsFromSet(sessionsToUpdate);
     }
 
     public Set<TutorialGroupSession> getActiveSessionsFromSet(Set<TutorialGroupSession> sessions) {
