@@ -9,8 +9,9 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MockTeamService, mockEmptyTeam, mockExercise, mockNonTeamStudents, mockTeam, mockTeamStudents } from 'test/helpers/mocks/service/mock-team.service';
 import { TeamService } from 'app/exercise/team/team.service';
+import { TeamApi } from 'app/openapi/api/team-api';
 import { EventManager } from 'app/foundation/service/event-manager.service';
-import { MockComponent, MockPipe } from 'ng-mocks';
+import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { RemoveKeysPipe } from 'app/foundation/pipes/remove-keys.pipe';
 import { TeamOwnerSearchComponent } from 'app/exercise/team/team-owner-search/team-owner-search.component';
@@ -19,7 +20,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { HttpResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 
@@ -58,6 +58,7 @@ describe('TeamUpdateDialogComponent', () => {
             providers: [
                 EventManager,
                 { provide: TeamService, useClass: MockTeamService },
+                MockProvider(TeamApi, { existsTeamByShortName: () => of(false) }),
                 LocalStorageService,
                 SessionStorageService,
                 { provide: TumAetUiDialogRef, useValue: { close: dialogRefCloseSpy } },
@@ -112,8 +113,8 @@ describe('TeamUpdateDialogComponent', () => {
 
         // Set up spies for the save flow so we can verify create vs. update branching.
         const createdTeam = { ...new Team(), id: 42, name: 'Team 1', shortName: 'team1', students: [...mockTeamStudents] } as Team;
-        const createSpy = vi.spyOn(teamService, 'create').mockReturnValue(of(new HttpResponse({ body: createdTeam })));
-        const updateSpy = vi.spyOn(teamService, 'update').mockReturnValue(of(new HttpResponse({ body: createdTeam })));
+        const createSpy = vi.spyOn(teamService, 'create').mockReturnValue(of(createdTeam));
+        const updateSpy = vi.spyOn(teamService, 'update').mockReturnValue(of(createdTeam));
 
         // Check that a submit button exists
         const submitButton = debugElement.query(By.css('button[type=submit]'));
@@ -214,6 +215,27 @@ describe('TeamUpdateDialogComponent', () => {
         fixture.destroy();
     });
 
+    it('marks a short name that another team of the course already uses', async () => {
+        await setupComponent(mockEmptyTeam);
+        fixture.detectChanges(false);
+        await fixture.whenStable();
+        const exists = vi.spyOn(TestBed.inject(TeamApi), 'existsTeamByShortName').mockReturnValue(of(true));
+        vi.useFakeTimers();
+        try {
+            const shortNameInput = debugElement.query(By.css('#teamShortName')).nativeElement as HTMLInputElement;
+            shortNameInput.value = 'team1';
+            shortNameInput.dispatchEvent(new Event('input'));
+            await vi.advanceTimersByTimeAsync(500);
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(exists).toHaveBeenCalledExactlyOnceWith(mockExercise.course!.id, 'team1');
+        expect(comp.shortNameControl.errors).toMatchObject({ [comp.SHORT_NAME_ALREADY_TAKEN_ERROR_CODE]: true });
+
+        fixture.destroy();
+    });
+
     it('Team Update Dialog can be used to update team', async () => {
         await setupComponent(mockTeam);
         fixture.detectChanges(false);
@@ -221,8 +243,8 @@ describe('TeamUpdateDialogComponent', () => {
 
         const updatedTeamName = 'Updated team name';
         const updatedTeam = { ...mockTeam, name: updatedTeamName } as Team;
-        const createSpy = vi.spyOn(teamService, 'create').mockReturnValue(of(new HttpResponse({ body: updatedTeam })));
-        const updateSpy = vi.spyOn(teamService, 'update').mockReturnValue(of(new HttpResponse({ body: updatedTeam })));
+        const createSpy = vi.spyOn(teamService, 'create').mockReturnValue(of(updatedTeam));
+        const updateSpy = vi.spyOn(teamService, 'update').mockReturnValue(of(updatedTeam));
 
         // Check that submit button exists and is initially enabled (existing valid team with min students).
         const submitButton = fixture.debugElement.query(By.css('button[type=submit]'));

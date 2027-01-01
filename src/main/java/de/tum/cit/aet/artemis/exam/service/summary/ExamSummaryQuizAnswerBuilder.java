@@ -137,7 +137,7 @@ final class ExamSummaryQuizAnswerBuilder {
     }
 
     private static boolean isInvalid(QuizQuestion question) {
-        return Boolean.TRUE.equals(question.isInvalid());
+        return question.isInvalid();
     }
 
     private static String titleOf(QuizQuestion question) {

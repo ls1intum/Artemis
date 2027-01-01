@@ -54,6 +54,13 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   repositories; raw JDBC access is limited to `core.config`. [server development](documentation/docs/developer/guidelines/server-development.mdx)
 - Do not use `FetchType.EAGER` for `@OneToOne`, `@OneToMany` or `@ManyToMany`. Explicitly set
   `@OneToOne` to LAZY; do not grow `FIELDS_ALLOWED_TO_FETCH_EAGERLY`. [database](documentation/docs/developer/guidelines/database.mdx)
+- Return a DTO projection from a query whose result is only read; load entities only to change and save them.
+  Check access and input with an ID, `EXISTS` or a projection, change a few columns with a `@Modifying` query, and delete
+  with a `DELETE` query. `EntityReadArchitectureTest` and `RepositoryWriteArchitectureTest` check parts of this; their lists
+  of older violations may only become shorter. [database](documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes)
+- GET and QUERY handlers must not write, except for logging in an `@Async` method. Use `@QueryMapping` instead of
+  `@PostMapping` for a request that only reads but needs a body. `ReadRequestArchitectureTest` checks the writes.
+  [REST API guideline](documentation/docs/developer/guidelines/rest-api.mdx#controller-method-guidelines)
 - Do not fetch a lazy configuration through its parent entity, even with `@EntityGraph` or
   `JOIN FETCH`. A dependent configuration keeps the parent's key; the parent has no inverse
   `@OneToOne` field. Read it through its own repository. [database](documentation/docs/developer/guidelines/database.mdx)
@@ -81,6 +88,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `LlmClientService`, without exceptions. A module adds only `llm-preset` keys and registers them as
   `LlmPresetAssignments`; no own URL, API key, model or option keys, no own provider client or HTTP call. A missing
   kind of call goes into `LlmClientService`. [AI pipelines](documentation/docs/developer/ai-pipelines.mdx#connect-a-feature-to-a-language-model)
+- The Docker build agent exists in Java (`buildagent` module) and in Go (`src/buildagent/go`). A PR that adds or
+  changes a feature of the agent, its settings or its messages does so in both, with tests for both. Only the
+  Kubernetes runner exists in Java alone. [Go build agent](src/buildagent/go/README.md)
 
 ### Client
 

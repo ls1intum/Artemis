@@ -871,7 +871,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
         request.putWithResponseBody("/api/programming/programming-exercises", UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig),
                 ProgrammingExerciseResponseDTO.class, HttpStatus.BAD_REQUEST);
 
-        assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).isEmpty();
+        assertThat(auxiliaryRepositoryRepository.findByExerciseId(programmingExercise.getId())).isEmpty();
         assertThat(auxiliaryRepositoryPath).doesNotExist();
     }
 
@@ -1671,7 +1671,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
 
-        assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).isEmpty();
+        assertThat(auxiliaryRepositoryRepository.findByExerciseId(programmingExercise.getId())).isEmpty();
         assertThat(auxiliaryRepositoryPath).doesNotExist();
     }
 
@@ -1688,7 +1688,7 @@ class ProgrammingExerciseResourceTest extends AbstractSpringIntegrationLocalCILo
                 UpdateProgrammingExerciseDTO.of(programmingExercise, programmingExerciseUtilService.buildConfigOf(programmingExercise)), ProgrammingExerciseResponseDTO.class,
                 HttpStatus.OK);
 
-        assertThat(auxiliaryRepositoryRepository.findByProgrammingExerciseId(programmingExercise.getId())).extracting(AuxiliaryRepository::getName).containsExactly("auxrepo");
+        assertThat(auxiliaryRepositoryRepository.findByExerciseId(programmingExercise.getId())).extracting(AuxiliaryRepository::getName).containsExactly("auxrepo");
     }
 
     // The /timeline guard for group members is covered by ExerciseVariantGroupIntegrationTest.

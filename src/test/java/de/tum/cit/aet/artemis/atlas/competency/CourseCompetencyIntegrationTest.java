@@ -721,9 +721,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 90, true);
             createTextExerciseParticipationSubmissionAndResult(textExercise, student1, 10.0, 0.0, 85, false);
 
-            CompetencyProgressDTO studentCompetencyProgress1 = request.get(
-                    "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=true", HttpStatus.OK,
-                    CompetencyProgressDTO.class);
+            CompetencyProgressDTO studentCompetencyProgress1 = request.putWithResponseBody(
+                    "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress", null, CompetencyProgressDTO.class,
+                    HttpStatus.OK);
 
             assertThat(studentCompetencyProgress1.progress()).isEqualTo(22);
             assertThat(studentCompetencyProgress1.confidence()).isEqualTo(0.75);
@@ -732,8 +732,7 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
 
             queryInterceptor.startQueryCount();
             CompetencyProgressDTO studentCompetencyProgress2 = request.get(
-                    "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=false", HttpStatus.OK,
-                    CompetencyProgressDTO.class);
+                    "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress", HttpStatus.OK, CompetencyProgressDTO.class);
 
             assertThat(studentCompetencyProgress2.progress()).isEqualTo(22);
             assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from competency_user ")).singleElement().asString().doesNotContain(" join ");
@@ -754,9 +753,9 @@ class CourseCompetencyIntegrationTest extends AbstractCompetencyPrerequisiteInte
             assertThat(resultDates.setModificationTime(List.of(textResult.getId(), programming1Result.getId(), programming2Result.getId(), programming3Result.getId()),
                     java.time.Instant.parse("2026-01-01T00:00:00Z"))).isEqualTo(4);
 
-            CompetencyProgressDTO studentCompetencyProgress = request.get(
-                    "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress?refresh=true", HttpStatus.OK,
-                    CompetencyProgressDTO.class);
+            CompetencyProgressDTO studentCompetencyProgress = request.putWithResponseBody(
+                    "/api/atlas/courses/" + course.getId() + "/course-competencies/" + courseCompetency.getId() + "/student-progress", null, CompetencyProgressDTO.class,
+                    HttpStatus.OK);
 
             // No lecture units are completed and no participation in team exercise
             assertThat(studentCompetencyProgress.progress()).isEqualTo(54);

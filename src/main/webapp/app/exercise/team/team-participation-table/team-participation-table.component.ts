@@ -14,7 +14,6 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { get } from 'lodash-es';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Submission, getLatestSubmissionResult, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -183,8 +182,8 @@ export class TeamParticipationTableComponent implements OnInit {
     loadAll() {
         this.isLoading.set(true);
         this.teamService.findCourseWithExercisesAndParticipationsForTeam(this.course(), this.team(), this.overviewPurpose()).subscribe({
-            next: (courseResponse) => {
-                const exercises = this.transformExercisesFromServer(courseResponse.body!.exercises || []).map((exercise) => {
+            next: (course) => {
+                const exercises = this.transformExercisesFromServer(course.exercises || []).map((exercise) => {
                     return cloneWith(exercise, {
                         isAtLeastTutor: this.accountService.isAtLeastTutorInCourse(exercise.course),
                         isAtLeastEditor: this.accountService.isAtLeastEditorInCourse(exercise.course),
@@ -203,7 +202,7 @@ export class TeamParticipationTableComponent implements OnInit {
      * @param exercises Exercises from the server which to transform
      */
     transformExercisesFromServer(exercises: Exercise[]): ExerciseForTeam[] {
-        return (ExerciseService.convertExercisesDateFromServer(exercises) as ExerciseForTeam[]).map((exercise: ExerciseForTeam) => {
+        return (exercises as ExerciseForTeam[]).map((exercise: ExerciseForTeam) => {
             exercise.team = exercise.teams![0];
             const participation = get(exercise, 'studentParticipations[0]', undefined);
             exercise.participation = participation;

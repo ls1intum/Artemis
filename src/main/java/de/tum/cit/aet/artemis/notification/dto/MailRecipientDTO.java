@@ -56,6 +56,14 @@ public record MailRecipientDTO(String email, String langKey, String login, Strin
     }
 
     /**
+     * @param recipient the recipient as selected by a query
+     * @return the recipient without any recovery key, see {@link #from(User)}
+     */
+    public static MailRecipientDTO from(CourseNotificationRecipientDTO recipient) {
+        return new MailRecipientDTO(recipient.email(), recipient.langKey(), recipient.login(), recipient.firstName(), recipient.lastName(), null, null, recipient.testUser());
+    }
+
+    /**
      * For the password-reset mails, whose templates render the key. The caller passes the key it has just
      * issued rather than the DTO reading it back.
      *

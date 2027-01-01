@@ -8,6 +8,7 @@ import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import jakarta.validation.Valid;
@@ -41,11 +42,13 @@ import de.tum.cit.aet.artemis.communication.dto.CreatePostConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.CreatePostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostRowDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingAccessDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.dto.UpdatePostingDTO;
 import de.tum.cit.aet.artemis.communication.service.ConversationMessagingService;
 import de.tum.cit.aet.artemis.communication.service.ForwardedMessageService;
-import de.tum.cit.aet.artemis.communication.service.PostingService;
+import de.tum.cit.aet.artemis.communication.service.PostingReadService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -92,8 +95,11 @@ public class ConversationMessageResource {
 
     private final ChannelService channelService;
 
+    private final PostingReadService postingReadService;
+
     public ConversationMessageResource(ConversationMessagingService conversationMessagingService, AuthorizationCheckService authorizationCheckService,
-            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService) {
+            CourseRepository courseRepository, ForwardedMessageService forwardedMessageService, ChannelService channelService, PostingReadService postingReadService) {
+        this.postingReadService = postingReadService;
         this.channelService = channelService;
         this.conversationMessagingService = conversationMessagingService;
         this.authorizationCheckService = authorizationCheckService;
@@ -165,11 +171,16 @@ public class ConversationMessageResource {
      *
      * @param pageable          pagination settings to fetch messages in smaller batches
      * @param postContextFilter request param for filtering messages
+     * @param markAsRead        whether loading one conversation without a search text marks it as read. The default is only meant for the iOS and Android apps: a GET request must
+     *                              not write, so other clients send false and mark the conversation as read with the endpoint for it. Remove the parameter as soon as the apps do
+     *                              the same.
      * @param principal         contains the login of the user for the purpose of logging
      * @return ResponseEntity with status 200 (OK) and with body all posts for course, that match the specified context
      *         or 400 (Bad Request) if the checks on user, course or post validity fail
      */
-    @Operation(summary = "List messages of one or more conversations", description = "Loading one conversation without a search text also marks it as read for the caller.")
+    @Operation(summary = "List messages of one or more conversations", description = """
+            Loading one conversation without a search text also marks it as read for the caller, unless markAsRead is false. \
+            Send false and mark the conversation as read with a separate request.""")
     // postSortCriterion and sortingOrder order the messages. The page has no effect on the order, so its sort parameter stays out of the specification.
     @Parameter(name = "page", in = ParameterIn.QUERY, description = "Zero-based page index (0..N)", schema = @Schema(type = "integer", defaultValue = "0", minimum = "0"))
     @Parameter(name = "size", in = ParameterIn.QUERY, description = "The size of the page to be returned", schema = @Schema(type = "integer", defaultValue = "20", minimum = "1"))
@@ -181,7 +192,7 @@ public class ConversationMessageResource {
     @GetMapping("courses/{courseId}/messages")
     @EnforceAtLeastStudent
     public ResponseEntity<List<PostResponseDTO>> getMessages(@Parameter(hidden = true) Pageable pageable, @ParameterObject PostContextFilterDTO postContextFilter,
-            Principal principal) {
+            @RequestParam(defaultValue = "true") boolean markAsRead, Principal principal) {
         long timeNanoStart = System.nanoTime();
         Page<PostResponseDTO> posts;
 
@@ -192,7 +203,7 @@ public class ConversationMessageResource {
         var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
 
         if (postContextFilter.conversationIds() != null && postContextFilter.conversationIds().length > 0) {
-            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer);
+            posts = conversationMessagingService.getMessages(pageable, postContextFilter, viewer, markAsRead);
         }
         else {
             throw new BadRequestAlertException("Messages must be associated with at least one conversation", conversationMessagingService.getEntityName(), "conversationMissing");
@@ -314,7 +325,7 @@ public class ConversationMessageResource {
             throw new BadRequestAlertException("Invalid post ID found", conversationMessagingService.getEntityName(), "invalidPostId");
         }
 
-        List<Post> posts = conversationMessagingService.getMessageByIds(postIds);
+        List<PostRowDTO> posts = conversationMessagingService.getMessageByIds(postIds);
 
         if (posts.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -322,26 +333,26 @@ public class ConversationMessageResource {
 
         // Reading the original conversation and receiving a forward are separate permissions. Only the former
         // permits returning conversation metadata and replies; a forward grants access to its source content alone.
-        Set<Long> foundPostIds = posts.stream().map(Post::getId).collect(Collectors.toSet());
-        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(posts, PostingType.POST, viewer);
+        Set<Long> foundPostIds = posts.stream().map(PostRowDTO::id).collect(Collectors.toSet());
+        var conversations = postingReadService.findConversations(posts.stream().map(PostRowDTO::conversationId));
+        var access = posts.stream().map(post -> PostingAccessDTO.of(post, conversations.get(post.conversationId()))).toList();
+        Set<Long> directlyAccessibleIds = forwardedMessageService.findDirectlyAccessibleIds(access, PostingType.POST, viewer);
         Set<Long> forwardedSourceIds = directlyAccessibleIds.size() == foundPostIds.size() ? Set.of()
                 : forwardedMessageService.findAccessibleSourceIds(foundPostIds, PostingType.POST, courseId, viewer.userId(), viewer.staff());
         if (foundPostIds.stream().anyMatch(id -> !directlyAccessibleIds.contains(id) && !forwardedSourceIds.contains(id))) {
             throw new AccessForbiddenException("Post", foundPostIds);
         }
 
-        if (posts.stream().anyMatch(post -> !post.getConversation().getCourse().getId().equals(courseId))) {
+        if (conversations.values().stream().anyMatch(conversation -> conversation.courseId() != courseId)) {
             throw new BadRequestAlertException("Some posts do not belong to the specified course", conversationMessagingService.getEntityName(), "invalidCourse");
         }
 
-        // students must never receive unverified Iris replies attached to a source post (the eager answers are serialized as-is)
-        PostingService.hidePendingIrisRepliesFromStudents(posts, viewer.staff());
-
+        // Source posts are shown without the role of the author and without bookmarks. Only tutors receive the pending Iris replies.
+        var readablePosts = posts.stream().filter(post -> directlyAccessibleIds.contains(post.id())).toList();
+        var responses = postingReadService.createPostResponses(readablePosts, conversations, viewer.staff(), authorIds -> Map.of()).stream()
+                .collect(Collectors.toMap(PostResponseDTO::id, Function.identity()));
+        List<PostResponseDTO> body = posts.stream().map(post -> responses.containsKey(post.id()) ? responses.get(post.id()) : PostResponseDTO.fromForwardedSource(post)).toList();
         log.debug("getSourcePostsByIds took {}", TimeLogUtil.formatDurationFrom(start));
-        // source posts are shown without the role of the author and without bookmarks
-        var details = PostingDetailsDTO.withoutBookmarks(Map.of());
-        List<PostResponseDTO> body = posts.stream()
-                .map(source -> directlyAccessibleIds.contains(source.getId()) ? PostResponseDTO.from(source, details) : PostResponseDTO.fromForwardedSource(source)).toList();
         return ResponseEntity.ok().body(body);
     }
 }

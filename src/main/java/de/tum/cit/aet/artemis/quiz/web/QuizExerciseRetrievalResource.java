@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +44,7 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDetailsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForCourseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.service.QuizBatchService;
@@ -198,15 +198,14 @@ public class QuizExerciseRetrievalResource {
     @EnforceAtLeastStudent
     public ResponseEntity<QuizExerciseForStudentResponseDTO> getQuizExerciseForStudent(@PathVariable long quizExerciseId) {
         log.info("REST request to get quiz exercise : {}", quizExerciseId);
-        QuizExercise quizExercise = quizExerciseRepository.findStudentHeaderById(quizExerciseId).orElseThrow(() -> new EntityNotFoundException("QuizExercise", quizExerciseId));
-        if (quizExercise.isExamExercise()) {
+        QuizExerciseHeaderDTO quizExercise = quizExerciseRepository.findStudentHeaderById(quizExerciseId)
+                .orElseThrow(() -> new EntityNotFoundException("QuizExercise", quizExerciseId));
+        if (quizExercise.examExercise()) {
             throw new AccessForbiddenException();
         }
-        var viewer = authCheckService.getCurrentUserWithCourseAccessElseThrow(quizExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId(),
+        var viewer = authCheckService.getCurrentUserWithCourseAccessElseThrow(quizExercise.course().id(),
                 quizExercise.isVisibleToStudents() ? CourseRole.STUDENT : CourseRole.TEACHING_ASSISTANT);
-        quizExercise.setQuizBatches(null);
-        var batch = quizBatchService.getQuizBatchTimingForStudent(quizExercise, viewer.login());
-        quizExercise.setQuizBatches(batch.stream().collect(Collectors.toSet()));
+        var batch = quizBatchService.findTimingForStudent(quizExerciseId, quizExercise.quizMode(), viewer.login());
         QuizExerciseForStudentResponseDTO dto = quizExerciseService.createQuizExerciseDTOForStudent(quizExercise, batch);
         return ResponseEntity.ok(dto);
     }

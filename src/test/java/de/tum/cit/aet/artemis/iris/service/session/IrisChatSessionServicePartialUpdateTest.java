@@ -23,7 +23,6 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -35,6 +34,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
@@ -46,7 +46,7 @@ class IrisChatSessionServicePartialUpdateTest {
 
     private IrisMessageService irisMessageService;
 
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     private IrisChatWebsocketService irisChatWebsocketService;
 
@@ -56,7 +56,7 @@ class IrisChatSessionServicePartialUpdateTest {
     void setUp() {
         irisSessionRepository = mock(IrisSessionRepository.class);
         irisMessageService = mock(IrisMessageService.class);
-        irisMessageRepository = mock(IrisMessageRepository.class);
+        irisMessageRepository = mock(IrisMessageTestRepository.class);
         irisChatWebsocketService = mock(IrisChatWebsocketService.class);
 
         irisChatSessionService = new IrisChatSessionService(irisMessageService, irisMessageRepository, mock(LLMTokenUsageService.class), mock(IrisSettingsService.class),

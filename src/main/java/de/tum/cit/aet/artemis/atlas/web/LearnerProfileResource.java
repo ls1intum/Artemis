@@ -68,23 +68,23 @@ public class LearnerProfileResource {
     }
 
     /**
-     * GET learner-profile : get the {@link LearnerProfile} of the current user if it exists, otherwise create a new profile.
+     * GET learner-profile : get the {@link LearnerProfile} of the current user, or the default values if there is none yet.
      *
      * @return A ResponseEntity with a status matching the validity of the request containing the profile.
      */
     @GetMapping("learner-profile")
     @EnforceAtLeastStudent
-    @Operation(summary = "Get your learner profile", description = "Creates the profile if the caller has none yet.")
+    @Operation(summary = "Get your learner profile", description = "Returns the default values with the id 0 if the caller has no profile yet.")
     @ApiResponse(responseCode = "200", description = "The learner profile")
-    public ResponseEntity<LearnerProfileDTO> getOrCreateLearnerProfile() {
-        User user = userRepository.getUser();
-        log.debug("REST request to get or create LearnerProfile of user {}", user.getLogin());
+    public ResponseEntity<LearnerProfileDTO> getLearnerProfile() {
+        long userId = userRepository.getUserIdElseThrow();
+        log.debug("REST request to get LearnerProfile of user {}", userId);
 
-        return ResponseEntity.ok(LearnerProfileDTO.of(learnerProfileService.getOrCreateLearnerProfile(user)));
+        return ResponseEntity.ok(learnerProfileService.getLearnerProfile(userId));
     }
 
     /**
-     * PUT learner-profile : update fields in the current user's {@link LearnerProfile}.
+     * PUT learner-profile : update fields in the current user's {@link LearnerProfile}, which is created if there is none yet.
      *
      * @param learnerProfileDTO {@link LearnerProfileDTO} object from the request body.
      * @return A ResponseEntity with a status matching the validity of the request containing the updated profile.
@@ -92,19 +92,18 @@ public class LearnerProfileResource {
     @PutMapping(value = "learner-profile")
     @EnforceAtLeastStudent
     @Operation(summary = "Update your feedback preferences", description = """
-            Stores feedbackDetail and feedbackFormality and marks the preferences as set up. id and \
-            hasSetupFeedbackPreferences are not read.""")
+            Stores feedbackDetail and feedbackFormality and marks the preferences as set up. Creates the profile if the \
+            caller has none yet. id and hasSetupFeedbackPreferences are not read.""")
     @ApiResponse(responseCode = "200", description = "The updated learner profile")
     @ApiResponse(responseCode = "400", description = "A preference is not between 1 and 3.", content = @Content)
-    @ApiResponse(responseCode = "404", description = "The caller has no learner profile yet.", content = @Content)
     public ResponseEntity<LearnerProfileDTO> updateLearnerProfile(@Valid @RequestBody LearnerProfileDTO learnerProfileDTO) {
         User user = userRepository.getUser();
         log.debug("REST request to update LearnerProfile of user {}", user.getLogin());
 
-        LearnerProfile updateProfile = learnerProfileRepository.findByUserElseThrow(user);
-
         validateProfileField(learnerProfileDTO.feedbackDetail(), "FeedbackDetail");
         validateProfileField(learnerProfileDTO.feedbackFormality(), "FeedbackFormality");
+
+        LearnerProfile updateProfile = learnerProfileService.getOrCreateLearnerProfile(user);
 
         updateProfile.setFeedbackDetail(learnerProfileDTO.feedbackDetail());
         updateProfile.setFeedbackFormality(learnerProfileDTO.feedbackFormality());

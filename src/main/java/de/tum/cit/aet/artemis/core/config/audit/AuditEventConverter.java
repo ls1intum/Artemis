@@ -15,7 +15,7 @@ import org.springframework.data.util.Pair;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.stereotype.Component;
 
-import de.tum.cit.aet.artemis.admin.domain.PersistedAuditEvent;
+import de.tum.cit.aet.artemis.admin.dto.AuditLogEventDTO;
 
 @Profile(PROFILE_CORE)
 @Component
@@ -23,18 +23,17 @@ import de.tum.cit.aet.artemis.admin.domain.PersistedAuditEvent;
 public class AuditEventConverter {
 
     /**
-     * Convert a list of persisted audit events to a list of {@link AuditEvent}s. Accepts events from any of the three
-     * audit logs, since they all implement {@link PersistedAuditEvent}.
+     * Convert a list of audit events, read from any of the three audit logs, to a list of {@link AuditEvent}s.
      *
      * @param persistentAuditEvents the list to convert.
      * @return the converted list.
      */
-    public List<AuditEvent> convertToAuditEvent(Iterable<? extends PersistedAuditEvent> persistentAuditEvents) {
+    public List<AuditEvent> convertToAuditEvent(List<AuditLogEventDTO> persistentAuditEvents) {
         if (persistentAuditEvents == null) {
             return List.of();
         }
         List<AuditEvent> auditEvents = new ArrayList<>();
-        for (PersistedAuditEvent persistentAuditEvent : persistentAuditEvents) {
+        for (AuditLogEventDTO persistentAuditEvent : persistentAuditEvents) {
             auditEvents.add(convertToAuditEvent(persistentAuditEvent));
         }
         return auditEvents;
@@ -46,12 +45,12 @@ public class AuditEventConverter {
      * @param persistentAuditEvent the event to convert.
      * @return the converted list.
      */
-    public AuditEvent convertToAuditEvent(PersistedAuditEvent persistentAuditEvent) {
+    public AuditEvent convertToAuditEvent(AuditLogEventDTO persistentAuditEvent) {
         if (persistentAuditEvent == null) {
             return null;
         }
-        return new AuditEvent(persistentAuditEvent.getAuditEventDate(), persistentAuditEvent.getPrincipal(), persistentAuditEvent.getAuditEventType(),
-                convertDataToObjects(persistentAuditEvent.getData()));
+        return new AuditEvent(persistentAuditEvent.auditEventDate(), persistentAuditEvent.principal(), persistentAuditEvent.auditEventType(),
+                convertDataToObjects(persistentAuditEvent.data()));
     }
 
     /**

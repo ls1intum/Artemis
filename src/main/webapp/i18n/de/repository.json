@@ -2,6 +2,11 @@
     "artemisApp": {
         "repository": {
             "title": "Repository",
+            "reopen": {
+                "title": "Archivierte Repositories wiederherstellen",
+                "single": "Möchtest du {{ repositories }} archiviertes Repository wiederherstellen, bevor du dieses Datum speicherst? Danach kannst du es wieder bearbeiten. Das kann einen Moment dauern.",
+                "text": "Möchtest du {{ repositories }} archivierte Repositories wiederherstellen, bevor du dieses Datum speicherst? Danach kannst du sie wieder bearbeiten. Das kann einen Moment dauern."
+            },
             "source": "Quellcode",
             "toggleInlineFeedback": {
                 "show": "Inline-Feedback anzeigen",

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTop
 import static de.tum.cit.aet.artemis.communication.web.CommunicationWebsocketTopics.CONVERSATION_READ;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +46,7 @@ import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRe
 import de.tum.cit.aet.artemis.communication.repository.PostRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository.ConversationAccess;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
@@ -106,6 +106,17 @@ public class ConversationService {
      */
     public Conversation getConversationById(Long conversationId) {
         return conversationRepository.findByIdElseThrow(conversationId);
+    }
+
+    /**
+     * Reads what decides whether a user may read a conversation, without loading the conversation.
+     *
+     * @param conversationId the id of the conversation
+     * @param login          the login of the user
+     * @return the facts for the access check
+     */
+    public ConversationAccess getConversationAccessElseThrow(long conversationId, String login) {
+        return conversationRepository.findAccess(conversationId, login, ZonedDateTime.now()).orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId));
     }
 
     /**
@@ -250,15 +261,24 @@ public class ConversationService {
     }
 
     /**
-     * Marks a conversation as read for the user and tells the user's other sessions about it.
+     * Marks a conversation as read for the user and tells the user's other sessions about it. The caller checks the access.
+     * <p>
+     * Only a course-wide channel gets a missing participant, on the first visit. In every other conversation the participant is the membership: creating one would give the access
+     * back to a user who was removed after the check of the caller.
      *
      * @param courseId       the id of the course of the conversation
      * @param conversationId the id of the conversation
-     * @param requestingUser the user that read the conversation
+     * @param userId         the id of the user that read the conversation
+     * @param login          the login of the user that read the conversation
      */
-    public void markAsRead(long courseId, Long conversationId, User requestingUser) {
-        conversationParticipantRepository.updateLastRead(requestingUser.getId(), conversationId, ZonedDateTime.now(ZoneId.systemDefault()));
-        sendConversationsRead(courseId, requestingUser.getId(), requestingUser.getLogin(), List.of(conversationId));
+    public void markAsRead(long courseId, Long conversationId, long userId, String login) {
+        var now = ZonedDateTime.now();
+        if (conversationParticipantRepository.updateLastRead(userId, conversationId, now) == 0 && channelRepository.existsByIdAndIsCourseWideTrue(conversationId)
+                && !conversationParticipantRepository.createIfAbsent(conversationId, userId, false, now, 0L)) {
+            // A concurrent first visit inserted the participant while we waited for the conversation lock.
+            conversationParticipantRepository.updateLastRead(userId, conversationId, now);
+        }
+        sendConversationsRead(courseId, userId, login, List.of(conversationId));
     }
 
     /**

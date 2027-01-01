@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.util.LinkedMultiValueMap;
 
@@ -81,6 +82,9 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
 
     @Autowired
     private CleanupJobExecutionRepository cleanupJobExecutionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
@@ -489,13 +493,15 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
         createTextBlockForFeedback(feedbackNonLatestRated);
         participationUtilService.addFeedbackToResult(feedbackNonLatestRated, nonLatestRated);
 
-        var latestNonRated = participationUtilService.generateResult(submission, instructor);
+        // The newer results belong to a later submission of the same participation, as they do after another hand-in.
+        var laterSubmission = participationUtilService.addSubmission(participation, ParticipationFactory.generateProgrammingSubmission(true));
+        var latestNonRated = participationUtilService.generateResult(laterSubmission, instructor);
         latestNonRated.setRated(false);
         var feedbackLatestNonRated = createFeedbackWithLinkedLongFeedback(latestNonRated);
         createTextBlockForFeedback(feedbackLatestNonRated);
         participationUtilService.addFeedbackToResult(feedbackLatestNonRated, latestNonRated);
 
-        var latestRated = participationUtilService.generateResult(submission, instructor); // rated, overall newest id
+        var latestRated = participationUtilService.generateResult(laterSubmission, instructor); // rated, overall newest id
         var feedbackLatestRated = createFeedbackWithLinkedLongFeedback(latestRated);
         createTextBlockForFeedback(feedbackLatestRated);
         participationUtilService.addFeedbackToResult(feedbackLatestRated, latestRated);
@@ -611,6 +617,26 @@ class CleanupIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCTest
 
         assertThat(orphansJob).isPresent();
         assertThat(now).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void testGetLastExecutionsIgnoresUnknownStoredType() throws Exception {
+        var jobExecution = new CleanupJobExecution();
+        jobExecution.setCleanupJobType(CleanupJobType.ORPHANS);
+        jobExecution.setDeletionTimestamp(ZonedDateTime.now());
+        jobExecution = cleanupJobExecutionRepository.save(jobExecution);
+        jdbcTemplate.update("UPDATE cleanup_job_execution SET operation_type = 'TYPE_OF_A_LATER_VERSION' WHERE id = ?", jobExecution.getId());
+
+        try {
+            var response = request.getList("/api/admin/cleanup/last-executions", HttpStatus.OK, CleanupServiceExecutionRecordDTO.class);
+
+            assertThat(response).extracting(CleanupServiceExecutionRecordDTO::jobType)
+                    .containsExactlyInAnyOrderElementsOf(Arrays.stream(CleanupJobType.values()).map(CleanupJobType::label).toList());
+        }
+        finally {
+            jdbcTemplate.update("DELETE FROM cleanup_job_execution WHERE id = ?", jobExecution.getId());
+        }
     }
 
     @Test

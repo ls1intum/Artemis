@@ -498,6 +498,22 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testGetTeamsForExercise_withoutOwnerOrStudents() throws Exception {
+        var ownedTeam = teamUtilService.addTeamForExercise(exercise, tutor);
+        var emptyTeam = teamRepo.save(new Team().name("Empty").shortName(TEST_PREFIX + "empty").exercise(exercise));
+
+        var allTeams = request.getList(resourceUrl(), HttpStatus.OK, TeamResponseDTO.class);
+        assertThat(allTeams).extracting(TeamResponseDTO::id).containsExactly(ownedTeam.getId(), emptyTeam.getId());
+        assertThat(allTeams.getLast().owner()).isNull();
+        assertThat(allTeams.getLast().students()).isNullOrEmpty();
+
+        var teamsOfTutor = request.getList(resourceUrl() + "?teamOwnerId=" + tutor.getId(), HttpStatus.OK, TeamResponseDTO.class);
+        assertThat(teamsOfTutor).extracting(TeamResponseDTO::id).containsExactly(ownedTeam.getId());
+        assertThat(teamsOfTutor.getFirst().students()).hasSameSizeAs(ownedTeam.getStudents());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetTeamsForExercise_Forbidden() throws Exception {
         // Revoke the tutor's UCR entry so they no longer have TA access to this course
         userUtilService.unenrollUserFromCourseByRole(tutor, course, CourseRole.TEACHING_ASSISTANT);

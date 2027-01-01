@@ -33,7 +33,6 @@ public class SecurityAuditEvent extends AbstractPersistedAuditEvent {
     @CollectionTable(name = "security_audit_evt_data", joinColumns = @JoinColumn(name = "event_id"))
     private Map<String, String> data = new HashMap<>();
 
-    @Override
     public Map<String, String> getData() {
         return data;
     }

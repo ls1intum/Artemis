@@ -92,8 +92,6 @@ public class StandardizedCompetencyResource {
     public ResponseEntity<List<SourceDTO>> getSources() {
         log.debug("REST request to get all sources");
 
-        var sourceDTOs = sourceRepository.findAll().stream().map(SourceDTO::of).toList();
-
-        return ResponseEntity.ok().body(sourceDTOs);
+        return ResponseEntity.ok().body(sourceRepository.findAllForDisplay());
     }
 }

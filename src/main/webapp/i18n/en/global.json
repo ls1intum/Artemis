@@ -567,7 +567,8 @@
         "delete": {
             "title": "Confirm delete operation",
             "summary": {
-                "largeCountWarning": "This deletes a large amount of data. Please check the numbers below carefully before you confirm."
+                "largeCountWarning": "This deletes a large amount of data. Please check the numbers below carefully before you confirm.",
+                "lostBonusWarning": "These exams use the grades as a bonus. If you continue, they lose the bonus and the grades of their students can change. Export their scores first if you need the current grades."
             }
         },
         "unlink": {

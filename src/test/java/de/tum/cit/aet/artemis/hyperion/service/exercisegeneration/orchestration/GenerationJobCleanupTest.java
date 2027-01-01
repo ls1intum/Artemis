@@ -78,7 +78,7 @@ class GenerationJobCleanupTest {
         var file = ExerciseGenerationFileChangeDTO.of("solution/Stack.java", "write", 1);
         jobs.recordFileChange(42, previousJob, file);
         var artifacts = new ExerciseGenerationRetainedArtifactsDTO(previousJob, ExerciseGenerationArtifactCompleteness.COMPLETE, "previous statement", null, List.of());
-        jobs.retainUnsavedArtifacts(42, previousJob, user().getLogin(), artifacts);
+        jobs.retainArtifacts(42, previousJob, user().getLogin(), artifacts);
         jobs.clearJob(42, previousJob);
         var previous = jobs.getStatus(user(), exercise()).orElseThrow();
         var failure = new IllegalStateException("dispatch rejected");
@@ -115,7 +115,7 @@ class GenerationJobCleanupTest {
                 var current = reference.get();
                 current.enterNonCancellablePhase(42, started.jobId());
                 current.recordFileChange(42, started.jobId(), file);
-                current.retainUnsavedArtifacts(42, started.jobId(), user().getLogin(),
+                current.retainArtifacts(42, started.jobId(), user().getLogin(),
                         new ExerciseGenerationRetainedArtifactsDTO(started.jobId(), ExerciseGenerationArtifactCompleteness.COMPLETE, "candidate statement", null, List.of()));
                 if (recoveryGuard) {
                     current.retainIncompleteGenerationSlot(42, started.jobId());
@@ -153,7 +153,7 @@ class GenerationJobCleanupTest {
         var file = ExerciseGenerationFileChangeDTO.of("solution/Stack.java", "write", 1);
         jobs.recordFileChange(42, previousJob, file);
         var artifacts = new ExerciseGenerationRetainedArtifactsDTO(previousJob, ExerciseGenerationArtifactCompleteness.COMPLETE, "previous statement", null, List.of());
-        jobs.retainUnsavedArtifacts(42, previousJob, user().getLogin(), artifacts);
+        jobs.retainArtifacts(42, previousJob, user().getLogin(), artifacts);
         jobs.clearJob(42, previousJob);
         var previous = jobs.getStatus(user(), exercise());
         events.clear();

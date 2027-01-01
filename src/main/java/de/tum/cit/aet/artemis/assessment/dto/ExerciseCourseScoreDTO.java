@@ -23,11 +23,12 @@ public record ExerciseCourseScoreDTO(long id, ExerciseType type, @NotNull Includ
      * JPQL constructor that accepts the raw entity class produced by Hibernate's {@code TYPE(...)} function
      * and maps it to the {@link ExerciseType} discriminator used by the canonical record component.
      */
-    public ExerciseCourseScoreDTO(long id, Class<? extends Exercise> type, @NotNull IncludedInOverallScore includedInOverallScore, @NotNull AssessmentType assessmentType,
+    public ExerciseCourseScoreDTO(long id, Class<? extends Exercise> type, @NotNull IncludedInOverallScore includedInOverallScore, @Nullable AssessmentType assessmentType,
             @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime assessmentDueDate, @Nullable ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate, double maxPoints,
             @Nullable Double bonusPoints, long courseId, @Nullable Long variantGroupId, @Nullable Double variantGroupMaxPoints) {
-        this(id, ExerciseType.getExerciseTypeFromClass(type), includedInOverallScore, assessmentType, dueDate, assessmentDueDate, buildAndTestStudentSubmissionsAfterDueDate,
-                maxPoints, bonusPoints, courseId, variantGroupId, variantGroupMaxPoints);
+        this(id, ExerciseType.getExerciseTypeFromClass(type), includedInOverallScore,
+                type == ProgrammingExercise.class ? ProgrammingExercise.assessmentTypeOrDefault(assessmentType) : assessmentType, dueDate, assessmentDueDate,
+                buildAndTestStudentSubmissionsAfterDueDate, maxPoints, bonusPoints, courseId, variantGroupId, variantGroupMaxPoints);
     }
 
     /**
@@ -37,6 +38,17 @@ public record ExerciseCourseScoreDTO(long id, ExerciseType type, @NotNull Includ
      * @return the corresponding ExerciseCourseScoreDTO
      */
     public static ExerciseCourseScoreDTO from(Exercise exercise) {
+        return from(exercise, exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+    }
+
+    /**
+     * Creates an ExerciseCourseScoreDTO from an exercise that does not carry its course.
+     *
+     * @param exercise the exercise
+     * @param courseId the id of its course
+     * @return the corresponding ExerciseCourseScoreDTO
+     */
+    public static ExerciseCourseScoreDTO from(Exercise exercise, long courseId) {
         ZonedDateTime buildAndTestStudentSubmissionsAfterDueDate = null;
         if (exercise instanceof ProgrammingExercise programmingExercise) {
             buildAndTestStudentSubmissionsAfterDueDate = programmingExercise.getBuildAndTestStudentSubmissionsAfterDueDate();
@@ -44,9 +56,8 @@ public record ExerciseCourseScoreDTO(long id, ExerciseType type, @NotNull Includ
         var variantGroup = exercise.getExerciseVariantGroup();
         Long variantGroupId = variantGroup != null ? variantGroup.getId() : null;
         Double variantGroupMaxPoints = variantGroup != null ? variantGroup.getMaxPoints() : null;
-        var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
         return new ExerciseCourseScoreDTO(exercise.getId(), ExerciseType.getExerciseTypeFromClass(exercise.getClass()), exercise.getIncludedInOverallScore(),
                 exercise.getAssessmentType(), exercise.getDueDate(), exercise.getAssessmentDueDate(), buildAndTestStudentSubmissionsAfterDueDate, exercise.getMaxPoints(),
-                exercise.getBonusPoints(), course.getId(), variantGroupId, variantGroupMaxPoints);
+                exercise.getBonusPoints(), courseId, variantGroupId, variantGroupMaxPoints);
     }
 }

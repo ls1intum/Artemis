@@ -28,7 +28,7 @@ import de.tum.cit.aet.artemis.assessment.dto.ComplaintRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ComplaintResponseUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
@@ -52,7 +52,7 @@ class AssessmentTeamComplaintIntegrationTest extends AbstractSpringIntegrationIn
     private static final String TEST_PREFIX = "assmentteamcomplaint"; // only lower case is supported
 
     @Autowired
-    private ComplaintRepository complaintRepo;
+    private ComplaintTestRepository complaintRepo;
 
     @Autowired
     private SubmissionTestRepository submissionRepository;

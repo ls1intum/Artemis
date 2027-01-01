@@ -1094,12 +1094,12 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(importedDto.mode()).isEqualTo(ExerciseMode.TEAM);
         assertThat(importedDto.teamAssignmentConfig().minTeamSize()).isEqualTo(teamAssignmentConfig.getMinTeamSize());
         assertThat(importedDto.teamAssignmentConfig().maxTeamSize()).isEqualTo(teamAssignmentConfig.getMaxTeamSize());
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(modelingExerciseTestRepository.findById(importedDto.id()).orElseThrow(), null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedDto.id())).isEmpty();
 
         sourceExercise = modelingExerciseTestRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).isEmpty();
     }
 
     @Test
@@ -1131,12 +1131,12 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(importedDto.courseId()).isEqualTo(course2.getId());
         assertThat(importedDto.mode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(importedDto.teamAssignmentConfig()).isNull();
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(modelingExerciseTestRepository.findById(importedDto.id()).orElseThrow(), null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(importedDto.id())).isEmpty();
 
         sourceExercise = modelingExerciseTestRepository.findById(sourceExercise.getId()).orElseThrow();
         assertThat(sourceExercise.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course1.getId());
         assertThat(sourceExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(sourceExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(sourceExercise.getId())).hasSize(1);
     }
 
     @Test
@@ -1327,7 +1327,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         request.putWithResponseBody("/api/modeling/modeling-exercises", body, ModelingExerciseResponseDTO.class, HttpStatus.OK);
 
-        ModelingExercise reloaded = modelingExerciseTestRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(classExercise.getId());
+        ModelingExercise reloaded = modelingExerciseTestRepository.findWithCompetencyLinksAndCategoriesByIdElseThrow(classExercise.getId());
         assertThat(reloaded.getCompetencyLinks()).isEmpty();
         assertThat(reloaded.getCategories()).isEmpty();
     }
@@ -1347,7 +1347,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         request.putWithResponseBody("/api/modeling/modeling-exercises/" + classExercise.getId() + "/re-evaluate?deleteFeedback=false", body, ModelingExerciseResponseDTO.class,
                 HttpStatus.OK);
 
-        ModelingExercise reloaded = modelingExerciseTestRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(classExercise.getId());
+        ModelingExercise reloaded = modelingExerciseTestRepository.findWithCompetencyLinksAndCategoriesByIdElseThrow(classExercise.getId());
         assertThat(reloaded.getCompetencyLinks()).isEmpty();
         assertThat(reloaded.getCategories()).isEmpty();
     }
@@ -1371,7 +1371,7 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         request.putWithResponseBody("/api/modeling/modeling-exercises", body, ModelingExerciseResponseDTO.class, HttpStatus.OK);
 
-        ModelingExercise reloaded = modelingExerciseTestRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(classExercise.getId());
+        ModelingExercise reloaded = modelingExerciseTestRepository.findWithCompetencyLinksAndCategoriesByIdElseThrow(classExercise.getId());
         assertThat(reloaded.getCategories()).containsExactlyInAnyOrder("alpha", "beta");
         assertThat(reloaded.getCompetencyLinks()).hasSize(1);
         CompetencyExerciseLink persistedLink = reloaded.getCompetencyLinks().iterator().next();
@@ -1495,6 +1495,30 @@ class ModelingExerciseIntegrationTest extends AbstractSpringIntegrationLocalCILo
         config.setContinuousPlagiarismControlPlagiarismCaseStudentResponsePeriod(6); // invalid: below 7
         request.putWithResponseBody("/api/modeling/modeling-exercises", UpdateModelingExerciseDTO.of(modelingExercise, settingsWith(config)), ModelingExerciseResponseDTO.class,
                 HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void getModelingExercise_exampleSubmissionsCarryTheirResults() throws Exception {
+        var assessed = participationUtilService.addAssessedExampleSubmission(classExercise, "assessed model", 1D);
+        var plain = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("plain model", classExercise, true));
+
+        var response = request.get("/api/modeling/modeling-exercises/" + classExercise.getId(), HttpStatus.OK, ModelingExerciseResponseDTO.class);
+
+        assertThat(response.exampleSubmissions()).hasSize(2);
+        var assessedExample = response.exampleSubmissions().stream().filter(example -> example.id().equals(assessed.getId())).findFirst().orElseThrow();
+        assertThat(assessedExample.usedForTutorial()).isFalse();
+        assertThat(assessedExample.submission().model()).isEqualTo("assessed model");
+        assertThat(assessedExample.submission().results()).hasSize(1);
+        var result = assessedExample.submission().results().getFirst();
+        assertThat(result.feedbacks()).as("the feedback is only read when an example is opened").isNull();
+        assertThat(result.submission().id()).isEqualTo(assessed.getSubmission().getId());
+        assertThat(result.participation().type()).isEqualTo("example");
+        assertThat(result.participation().exercise().id()).isEqualTo(classExercise.getId());
+        var plainExample = response.exampleSubmissions().stream().filter(example -> example.id().equals(plain.getId())).findFirst().orElseThrow();
+        assertThat(plainExample.usedForTutorial()).isTrue();
+        assertThat(plainExample.submission().model()).isEqualTo("plain model");
+        assertThat(plainExample.submission().results()).isNullOrEmpty();
     }
 
     @Test

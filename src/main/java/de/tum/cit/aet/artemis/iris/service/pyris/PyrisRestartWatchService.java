@@ -23,8 +23,9 @@ import de.tum.cit.aet.artemis.lecture.api.ProcessingStateRecoveryApi;
  * any change proves a restart happened, no matter how fast. On a detected change every in-flight
  * ingestion job is reset to IDLE for immediate re-dispatch, without spending retry budget.
  * <p>
- * The last observed boot id is cluster-wide state and lives in the distributed data provider, so any
- * node that observes a health response participates in detection and duplicate resets are prevented.
+ * {@link PyrisRestartWatchScheduler} passes on the boot id. The last observed one is cluster-wide state and lives in the
+ * distributed data provider, so a restart is also detected after another node took over the scheduling, and duplicate
+ * resets are prevented.
  */
 @Conditional(IrisEnabled.class)
 @Service

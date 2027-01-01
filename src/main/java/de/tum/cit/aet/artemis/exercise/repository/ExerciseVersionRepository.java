@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionMetadataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionSnapshotDTO;
 
 /**
  * Spring Data JPA repository for the ExerciseVersion entity.
@@ -33,6 +34,19 @@ public interface ExerciseVersionRepository extends ArtemisJpaRepository<Exercise
      * @return the latest version of the exercise, or empty if no versions exist
      */
     Optional<ExerciseVersion> findTopByExerciseIdOrderByCreatedDateDesc(Long exerciseId);
+
+    /**
+     * Reads the snapshot of a version together with the exercise it belongs to.
+     *
+     * @param versionId the ID of the exercise version
+     * @return the snapshot and its exercise, or empty if there is no such version
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionSnapshotDTO(ev.exerciseId, ev.exerciseSnapshotDTO)
+            FROM ExerciseVersion ev
+            WHERE ev.id = :versionId
+            """)
+    Optional<ExerciseVersionSnapshotDTO> findSnapshotById(@Param("versionId") long versionId);
 
     /**
      * Finds all exercise versions as DTOs for a given exercise ID.

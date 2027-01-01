@@ -86,8 +86,11 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerMapping;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSolution;
 import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerSpot;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchDTO;
+import de.tum.cit.aet.artemis.quiz.dto.QuizBatchTimingDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForSearchDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseHeaderDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseReEvaluateDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
@@ -557,7 +560,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             recalculationNecessary = true;
             originalQuestion.setSimilarityValue(shortAnswerQuestionDTO.similarityValue());
         }
-        if (!originalQuestion.getMatchLetterCase().equals(shortAnswerQuestionDTO.matchLetterCase())) {
+        if (originalQuestion.getMatchLetterCase() != shortAnswerQuestionDTO.matchLetterCase()) {
             recalculationNecessary = true;
             originalQuestion.setMatchLetterCase(shortAnswerQuestionDTO.matchLetterCase());
         }
@@ -1468,18 +1471,20 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     /**
      * Creates the appropriate DTO for a student based on the quiz state and batch.
      *
-     * @param quizExercise the quiz exercise to map
-     * @param batch        the optional quiz batch associated with the student
+     * @param header the stored values of the quiz
+     * @param batch  the optional quiz batch associated with the student
      * @return the response DTO for the current quiz state
      */
-    public QuizExerciseForStudentResponseDTO createQuizExerciseDTOForStudent(QuizExercise quizExercise, Optional<QuizBatch> batch) {
-        boolean ended = quizExercise.isQuizEnded();
-        if (!ended && (batch.isEmpty() || !batch.get().isSubmissionAllowed())) {
-            return QuizExerciseForStudentResponseDTO.beforeQuizStart(QuizExerciseWithoutQuestionsDTO.of(quizExercise));
+    public QuizExerciseForStudentResponseDTO createQuizExerciseDTOForStudent(QuizExerciseHeaderDTO header, Optional<QuizBatchTimingDTO> batch) {
+        boolean ended = header.isQuizEnded();
+        var batches = batch.map(timing -> Set.of(QuizBatchDTO.of(timing, header.duration()))).orElse(Set.of());
+        var quizExercise = QuizExerciseWithoutQuestionsDTO.of(header, batches, ended);
+        if (!ended && (batch.isEmpty() || !QuizBatch.isSubmissionAllowed(batch.get().startTime(), header.duration()))) {
+            return QuizExerciseForStudentResponseDTO.beforeQuizStart(quizExercise);
         }
-        quizExercise.setQuizQuestions(quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set.of(quizExercise.getId())));
-        return ended ? QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise))
-                : QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise));
+        var questions = quizQuestionRepository.findStudentQuestionsByExercise_IdInOrderBySortOrderAscIdAsc(Set.of(header.id()));
+        return ended ? QuizExerciseForStudentResponseDTO.afterQuizEnd(QuizExerciseWithSolutionDTO.of(quizExercise, questions))
+                : QuizExerciseForStudentResponseDTO.liveQuiz(QuizExerciseWithQuestionsDTO.of(quizExercise, questions));
     }
 
     /**

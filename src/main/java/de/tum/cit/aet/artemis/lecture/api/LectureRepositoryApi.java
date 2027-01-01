@@ -65,8 +65,8 @@ public class LectureRepositoryApi extends AbstractLectureApi {
         return lectureRepository.findAllById(lectureIds);
     }
 
-    public Set<Lecture> findAllByCourseId(long courseId) {
-        return lectureRepository.findAllByCourseId(courseId);
+    public Set<Long> findLectureIdsByCourseId(long courseId) {
+        return lectureRepository.findLectureIdsByCourseId(courseId);
     }
 
     public Lecture findByIdWithLectureUnitsElseThrow(Long lectureId) {

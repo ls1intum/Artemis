@@ -107,6 +107,21 @@ on the method, such as `@GetMapping` for `get…`, `list…` or `find…` and `@
 Use `@PostMapping` for creation and actions such as `participations/{participationId}/submit`. Use `@PutMapping`
 or `@PatchMapping` for updates. Pass GET and DELETE inputs in the path or query. Never return `ModelAndView`.
 
+Use `@QueryMapping` for a request that only reads but needs a body, such as a search with many filters or a preview
+of unsaved input. The HTTP method `QUERY` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008)) is safe and
+idempotent like GET. Do not use `@PostMapping` for such a request. In the client, call
+`http.request('QUERY', url, { body })` or the generated API.
+
+#### Do not write in GET and QUERY {/* #no-writes-in-get */}
+
+A GET or QUERY request must not change data. Browsers, proxies and the client may repeat or prefetch it. Split a
+handler that reads and writes: one GET that reads, and one POST or PUT that the client calls to make the change.
+Only logging may write, such as usage statistics, and only in an `@Async` method.
+
+`ReadRequestArchitectureTest` follows the calls from each GET and QUERY handler and fails when they reach a write.
+Its `EXCEPTIONS` list names the handlers that still write and the reason. Add one only for released apps that
+depend on the old behaviour, or when an external system prescribes the request.
+
 Give each controller a unique API class name and at most one class-level `@Tag`. Keep tags off handler methods.
 Each operation needs its own method name within that controller and a single documented path and verb.
 Overloads and multiple documented mappings can cause [generated method names](/developer/openapi#method-names)
@@ -125,6 +140,10 @@ For a class prefix, mark the old constant in the module's `*LegacyRestPaths` wit
 `LegacyApiPathDeprecationInterceptor` adds `Deprecation`, `Sunset` and a `Link` to the successor on requests
 under that prefix. A method alias alone does not trigger those headers. If the operation is in the generated API,
 exclude the alias with `springdoc.paths-to-exclude` in `gradle/openapi.gradle` so it appears only once.
+
+When you change the verb, keep the old one only if a released app or the VS Code extension uses it.
+`@QueryOrPostMapping` accepts QUERY and, for these clients, POST. Test both verbs. Replace it with `@QueryMapping`
+once the clients have migrated.
 
 When retiring an existing DELETE body, see `PushNotificationResource.unregister`. Prefer query parameters,
 keep the old body optional during migration and warn on legacy use. Remove the body and its

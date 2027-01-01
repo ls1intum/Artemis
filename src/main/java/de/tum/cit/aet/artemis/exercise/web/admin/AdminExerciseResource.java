@@ -18,6 +18,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.exercise.dto.UpcomingExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for administrating Exercise.
@@ -43,6 +46,9 @@ public class AdminExerciseResource {
      *
      * @return the ResponseEntity with status 200 (OK) and the upcoming exercises, ordered by due date.
      */
+    @Operation(summary = "List the upcoming exercises of all courses", description = "Lists the exercises that are due today or later, ordered by due date. Leaves out exam exercises and test courses.")
+    @ApiResponse(responseCode = "200", description = "The exercises with their courses")
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator.", content = @Content)
     @GetMapping("exercises/upcoming")
     public ResponseEntity<List<UpcomingExerciseDTO>> getUpcomingExercises() {
         log.debug("REST request to get all upcoming exercises");

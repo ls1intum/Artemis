@@ -5,8 +5,10 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.NonNull;
@@ -21,6 +23,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
@@ -31,12 +34,18 @@ import de.tum.cit.aet.artemis.core.dto.CourseRoleMemberDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.StudentDTO;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.UserCourseRoleRepository;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.EnrollmentService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseMemberDTO;
+import de.tum.cit.aet.artemis.course.dto.CoursePrerequisiteDTO;
+import de.tum.cit.aet.artemis.course.dto.CoursePrerequisiteRowDTO;
+import de.tum.cit.aet.artemis.course.dto.EnrollableCourseDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseEnrollmentRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 
@@ -57,6 +66,8 @@ public class CourseAccessService {
 
     private final CourseRepository courseRepository;
 
+    private final CourseEnrollmentRepository courseEnrollmentRepository;
+
     private final UserService userService;
 
     private final UserRepository userRepository;
@@ -71,12 +82,14 @@ public class CourseAccessService {
 
     private final StaffGitTokenService staffGitTokenService;
 
-    public CourseAccessService(AuthorizationCheckService authCheckService, EnrollmentService enrollmentService, CourseRepository courseRepository, UserService userService,
-            UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository, Optional<LearnerProfileApi> learnerProfileApi,
-            AuditEventRepository auditEventRepository, Optional<LearningPathApi> learningPathApi, StaffGitTokenService staffGitTokenService) {
+    public CourseAccessService(AuthorizationCheckService authCheckService, EnrollmentService enrollmentService, CourseRepository courseRepository,
+            CourseEnrollmentRepository courseEnrollmentRepository, UserService userService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
+            Optional<LearnerProfileApi> learnerProfileApi, AuditEventRepository auditEventRepository, Optional<LearningPathApi> learningPathApi,
+            StaffGitTokenService staffGitTokenService) {
         this.authCheckService = authCheckService;
         this.enrollmentService = enrollmentService;
         this.courseRepository = courseRepository;
+        this.courseEnrollmentRepository = courseEnrollmentRepository;
         this.userService = userService;
         this.userRepository = userRepository;
         this.userCourseRoleRepository = userCourseRoleRepository;
@@ -89,12 +102,36 @@ public class CourseAccessService {
     /**
      * Gets all courses that the specified user can enroll in.
      *
-     * @param user the user entity
-     * @return unmodifiable set of courses the student can enroll in
+     * @param login the login of the user
+     * @return the courses the student can enroll in, with their prerequisites
      */
-    public Set<Course> findAllEnrollableForUser(User user) {
-        return courseRepository.findAllEnrollmentActiveWithOrganizationsAndPrerequisites(ZonedDateTime.now()).stream()
-                .filter(course -> !authCheckService.isStudentInCourse(course, user)).collect(Collectors.toSet());
+    public List<CourseForEnrollmentDTO> findAllEnrollableForUser(String login) {
+        Map<Long, EnrollableCourseDTO> courses = courseEnrollmentRepository.findAllEnrollmentActiveForUser(login, ZonedDateTime.now()).stream()
+                .filter(course -> enrollmentService.isUserAllowedToSelfEnrollInCourse(login, course)).collect(Collectors.toMap(EnrollableCourseDTO::id, Function.identity()));
+        if (courses.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Set<CoursePrerequisiteDTO>> prerequisites = findPrerequisitesByCourseId(courses.keySet());
+        return courses.values().stream().map(course -> CourseForEnrollmentDTO.of(course, prerequisites.getOrDefault(course.id(), Set.of()))).toList();
+    }
+
+    /**
+     * Gets a course that the user can enroll in.
+     *
+     * @param courseId the id of the course
+     * @param login    the login of the user
+     * @return the course with its prerequisites
+     * @throws AccessForbiddenException if the user is not allowed to enroll in the course
+     */
+    public CourseForEnrollmentDTO findEnrollableForUserElseThrow(long courseId, String login) {
+        EnrollableCourseDTO course = courseEnrollmentRepository.findEnrollableCourseElseThrow(courseId, login);
+        enrollmentService.checkUserAllowedToEnrollInCourseElseThrow(login, course);
+        return CourseForEnrollmentDTO.of(course, findPrerequisitesByCourseId(Set.of(courseId)).getOrDefault(courseId, Set.of()));
+    }
+
+    private Map<Long, Set<CoursePrerequisiteDTO>> findPrerequisitesByCourseId(Set<Long> courseIds) {
+        return courseEnrollmentRepository.findPrerequisitesByCourseIds(courseIds).stream()
+                .collect(Collectors.groupingBy(CoursePrerequisiteRowDTO::courseId, Collectors.mapping(CoursePrerequisiteDTO::of, Collectors.toUnmodifiableSet())));
     }
 
     /**
@@ -255,7 +292,7 @@ public class CourseAccessService {
      * @return a page of {@link UserForRegistrationDTO} with {@code isRegistered} set appropriately
      */
     public Page<UserForRegistrationDTO> searchUsersForCourseRole(long courseId, CourseRole role, String searchTerm, int page, int size) {
-        Page<User> users = userRepository.searchAllByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(page, size), searchTerm);
+        Page<UserContactDTO> users = userRepository.searchAllByLoginOrNameOrEmailOrRegistrationNumber(PageRequest.of(page, size), searchTerm);
         return UserForRegistrationDTO.pageOf(users, userIds -> userCourseRoleRepository.findUserIdsByCourse_IdAndRoleAndUser_IdIn(courseId, role, userIds));
     }
 }

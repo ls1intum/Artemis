@@ -31,11 +31,11 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismDetectionService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismService;
 import de.tum.cit.aet.artemis.plagiarism.service.ProgrammingPlagiarismDetectionService;
 import de.tum.cit.aet.artemis.plagiarism.service.TextPlagiarismDetectionService;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -56,7 +56,7 @@ class PlagiarismDetectionServiceTest {
 
     private final ProgrammingPlagiarismDetectionService programmingPlagiarismDetectionService = mock();
 
-    private final PlagiarismResultRepository plagiarismResultRepository = mock();
+    private final PlagiarismResultTestRepository plagiarismResultRepository = mock();
 
     private final PlagiarismService plagiarismService = mock();
 

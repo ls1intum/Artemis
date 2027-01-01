@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyValidationService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyWithTailRelation;
+import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyReadService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -83,11 +84,13 @@ public class CompetencyResource {
 
     private final CourseCompetencyService courseCompetencyService;
 
+    private final CourseCompetencyReadService courseCompetencyReadService;
+
     private final CompetencyValidationService competencyValidator;
 
     public CompetencyResource(CourseRepository courseRepository, AuthorizationCheckService authorizationCheckService, UserRepository userRepository,
             CompetencyRepository competencyRepository, CompetencyService competencyService, CourseCompetencyRepository courseCompetencyRepository,
-            CourseCompetencyService courseCompetencyService, CompetencyValidationService competencyValidator) {
+            CourseCompetencyService courseCompetencyService, CourseCompetencyReadService courseCompetencyReadService, CompetencyValidationService competencyValidator) {
         this.courseRepository = courseRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.userRepository = userRepository;
@@ -95,6 +98,7 @@ public class CompetencyResource {
         this.competencyService = competencyService;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseCompetencyService = courseCompetencyService;
+        this.courseCompetencyReadService = courseCompetencyReadService;
         this.competencyValidator = competencyValidator;
     }
 
@@ -114,8 +118,7 @@ public class CompetencyResource {
     public ResponseEntity<List<CourseCompetencyResponseDTO>> getCompetenciesWithProgress(@PathVariable long courseId) {
         log.debug("REST request to get competencies for course with id: {}", courseId);
         User user = userRepository.getUserWithAuthorities();
-        final var competencies = competencyService.findCompetenciesWithProgressForUserByCourseId(courseId, user.getId());
-        return ResponseEntity.ok(competencies.stream().map(CourseCompetencyResponseDTO::of).toList());
+        return ResponseEntity.ok(courseCompetencyReadService.findWithProgress(courseId, Competency.class, user.getId()));
     }
 
     /**
@@ -134,12 +137,11 @@ public class CompetencyResource {
     public ResponseEntity<CourseCompetencyResponseDTO> getCompetency(@PathVariable long competencyId, @PathVariable long courseId) {
         log.info("REST request to get Competency : {}", competencyId);
         var currentUser = userRepository.getUserWithCourseRolesAndAuthorities();
-        var competency = competencyService.findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(competencyId, currentUser.getId());
-        checkCourseForCompetency(courseId, competency);
+        var competency = competencyRepository.getArbitraryValueElseThrow(courseCompetencyReadService.findOverviewWithProgress(competencyId, Competency.class, currentUser.getId()),
+                Long.toString(competencyId));
+        checkCourseForCompetency(courseId, competency.courseId());
 
-        var learningObjectStates = courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
-
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(competency, learningObjectStates));
+        return ResponseEntity.ok(courseCompetencyReadService.addVisibleLearningObjects(competency, currentUser));
     }
 
     /**
@@ -451,7 +453,11 @@ public class CompetencyResource {
         if (competency.getCourse() == null) {
             throw new BadRequestAlertException("A competency must belong to a course", ENTITY_NAME, "competencyNoCourse");
         }
-        if (!competency.getCourse().getId().equals(courseId)) {
+        checkCourseForCompetency(courseId, competency.getCourse().getId());
+    }
+
+    private void checkCourseForCompetency(long courseId, long courseIdOfCompetency) {
+        if (courseIdOfCompetency != courseId) {
             throw new BadRequestAlertException("The competency does not belong to the correct course", ENTITY_NAME, "competencyWrongCourse");
         }
     }

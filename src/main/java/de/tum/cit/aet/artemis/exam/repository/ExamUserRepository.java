@@ -30,11 +30,11 @@ import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
-import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamUserFilesDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamSeatDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamUserAttendanceDTO;
@@ -130,7 +130,7 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             FROM ExamUser examUser
                 LEFT JOIN examUser.exam exam
                 LEFT JOIN exam.studentExams studentExams ON studentExams.user.id = examUser.user.id
-                AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
+                AND studentExams.testRun = FALSE
             WHERE exam.id = :examId
                 AND (:includeAll = TRUE OR (studentExams.started = TRUE
                     AND NOT (examUser.didCheckImage = TRUE AND examUser.didCheckLogin = TRUE
@@ -203,19 +203,17 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
     String findStudentLoginByExamUserId(long examUserId);
 
     /**
-     * Finds the course of the exam an exam user is registered for, without loading the exam user or the exam.
+     * Reads the stored files of an exam user together with the course that decides who may read them.
      *
      * @param examUserId the id of the exam user
-     * @return the course of the exam, or empty if the exam user does not exist
+     * @return the files, or empty if the exam user does not exist
      */
     @Query("""
-            SELECT c
+            SELECT eu.id, eu.exam.course.id, eu.signingImagePath, eu.studentImagePath
             FROM ExamUser eu
-                JOIN eu.exam e
-                JOIN e.course c
             WHERE eu.id = :examUserId
             """)
-    Optional<Course> findCourseByExamUserId(@Param("examUserId") long examUserId);
+    Optional<ExamUserFilesDTO> findFilesById(@Param("examUserId") long examUserId);
 
     @Query("""
             SELECT u.registrationNumber, u.login, u.firstName, u.lastName, u.email, eu.plannedRoom, eu.plannedSeat
@@ -265,10 +263,7 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM User u JOIN u.authorities a
-                    WHERE u.id = user.id AND a IN (
-                        :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY},
-                        :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY}
-                    )
+                    WHERE u.id = user.id AND a.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')
                 )
             ORDER BY user.id
             """)

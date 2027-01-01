@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupFreePeriodDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupFreePeriodRequestDTO;
 
@@ -443,6 +444,68 @@ class TutorialGroupFreePeriodIntegrationTest extends AbstractTutorialGroupIntegr
         // cleanup
         tutorialGroupSessionRepository.deleteById(firstMondayOfAugustSession.getId());
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void delete_sessionOnlyTouchesTheFreePeriod_shouldActivateSession() throws Exception {
+        // sessions that only touch a free period were cancelled by it in the past, such rows still exist
+        var periodId = request.postWithResponseBody(getTutorialGroupFreePeriodsPath(),
+                createTutorialGroupFreePeriodDTO(FIRST_AUGUST_MONDAY_12_00, FIRST_AUGUST_MONDAY_13_00, "Holiday"), TutorialGroupFreePeriodDTO.class, HttpStatus.CREATED).id();
+        var session = this.buildAndSaveExampleIndividualTutorialGroupSession(exampleTutorialGroupId, FIRST_AUGUST_MONDAY_00_00);
+        session.setStatus(TutorialGroupSessionStatus.CANCELLED);
+        session.setTutorialGroupFreePeriod(tutorialGroupFreePeriodRepository.findByIdElseThrow(periodId));
+        session = tutorialGroupSessionRepository.save(session);
+
+        request.delete(getTutorialGroupFreePeriodsPath(periodId), HttpStatus.NO_CONTENT);
+
+        assertThat(tutorialGroupFreePeriodRepository.findById(periodId)).isEmpty();
+        session = tutorialGroupSessionRepository.findByIdElseThrow(session.getId());
+        assertIndividualSessionIsActiveOnDate(session, FIRST_AUGUST_MONDAY_00_00, exampleTutorialGroupId);
+        assertThat(session.getTutorialGroupFreePeriod()).isNull();
+
+        // cleanup
+        tutorialGroupSessionRepository.deleteById(session.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void delete_cancelledSessionTouchesTheNextFreePeriod_shouldActivateSession() throws Exception {
+        var session = this.buildAndSaveExampleIndividualTutorialGroupSession(exampleTutorialGroupId, FIRST_AUGUST_MONDAY_00_00);
+        var periodId = request.postWithResponseBody(getTutorialGroupFreePeriodsPath(),
+                createTutorialGroupFreePeriodDTO(FIRST_AUGUST_MONDAY_10_00, FIRST_AUGUST_MONDAY_12_00, "Holiday"), TutorialGroupFreePeriodDTO.class, HttpStatus.CREATED).id();
+        var nextPeriodId = request.postWithResponseBody(getTutorialGroupFreePeriodsPath(),
+                createTutorialGroupFreePeriodDTO(FIRST_AUGUST_MONDAY_12_00, FIRST_AUGUST_MONDAY_13_00, "Holiday"), TutorialGroupFreePeriodDTO.class, HttpStatus.CREATED).id();
+
+        request.delete(getTutorialGroupFreePeriodsPath(periodId), HttpStatus.NO_CONTENT);
+
+        assertThat(tutorialGroupFreePeriodRepository.findById(periodId)).isEmpty();
+        session = tutorialGroupSessionRepository.findByIdElseThrow(session.getId());
+        assertIndividualSessionIsActiveOnDate(session, FIRST_AUGUST_MONDAY_00_00, exampleTutorialGroupId);
+        assertThat(session.getTutorialGroupFreePeriod()).isNull();
+
+        // cleanup
+        tutorialGroupSessionRepository.deleteById(session.getId());
+        tutorialGroupFreePeriodRepository.deleteById(nextPeriodId);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void delete_sessionWasCancelledManually_shouldStayCancelled() throws Exception {
+        var session = this.buildAndSaveExampleIndividualTutorialGroupSession(exampleTutorialGroupId, FIRST_AUGUST_MONDAY_00_00);
+        session.setStatus(TutorialGroupSessionStatus.CANCELLED);
+        session.setStatusExplanation("The tutor is ill");
+        session = tutorialGroupSessionRepository.save(session);
+        var periodId = request.postWithResponseBody(getTutorialGroupFreePeriodsPath(),
+                createTutorialGroupFreePeriodDTO(FIRST_AUGUST_MONDAY_10_00, FIRST_AUGUST_MONDAY_12_00, "Holiday"), TutorialGroupFreePeriodDTO.class, HttpStatus.CREATED).id();
+
+        request.delete(getTutorialGroupFreePeriodsPath(periodId), HttpStatus.NO_CONTENT);
+
+        session = tutorialGroupSessionRepository.findByIdElseThrow(session.getId());
+        assertIndividualSessionIsCancelledOnDate(session, FIRST_AUGUST_MONDAY_00_00, exampleTutorialGroupId, "The tutor is ill");
+
+        // cleanup
+        tutorialGroupSessionRepository.deleteById(session.getId());
     }
 
     private TutorialGroupFreePeriodRequestDTO createTutorialGroupFreePeriodDTO(LocalDateTime startDate, LocalDateTime endDate, String reason) {

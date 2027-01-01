@@ -11,6 +11,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseForEnrollmentDTO;
 import de.tum.cit.aet.artemis.course.service.CourseAccessService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -44,17 +45,18 @@ class CourseAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         setEnrollmentConfiguration(enrollmentEnabledNotActiveFuture, ZonedDateTime.now().plusDays(5), ZonedDateTime.now().plusDays(7));
         courseRepository.save(enrollmentEnabledNotActiveFuture);
 
-        var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        String student = TEST_PREFIX + "student1";
 
         var courses = courseAccessService.findAllEnrollableForUser(student);
-        assertThat(courses).doesNotContain(enrollmentDisabled, enrollmentEnabledNotActivePast, enrollmentEnabledNotActiveFuture);
+        assertThat(courses).extracting(CourseForEnrollmentDTO::id).doesNotContain(enrollmentDisabled.getId(), enrollmentEnabledNotActivePast.getId(),
+                enrollmentEnabledNotActiveFuture.getId());
 
         var enrollmentEnabledAndActive = courseUtilService.createCourse();
         setEnrollmentConfiguration(enrollmentEnabledAndActive, ZonedDateTime.now().minusDays(5), ZonedDateTime.now().plusDays(5));
         courseRepository.save(enrollmentEnabledAndActive);
 
         courses = courseAccessService.findAllEnrollableForUser(student);
-        assertThat(courses).contains(enrollmentEnabledAndActive);
+        assertThat(courses).extracting(CourseForEnrollmentDTO::id).contains(enrollmentEnabledAndActive.getId());
     }
 
     private void setEnrollmentConfiguration(Course course, ZonedDateTime start, ZonedDateTime end) {

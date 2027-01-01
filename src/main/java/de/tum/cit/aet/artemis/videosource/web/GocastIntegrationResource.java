@@ -9,15 +9,16 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.videosource.domain.GocastBindingConnectionStatus;
 import de.tum.cit.aet.artemis.videosource.dto.GocastApprovalStartDTO;
@@ -38,9 +39,17 @@ public class GocastIntegrationResource {
         this.bindingService = bindingService;
     }
 
-    @GetMapping("binding")
+    /**
+     * POST binding/refresh : checks the connection of the course with TUM.Live and returns its current state. It is a POST because it stores what TUM.Live
+     * reports: the current course name and whether the permission was revoked.
+     *
+     * @param courseId the id of the course
+     * @return the current state of the connection
+     */
+    @PostMapping("binding/refresh")
+    @UsageInteraction(FeatureInteraction.VIEW)
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<GocastBindingDTO> getBinding(@PathVariable long courseId) {
+    public ResponseEntity<GocastBindingDTO> refreshBinding(@PathVariable long courseId) {
         return ResponseEntity.ok(bindingService.map(service -> service.getBinding(courseId))
                 .orElseGet(() -> new GocastBindingDTO(false, GocastBindingConnectionStatus.UNLINKED, null, null, null, null, null, false)));
     }

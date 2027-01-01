@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
@@ -110,7 +111,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void nonAdminIsForbiddenOnAllThreeEndpoints() throws Exception {
         long courseId = course.getId();
-        request.get(BASE + "courses/" + courseId + "/browser", HttpStatus.FORBIDDEN, CourseBrowserDataDTO.class);
+        request.postWithResponseBody(BASE + "courses/" + courseId + "/browser", null, CourseBrowserDataDTO.class, HttpStatus.FORBIDDEN);
         request.getList(BASE + "courses/" + courseId + "/entities?type=lecture", HttpStatus.FORBIDDEN, IndexedEntityRecordDTO.class);
         request.getList(BASE + "courses/" + courseId + "/units/" + UNIT_ID + "/content?key=slides", HttpStatus.FORBIDDEN, IndexedContentObjectDTO.class);
     }
@@ -118,7 +119,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void unknownCourseIsNotFoundOnAllThreeEndpoints() throws Exception {
-        request.get(BASE + "courses/" + UNKNOWN_COURSE_ID + "/browser", HttpStatus.NOT_FOUND, CourseBrowserDataDTO.class);
+        request.postWithResponseBody(BASE + "courses/" + UNKNOWN_COURSE_ID + "/browser", null, CourseBrowserDataDTO.class, HttpStatus.NOT_FOUND);
         request.getList(BASE + "courses/" + UNKNOWN_COURSE_ID + "/entities?type=lecture", HttpStatus.NOT_FOUND, IndexedEntityRecordDTO.class);
         request.getList(BASE + "courses/" + UNKNOWN_COURSE_ID + "/units/" + UNIT_ID + "/content?key=slides", HttpStatus.NOT_FOUND, IndexedContentObjectDTO.class);
     }
@@ -129,7 +130,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
         clearInvocations(browserService, browserReadService);
         String path = BASE + "courses/" + UNKNOWN_COURSE_ID;
 
-        request.performMvcRequest(get(path + "/browser")).andExpect(status().isNotFound())
+        request.performMvcRequest(post(path + "/browser")).andExpect(status().isNotFound())
                 .andExpect(result -> assertThat(result.getResolvedException()).isInstanceOf(EntityNotFoundException.class));
         request.performMvcRequest(get(path + "/entities").param("type", "")).andExpect(status().isNotFound())
                 .andExpect(result -> assertThat(result.getResolvedException()).isInstanceOf(EntityNotFoundException.class));
@@ -167,7 +168,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
         clearInvocations(browserService, browserReadService);
         String path = BASE + "courses/" + courseId;
 
-        var response = request.get(path + "/browser", HttpStatus.OK, CourseBrowserDataDTO.class);
+        var response = request.postWithResponseBody(path + "/browser", null, CourseBrowserDataDTO.class, HttpStatus.OK);
         assertThat(response).isEqualTo(payload);
         assertThat(request.getList(path + "/entities?type=lecture_unit", HttpStatus.OK, IndexedEntityRecordDTO.class)).isEmpty();
         assertThat(request.getList(path + "/units/0/content?key=slides", HttpStatus.OK, IndexedContentObjectDTO.class)).isEmpty();
@@ -227,7 +228,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
         // security context does not apply; the request itself has to run on the test thread or it comes back 401.
         await().atMost(TIMEOUT).until(() -> !browserReadService.listIndexedEntitiesForCourse(courseId).isEmpty());
 
-        CourseBrowserDataDTO data = request.get(BASE + "courses/" + courseId + "/browser", HttpStatus.OK, CourseBrowserDataDTO.class);
+        CourseBrowserDataDTO data = request.postWithResponseBody(BASE + "courses/" + courseId + "/browser", null, CourseBrowserDataDTO.class, HttpStatus.OK);
         assertThat(data.entities()).extracting(IndexedEntityDTO::type, IndexedEntityDTO::entityId, IndexedEntityDTO::title)
                 .contains(tuple(SearchableEntitySchema.TypeValues.COURSE, courseId, course.getTitle()));
         assertThat(data.entities()).filteredOn(entity -> entity.type().equals(SearchableEntitySchema.TypeValues.COURSE) && entity.entityId() == courseId)
@@ -254,7 +255,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
         long courseId = course.getId();
 
         // Nothing was indexed for this course, so there is nothing to wait for: the course row itself is expected and absent.
-        CourseBrowserDataDTO data = request.get(BASE + "courses/" + courseId + "/browser", HttpStatus.OK, CourseBrowserDataDTO.class);
+        CourseBrowserDataDTO data = request.postWithResponseBody(BASE + "courses/" + courseId + "/browser", null, CourseBrowserDataDTO.class, HttpStatus.OK);
         assertThat(data.missingEntities()).extracting(MissingEntityDTO::type, MissingEntityDTO::entityId).contains(tuple(SearchableEntitySchema.TypeValues.COURSE, courseId));
     }
 
@@ -263,7 +264,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
     void retainsEmptyContentPresenceAndGapsInTheCombinedResponse() throws Exception {
         long courseId = course.getId();
 
-        var json = objectMapper.readTree(request.get(BASE + "courses/" + courseId + "/browser", HttpStatus.OK, String.class));
+        var json = objectMapper.readTree(request.postWithResponseBodyString(BASE + "courses/" + courseId + "/browser", null, HttpStatus.OK));
         assertThat(json.isObject()).isTrue();
         assertThat(json.get("contentPresence").isArray()).isTrue();
         assertThat(json.get("contentPresence")).isEmpty();
@@ -277,7 +278,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
     @WithAnonymousUser
     void anonymousIsRejectedOnAllThreeEndpoints() throws Exception {
         String path = BASE + "courses/" + course.getId();
-        request.get(path + "/browser", HttpStatus.UNAUTHORIZED, String.class);
+        request.postWithResponseBodyString(path + "/browser", null, HttpStatus.UNAUTHORIZED);
         request.get(path + "/entities?type=lecture", HttpStatus.UNAUTHORIZED, String.class);
         request.get(path + "/units/" + UNIT_ID + "/content?key=slides", HttpStatus.UNAUTHORIZED, String.class);
     }
@@ -298,7 +299,7 @@ class IngestionBrowserResourceIntegrationTest extends AbstractSpringIntegrationL
         long courseId = course.getId();
         insertMetadata(weaviateService, courseId, SearchableEntitySchema.TypeValues.LECTURE, UNKNOWN_COURSE_ID, null);
         await().atMost(TIMEOUT).until(() -> !browserReadService.listIndexedEntitiesForCourse(courseId).isEmpty());
-        var browser = objectMapper.readTree(request.get(BASE + "courses/" + courseId + "/browser", HttpStatus.OK, String.class));
+        var browser = objectMapper.readTree(request.postWithResponseBodyString(BASE + "courses/" + courseId + "/browser", null, HttpStatus.OK));
         assertThat(browser.isObject()).isTrue();
         assertThat(browser.get("entities")).anySatisfy(entity -> {
             assertThat(entity.get("entityId").longValue()).isEqualTo(UNKNOWN_COURSE_ID);

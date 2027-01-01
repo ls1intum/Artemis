@@ -1,6 +1,5 @@
 import { Location } from '@angular/common';
 import { By } from '@angular/platform-browser';
-import { HttpResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Navigation, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -13,7 +12,8 @@ import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { ExerciseTitle } from 'app/exercise/shared/entities/exercise/exercise-title.model';
+import { ExerciseApi } from 'app/openapi/api/exercise-api';
+import { ExerciseTitle } from 'app/openapi/model/exercise-title';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
@@ -60,7 +60,8 @@ describe('Course preparation', () => {
             providers: [
                 provideRouter([]),
                 { provide: AccountService, useValue: { userIdentity: user } },
-                { provide: ExerciseService, useValue: { getTitlesForCourseForStaff: listExercises, findForStaff: exerciseDetail } },
+                { provide: ExerciseService, useValue: { findForStaff: exerciseDetail } },
+                { provide: ExerciseApi, useValue: { getExerciseTitlesForStaff: listExercises } },
                 { provide: LectureService, useValue: { findAllByCourseIdForOverview: listLectures, findWithDetails: lectureDetail } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ProfileService, useValue: { isModuleFeatureActive: featureActive } },
@@ -186,7 +187,7 @@ describe('Course preparation', () => {
         const exercise = new TextExercise(course, undefined);
         exercise.id = 9;
         exercise.title = 'Practice problems';
-        exerciseDetail.mockReturnValue(of(new HttpResponse({ body: exercise })));
+        exerciseDetail.mockReturnValue(of(exercise));
         await render({ ...course, hasTeachingMaterial: true });
         expect(element('preparation-reopen')).toBeTruthy();
         expect(listExercises).not.toHaveBeenCalled();
@@ -215,7 +216,7 @@ describe('Course preparation', () => {
         ],
     ] as const)('shows the active access method for %o', async (settings, access, link) => {
         listExercises.mockReturnValue(of([{ id: 9, type: ExerciseType.TEXT }]));
-        exerciseDetail.mockReturnValue(of(new HttpResponse({ body: new TextExercise(course, undefined) })));
+        exerciseDetail.mockReturnValue(of(new TextExercise(course, undefined)));
         await render({ ...course, ...settings });
         expect(element('preparation-access')?.textContent).toContain('artemisApp.course.preparation.access.' + access);
         if (access === 'lti' || access === 'ltiUnconfigured') {
@@ -268,7 +269,7 @@ describe('Course preparation', () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         listExercises.mockReturnValue(of([{ id: 8, type: ExerciseType.TEXT }]));
         listLectures.mockReturnValue(of([{ id: 10, title: 'Existing lecture' }]));
-        exerciseDetail.mockReturnValue(of(new HttpResponse({ body: new TextExercise(course, undefined) })));
+        exerciseDetail.mockReturnValue(of(new TextExercise(course, undefined)));
         await render({ ...course, hasTeachingMaterial: true });
         const completed = beginImport();
         listLectures.mockReturnValue(of([{ id: 10 }, { id: 25 }]));
@@ -301,7 +302,7 @@ describe('Course preparation', () => {
         listExercises.mockReturnValue(of([{ id: 42, type: ExerciseType.FILE_UPLOAD }]));
         const exercise = new FileUploadExercise(course, undefined);
         exercise.title = 'Imported assignment';
-        exerciseDetail.mockReturnValue(of(new HttpResponse({ body: exercise })));
+        exerciseDetail.mockReturnValue(of(exercise));
         completed.emit({ targetCourseId: 6, result: { ...emptyResult, exercisesImported: 1 } });
         await fixture.whenStable();
         expect(element('preparation-content')?.textContent).not.toContain('Appendix.pdf');
@@ -337,7 +338,7 @@ describe('Course preparation', () => {
         { counts: { errors: ['Unavailable'] }, paths: [] },
     ])('reports only copied categories and never an unrelated existing item when the result is $counts', async ({ counts, paths }) => {
         listExercises.mockReturnValue(of([{ id: 8, type: ExerciseType.TEXT }]));
-        exerciseDetail.mockReturnValue(of(new HttpResponse({ body: new TextExercise(course, undefined) })));
+        exerciseDetail.mockReturnValue(of(new TextExercise(course, undefined)));
         await render();
         const completed = beginImport();
         // Two concurrent additions cannot safely be attributed to an import reporting only one.
@@ -394,7 +395,7 @@ describe('Course preparation', () => {
         exerciseDetail.mockImplementation((id) => {
             const exercise = new TextExercise(course, undefined);
             exercise.title = 'Assignment ' + id;
-            return of(new HttpResponse({ body: exercise }));
+            return of(exercise);
         });
         await render();
         for (const id of [9, 8, 9]) {
@@ -445,7 +446,7 @@ describe('Course preparation', () => {
     it('reports an unavailable LTI connection without promising a learning-platform link', async () => {
         featureActive.mockReturnValue(false);
         listExercises.mockReturnValue(of([{ id: 8, type: ExerciseType.TEXT }]));
-        exerciseDetail.mockReturnValue(of(new HttpResponse({ body: new TextExercise(course, undefined) })));
+        exerciseDetail.mockReturnValue(of(new TextExercise(course, undefined)));
         await render({ ...course, onlineCourse: true });
         expect(element('preparation-content')?.textContent).toContain('artemisApp.course.preparation.releasedInArtemis');
         expect(element('preparation-access')?.textContent).toContain('artemisApp.course.preparation.access.ltiUnavailable');

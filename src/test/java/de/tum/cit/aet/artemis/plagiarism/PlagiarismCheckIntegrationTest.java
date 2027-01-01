@@ -72,7 +72,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
             var lock = owner.submit(() -> checkLockService.claimCourse(courseId)).get(5, TimeUnit.SECONDS);
             try {
                 var plagiarismOptions = plagiarismUtilService.getDefaultPlagiarismOptions();
-                request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
+                request.postWithoutBody("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
                 assertThatThrownBy(() -> checkLockService.claimCourse(courseId)).isInstanceOf(BadRequestAlertException.class);
             }
             finally {
@@ -88,7 +88,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
 
         var options = plagiarismUtilService.getPlagiarismOptions(50, 0, TEXT_SUBMISSION_WORDS);
-        var result = request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.OK, PlagiarismResultDTO.class, options);
+        var result = request.postWithoutBody("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.OK, PlagiarismResultDTO.class, options);
 
         verifyPlagiarismResult(result);
     }
@@ -99,7 +99,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
 
         var options = plagiarismUtilService.getPlagiarismOptions(50, 0, TEXT_SUBMISSION_WORDS + 1);
-        request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, options);
+        request.postWithoutBody("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, options);
 
         assertCourseIsFree(exerciseId);
     }
@@ -111,7 +111,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
 
         var options = plagiarismUtilService.getPlagiarismOptions(50, 1, 0);
-        request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, options);
+        request.postWithoutBody("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, options);
 
         assertCourseIsFree(exerciseId);
     }
@@ -131,7 +131,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
         var exerciseId = plagiarismUtilService.createTextExerciseAndSimilarSubmissions(TEST_PREFIX, TEXT_SUBMISSION, submissionsAmount);
         var plagiarismOptions = plagiarismUtilService.getPlagiarismOptions(similarityThreshold, minimumScore, minimumSize);
 
-        request.get("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
+        request.postWithoutBody("/api/text/text-exercises/" + exerciseId + "/check-plagiarism", HttpStatus.BAD_REQUEST, PlagiarismResultDTO.class, plagiarismOptions);
     }
 
     /***
@@ -142,7 +142,7 @@ class PlagiarismCheckIntegrationTest extends AbstractSpringIntegrationIndependen
      */
     private PlagiarismResultDTO createPlagiarismResult(String path) throws Exception {
         var plagiarismOptions = plagiarismUtilService.getDefaultPlagiarismOptions();
-        return request.get(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismOptions);
+        return request.postWithoutBody(path, HttpStatus.OK, PlagiarismResultDTO.class, plagiarismOptions);
     }
 
     private static void verifyPlagiarismResult(PlagiarismResultDTO result) {

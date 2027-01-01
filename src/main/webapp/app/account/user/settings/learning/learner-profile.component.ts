@@ -37,7 +37,7 @@ export class LearnerProfileComponent implements OnInit {
             return;
         }
         try {
-            await firstValueFrom(this.learnerProfileApi.getOrCreateLearnerProfile());
+            await firstValueFrom(this.learnerProfileApi.getLearnerProfile());
         } catch (error) {
             captureException(error);
             this.alertService.info('artemisApp.learnerProfile.loadFailed');

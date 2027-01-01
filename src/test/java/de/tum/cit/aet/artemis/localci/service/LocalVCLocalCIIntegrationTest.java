@@ -72,6 +72,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildContainerDockerFlagsDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildContainerRepositoryDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseBuildConfigService;
 import de.tum.cit.aet.artemis.programming.service.VcsAccessLogOperations;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
@@ -177,16 +178,16 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
      * an advertisement means that the operation is still running. The entries of the build agent, which have no user, are left out: a push starts a build, and the agent can
      * clone the repository at any time after it.
      */
-    private List<VcsAccessLog> shownAccessLogs(long participationId) {
-        return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participationId)).stream().filter(entry -> entry.getUser() != null)
+    private List<VcsAccessLogEntryDTO> shownAccessLogs(long participationId) {
+        return VcsAccessLogOperations.oneEntryPerOperation(vcsAccessLogRepository.findAllByParticipationId(participationId)).stream().filter(entry -> entry.userId() != null)
                 .toList();
     }
 
-    private List<VcsAccessLog> awaitAccessLogs(long participationId, int count) {
+    private List<VcsAccessLogEntryDTO> awaitAccessLogs(long participationId, int count) {
         await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(200)).until(() -> {
             var shown = shownAccessLogs(participationId);
-            return shown.size() >= count
-                    && shown.stream().map(VcsAccessLog::getRepositoryActionType).noneMatch(action -> action == RepositoryActionType.READ || action == RepositoryActionType.WRITE);
+            return shown.size() >= count && shown.stream().map(VcsAccessLogEntryDTO::repositoryActionType)
+                    .noneMatch(action -> action == RepositoryActionType.READ || action == RepositoryActionType.WRITE);
         });
         return shownAccessLogs(participationId);
     }
@@ -208,9 +209,9 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
         // Clone using the user VCS token
         try (Git _ = cloneInto(tempDir.resolve("clone"), token)) {
             assertThat(awaitAccessLogs(participation.getId(), 1)).singleElement().satisfies(logEntry -> {
-                assertThat(logEntry.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(logEntry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
-                assertThat(logEntry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
+                assertThat(logEntry.userId()).isEqualTo(student1.getId());
+                assertThat(logEntry.authenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
+                assertThat(logEntry.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
             });
         }
     }
@@ -230,9 +231,9 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
 
             // Each clone is one entry with the correct user and token-based auth
             assertThat(logs).hasSize(2).allSatisfy(accessLog -> {
-                assertThat(accessLog.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(accessLog.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
-                assertThat(accessLog.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
+                assertThat(accessLog.userId()).isEqualTo(student1.getId());
+                assertThat(accessLog.authenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
+                assertThat(accessLog.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
             });
         }
     }
@@ -254,11 +255,11 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
 
             // Every entry has the correct user and authentication mechanism, and the push carries the commit it delivered
             assertThat(logs).allSatisfy(accessLog -> {
-                assertThat(accessLog.getUser().getLogin()).isEqualTo(student1Login);
-                assertThat(accessLog.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
+                assertThat(accessLog.userId()).isEqualTo(student1.getId());
+                assertThat(accessLog.authenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
             });
-            assertThat(logs).extracting(VcsAccessLog::getRepositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH);
-            assertThat(logs.getLast().getCommitHash()).isEqualTo(commit);
+            assertThat(logs).extracting(VcsAccessLogEntryDTO::repositoryActionType).containsExactly(RepositoryActionType.CLONE, RepositoryActionType.PUSH);
+            assertThat(logs.getLast().commitHash()).isEqualTo(commit);
         }
     }
 
@@ -343,7 +344,7 @@ class LocalVCLocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalC
             studentExam.setExercises(List.of(programmingExercise));
             studentExam.setWorkingTime(exam.getWorkingTime());
             studentExam.setStartedAndStartDate(now.minusHours(1));
-            studentExamRepository.save(studentExam);
+            studentExamRepository.saveWithStartAndHandIn(studentExam);
 
             // Earlier timeouts must not delay the feedback during an exam
             testPriority(student1Login, PRIORITY_EXAM_CONDUCTION, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT, BuildStatus.TIMEOUT);

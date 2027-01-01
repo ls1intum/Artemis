@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuild;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLastCompletedBuildDTO;
 
 /**
@@ -23,12 +24,13 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLastCompletedBuildDTO
 public interface QuizQuestionPoolBuildRepository extends ArtemisJpaRepository<QuizQuestionPoolBuild, Long> {
 
     @Query("""
-            SELECT build
+            SELECT build.id, build.trigger, build.startedAt, build.finishedAt, build.enqueued, build.generated, build.judged, build.accepted, build.rejected, build.failed,
+                build.failure
             FROM QuizQuestionPoolBuild build
             WHERE build.course.id = :courseId
             ORDER BY build.startedAt DESC, build.id DESC
             """)
-    List<QuizQuestionPoolBuild> findAllByCourseIdNewestFirst(@Param("courseId") long courseId, Pageable pageable);
+    List<QuizQuestionPoolBuildDTO> findAllByCourseIdNewestFirst(@Param("courseId") long courseId, Pageable pageable);
 
     /**
      * Finds, per course, when its most recent build that ran to its end finished. Builds that recorded a failure, including those that

@@ -1,6 +1,7 @@
 import { TutorLeaderboardElement } from 'app/exercise/dashboards/tutor-leaderboard/tutor-leaderboard.model';
 import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
+import type { StatsForDashboard as StatsForDashboardResponse } from 'app/openapi/model/stats-for-dashboard';
 
 export class StatsForDashboard {
     public numberOfStudents = 0;
@@ -21,12 +22,12 @@ export class StatsForDashboard {
     public tutorLeaderboardEntries: TutorLeaderboardElement[] = [];
 
     /**
-     * Correctly initializes a class instance from a typecasted object.
+     * Correctly initializes a class instance from the answer of the server.
      * Returns a 'real' class instance that supports all class methods.
-     * @param statsForDashboard The type casted object
+     * @param statsForDashboard The statistics as the server sent them
      * @returns The class instance
      */
-    static from(statsForDashboard: StatsForDashboard): StatsForDashboard {
+    static from(statsForDashboard: StatsForDashboard | StatsForDashboardResponse): StatsForDashboard {
         const stats = hydrate(new StatsForDashboard(), statsForDashboard);
         stats.numberOfSubmissions = hydrate(new DueDateStat(), stats.numberOfSubmissions);
         return stats;

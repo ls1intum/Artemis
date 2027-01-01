@@ -49,8 +49,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
- * Admin-only, read-only endpoints for the ingestion-observability dashboard: the index overview, the stored per-course
- * coverage projection (cross-course views), a live-per-page coverage view (default matrix view), and a manual refresh.
+ * Admin-only endpoints for the ingestion-observability dashboard: the index overview, the stored per-course coverage
+ * projection (cross-course views), a live-per-page coverage view (default matrix view), and the refresh of the projection.
  * Only available when Weaviate is enabled; every endpoint requires admin.
  */
 @Profile(PROFILE_CORE)
@@ -129,7 +129,8 @@ public class IngestionCoverageResource {
     /**
      * GET .../coverage : the stored per-course coverage projection for the cross-course matrix views (worst-first,
      * release-date, most-recent-ingestion, status/active filter), paginated and sorted on the projection columns and
-     * optionally narrowed by a course-title search. Recomputes the projection first when it is stale.
+     * optionally narrowed by a course-title search. Only reads the stored rows; a caller that needs fresh ones sends
+     * {@link #refreshCoverage(boolean)} first.
      *
      * @param status   an optional status to filter by
      * @param active   an optional active/inactive course filter
@@ -142,10 +143,6 @@ public class IngestionCoverageResource {
     @ApiResponse(responseCode = "200", headers = @Header(name = "X-Total-Count", schema = @Schema(type = "integer", format = "int64")))
     public ResponseEntity<List<IngestionCoverageDTO>> getStoredCoverage(@RequestParam(required = false) IngestionCoverageStatus status,
             @RequestParam(required = false) Boolean active, @RequestParam(required = false) String search, @ParameterObject Pageable pageable) {
-        CoverageRecomputeService.RecomputeOutcome outcome = coverageRecomputeService.triggerRecomputeIfStale();
-        if (outcome == CoverageRecomputeService.RecomputeOutcome.FAILED || outcome == CoverageRecomputeService.RecomputeOutcome.LOCK_TIMEOUT) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-        }
         Page<IngestionCoverageDTO> page = coverageRecomputeService.readStoredCoverage(status, active, search, pageable);
         HttpHeaders headers = generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return new ResponseEntity<>(page.getContent(), headers, HttpStatus.OK);
@@ -172,17 +169,22 @@ public class IngestionCoverageResource {
     }
 
     /**
-     * POST .../coverage/refresh : recomputes the whole projection (backs the refresh button) and answers once it is done,
-     * so the reload that follows reads the new rows.
+     * POST .../coverage/refresh : recomputes the whole projection and answers once it is done, so the read that follows
+     * returns the new rows. The refresh button always recomputes; the stored views ask for it only when the projection is
+     * stale.
      *
-     * @return 200 once the recompute has finished, or 503 if it could not run or failed
+     * @param onlyIfStale whether to keep a projection that is still fresh instead of recomputing it
+     * @return 200 once the projection is up to date, or 503 if the recompute could not run or failed
      */
     @PostMapping("coverage/refresh")
-    @ApiResponse(responseCode = "200", description = "Coverage recomputation completed", content = @Content)
+    @ApiResponse(responseCode = "200", description = "Coverage is up to date", content = @Content)
     @ApiResponse(responseCode = "503", description = "Coverage could not be recomputed", content = @Content)
-    public ResponseEntity<Void> refreshCoverage() {
-        return coverageRecomputeService.forceRecompute() == CoverageRecomputeService.RecomputeOutcome.RECOMPUTED ? ResponseEntity.ok().build()
-                : ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+    public ResponseEntity<Void> refreshCoverage(@RequestParam(defaultValue = "false") boolean onlyIfStale) {
+        CoverageRecomputeService.RecomputeOutcome outcome = onlyIfStale ? coverageRecomputeService.triggerRecomputeIfStale() : coverageRecomputeService.forceRecompute();
+        return switch (outcome) {
+            case FRESH, RECOMPUTED -> ResponseEntity.ok().build();
+            case FAILED, LOCK_TIMEOUT -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        };
     }
 
     private static IndexedCollectionCountDTO toCountDto(String collection, OptionalLong count) {

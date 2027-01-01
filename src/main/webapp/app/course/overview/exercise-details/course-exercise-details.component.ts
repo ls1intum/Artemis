@@ -1,6 +1,5 @@
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { Subscription, combineLatest } from 'rxjs';
 import { filter, skip } from 'rxjs/operators';
@@ -404,8 +403,8 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
         // practice participation in the URL with the graded one, and the redirect is what the mode is then read back
         // from. The locally known participations already contain the practice one right after it was started.
         this.syncModeWithRoutedParticipation();
-        this.exerciseService.getExerciseDetails(this.exerciseId).subscribe((exerciseResponse: HttpResponse<ExerciseDetailsType>) => {
-            this.handleNewExercise(exerciseResponse.body!);
+        this.exerciseService.getExerciseDetails(this.exerciseId).subscribe((exerciseDetails) => {
+            this.handleNewExercise(exerciseDetails);
             if (!this.gradedStudentParticipation() && this.practiceStudentParticipation()) {
                 this.participationMode.set('practice');
             }

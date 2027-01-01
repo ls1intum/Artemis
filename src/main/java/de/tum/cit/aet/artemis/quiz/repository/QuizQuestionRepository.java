@@ -17,9 +17,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO;
 
 /**
  * Spring Data JPA repository for the QuizQuestion entity.
@@ -29,6 +29,20 @@ import de.tum.cit.aet.artemis.quiz.dto.QuizPictureDTO;
 @Repository
 public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestion, Long> {
 
+    String PRACTICE_QUESTIONS = """
+            SELECT new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionRowDTO(
+                new de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionBaseDTO(q.id, q.title, q.text, q.hint, q.points, q.scoringType, q.randomizeOrder, COALESCE(q.invalid, FALSE),
+                    CASE TYPE(q)
+                        WHEN MultipleChoiceQuestion THEN 'multiple-choice'
+                        WHEN DragAndDropQuestion THEN 'drag-and-drop'
+                        ELSE 'short-answer'
+                    END),
+                q.explanation, q.content, TREAT(q AS MultipleChoiceQuestion).singleChoice, TREAT(q AS DragAndDropQuestion).backgroundFilePath,
+                TREAT(q AS ShortAnswerQuestion).similarityValue, TREAT(q AS ShortAnswerQuestion).matchLetterCase)
+            FROM QuizQuestion q
+            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
+            """;
+
     @Query("""
             SELECT question
             FROM QuizQuestion question
@@ -37,32 +51,14 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
             """)
     List<QuizQuestion> findAllByExerciseIds(@Param("exerciseIds") Set<Long> exerciseIds);
 
-    @Query("""
-            SELECT e
-            FROM DragAndDropQuestion q
-                JOIN q.exercise e
-                JOIN FETCH e.exerciseGroup g
-                JOIN FETCH g.exam exam
-                JOIN FETCH exam.course
-            WHERE q.id = :questionId
-                AND g.id = :exerciseGroupId
-            """)
-    Optional<QuizExercise> findExamQuizForPicture(long questionId, long exerciseGroupId);
+    @Query(PRACTICE_QUESTIONS)
+    Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
 
-    @Query("""
-            SELECT q
-            FROM QuizQuestion q
-            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now
+    @Query(PRACTICE_QUESTIONS + """
+                AND q.id NOT IN (:ids)
             """)
-    Slice<QuizQuestion> findAllQuizQuestionsByCourseIdWithDueDateBefore(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, Pageable pageable);
-
-    @Query("""
-            SELECT q
-            FROM QuizQuestion q
-            WHERE q.exercise.course.id = :courseId AND q.exercise.dueDate IS NOT NULL AND q.exercise.dueDate < :now AND q.id NOT IN (:ids)
-            """)
-    Slice<QuizQuestion> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId, @Param("now") ZonedDateTime now,
-            Pageable pageable);
+    Slice<QuizQuestionWithSolutionRowDTO> findAllQuizQuestionsByCourseIdWithDueDateBeforeNotIn(@Param("ids") Set<Long> ids, @Param("courseId") long courseId,
+            @Param("now") ZonedDateTime now, Pageable pageable);
 
     @Query("""
             SELECT COUNT(q) > 0
@@ -100,7 +96,7 @@ public interface QuizQuestionRepository extends ArtemisJpaRepository<QuizQuestio
     }
 
     @Query("""
-            SELECT e.course.id, e.exerciseGroup.id, e.releaseDate, q.backgroundFilePath, q.content
+            SELECT e.id, e.course.id, e.exerciseGroup.id, e.releaseDate, q.backgroundFilePath, q.content
             FROM DragAndDropQuestion q
                 JOIN q.exercise e
             WHERE q.id = :questionId

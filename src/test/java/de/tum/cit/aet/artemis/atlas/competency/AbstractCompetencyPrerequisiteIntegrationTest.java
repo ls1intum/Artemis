@@ -731,7 +731,7 @@ abstract class AbstractCompetencyPrerequisiteIntegrationTest extends AbstractAtl
         assertThat(course2.getLectures()).hasSize(1);
         assertThat(course2.getLectures().stream().findFirst().get().getLectureUnits()).hasSize(2);
 
-        CourseCompetency importedCompetency = courseCompetencyRepository.findByCourseIdOrderById(course2.getId()).getFirst();
+        CourseCompetency importedCompetency = courseCompetencyRepository.findAllForCourse(course2.getId()).iterator().next();
         assertThat(importedCompetency.isGeneratedByAi()).isTrue();
         assertThat(competencyExerciseLinkRepository.findAllByCompetencyId(importedCompetency.getId())).isNotEmpty().allMatch(CompetencyExerciseLink::isGeneratedByAi);
         assertThat(competencyLectureUnitLinkRepository.findAll().stream().filter(link -> link.getCompetency().getId().equals(importedCompetency.getId()))).isNotEmpty()

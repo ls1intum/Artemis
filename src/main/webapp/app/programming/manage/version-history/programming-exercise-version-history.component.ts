@@ -3,7 +3,8 @@ import { TumAetUiSkeletonComponent } from '@tumaet/ui-angular/skeleton';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { ExerciseSnapshotDTO } from 'app/exercise/synchronization/metadata/exercise-metadata-snapshot.dto';
+import { ExerciseVersionApi } from 'app/openapi/api/exercise-version-api';
+import { ExerciseSnapshot } from 'app/openapi/model/exercise-snapshot';
 import { ExerciseVersionMetadata } from 'app/exercise/version-history/shared/exercise-version-history.model';
 import { ExerciseVersionHistoryService } from 'app/exercise/version-history/shared/exercise-version-history.service';
 import { ExerciseVersionHistoryLayoutComponent } from 'app/exercise/version-history/shared/exercise-version-history-layout.component';
@@ -40,6 +41,7 @@ import { Subscription, finalize } from 'rxjs';
 export class ProgrammingExerciseVersionHistoryComponent implements OnInit, OnDestroy {
     private readonly route = inject(ActivatedRoute);
     private readonly versionHistoryService = inject(ExerciseVersionHistoryService);
+    private readonly exerciseVersionApi = inject(ExerciseVersionApi);
     private readonly destroyRef = inject(DestroyRef);
 
     /** Subscription for the in-flight snapshot request, cancelled when a new version is selected. */
@@ -58,7 +60,7 @@ export class ProgrammingExerciseVersionHistoryComponent implements OnInit, OnDes
     /** Id of the version currently selected in the timeline. */
     readonly selectedVersionId = signal<number | undefined>(undefined);
     /** Full snapshot for the selected version, fetched on demand. */
-    readonly selectedSnapshot = signal<ExerciseSnapshotDTO | undefined>(undefined);
+    readonly selectedSnapshot = signal<ExerciseSnapshot | undefined>(undefined);
 
     /** `true` while the initial page of versions is being fetched. */
     readonly isLoadingVersions = signal(false);
@@ -183,8 +185,8 @@ export class ProgrammingExerciseVersionHistoryComponent implements OnInit, OnDes
         this.snapshotSubscription?.unsubscribe();
 
         this.isLoadingSnapshot.set(true);
-        this.snapshotSubscription = this.versionHistoryService
-            .getSnapshot(exerciseId, versionId)
+        this.snapshotSubscription = this.exerciseVersionApi
+            .getExerciseSnapshot(exerciseId, versionId)
             .pipe(finalize(() => this.isLoadingSnapshot.set(false)))
             .subscribe({
                 next: (snapshot) => {

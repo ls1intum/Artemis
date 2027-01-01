@@ -23,6 +23,8 @@ import { ExerciseGenerationEffortProfile } from '../model/exercise-generation-ef
 import { ExerciseGenerationRetainedArtifacts } from '../model/exercise-generation-retained-artifacts';
 import { ProgrammingLanguage } from '../model/programming-language';
 import { ExerciseGenerationRevertResult } from '../model/exercise-generation-revert-result';
+import { ExerciseBriefRequest } from '../model/exercise-brief-request';
+import { ExerciseBriefQuestion } from '../model/exercise-brief-question';
 import { ExerciseGenerationMetadataSuggestionRequest } from '../model/exercise-generation-metadata-suggestion-request';
 import { ExerciseGenerationMetadataSuggestionResponse } from '../model/exercise-generation-metadata-suggestion-response';
 
@@ -62,9 +64,9 @@ export class HyperionExerciseGenerationApi {
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExerciseGenerationStatus(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<ExerciseGenerationStatus> {
+    getExerciseGenerationStatus(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<(ExerciseGenerationStatus) | null> {
         const url = `${this.basePath}/api/hyperion/programming-exercises/${exerciseId}/generate-exercise/status`;
-        return this.http.get<ExerciseGenerationStatus>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.get<(ExerciseGenerationStatus) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -120,6 +122,18 @@ export class HyperionExerciseGenerationApi {
         const runIdPath = encodeURIComponent(String(runId));
         const url = `${this.basePath}/api/hyperion/programming-exercises/${exerciseId}/generation/runs/${runIdPath}/revert`;
         return this.http.post<ExerciseGenerationRevertResult>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param exerciseBriefRequest
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    suggestBriefQuestions(courseId: number, exerciseBriefRequest: ExerciseBriefRequest, options?: import('./request-options').RequestOptions): Observable<Array<ExerciseBriefQuestion>> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/programming-exercises/generation/brief-questions`;
+        return this.http.post<Array<ExerciseBriefQuestion>>(url, exerciseBriefRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

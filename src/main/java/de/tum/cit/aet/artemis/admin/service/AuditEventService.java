@@ -121,9 +121,9 @@ public class AuditEventService {
      */
     public Optional<AuditEvent> find(AuditLogType logType, Long id) {
         return switch (logType) {
-            case GENERAL -> persistenceAuditEventRepository.findById(id).map(auditEventConverter::convertToAuditEvent);
-            case SECURITY -> securityAuditEventRepository.findById(id).map(auditEventConverter::convertToAuditEvent);
-            case APPLICATION -> applicationAuditEventRepository.findById(id).map(auditEventConverter::convertToAuditEvent);
+            case GENERAL -> persistenceAuditEventRepository.findWithDataById(id).map(auditEventConverter::convertToAuditEvent);
+            case SECURITY -> securityAuditEventRepository.findWithDataById(id).map(auditEventConverter::convertToAuditEvent);
+            case APPLICATION -> applicationAuditEventRepository.findWithDataById(id).map(auditEventConverter::convertToAuditEvent);
         };
     }
 }

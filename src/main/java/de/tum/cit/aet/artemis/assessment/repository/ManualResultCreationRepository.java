@@ -162,7 +162,7 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
             UPDATE Submission s
             SET s.submitted = TRUE
             WHERE s.id IN :submissionIds
-                AND (s.submitted = FALSE OR s.submitted IS NULL)
+                AND s.submitted = FALSE
             """)
     void markExamSubmissionsSubmitted(List<Long> submissionIds);
 

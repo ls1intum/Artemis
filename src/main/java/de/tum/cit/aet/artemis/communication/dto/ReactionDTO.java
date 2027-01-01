@@ -37,6 +37,10 @@ public record ReactionDTO(@Schema(description = "Set only in responses. The serv
                 reaction.getAnswerPost() != null ? PostingType.ANSWER : PostingType.POST);
     }
 
+    static ReactionDTO of(PostReactionDTO reaction, PostingType postingType) {
+        return new ReactionDTO(reaction.id(), reaction.user().toAuthor(), reaction.creationDate(), reaction.emojiId(), reaction.postingId(), postingType);
+    }
+
     /**
      * Determines the related post-ID for the reaction
      *

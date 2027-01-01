@@ -7,8 +7,8 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.repository.PrerequisiteRepository;
+import de.tum.cit.aet.artemis.course.dto.CoursePrerequisiteDTO;
 
 @Controller
 @Conditional(AtlasEnabled.class)
@@ -29,7 +29,7 @@ public class PrerequisitesApi extends AbstractAtlasApi {
         prerequisiteRepository.deleteAllByCourseId(courseId);
     }
 
-    public Set<Prerequisite> findAllByCourseId(long courseId) {
-        return prerequisiteRepository.findAllByCourseId(courseId);
+    public Set<CoursePrerequisiteDTO> findSummariesByCourseId(long courseId) {
+        return prerequisiteRepository.findSummariesByCourseId(courseId);
     }
 }

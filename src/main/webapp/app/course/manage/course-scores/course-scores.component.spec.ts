@@ -493,7 +493,7 @@ describe('CourseScoresComponent', () => {
         vi.mocked(participantScoreApi.getGradeOverviewForCourse).mockRestore();
         const http = TestBed.inject(HttpTestingController);
         setupMocks();
-        const first = http.expectOne({ method: 'POST', url: 'api/assessment/courses/1/grade-scores/page' });
+        const first = http.expectOne({ method: 'QUERY', url: 'api/assessment/courses/1/grade-scores/page' });
         expect(first.request.body).toMatchObject({ page: 0, size: 50, sort: 'student.name' });
         first.flush(page);
         http.expectNone((req) => req.url.endsWith('/overview') || req.url.endsWith('/course-scores'));

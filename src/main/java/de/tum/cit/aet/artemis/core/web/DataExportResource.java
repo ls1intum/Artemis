@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -20,6 +22,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,10 +33,12 @@ import de.tum.cit.aet.artemis.admin.dto.DataExportDTO;
 import de.tum.cit.aet.artemis.admin.dto.RequestDataExportDTO;
 import de.tum.cit.aet.artemis.admin.repository.DataExportRepository;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 
 /**
@@ -105,23 +110,41 @@ public class DataExportResource {
      * If this is the case, we return a resource containing the data export zip file.
      * The file name is set to the name of the zip file.
      * The content disposition header is set to attachment so that the browser will download the file instead of displaying it.
+     * The client records the download with {@link #markDataExportAsDownloaded(long)}.
      *
      * @param dataExportId the id of the data export to download
+     * @param response     the response that gets the cookie with which the client notices the start of the download
      * @return the ResponseEntity with status 200 (OK) and with body the resource containing the data export zip file
      */
     @GetMapping("data-exports/{dataExportId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Resource> downloadDataExport(@PathVariable long dataExportId) {
+    public ResponseEntity<Resource> downloadDataExport(@PathVariable long dataExportId, HttpServletResponse response) {
         DataExport dataExport = dataExportRepository.findByIdElseThrow(dataExportId);
         currentlyLoggedInUserIsOwnerOfDataExportElseThrow(dataExport);
         dataExportService.checkDataExportCanBeDownloadedElseThrow(dataExport);
-        Resource resource = dataExportService.downloadDataExport(dataExport);
+        Resource resource = dataExportService.downloadDataExport(dataExport, response);
         File finalZipFile = Path.of(dataExport.getFilePath()).toFile();
         ContentDisposition contentDisposition = ContentDisposition.builder("attachment").filename(finalZipFile.getName()).build();
         HttpHeaders headers = new HttpHeaders();
         headers.setContentDisposition(contentDisposition);
         return ResponseEntity.ok().contentLength(finalZipFile.length()).headers(headers).contentType(MediaType.APPLICATION_OCTET_STREAM).header("filename", finalZipFile.getName())
                 .body(resource);
+    }
+
+    /**
+     * PUT /data-exports/{dataExportId}/mark-as-downloaded: Store that the logged-in user downloaded the data export with the given id.
+     *
+     * @param dataExportId the id of the downloaded data export
+     * @return the ResponseEntity with status 200 (OK)
+     */
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @PutMapping("data-exports/{dataExportId}/mark-as-downloaded")
+    @EnforceAtLeastStudent
+    public ResponseEntity<Void> markDataExportAsDownloaded(@PathVariable long dataExportId) {
+        DataExport dataExport = dataExportRepository.findByIdElseThrow(dataExportId);
+        currentlyLoggedInUserIsOwnerOfDataExportElseThrow(dataExport);
+        dataExportService.recordDownload(dataExport);
+        return ResponseEntity.ok().build();
     }
 
     /**

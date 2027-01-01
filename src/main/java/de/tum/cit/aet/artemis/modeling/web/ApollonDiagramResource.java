@@ -128,8 +128,7 @@ public class ApollonDiagramResource {
     public ResponseEntity<List<ApollonDiagramDTO>> getDiagramsByCourse(@PathVariable Long courseId) {
         log.debug("REST request to get ApollonDiagrams matching current course");
 
-        List<ApollonDiagramDTO> diagrams = apollonDiagramRepository.findDiagramsByCourseId(courseId).stream().map(ApollonDiagramDTO::of).toList();
-        return ResponseEntity.ok(diagrams);
+        return ResponseEntity.ok(apollonDiagramRepository.findDiagramsByCourseId(courseId));
     }
 
     /**

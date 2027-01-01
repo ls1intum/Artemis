@@ -7,7 +7,6 @@ import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
@@ -177,12 +176,11 @@ public class UserSshPublicKeyService {
      *
      * @param user  the {@link User} to whom the SSH key belongs.
      * @param keyId the ID of the SSH key.
-     * @return the {@link UserSshPublicKey} if found and belongs to the user.
+     * @return the key if found and belongs to the user.
      * @throws AccessForbiddenException if the key does not belong to the user, or does not exist
      */
-    public UserSshPublicKey getSshKeyForUser(User user, Long keyId) {
-        Optional<UserSshPublicKey> userSshPublicKey = userSshPublicKeyRepository.findByIdAndUserId(keyId, user.getId());
-        return userSshPublicKey.orElseThrow(() -> new AccessForbiddenException("SSH key", keyId));
+    public GetUserSshPublicKeyDTO getSshKeyForUser(User user, Long keyId) {
+        return userSshPublicKeyRepository.findByIdAndUserId(keyId, user.getId()).orElseThrow(() -> new AccessForbiddenException("SSH key", keyId));
     }
 
     /**
@@ -202,7 +200,7 @@ public class UserSshPublicKeyService {
      * @return the user's SSH public keys
      */
     public List<GetUserSshPublicKeyDTO> getAllSshKeysForUser(long userId) {
-        return userSshPublicKeyRepository.findAllByUserId(userId).stream().map(GetUserSshPublicKeyDTO::of).toList();
+        return userSshPublicKeyRepository.findAllByUserId(userId);
     }
 
     /**

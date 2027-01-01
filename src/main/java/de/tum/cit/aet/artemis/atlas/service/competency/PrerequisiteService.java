@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.atlas.service.competency;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -14,18 +13,14 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
-import de.tum.cit.aet.artemis.atlas.repository.PrerequisiteRepository;
 import de.tum.cit.aet.artemis.atlas.repository.StandardizedCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.LearningObjectImportService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
-import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
-import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 
 /**
  * Service for managing prerequisites.
@@ -35,16 +30,12 @@ import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 @Service
 public class PrerequisiteService extends CourseCompetencyService {
 
-    private final PrerequisiteRepository prerequisiteRepository;
-
-    public PrerequisiteService(PrerequisiteRepository prerequisiteRepository, AuthorizationCheckService authCheckService, CompetencyRelationRepository competencyRelationRepository,
-            LearningPathService learningPathService, CompetencyProgressService competencyProgressService, CompetencyProgressRepository competencyProgressRepository,
-            Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, StandardizedCompetencyRepository standardizedCompetencyRepository,
+    public PrerequisiteService(CompetencyRelationRepository competencyRelationRepository, LearningPathService learningPathService,
+            CompetencyProgressService competencyProgressService, StandardizedCompetencyRepository standardizedCompetencyRepository,
             CourseCompetencyRepository courseCompetencyRepository, ExerciseService exerciseService, LearningObjectImportService learningObjectImportService,
             CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository, CourseRepository courseRepository) {
-        super(competencyProgressRepository, courseCompetencyRepository, competencyRelationRepository, competencyProgressService, exerciseService, learningPathService,
-                authCheckService, standardizedCompetencyRepository, lectureUnitRepositoryApi, learningObjectImportService, courseRepository, competencyLectureUnitLinkRepository);
-        this.prerequisiteRepository = prerequisiteRepository;
+        super(courseCompetencyRepository, competencyRelationRepository, competencyProgressService, exerciseService, learningPathService, standardizedCompetencyRepository,
+                learningObjectImportService, courseRepository, competencyLectureUnitLinkRepository);
     }
 
     /**
@@ -93,31 +84,4 @@ public class PrerequisiteService extends CourseCompetencyService {
         return createCourseCompetencies(prerequisites, course, Prerequisite::new);
     }
 
-    /**
-     * Finds a prerequisite by its id and fetches its lecture units, exercises and progress for the provided user. It also fetches the lecture unit progress for the same user.
-     * <p>
-     * As Spring Boot 3 doesn't support conditional JOIN FETCH statements, we have to retrieve the data manually.
-     *
-     * @param prerequisiteId The id of the prerequisite to find
-     * @param userId         The id of the user for which to fetch the progress
-     * @return The found prerequisite
-     */
-    public Prerequisite findPrerequisiteWithExercisesAndLectureUnitsAndProgressForUser(Long prerequisiteId, Long userId) {
-        Prerequisite prerequisite = prerequisiteRepository.findByIdWithLectureUnitsAndExercisesElseThrow(prerequisiteId);
-        return findProgressAndLectureUnitCompletionsForUser(prerequisite, userId);
-    }
-
-    /**
-     * Finds prerequisites within a course and fetch progress for the provided user.
-     * <p>
-     * As Spring Boot 3 doesn't support conditional JOIN FETCH statements, we have to retrieve the data manually.
-     *
-     * @param courseId The id of the course for which to fetch the prerequisites
-     * @param userId   The id of the user for which to fetch the progress
-     * @return The found prerequisite
-     */
-    public List<Prerequisite> findPrerequisitesWithProgressForUserByCourseId(Long courseId, Long userId) {
-        List<Prerequisite> prerequisites = prerequisiteRepository.findByCourseIdOrderById(courseId);
-        return findProgressForCompetenciesAndUser(prerequisites, userId);
-    }
 }

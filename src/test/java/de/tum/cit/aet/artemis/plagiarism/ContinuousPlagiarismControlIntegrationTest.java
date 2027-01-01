@@ -54,10 +54,10 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.ContinuousPlagiarismControlService;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -119,10 +119,10 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     private SubmissionTestRepository submissionRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
-    private PlagiarismResultRepository plagiarismResultRepository;
+    private PlagiarismResultTestRepository plagiarismResultRepository;
 
     @Autowired
     private PlagiarismComparisonRepository plagiarismComparisonRepository;
@@ -359,7 +359,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
         assertThat(setVerdict(caseId, PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now())).isOne();
         assertThat(plagiarismComparisonRepository.deleteComparisonsExceptEvidenceOfVerdicts(resultId)).isTrue();
         assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isFalse();
-        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, post.getId())).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.VERDICT_DETERMINED);
+        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, post.getId())).isEqualTo(PlagiarismCaseTestRepository.PostDeletionResult.VERDICT_DETERMINED);
 
         var kept = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(caseId);
         assertThat(kept.getVerdict()).isEqualTo(PlagiarismVerdict.PLAGIARISM);
@@ -389,10 +389,10 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
         addToAComparisonOfAnEarlierResult(plagiarismCase);
         var postId = postRepository.findPostsByPlagiarismCaseId(caseId).getFirst().getId();
 
-        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, postId)).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.DELETED);
+        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, postId)).isEqualTo(PlagiarismCaseTestRepository.PostDeletionResult.DELETED);
         assertThat(setVerdict(caseId, PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now())).isZero();
         var replacement = postRepository.savePlagiarismCasePostIfAbsent(newNotification(plagiarismCase)).orElseThrow();
-        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, postId)).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.POST_NOT_FOUND);
+        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, postId)).isEqualTo(PlagiarismCaseTestRepository.PostDeletionResult.POST_NOT_FOUND);
         assertThat(postRepository.findPostsByPlagiarismCaseId(caseId)).extracting(Post::getId).containsExactly(replacement.getId());
     }
 

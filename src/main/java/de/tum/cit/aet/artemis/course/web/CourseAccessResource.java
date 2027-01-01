@@ -145,12 +145,7 @@ public class CourseAccessResource {
     @EnforceAtLeastStudent
     public ResponseEntity<CourseForEnrollmentDTO> getCourseForEnrollment(@PathVariable long courseId) {
         log.debug("REST request to get a currently active course for enrollment");
-        User user = userRepository.getUserWithAuthoritiesAndOrganizations();
-
-        Course course = courseRepository.findSingleWithOrganizationsAndPrerequisitesElseThrow(courseId);
-        enrollmentService.checkUserAllowedToEnrollInCourseElseThrow(user, course);
-
-        return ResponseEntity.ok(CourseForEnrollmentDTO.of(course));
+        return ResponseEntity.ok(courseAccessService.findEnrollableForUserElseThrow(courseId, userRepository.getCurrentUserLogin()));
     }
 
     /**
@@ -186,10 +181,7 @@ public class CourseAccessResource {
     @EnforceAtLeastStudent
     public ResponseEntity<List<CourseForEnrollmentDTO>> getCoursesForEnrollment() {
         log.debug("REST request to get all currently active courses that are not online courses");
-        User user = userRepository.getUserWithCourseRolesAndAuthoritiesAndOrganizations();
-        final var courses = courseAccessService.findAllEnrollableForUser(user).stream().filter(course -> enrollmentService.isUserAllowedToSelfEnrollInCourse(user, course))
-                .toList();
-        return ResponseEntity.ok(courses.stream().map(CourseForEnrollmentDTO::of).toList());
+        return ResponseEntity.ok(courseAccessService.findAllEnrollableForUser(userRepository.getCurrentUserLogin()));
     }
 
     /**
@@ -332,7 +324,7 @@ public class CourseAccessResource {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Query param 'name' must be three characters or longer.");
         }
 
-        return ResponseEntity.ok(courseSearchService.searchOtherUsersNameInCourse(course, nameOfUser).stream().map(CourseMemberDTO::ofNameAndLogin).toList());
+        return ResponseEntity.ok(courseSearchService.searchOtherUsersNameInCourse(course, nameOfUser));
     }
 
     /**

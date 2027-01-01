@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.athena.config.AthenaEnabled;
-import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 
 /**
  * Service to get the URL for an Athena module, depending on the type of exercise.
@@ -33,15 +33,15 @@ public class AthenaModuleService {
      * Get the URL for the Athena module for the given exercise type.
      * The module name is determined by application configuration (not per-exercise).
      *
-     * @param exercise The exercise for which the Athena module URL should be returned
+     * @param exerciseType The type of the exercise for which the Athena module URL should be returned
      * @return The URL prefix to access the Athena module
      */
-    public String getAthenaModuleUrl(Exercise exercise) {
-        return switch (exercise.getExerciseType()) {
+    public String getAthenaModuleUrl(ExerciseType exerciseType) {
+        return switch (exerciseType) {
             case TEXT -> athenaUrl + "/modules/text/" + textModule;
             case PROGRAMMING -> athenaUrl + "/modules/programming/" + programmingModule;
             case MODELING -> athenaUrl + "/modules/modeling/" + modelingModule;
-            default -> throw new IllegalArgumentException("Exercise type not supported: " + exercise.getExerciseType());
+            default -> throw new IllegalArgumentException("Exercise type not supported: " + exerciseType);
         };
     }
 }

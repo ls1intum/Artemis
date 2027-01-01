@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.plagiarism.api;
 
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -8,9 +9,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
-import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismResult;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultDTO;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
+import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismResultReadService;
 
 @Conditional(PlagiarismEnabled.class)
 @Controller
@@ -21,9 +23,13 @@ public class PlagiarismResultApi extends AbstractPlagiarismApi {
 
     private final PlagiarismComparisonRepository plagiarismComparisonRepository;
 
-    public PlagiarismResultApi(PlagiarismResultRepository plagiarismResultRepository, PlagiarismComparisonRepository plagiarismComparisonRepository) {
+    private final PlagiarismResultReadService plagiarismResultReadService;
+
+    public PlagiarismResultApi(PlagiarismResultRepository plagiarismResultRepository, PlagiarismComparisonRepository plagiarismComparisonRepository,
+            PlagiarismResultReadService plagiarismResultReadService) {
         this.plagiarismResultRepository = plagiarismResultRepository;
         this.plagiarismComparisonRepository = plagiarismComparisonRepository;
+        this.plagiarismResultReadService = plagiarismResultReadService;
     }
 
     public void deletePlagiarismResultsByExerciseId(Long exerciseId) {
@@ -34,12 +40,8 @@ public class PlagiarismResultApi extends AbstractPlagiarismApi {
         return exerciseIds.isEmpty() ? 0 : plagiarismComparisonRepository.countByExerciseIds(exerciseIds);
     }
 
-    public PlagiarismResult findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(long exerciseId) {
-        return plagiarismResultRepository.findFirstWithComparisonsByExerciseIdOrderByLastModifiedDateDescOrNull(exerciseId);
-    }
-
-    public void prepareResultForClient(PlagiarismResult plagiarismResult) {
-        plagiarismResultRepository.prepareResultForClient(plagiarismResult);
+    public Optional<PlagiarismResultDTO> findLatestResult(long exerciseId) {
+        return plagiarismResultReadService.findLatestResult(exerciseId);
     }
 
     /**

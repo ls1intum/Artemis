@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
@@ -37,11 +38,9 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
-import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
 import de.tum.cit.aet.artemis.metis.domain.MetisFailureReason;
-import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 import de.tum.cit.aet.artemis.metis.dto.MetisCheckDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisDashboardDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisDashboardRowDTO;
@@ -192,11 +191,12 @@ public class MetisDashboardService {
      * @throws EntityNotFoundException if the exercise has no such check
      */
     public List<MetisQuestionDTO> getQuestions(long exerciseId, long checkId) {
-        MetisCheck check = checkRepository.findByIdAndExerciseIdElseThrow(checkId, exerciseId);
-        if (!hasCurrentQuestions(check.getStatus())) {
+        MetisCheckStatus status = checkRepository.findStatusByIdAndExerciseId(checkId, exerciseId)
+                .orElseThrow(() -> new EntityNotFoundException("MetisCheck", String.valueOf(checkId)));
+        if (!hasCurrentQuestions(status)) {
             return List.of();
         }
-        return toThread(questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(checkId));
+        return MetisQuestionThreads.inThreadOrder(questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(checkId)).stream().map(MetisQuestionDTO::ofStaff).toList();
     }
 
     /**
@@ -218,7 +218,7 @@ public class MetisDashboardService {
         int lastPage = Math.max(0, (matching.size() - 1) / size);
         int shownPage = Math.min(page, lastPage);
         List<MetisParticipationRowDTO> shown = matching.stream().skip((long) shownPage * size).limit(size).toList();
-        Map<Long, List<MetisQuestion>> questionsByCheck = questionsByCheck(shown);
+        Map<Long, List<MetisQuestionDTO>> questionsByCheck = questionsByCheck(shown, questionRepository::findMainQuestionsForReviewByCheckIdIn);
         List<MetisReviewRowDTO> rows = shown.stream().map(check -> toReviewRow(exercise, check, questionsByCheck.getOrDefault(check.checkId(), List.of()))).toList();
 
         Map<MetisCheckStatus, Long> statusCounts = exercise.checks().stream().collect(Collectors.groupingBy(MetisParticipationRowDTO::status, Collectors.counting()));
@@ -273,9 +273,9 @@ public class MetisDashboardService {
             writer.append(BYTE_ORDER_MARK);
             try (CSVPrinter printer = new CSVPrinter(writer, CSV_FORMAT)) {
                 for (List<MetisParticipationRowDTO> batch : exercise.checks().stream().gather(Gatherers.windowFixed(EXPORT_BATCH_SIZE)).toList()) {
-                    Map<Long, List<MetisQuestion>> questionsByCheck = questionsByCheck(batch);
+                    Map<Long, List<MetisQuestionDTO>> questionsByCheck = questionsByCheck(batch, questionRepository::findAllByCheckIdIn);
                     for (MetisParticipationRowDTO check : batch) {
-                        printLines(printer, checkCells(exercise, check), toThread(questionsByCheck.getOrDefault(check.checkId(), List.of())));
+                        printLines(printer, checkCells(exercise, check), MetisQuestionThreads.dtosInThreadOrder(questionsByCheck.getOrDefault(check.checkId(), List.of())));
                     }
                 }
             }
@@ -323,16 +323,12 @@ public class MetisDashboardService {
     /**
      * The questions of a page or a batch of checks by their check, without the ones a check still holds from an earlier generation.
      */
-    private Map<Long, List<MetisQuestion>> questionsByCheck(List<MetisParticipationRowDTO> checks) {
+    private static Map<Long, List<MetisQuestionDTO>> questionsByCheck(List<MetisParticipationRowDTO> checks, Function<List<Long>, List<MetisQuestionDTO>> readQuestions) {
         List<Long> checkIds = checks.stream().filter(check -> hasCurrentQuestions(check.status())).map(MetisParticipationRowDTO::checkId).toList();
         if (checkIds.isEmpty()) {
             return Map.of();
         }
-        return questionRepository.findAllByCheckIdIn(checkIds).stream().collect(Collectors.groupingBy(MetisQuestion::getCheckId));
-    }
-
-    private static List<MetisQuestionDTO> toThread(List<MetisQuestion> questions) {
-        return MetisQuestionThreads.inThreadOrder(questions).stream().map(MetisQuestionDTO::ofStaff).toList();
+        return readQuestions.apply(checkIds).stream().collect(Collectors.groupingBy(MetisQuestionDTO::checkId));
     }
 
     private static boolean hasCurrentQuestions(MetisCheckStatus status) {
@@ -384,8 +380,7 @@ public class MetisDashboardService {
     /**
      * One student on the review page. Follow-ups are asked during the conversation and never reviewed, so only the main questions are listed.
      */
-    private static MetisReviewRowDTO toReviewRow(ExerciseChecks exercise, MetisParticipationRowDTO check, List<MetisQuestion> questions) {
-        List<MetisQuestionDTO> mainQuestions = MetisQuestionThreads.mainQuestions(questions).stream().map(MetisQuestionDTO::ofReview).toList();
+    private static MetisReviewRowDTO toReviewRow(ExerciseChecks exercise, MetisParticipationRowDTO check, List<MetisQuestionDTO> mainQuestions) {
         return new MetisReviewRowDTO(check.participationId(), studentName(check), exercise.tutorialGroupTitle(check), exercise.staffView(check), mainQuestions);
     }
 

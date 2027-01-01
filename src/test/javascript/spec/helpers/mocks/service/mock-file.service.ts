@@ -5,6 +5,8 @@ export class MockFileService {
         return of({ body: null });
     };
 
+    completeUnitsOfMergedFile = () => of(undefined);
+
     downloadFile = () => {
         return { subscribe: (fn: (value: any) => void) => fn({ body: new Window() }) };
     };

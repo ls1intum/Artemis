@@ -127,7 +127,7 @@ public class PlagiarismAnswerPostService extends PostingService {
         // same-content PUT.
         // `resolvesPost` is a boxed Boolean on the DTO; null means "field not provided, do not toggle".
 
-        boolean resolveFlagChanging = request.resolvesPost() != null && !Objects.equals(existingAnswerPost.doesResolvePost(), request.resolvesPost());
+        boolean resolveFlagChanging = request.resolvesPost() != null && existingAnswerPost.doesResolvePost() != request.resolvesPost();
         if (resolveFlagChanging) {
             mayMarkAnswerPostAsResolvingElseThrow(existingAnswerPost, user, course);
             boolean contentChanging = request.content() != null && !Objects.equals(existingAnswerPost.getContent(), request.content());

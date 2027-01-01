@@ -62,6 +62,8 @@ def analyze_java_file(file_path):
                 http_methods['PUT'] += 1
             if '@PostMapping' in line or 'RequestMethod.POST' in line:
                 http_methods['POST'] += 1
+            if '@QueryMapping' in line or '@QueryOrPostMapping' in line or 'RequestMethod.QUERY' in line:
+                http_methods['QUERY'] += 1
             if '@PatchMapping' in line or 'RequestMethod.PATCH' in line:
                 http_methods['PATCH'] += 1
             if '@DeleteMapping' in line or 'RequestMethod.DELETE' in line:

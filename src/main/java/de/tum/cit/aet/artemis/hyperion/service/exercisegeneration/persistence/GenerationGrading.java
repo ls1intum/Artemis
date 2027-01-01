@@ -110,8 +110,7 @@ public final class GenerationGrading {
             return;
         }
         // Build synchronization retains replaced tests as inactive rows. Only the active suite must match the verified plan.
-        Map<String, ProgrammingExerciseTestCase> byName = testCaseRepository.findByExerciseId(exercise.getId()).stream()
-                .filter(testCase -> Boolean.TRUE.equals(testCase.isActive()))
+        Map<String, ProgrammingExerciseTestCase> byName = testCaseRepository.findByExerciseId(exercise.getId()).stream().filter(ProgrammingExerciseTestCase::isActive)
                 .collect(Collectors.toMap(ProgrammingExerciseTestCase::getTestName, testCase -> testCase, (first, second) -> first));
         List<String> plannedStructuralNames = plan.tests().stream().map(GeneratedTestPlan.Entry::name).filter(byName::containsKey)
                 .filter(name -> byName.get(name).getType() == ProgrammingExerciseTestCaseType.STRUCTURAL).sorted().toList();

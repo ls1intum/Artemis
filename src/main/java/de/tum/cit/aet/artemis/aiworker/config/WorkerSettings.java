@@ -14,7 +14,7 @@ import de.tum.cit.aet.artemis.aiworker.dto.WorkloadCapabilityDTO;
 @ConfigurationProperties("artemis.aiworker")
 public record WorkerSettings(String id, String image, @DefaultValue("runc") String runtime, @DefaultValue("2147483648") long memoryBytes, @DefaultValue("200000") long cpuQuota,
         @DefaultValue("256") long pids, @DefaultValue("PT10S") Duration heartbeatInterval, @DefaultValue("PT45S") Duration connectionGrace,
-        @DefaultValue("PT2M") Duration shutdownTimeout, @DefaultValue("1") int maxConcurrentExecutions, String workload, String profile, @DefaultValue("1") int workloadVersion) {
+        @DefaultValue("PT2M") Duration shutdownTimeout, @DefaultValue("4") int maxConcurrentExecutions, String workload, String profile, @DefaultValue("1") int workloadVersion) {
 
     private static final Pattern WORKER_ID_PATTERN = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
 
@@ -34,16 +34,19 @@ public record WorkerSettings(String id, String image, @DefaultValue("runc") Stri
         if (id == null || !WORKER_ID_PATTERN.matcher(id).matches()) {
             throw new IllegalArgumentException("Configure a unique destination-safe worker id");
         }
-        // Tags are deployment configuration; the execution policy always receives an immutable image ID.
-        if (image == null || !IMAGE_PATTERN.matcher(image).matches()) {
-            throw new IllegalArgumentException("Configure a versioned worker image tag, registry digest or local SHA-256 image ID");
-        }
+        requireVersionedImage(image);
         if (runtime == null || runtime.isBlank() || memoryBytes <= 0 || cpuQuota <= 0 || pids <= 0) {
             throw new IllegalArgumentException("Sandbox runtime and positive resource limits are required");
         }
         if (heartbeatInterval == null || !heartbeatInterval.isPositive() || connectionGrace == null || connectionGrace.compareTo(heartbeatInterval) <= 0 || shutdownTimeout == null
                 || !shutdownTimeout.isPositive()) {
             throw new IllegalArgumentException("Worker heartbeat, connection grace and drain limits are invalid");
+        }
+    }
+
+    static void requireVersionedImage(String image) {
+        if (image == null || !IMAGE_PATTERN.matcher(image).matches()) {
+            throw new IllegalArgumentException("Configure a versioned worker image tag, registry digest or local SHA-256 image ID");
         }
     }
 

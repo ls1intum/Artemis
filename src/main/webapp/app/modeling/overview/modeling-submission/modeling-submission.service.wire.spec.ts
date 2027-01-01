@@ -302,15 +302,15 @@ describe('ModelingSubmissionService wire contract', () => {
     });
 
     it.each([
-        [true, 1, { lock: 'true', 'correction-round': '1' }],
-        [false, 0, {}],
-        [undefined, 0, {}],
-    ])('should ask for a submission without assessment with lock %s in round %s', (lock, correctionRound, query) => {
+        [true, 1, 'POST', '/api/modeling/exercises/5/modeling-submission-without-assessment/lock', { 'correction-round': '1' }],
+        [false, 0, 'GET', '/api/modeling/exercises/5/modeling-submission-without-assessment', {}],
+        [undefined, 0, 'GET', '/api/modeling/exercises/5/modeling-submission-without-assessment', {}],
+    ])('should ask for a submission without assessment with lock %s in round %s', (lock, correctionRound, method, path, query) => {
         let loaded: unknown = 'not loaded';
         service.getSubmissionWithoutAssessment(5, lock, correctionRound).subscribe((response) => (loaded = response));
 
         const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: 'GET', path: '/api/modeling/exercises/5/modeling-submission-without-assessment', query });
+        expect(parse(req)).toEqual({ method, path, query });
         req.flush(fullSubmission);
 
         expect(show(loaded)).toEqual(EXPECTED_FULL);
@@ -326,15 +326,16 @@ describe('ModelingSubmissionService wire contract', () => {
     });
 
     it.each([
-        [0, undefined, {}],
-        [1, 456, { 'correction-round': '1', resultId: '456' }],
-        [0, 0, {}],
-    ])('should load a submission for assessment in round %s with result %s', (correctionRound, resultId, query) => {
+        [0, undefined, 'POST', '/api/modeling/modeling-submissions/41/lock', {}],
+        [1, undefined, 'POST', '/api/modeling/modeling-submissions/41/lock', { 'correction-round': '1' }],
+        [1, 456, 'GET', '/api/modeling/modeling-submissions/41/for-assessment', { resultId: '456' }],
+        [0, 0, 'POST', '/api/modeling/modeling-submissions/41/lock', {}],
+    ])('should open a submission for assessment in round %s with result %s', (correctionRound, resultId, method, path, query) => {
         let loaded: unknown;
         service.getSubmission(41, correctionRound, resultId).subscribe((response) => (loaded = response));
 
         const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: 'GET', path: '/api/modeling/modeling-submissions/41/for-assessment', query });
+        expect(parse(req)).toEqual({ method, path, query });
         req.flush(fullSubmission);
 
         expect(show(loaded)).toEqual(EXPECTED_FULL);

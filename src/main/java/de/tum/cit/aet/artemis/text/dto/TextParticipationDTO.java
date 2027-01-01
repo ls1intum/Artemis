@@ -12,6 +12,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationContextDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -73,5 +75,20 @@ public record TextParticipationDTO(@Schema(requiredMode = Schema.RequiredMode.RE
      */
     public TextParticipationDTO withExercise(TextExerciseResponseDTO exercise) {
         return new TextParticipationDTO(id, type, testRun, initializationState, initializationDate, individualDueDate, student, team, exercise, submissions);
+    }
+
+    /**
+     * Maps a participation of the text editor.
+     *
+     * @param context        the participation with its exercise as the viewer may see it
+     * @param includeStudent whether the student or team should be included
+     * @param submissions    the submissions with the results the viewer may see
+     * @return the participation
+     */
+    public static TextParticipationDTO ofForEditor(ParticipationContextDTO context, boolean includeStudent, List<TextSubmissionAssessmentDTO> submissions) {
+        ParticipationRowDTO participation = context.participation();
+        return new TextParticipationDTO(participation.id(), participation.type(), participation.testRun(), participation.initializationState(), participation.initializationDate(),
+                participation.individualDueDate(), includeStudent ? participation.student() : null, includeStudent ? context.team() : null,
+                TextExerciseResponseDTO.of(context.exercise()), submissions);
     }
 }

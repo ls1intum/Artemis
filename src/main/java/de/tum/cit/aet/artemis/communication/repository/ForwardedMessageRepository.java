@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.communication.domain.ForwardedMessage;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
+import de.tum.cit.aet.artemis.communication.dto.ForwardedMessageDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -22,18 +23,18 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface ForwardedMessageRepository extends ArtemisJpaRepository<ForwardedMessage, Long> {
 
     @Query("""
-            SELECT fm
+            SELECT fm.id, fm.sourceId, fm.sourceType, fm.destinationPost.id, fm.destinationAnswerPost.id
             FROM ForwardedMessage fm
             WHERE fm.destinationPost.id IN :destinationPostIds
             """)
-    Set<ForwardedMessage> findAllByDestinationPostIds(@Param("destinationPostIds") Set<Long> destinationPostIds);
+    Set<ForwardedMessageDTO> findForwardsByDestinationPostIds(@Param("destinationPostIds") Set<Long> destinationPostIds);
 
     @Query("""
-            SELECT fm
+            SELECT fm.id, fm.sourceId, fm.sourceType, fm.destinationPost.id, fm.destinationAnswerPost.id
             FROM ForwardedMessage fm
             WHERE fm.destinationAnswerPost.id IN :destinationAnswerPostIds
             """)
-    Set<ForwardedMessage> findAllByDestinationAnswerPostIds(@Param("destinationAnswerPostIds") Set<Long> destinationAnswerPostIds);
+    Set<ForwardedMessageDTO> findForwardsByDestinationAnswerPostIds(@Param("destinationAnswerPostIds") Set<Long> destinationAnswerPostIds);
 
     /**
      * A recipient may read the selected source content when a forward exists in a conversation they can read.

@@ -1336,7 +1336,9 @@ components:
         id: {type: integer, format: int64}
         submitted: {type: boolean}
         submissionDate: {type: string, format: date-time}
-        submissionExerciseType: {type: string}
+        submissionExerciseType:
+          type: string
+          enum: [programming, modeling, quiz, text, file-upload]
         commitHash: {type: string}
         text: {type: string}
         language: {$ref: '#/components/schemas/Language'}
@@ -1347,6 +1349,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ParticipationSubmissionResultDTO'}
           maxItems: 10000
+      required: [id, submissionExerciseType]
     ParticipationSubmissionResultDTO:
       type: object
       properties:
@@ -1359,6 +1362,7 @@ components:
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
         codeIssueCount: {type: integer, format: int32}
+      required: [id, rated]
     ProgrammingExerciseTestCaseType:
       type: string
       enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
@@ -1396,7 +1400,9 @@ components:
         individualDueDate: {type: string, format: date-time}
         presentationScore: {type: number, format: double}
         testRun: {type: boolean}
-        type: {type: string}
+        type:
+          type: string
+          enum: [student, programming]
         participantName: {type: string}
         participantIdentifier: {type: string}
         student: {$ref: '#/components/schemas/UserPublicInfoDTO'}
@@ -1409,6 +1415,7 @@ components:
         repositoryUri: {type: string}
         buildPlanId: {type: string}
         branch: {type: string}
+      required: [id, testRun, type]
     SubmissionDTO:
       type: object
       properties:
@@ -1596,8 +1603,8 @@ components:
     BuildConfigAdvancedSettingsDTO:
       type: object
       properties:
-        buildTimeWindow: {$ref: '#/components/schemas/BuildTimeWindow'}
-    BuildTimeWindow:
+        buildTimeWindow: {$ref: '#/components/schemas/BuildTimeWindowDTO'}
+    BuildTimeWindowDTO:
       type: object
       properties:
         start: {type: string, format: date-time}
@@ -1613,10 +1620,13 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        type: {type: string}
+        type:
+          type: string
+          enum: [lock_repository, submission_penalty]
         submissionLimit: {type: integer, format: int32}
         exceedingPenalty: {type: number, format: double}
         active: {type: boolean}
+      required: [type]
     UpdateProgrammingExerciseBuildConfigDTO:
       type: object
       properties:

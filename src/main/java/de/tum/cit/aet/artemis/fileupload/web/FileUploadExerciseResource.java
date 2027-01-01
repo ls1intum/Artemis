@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.service.GradingCriteriaMapper;
 import de.tum.cit.aet.artemis.atlas.api.CompetencyApi;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -65,13 +67,17 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.core.util.ResponseUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseService;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseSettingsDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionExportOptionsDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -121,6 +127,8 @@ public class FileUploadExerciseResource {
     private String applicationName;
 
     private final FileUploadExerciseRepository fileUploadExerciseRepository;
+
+    private final ExerciseDataRepository exerciseDataRepository;
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
@@ -176,7 +184,9 @@ public class FileUploadExerciseResource {
             ExerciseVersionService exerciseVersionService, ChannelRepository channelRepository, Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi,
             Optional<CompetencyApi> competencyApi, CompetencyExerciseLinkService competencyExerciseLinkService, ExerciseVariantGroupService exerciseVariantGroupService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
-            ExerciseConfigurationService exerciseConfigurationService, FileUploadExerciseWithSubmissionsExportService fileUploadExerciseWithSubmissionsExportService) {
+            ExerciseConfigurationService exerciseConfigurationService, FileUploadExerciseWithSubmissionsExportService fileUploadExerciseWithSubmissionsExportService,
+            ExerciseDataRepository exerciseDataRepository) {
+        this.exerciseDataRepository = exerciseDataRepository;
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.exerciseConfigurationService = exerciseConfigurationService;
@@ -299,10 +309,9 @@ public class FileUploadExerciseResource {
         // Resolve and attach the ID-only course or exercise-group reference from the DTO before authorization.
         courseService.retrieveCourseOverExerciseGroupOrCourseId(importedFileUploadExercise);
 
-        final var user = userRepository.getUserWithAuthorities();
         final var originalFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(sourceId);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, importedFileUploadExercise, user);
-        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, originalFileUploadExercise, user);
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, importedFileUploadExercise, null);
+        authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, originalFileUploadExercise, null);
         if (importedFileUploadExercise.getFilePattern() == null) {
             importedFileUploadExercise.setFilePattern(originalFileUploadExercise.getFilePattern());
         }
@@ -654,14 +663,15 @@ public class FileUploadExerciseResource {
     }
 
     /**
-     * POST /file-upload-exercises/:exerciseId/export-submissions : sends exercise
+     * QUERY /file-upload-exercises/:exerciseId/export-submissions : sends exercise
      * submissions as zip
      *
      * @param exerciseId              the id of the exercise to get the repos from
      * @param submissionExportOptions the options that should be used for the export
      * @return ResponseEntity with status 200 and the zip file of the submissions
      */
-    @PostMapping("file-upload-exercises/{exerciseId}/export-submissions")
+    @UsageInteraction(FeatureInteraction.ACTION)
+    @QueryMapping("file-upload-exercises/{exerciseId}/export-submissions")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
     @ApiResponse(responseCode = "200", description = "The zip file of the submissions; its name is in the filename header", content = @Content(mediaType = "application/octet-stream", schema = @Schema(type = "string", format = "binary")))
@@ -681,9 +691,11 @@ public class FileUploadExerciseResource {
     @FeatureToggle(Feature.Exports)
     @ApiResponse(responseCode = "200", description = "The zip file of the exercise; its name is in the filename header", content = @Content(mediaType = "application/octet-stream", schema = @Schema(type = "string", format = "binary")))
     public ResponseEntity<Resource> exportFileUploadExercise(@PathVariable long exerciseId) {
-        FileUploadExercise fileUploadExercise = fileUploadExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
+        ExerciseDataDTO fileUploadExercise = exerciseDataRepository.findByIdElseThrow(exerciseId, FileUploadExercise.class);
+        var gradingCriteria = GradingCriterionDTO.ofAll(gradingCriterionRepository.findByExerciseIdWithEagerGradingCriteria(exerciseId));
         try {
-            return ResponseUtil.ok(fileUploadExerciseWithSubmissionsExportService.exportExerciseForDownload(fileUploadExercise));
+            return ResponseUtil.ok(fileUploadExerciseWithSubmissionsExportService.exportExerciseForDownload(fileUploadExercise,
+                    settings -> FileUploadExerciseDTO.forExport(fileUploadExercise, settings, gradingCriteria)));
         }
         catch (IOException e) {
             log.error("Error while exporting file upload exercise with id {} for instructor", exerciseId, e);

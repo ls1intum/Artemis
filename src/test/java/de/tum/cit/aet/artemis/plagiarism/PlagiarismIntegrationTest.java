@@ -30,6 +30,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
+import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismMatch;
@@ -40,11 +42,15 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonStatusDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismMatchDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismResultDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismVerdictRequestDTO;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismSubmissionRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismResultTestRepository;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
@@ -64,10 +70,10 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     private TextExerciseRepository textExerciseRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
-    private PlagiarismResultRepository plagiarismResultRepository;
+    private PlagiarismResultTestRepository plagiarismResultRepository;
 
     @Autowired
     private PlagiarismSubmissionRepository plagiarismSubmissionRepository;
@@ -80,6 +86,12 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private SubmissionTestRepository submissionRepository;
 
     private Course course;
 
@@ -596,6 +608,20 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testGetPlagiarismResult_containsSubmissionsMatchesAndStatistics() throws Exception {
+        var response = request.get("/api/text/text-exercises/" + textExercise.getId() + "/plagiarism-result", HttpStatus.OK, PlagiarismResultDTO.class);
+
+        assertThat(response.plagiarismResult().id()).isEqualTo(textPlagiarismResult.getId());
+        assertThat(response.plagiarismResultStats().numberOfDetectedSubmissions()).as("student2 is part of both comparisons").isEqualTo(3);
+        assertThat(response.plagiarismResult().comparisons()).hasSize(2);
+        var comparison = response.plagiarismResult().comparisons().stream().filter(candidate -> candidate.id().equals(plagiarismComparison2.getId())).findFirst().orElseThrow();
+        assertThat(comparison.submissionA().studentLogin()).isEqualTo(TEST_PREFIX + "student2");
+        assertThat(comparison.submissionB().studentLogin()).isEqualTo(TEST_PREFIX + "student3");
+        assertThat(comparison.matches()).containsExactly(new PlagiarismMatchDTO(1, 2, 3));
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testNumberOfPlagiarismResultsForExercise_tutor_forbidden() throws Exception {
         request.get("/api/plagiarism/exercises/" + textExercise.getId() + "/potential-plagiarism-count", HttpStatus.FORBIDDEN, Long.class);
@@ -713,5 +739,53 @@ class PlagiarismIntegrationTest extends AbstractSpringIntegrationIndependentTest
             student3.setDeleted(false);
             userTestRepository.save(student3);
         }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testNumberOfPlagiarismResultsForExercise_programmingExercise_countsByParticipation() throws Exception {
+        var programmingCourse = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExercise(TEST_PREFIX);
+        var programmingExercise = ExerciseUtilService.getFirstExerciseWithType(programmingCourse, ProgrammingExercise.class);
+        // plagiarism submissions of programming exercises contain the id of the participation
+        long participationId = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1").getId();
+        long participationIdOfDeletedUser = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student3").getId();
+        saveUnrelatedSubmissionsUpTo(participationIdOfDeletedUser);
+        var comparison = new PlagiarismComparison();
+        comparison.setPlagiarismResult(textExerciseUtilService.createPlagiarismResultForExercise(programmingExercise));
+        comparison.setStatus(NONE);
+        comparison.setSubmissionA(plagiarismSubmission(TEST_PREFIX + "student1", participationId));
+        comparison.setSubmissionB(plagiarismSubmission(TEST_PREFIX + "student3", participationIdOfDeletedUser));
+        plagiarismComparisonRepository.save(comparison);
+        String url = "/api/plagiarism/exercises/" + programmingExercise.getId() + "/potential-plagiarism-count";
+
+        assertThat(request.get(url, HttpStatus.OK, Long.class)).isEqualTo(2);
+
+        var student3 = userUtilService.getUserByLogin(TEST_PREFIX + "student3");
+        student3.setDeleted(true);
+        userTestRepository.save(student3);
+        try {
+            assertThat(request.get(url, HttpStatus.OK, Long.class)).as("a submission of another student that has the id of the participation does not count").isEqualTo(1);
+        }
+        finally {
+            student3.setDeleted(false);
+            userTestRepository.save(student3);
+        }
+    }
+
+    /** Saves text submissions of student2 until their ids reach the given id, so that a submission with this id exists that has nothing to do with the participation. */
+    private void saveUnrelatedSubmissionsUpTo(long id) {
+        var submission = participationUtilService.addSubmission(textExercise, ParticipationFactory.generateTextSubmission("", Language.GERMAN, true), TEST_PREFIX + "student2");
+        while (submission.getId() < id) {
+            var next = ParticipationFactory.generateTextSubmission("", Language.GERMAN, true);
+            next.setParticipation(submission.getParticipation());
+            submission = submissionRepository.save(next);
+        }
+    }
+
+    private static PlagiarismSubmission plagiarismSubmission(String login, long submissionId) {
+        var submission = new PlagiarismSubmission();
+        submission.setStudentLogin(login);
+        submission.setSubmissionId(submissionId);
+        return submission;
     }
 }

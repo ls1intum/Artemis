@@ -127,7 +127,8 @@ public class AgentTokenService {
 
         var token = new AgentToken(user.getId(), request.name().strip(), prefix, hash(secret), joinedScopes, now, now.plus(lifetimeInDays, ChronoUnit.DAYS));
         token = agentTokenRepository.save(token);
-        return new CreatedAgentTokenDTO(toDTO(token), secret);
+        return new CreatedAgentTokenDTO(new AgentTokenDTO(token.getId(), token.getName(), token.getTokenPrefix(), sortedScopeNames(token.getScopes()), token.getCreatedDate(),
+                token.getExpiryDate(), token.getLastUsedDate()), secret);
     }
 
     /**
@@ -137,7 +138,8 @@ public class AgentTokenService {
      * @return the tokens, without secrets
      */
     public List<AgentTokenDTO> list(User user) {
-        return agentTokenRepository.findAllByUserIdAndRevokedDateIsNullOrderByCreatedDateDesc(user.getId()).stream().map(AgentTokenService::toDTO).toList();
+        return agentTokenRepository.findActiveByUserId(user.getId()).stream().map(token -> new AgentTokenDTO(token.id(), token.name(), token.tokenPrefix(),
+                sortedScopeNames(token.scopes()), token.createdDate(), token.expiryDate(), token.lastUsedDate())).toList();
     }
 
     /**
@@ -228,12 +230,11 @@ public class AgentTokenService {
     }
 
     /**
-     * Maps a token to its API representation, returning exercise scopes according to their declaration sequence in the enum.
+     * Returns the names of the scopes of a token according to their declaration sequence in the enum.
      */
-    private static AgentTokenDTO toDTO(AgentToken token) {
-        List<String> scopes = Arrays.stream(token.getScopes().split(","))
-                .sorted(Comparator.comparingInt(scope -> AgentScope.fromValue(scope).map(AgentScope::ordinal).orElse(Integer.MAX_VALUE))).toList();
-        return new AgentTokenDTO(token.getId(), token.getName(), token.getTokenPrefix(), scopes, token.getCreatedDate(), token.getExpiryDate(), token.getLastUsedDate());
+    private static List<String> sortedScopeNames(String joinedScopes) {
+        return Arrays.stream(joinedScopes.split(",")).sorted(Comparator.comparingInt(scope -> AgentScope.fromValue(scope).map(AgentScope::ordinal).orElse(Integer.MAX_VALUE)))
+                .toList();
     }
 
     private static String hash(String secret) {

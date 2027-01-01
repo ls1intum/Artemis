@@ -47,6 +47,7 @@ import com.github.dockerjava.api.model.StreamType;
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.aiworker.api.SandboxApi;
 import de.tum.cit.aet.artemis.aiworker.api.SandboxUnavailableException;
+import de.tum.cit.aet.artemis.aiworker.config.WorkerSandboxImageResolver;
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxPolicyDTO;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxFileTransfer.Operation;
@@ -171,6 +172,14 @@ public class DockerSandboxService implements InteractiveSandbox, SandboxApi {
         this.executionPrefix = executionPrefix;
         this.dockerClient = dockerClient;
         this.settings = settings;
+    }
+
+    @Override
+    public ResolvedImage resolveImage(String reference) {
+        String digest = WorkerSandboxImageResolver.resolve(dockerClient, reference);
+        var policy = new SandboxPolicyDTO(settings.id(), digest, settings.runtime(), settings.memoryBytes(), settings.cpuQuota(), settings.pids(), settings.ownerLabel(),
+                settings.containerPrefix(), settings.writableFilesystems());
+        return new ResolvedImage(digest, new DockerSandboxService(dockerClient, policy, executionPrefix));
     }
 
     @Override

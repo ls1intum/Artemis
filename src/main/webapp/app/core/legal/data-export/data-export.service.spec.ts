@@ -40,10 +40,51 @@ describe('DataExportService', () => {
         expect(resp).toEqual(dataExport);
     });
 
-    it('should make open download link to download data export', () => {
-        const windowSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-        service.downloadDataExport(1);
-        expect(windowSpy).toHaveBeenCalledWith('api/core/data-exports/1', '_blank');
+    describe('download', () => {
+        const startedCookie = 'data-export-1-download-started';
+        const markAsDownloaded = { method: 'PUT', url: 'api/core/data-exports/1/mark-as-downloaded' };
+
+        beforeEach(() => vi.useFakeTimers());
+
+        afterEach(() => {
+            vi.useRealTimers();
+            document.cookie = `${startedCookie}=; Max-Age=0; Path=/`;
+        });
+
+        it('should record the download once after the server starts to send the file', () => {
+            document.cookie = `${startedCookie}=true; Path=/`;
+            const windowSpy = vi.spyOn(window, 'open').mockReturnValue(window);
+
+            service.downloadDataExport(1);
+
+            expect(windowSpy).toHaveBeenCalledWith('api/core/data-exports/1', '_blank');
+            vi.advanceTimersByTime(2000);
+            // the cookie of an earlier download does not count
+            httpMock.expectNone(markAsDownloaded);
+
+            document.cookie = `${startedCookie}=true; Path=/`;
+            vi.advanceTimersByTime(2000);
+            httpMock.expectOne(markAsDownloaded).flush(null);
+        });
+
+        it('should not record a download that the server refuses', () => {
+            vi.spyOn(window, 'open').mockReturnValue(window);
+
+            service.downloadDataExport(1);
+            vi.runAllTimers();
+
+            httpMock.expectNone(markAsDownloaded);
+        });
+
+        it('should not record a download that the browser blocks', () => {
+            vi.spyOn(window, 'open').mockReturnValue(null);
+
+            service.downloadDataExport(1);
+            document.cookie = `${startedCookie}=true; Path=/`;
+            vi.runAllTimers();
+
+            httpMock.expectNone(markAsDownloaded);
+        });
     });
 
     it('should make POST request to request data export as admin for another user', async () => {

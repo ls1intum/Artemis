@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
+import de.tum.cit.aet.artemis.athena.dto.AthenaExerciseDTO;
 import de.tum.cit.aet.artemis.athena.dto.ModelingExerciseDTO;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 
@@ -17,6 +18,6 @@ class ModelingExerciseDTOTest {
         exercise.setBonusPoints(0.0);
         exercise.setGradingCriteria(null);
 
-        assertThat(ModelingExerciseDTO.of(exercise).gradingCriteria()).isEmpty();
+        assertThat(ModelingExerciseDTO.of(AthenaExerciseDTO.of(exercise), exercise.getGradingCriteria()).gradingCriteria()).isEmpty();
     }
 }
