@@ -90,6 +90,18 @@ describe('LecturePlaybackBarComponent', () => {
         expect(playback.exit).toHaveBeenCalledOnce();
     });
 
+    it('checks a past deadline once on a fast client clock and lets the student refresh a still scheduled item', async () => {
+        vi.useFakeTimers();
+        const { fixture, playback, find } = setup();
+        playback.releaseDate.set(new Date(Date.now() - 2000).toISOString());
+        fixture.detectChanges();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(playback.advance).toHaveBeenCalledOnce();
+        expect(find('next-lecture')).toBeNull();
+        find('refresh').click();
+        expect(playback.advance).toHaveBeenCalledTimes(2);
+    });
+
     it('offers no navigation into a scheduled lecture and checks for its release once', async () => {
         vi.useFakeTimers();
         const { fixture, playback, find } = setup();

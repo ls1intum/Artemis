@@ -74,6 +74,25 @@ describe('CodeEditorStudentContainerComponent', () => {
             vi.spyOn(submissionPolicyService, 'getSubmissionPolicyOfProgrammingExercise').mockReturnValue(of(undefined));
         });
 
+        it('ignores a cached full score while a newer loaded submission is still pending', async () => {
+            vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(
+                of({ ...studentParticipation, submissions: [{ id: 101 }] }),
+            );
+            vi.spyOn(comp, 'getNumberOfSubmissionsForSubmissionPolicy').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            finish.mockClear();
+            const cached: Result = {
+                assessmentType: AssessmentType.AUTOMATIC,
+                completionDate: dayjs(),
+                rated: true,
+                score: 100,
+                submission: { id: 100, type: SubmissionType.MANUAL, participation: { id: 21 } },
+            };
+            comp.receivedNewResult({ result: () => cached } as UpdatingResultComponent);
+            await Promise.resolve();
+            expect(finish).not.toHaveBeenCalled();
+        });
+
         it('matches only a new full-score build and keeps checking the editor while counting down', async () => {
             vi.spyOn(comp, 'getNumberOfSubmissionsForSubmissionPolicy').mockImplementation(() => undefined);
             comp.ngOnInit();

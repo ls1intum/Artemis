@@ -682,7 +682,12 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     protected onPlaybackSample(event: PlaybackSample): void {
         const playback = this.playback();
         const id = this.lectureUnit().id;
-        if (!playback || !id || this.isFullscreen()) {
+        if (!playback || !id) {
+            return;
+        }
+        // A citation opens the combined viewer without starting the lecture sequence.
+        if (this.isFullscreen()) {
+            this.history()?.sample(event);
             return;
         }
         if (event.state === 'play' && !this.inPlayback()) {
@@ -863,6 +868,9 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     }
 
     ngOnDestroy(): void {
+        if (this.isFullscreen()) {
+            this.history()?.flush();
+        }
         if (this.inPlayback()) {
             // Start over applies to the first player only. A remount should use the current cursor.
             this.playback()?.startFromBeginning.set(false);
@@ -917,6 +925,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         this.rememberMediaPositions();
         this.fullscreenState.set(isFullscreen);
         if (!isFullscreen) {
+            this.history()?.flush();
             // The view was closed before a point-out could be applied, so its target is now unreachable.
             // Dropping it here (on the close transition, not on the closed state, which a marker click starts
             // out in) keeps it from being applied on a later, unrelated reopen.

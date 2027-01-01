@@ -155,6 +155,7 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
      * before the newer one's change, would land second and replace the fresher maps with its stale snapshot.
      */
     private loadSequence = 0;
+    private announcementRevision = 0;
 
     ngOnInit(): void {
         this.resolvedLectureId = this.lectureId() ?? Number(this.activatedRoute?.parent?.snapshot.paramMap.get('lectureId'));
@@ -173,7 +174,16 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
             .setLectureUnitReleaseAnnouncement(this.resolvedLectureId!, id, announce)
             .pipe(finalize(() => this.savingAnnouncement.set(undefined)))
             .subscribe(() => {
-                this.announced.update((ids) => (announce ? [...(ids ?? []), id] : ids?.filter((unitId) => unitId !== id)));
+                this.announcementRevision++;
+                this.announced.update((ids) => {
+                    const updated = new Set(ids);
+                    if (announce) {
+                        updated.add(id);
+                    } else {
+                        updated.delete(id);
+                    }
+                    return [...updated];
+                });
             });
     }
 
@@ -208,13 +218,15 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
                         return; // superseded by a newer load
                     }
                     this.lecture.set(lecture);
-                    this.announced.set(undefined);
                     if (lecture?.isAtLeastEditor && !lecture.isTutorialLecture) {
+                        const revision = this.announcementRevision;
                         this.playbackApi.getLecturePlayback(this.resolvedLectureId!).subscribe((data) => {
-                            if (sequence === this.loadSequence) {
+                            if (sequence === this.loadSequence && revision === this.announcementRevision) {
                                 this.announced.set(data.announcedUnitIds ?? []);
                             }
                         });
+                    } else {
+                        this.announced.set(undefined);
                     }
                     this.loadTumLiveUploads(lecture?.course?.id);
                     if (lecture?.lectureUnits) {

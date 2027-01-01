@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it, vi } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
 import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
@@ -10,9 +11,16 @@ describe('WatchHistory', () => {
     function setup(initial?: LectureUnitProgress) {
         const save = vi.fn<LecturePlaybackApi['saveLectureUnitProgress']>().mockReturnValue(of(saved));
         const clear = vi.fn().mockReturnValue(of(undefined));
-        const history = new WatchHistory({ saveLectureUnitProgress: save, clearLectureUnitProgress: clear } as unknown as LecturePlaybackApi, 42, 17, 'revision', initial);
+        const getLecturePlayback = vi.fn().mockReturnValue(of({ units: [{ unitId: 17, mediaRevision: 'revision' }] }));
+        const history = new WatchHistory(
+            { saveLectureUnitProgress: save, clearLectureUnitProgress: clear, getLecturePlayback } as unknown as LecturePlaybackApi,
+            42,
+            17,
+            'revision',
+            initial,
+        );
         const sample = (state: PlaybackSample['state'], position: number, ms: number, duration = 100) => history.sample({ state, position, duration, rate: 1 }, ms);
-        return { history, sample, save, clear };
+        return { history, sample, save, clear, getLecturePlayback };
     }
 
     it('sends only played ranges, splitting seeks and collapsing consecutive samples', () => {
@@ -75,6 +83,48 @@ describe('WatchHistory', () => {
         response.next(saved);
         await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
         expect(save.mock.calls[1][2]).toMatchObject({ position: 22, version: 3, ranges: [{ start: 20, end: 22 }] });
+    });
+
+    it('remembers a paused seek without crediting the jump', () => {
+        const { sample, save, history } = setup(saved);
+        sample('play', 14, 0);
+        sample('time', 18, 4000);
+        sample('seek', 70, 4010);
+        sample('pause', 70, 4020);
+        expect(save.mock.calls[0][2]).toMatchObject({ position: 70, ranges: [{ start: 14, end: 18 }] });
+        expect(history.resumeAt()).toBe(70);
+    });
+
+    it('saves a seek made while paused on exit, without a watched interval', () => {
+        const { sample, save, history } = setup(saved);
+        sample('seek', 69, 0);
+        history.flush();
+        expect(save.mock.calls[0][2]).toMatchObject({ position: 69, ranges: [] });
+    });
+
+    it('drops invalidated intervals and uses fresh playback after another browser clears history', async () => {
+        const { sample, save, history, getLecturePlayback } = setup(saved);
+        save.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409 })));
+        sample('play', 14, 0);
+        sample('pause', 18, 4000);
+        await vi.waitFor(() => expect(getLecturePlayback).toHaveBeenCalledOnce());
+        expect(history.resumeAt()).toBeUndefined();
+        sample('play', 32, 5000);
+        sample('pause', 34, 7000);
+        expect(save.mock.calls[1][2]).toMatchObject({ position: 34, version: 0, ranges: [{ start: 32, end: 34 }] });
+    });
+
+    it('joins continuous intervals split by a failed checkpoint while playback continues', async () => {
+        const { sample, save, history } = setup();
+        const response = new Subject<LectureUnitProgress>();
+        save.mockReturnValueOnce(response);
+        sample('play', 0, 0);
+        sample('time', 20, 20000);
+        sample('time', 21, 21000);
+        response.error(new Error('offline'));
+        await vi.waitFor(() => expect(history.failed()).toBe(true));
+        sample('pause', 22, 22000);
+        expect(save.mock.calls[1][2].ranges).toEqual([{ start: 0, end: 22 }]);
     });
 
     it('does not count a direct seek to the end or an unbounded stream as finished', () => {

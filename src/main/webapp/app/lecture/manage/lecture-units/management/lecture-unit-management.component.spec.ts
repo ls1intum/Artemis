@@ -203,6 +203,24 @@ describe('LectureUnitManagementComponent', () => {
         expect(button.getAttribute('aria-pressed')).toBe('true');
     });
 
+    it('keeps the confirmed announcement when an earlier reload finishes late', () => {
+        const api = TestBed.inject(LecturePlaybackApi);
+        const reload = new Subject<{ courseId: number; units: []; announcedUnitIds: number[] }>();
+        vi.spyOn(api, 'getLecturePlayback')
+            .mockReturnValueOnce(of({ courseId: 99, units: [], announcedUnitIds: [] }))
+            .mockReturnValue(reload);
+        const save = new Subject<void>();
+        vi.spyOn(api, 'setLectureUnitReleaseAnnouncement').mockReturnValue(save);
+        findLectureWithDetailsSpy.mockReturnValue(of({ ...lecture, isAtLeastEditor: true }));
+        lectureUnitManagementComponent.loadData();
+        lectureUnitManagementComponent['toggleAnnouncement'](3);
+        lectureUnitManagementComponent.loadData();
+        save.next();
+        save.complete();
+        reload.next({ courseId: 99, units: [], announcedUnitIds: [] });
+        expect(lectureUnitManagementComponent['announced']()).toEqual([3]);
+    });
+
     it('should reorder', () => {
         const originalOrder = [...lecture.lectureUnits!];
         lectureUnitManagementComponentFixture.detectChanges();

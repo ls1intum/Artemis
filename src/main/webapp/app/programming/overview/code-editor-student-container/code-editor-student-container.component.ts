@@ -233,6 +233,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
             !build ||
             !submission?.id ||
             submission.id <= this.lastSubmissionId ||
+            participation?.submissions?.some((loaded) => (loaded.id ?? 0) > submission.id!) ||
             !participation?.id ||
             submission.participation?.id !== participation.id ||
             result?.assessmentType !== AssessmentType.AUTOMATIC ||

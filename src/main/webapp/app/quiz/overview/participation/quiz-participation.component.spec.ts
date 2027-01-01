@@ -291,6 +291,24 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(component.unsavedChanges()).toBe(latestFails);
     });
 
+    it('waits for the live submission response when the result reaches the quiz first', () => {
+        finish.mockClear();
+        fixture.detectChanges();
+        component.remainingTimeSeconds.set(10);
+        component.selectedAnswerOptions().set(2, [{ id: 1, invalid: false }]);
+        component.submitExercise();
+        const req = httpMock.expectOne('/api/quiz/exercises/1/submissions/live?submit=true');
+        const websocket = TestBed.inject(WebsocketService) as WebsocketService & Pick<MockWebsocketService, 'emit'>;
+        websocket.emit('/user/topic/exercise/1/participation', {
+            exercise: { ...quizExercise, quizEnded: true },
+            submissions: [{ id: 7, submitted: true, submittedAnswers: [], results: [{ id: 8, score: 80 }] }],
+        });
+        expect(component.showingResult()).toBe(true);
+        req.flush({ id: 7, submitted: true, submittedAnswers: [], submissionDate: now.toISOString() });
+        expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+        expect(finish.mock.calls[0][1]()).toBe(true);
+    });
+
     it('submits live answers and emits the confirmed submission once', () => {
         finish.mockClear();
         fixture.detectChanges();

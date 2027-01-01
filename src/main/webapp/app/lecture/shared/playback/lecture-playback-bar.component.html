@@ -51,6 +51,18 @@
             (unit.nextReleaseDate ? 'artemisApp.lecture.playback.nextRelease' : 'artemisApp.lecture.playback.lectureRelease')
                 | artemisTranslate: { date: (date | artemisDate), zone }
         }}</output>
+        <button
+            type="button"
+            tumAetUiButton
+            size="small"
+            severity="secondary"
+            variant="text"
+            data-testid="playback-refresh"
+            [disabled]="playback.transitioning()"
+            (click)="playback.advance()"
+        >
+            {{ 'global.form.refresh' | artemisTranslate }}
+        </button>
     } @else if (playback.next() ?? playback.nextLecture(); as following) {
         @if (playback.nextLecture() || playback.finished()) {
             <output class="max-w-56 truncate xl:max-w-96">{{

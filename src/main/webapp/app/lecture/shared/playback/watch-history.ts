@@ -1,4 +1,4 @@
-import { HttpContext } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
@@ -29,6 +29,7 @@ export class WatchHistory {
     private saving?: { position: number; duration: number };
     private lastCheckpoint = 0;
     private played = false;
+    private invalidated = false;
 
     constructor(
         private readonly api: LecturePlaybackApi,
@@ -44,6 +45,8 @@ export class WatchHistory {
     refresh(progress?: LectureUnitProgress): void {
         if (!this.writing && !this.cursor && !this.clearing()) {
             this.progress.set(progress);
+            this.invalidated = false;
+            this.failed.set(false);
         }
     }
 
@@ -61,21 +64,21 @@ export class WatchHistory {
             return false;
         }
         if (state === 'seek') {
+            if (position < duration && !this.invalidated) {
+                this.cursor = { position, duration };
+            }
             this.previous = undefined;
             this.played = false;
             return false;
         }
         if (state === 'play') {
             this.lastCheckpoint = time;
-        }
-        if (this.previous && state !== 'play') {
-            const delta = position - this.previous.position;
+        } else if (this.previous && position !== this.previous.position) {
             // YouTube does not report every seek. Reject jumps faster than the actual playback speed.
-            if (delta > 0 && delta <= ((time - this.previous.time) / 1000) * rate + 0.5) {
-                this.played = true;
+            const delta = position - this.previous.position;
+            this.played = delta > 0 && delta <= ((time - this.previous.time) / 1000) * rate + 0.5;
+            if (this.played && !this.invalidated) {
                 this.recordInterval(this.previous.position, position, duration);
-            } else if (delta !== 0) {
-                this.played = false;
             }
         }
         const stopped = state === 'pause' || state === 'end';
@@ -135,10 +138,20 @@ export class WatchHistory {
                 this.progress.set(result);
                 this.failed.set(false);
             })
-            .catch(() => {
+            .catch(async (error: unknown) => {
+                this.failed.set(true);
+                if (error instanceof HttpErrorResponse && error.status === 409) {
+                    await this.reloadAfterConflict();
+                    return;
+                }
+                // Restore continuous playback as one range even if new samples arrived during the request.
+                const last = ranges.at(-1);
+                if (last && last.end === this.pending[0]?.start) {
+                    this.pending[0].start = last.start;
+                    ranges.pop();
+                }
                 this.pending = ranges.concat(this.pending).slice(-MAX_RANGES);
                 this.cursor ??= cursor;
-                this.failed.set(true);
             })
             .finally(() => {
                 this.writing = undefined;
@@ -151,6 +164,30 @@ export class WatchHistory {
             });
     }
 
+    /** A clear in another tab or a different recording invalidates the cursor and all pending intervals. */
+    private async reloadAfterConflict(): Promise<void> {
+        this.reset();
+        this.invalidated = true;
+        const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
+        const data = await firstValueFrom(this.api.getLecturePlayback(this.lectureId, { context })).catch(() => undefined);
+        const unit = data?.units.find((item) => item.unitId === this.unitId);
+        if (unit?.mediaRevision === this.mediaRevision) {
+            this.progress.set(unit.progress);
+            this.previous = undefined;
+            this.invalidated = false;
+            this.failed.set(false);
+        }
+    }
+
+    private reset(): void {
+        this.previous = undefined;
+        this.played = false;
+        this.pending = [];
+        this.cursor = undefined;
+        this.saving = undefined;
+        this.progress.set(undefined);
+    }
+
     async clear(): Promise<void> {
         if (this.clearing()) {
             return;
@@ -159,10 +196,8 @@ export class WatchHistory {
         try {
             await this.writing;
             await firstValueFrom(this.api.clearLectureUnitProgress(this.lectureId, this.unitId, this.mediaRevision));
-            this.previous = undefined;
-            this.pending = [];
-            this.cursor = undefined;
-            this.progress.set(undefined);
+            this.reset();
+            this.invalidated = false;
             this.failed.set(false);
         } catch {
             this.failed.set(true);

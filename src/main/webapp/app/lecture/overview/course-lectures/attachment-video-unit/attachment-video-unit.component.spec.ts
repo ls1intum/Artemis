@@ -125,6 +125,20 @@ describe('AttachmentVideoUnitComponent', () => {
         vi.restoreAllMocks();
     });
 
+    it('keeps history for a combined view opened by a citation without starting Auto-next', () => {
+        const history = { sample: vi.fn().mockReturnValue(true), flush: vi.fn(), resumeAt: () => undefined };
+        const playback = { active: () => false, entry: () => ({ history }), start: vi.fn(), finish: vi.fn() };
+        fixture.componentRef.setInput('playback', playback);
+        component['onFullscreenChange'](true);
+        component['onPlaybackSample']({ state: 'play', position: 18, rate: 1, duration: 30 });
+        component['onPlaybackSample']({ state: 'end', position: 30, rate: 1, duration: 30 });
+        component['onFullscreenChange'](false);
+        expect(history.sample).toHaveBeenCalledTimes(2);
+        expect(history.flush).toHaveBeenCalledOnce();
+        expect(playback.start).not.toHaveBeenCalled();
+        expect(playback.finish).not.toHaveBeenCalled();
+    });
+
     it('enters playback on inline play, starts without slides and finishes only after a real end', () => {
         const active = signal(false);
         const history = { sample: vi.fn().mockReturnValue(false), resumeAt: () => 37 };
@@ -295,6 +309,23 @@ describe('AttachmentVideoUnitComponent', () => {
     it('should get file name', () => {
         fixture.detectChanges();
         expect(component.getFileName()).toBe('test.pdf');
+    });
+
+    it.each([undefined, 'https://example.com/video.mp4'])('offers one download for a non-PDF attachment during playback with source %s', (videoSource) => {
+        const entry = { id: 1 };
+        const playback = { active: () => true, current: () => entry, entry: () => entry, playOnLoad: signal(false), startFromBeginning: signal(false), slides: signal(false) };
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, videoSource, attachment: { ...attachmentVideoUnit.attachment, link: '/path/timings.csv' } });
+        fixture.componentRef.setInput('playback', playback);
+        fixture.detectChanges();
+
+        if (videoSource) {
+            expectPlaylistRequest(1, null);
+        }
+        const downloads = fixture.nativeElement.querySelectorAll('#view-isolated-button, [data-testid="playback-download"]');
+        expect(downloads).toHaveLength(1);
+        const download = vi.spyOn(fileService, 'downloadFileByAttachmentName');
+        downloads[0].click();
+        expect(download).toHaveBeenCalledOnce();
     });
 
     it('should handle download', () => {

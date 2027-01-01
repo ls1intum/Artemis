@@ -36,8 +36,8 @@ export class LecturePlaybackBarComponent {
             const date = this.playback.releaseDate();
             if (date) {
                 const delay = Date.parse(date) - Date.now();
-                if (delay > 0 && delay < 2 ** 31) {
-                    const timeout = setTimeout(() => void this.playback.advance(), delay + 500);
+                if (delay + 500 < 2 ** 31) {
+                    const timeout = setTimeout(() => void this.playback.advance(), Math.max(0, delay + 500));
                     cleanup(() => clearTimeout(timeout));
                 }
             }

@@ -797,7 +797,7 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     private emitLiveQuizResult(participation: StudentParticipation): void {
         if (this.mode() === 'live' && participation?.submissions?.some((submission) => submission.results?.length)) {
             this.liveQuizResultParticipation.emit(participation);
-            if (this.activeLiveQuiz === this.quizId && (participation.exercise as QuizExercise)?.quizEnded && this.submission().submitted) {
+            if (!this.isSubmitting() && this.activeLiveQuiz === this.quizId && (participation.exercise as QuizExercise)?.quizEnded && this.submission().submitted) {
                 this.finishLectureQuiz();
             }
         }
@@ -1077,9 +1077,16 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
                     quizSubmission.submittedAnswers = this.submission().submittedAnswers;
                     this.quizSubmissionApi.saveOrSubmitForLiveMode(this.quizId, toQuizSubmissionFromLiveClient(quizSubmission), true).subscribe({
                         next: (savedSubmission) => {
-                            this.submission.set(toQuizSubmission(savedSubmission));
                             this.isSubmitting.set(false);
                             this.unsavedChanges.set(false);
+                            // The graded participation can arrive over the socket before this acknowledgement.
+                            if (this.showingResult() && this.submission().id === savedSubmission.id) {
+                                if (this.activeLiveQuiz === this.quizId) {
+                                    this.finishLectureQuiz();
+                                }
+                                return;
+                            }
+                            this.submission.set(toQuizSubmission(savedSubmission));
                             this.updateSubmissionTime();
                             this.applySubmission();
                             this.syncSubmitState();
