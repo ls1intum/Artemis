@@ -1809,6 +1809,14 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testViewExamQuizOutsideOfTheExamForbidden() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+
+        request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
+    }
+
     /**
      * test non-instructors can't delete an exercise
      */
@@ -2394,11 +2402,11 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(changedQuiz.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course.getId());
         assertThat(changedQuiz.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(exerciseUtilService.teamAssignmentConfigOf(changedQuiz.getId()).getMaxTeamSize()).as("an individual quiz does not take over the team sizes").isEqualTo(1);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(changedQuiz, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(changedQuiz.getId())).isEmpty();
 
         quizExercise = quizExerciseTestRepository.findByIdElseThrow(quizExercise.getId());
         assertThat(quizExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(quizExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(quizExercise.getId())).hasSize(1);
     }
 
     /**

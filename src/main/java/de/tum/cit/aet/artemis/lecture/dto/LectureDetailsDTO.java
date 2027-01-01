@@ -13,6 +13,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyTaxonomy;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseOverviewDTO;
+import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.videosource.domain.VideoSourceType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -31,6 +32,15 @@ public record LectureDetailsDTO(Long id, String title, String description, Zoned
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record AttachmentDTO(Long id, String name, String link, ZonedDateTime releaseDate, ZonedDateTime uploadDate, Integer version, AttachmentType attachmentType,
             String studentVersion, @Nullable List<Integer> displayPageNumbers) {
+
+        static AttachmentDTO of(Attachment attachment) {
+            return new AttachmentDTO(attachment.getId(), attachment.getName(), attachment.getLink(), attachment.getReleaseDate(), attachment.getUploadDate(),
+                    attachment.getVersion(), attachment.getAttachmentType(), attachment.getStudentVersion(), attachment.getDisplayPageNumbers());
+        }
+
+        public AttachmentDTO withDisplayPageNumbers(@Nullable List<Integer> numbers) {
+            return new AttachmentDTO(id, name, link, releaseDate, uploadDate, version, attachmentType, studentVersion, numbers);
+        }
     }
 
     @Schema(name = "LectureDetailsCompetencyDTO")

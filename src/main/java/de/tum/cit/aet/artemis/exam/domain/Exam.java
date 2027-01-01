@@ -483,6 +483,10 @@ public class Exam extends DomainObject {
      * @return true, if the exam has started, otherwise false; an exam without a start date has not started
      */
     public boolean isStarted() {
+        return isStarted(startDate);
+    }
+
+    public static boolean isStarted(@Nullable ZonedDateTime startDate) {
         return startDate != null && startDate.isBefore(ZonedDateTime.now());
     }
 
@@ -492,10 +496,17 @@ public class Exam extends DomainObject {
      * @return true, if the results are published, false if not published or not set!
      */
     public boolean resultsPublished() {
-        if (publishResultsDate == null) {
-            return false;
-        }
-        return publishResultsDate.isBefore(ZonedDateTime.now());
+        return resultsPublished(publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #resultsPublished()} for callers that read the exam as a projection.
+     *
+     * @param publishResultsDate the publication date of the results, may be null
+     * @return true, if the results are published, false if not published or not set!
+     */
+    public static boolean resultsPublished(@Nullable ZonedDateTime publishResultsDate) {
+        return publishResultsDate != null && publishResultsDate.isBefore(ZonedDateTime.now());
     }
 
     /**
@@ -507,11 +518,24 @@ public class Exam extends DomainObject {
      * @return true if the exam summary may be shown to students, false otherwise
      */
     public boolean isExamSummaryPublished() {
+        return isExamSummaryPublished(examMode, examSummaryPublicationDate, publishResultsDate);
+    }
+
+    /**
+     * Scalar form of {@link #isExamSummaryPublished()} for callers that read the exam as a projection.
+     *
+     * @param examMode                   the exam mode
+     * @param examSummaryPublicationDate the configured publication date of the summary, may be null
+     * @param publishResultsDate         the publication date of the results, may be null
+     * @return true if the exam summary may be shown to students, false otherwise
+     */
+    public static boolean isExamSummaryPublished(ExamMode examMode, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable ZonedDateTime publishResultsDate) {
         // practice exams are self-service practice with no shift concern; their summary is always available
         if (!examMode.isReal() || examSummaryPublicationDate == null) {
             return true;
         }
-        return examSummaryPublicationDate.isBefore(ZonedDateTime.now()) || resultsPublished();
+        ZonedDateTime now = ZonedDateTime.now();
+        return examSummaryPublicationDate.isBefore(now) || publishResultsDate != null && publishResultsDate.isBefore(now);
     }
 
     /**

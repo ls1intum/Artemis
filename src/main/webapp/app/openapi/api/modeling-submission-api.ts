@@ -93,16 +93,12 @@ export class ModelingSubmissionApi {
      *
      *
      * @param submissionId
-     * @param correctionRound
      * @param resultId
-     * @param withoutResults
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getModelingSubmissionForAssessment(submissionId: number, correctionRound?: number, resultId?: number, withoutResults?: boolean, options?: import('./request-options').RequestOptions): Observable<ModelingSubmissionResponse> {
+    getModelingSubmissionForAssessment(submissionId: number, resultId: number, options?: import('./request-options').RequestOptions): Observable<ModelingSubmissionResponse> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'correction-round', correctionRound);
         appendQueryParam(queryParams, 'resultId', resultId);
-        appendQueryParam(queryParams, 'withoutResults', withoutResults);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/for-assessment${query}`;
@@ -113,13 +109,11 @@ export class ModelingSubmissionApi {
      *
      *
      * @param exerciseId
-     * @param lock
      * @param correctionRound
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getModelingSubmissionWithoutAssessment(exerciseId: number, lock?: boolean, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(ModelingSubmissionResponse) | null> {
+    getModelingSubmissionWithoutAssessment(exerciseId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(ModelingSubmissionResponse) | null> {
         const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'lock', lock);
         appendQueryParam(queryParams, 'correction-round', correctionRound);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
@@ -163,6 +157,38 @@ export class ModelingSubmissionApi {
     getSubmissionsWithResultsForParticipationForStaff(participationId: number, options?: import('./request-options').RequestOptions): Observable<Array<ModelingSubmissionResponse>> {
         const url = `${this.basePath}/api/modeling/participations/${participationId}/submissions-with-results/for-staff`;
         return this.http.get<Array<ModelingSubmissionResponse>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param submissionId
+     * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockModelingSubmission(submissionId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<ModelingSubmissionResponse> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/modeling-submissions/${submissionId}/lock${query}`;
+        return this.http.post<ModelingSubmissionResponse>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param correctionRound
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    lockModelingSubmissionWithoutAssessment(exerciseId: number, correctionRound?: number, options?: import('./request-options').RequestOptions): Observable<(ModelingSubmissionResponse) | null> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'correction-round', correctionRound);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/modeling/exercises/${exerciseId}/modeling-submission-without-assessment/lock${query}`;
+        return this.http.post<(ModelingSubmissionResponse) | null>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

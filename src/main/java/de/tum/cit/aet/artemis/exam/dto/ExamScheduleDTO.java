@@ -38,4 +38,12 @@ public record ExamScheduleDTO(ZonedDateTime startDate, ZonedDateTime endDate, @N
     public boolean isTestOrPractice(ZonedDateTime now) {
         return Exam.isTestOrPractice(examMode, supervisedSessionEndDate(), now);
     }
+
+    /**
+     * @param exam a loaded exam
+     * @return the schedule of the exam
+     */
+    public static ExamScheduleDTO of(Exam exam) {
+        return new ExamScheduleDTO(exam.getStartDate(), exam.getEndDate(), exam.getGracePeriod(), exam.getExamMode(), exam.getWorkingTime());
+    }
 }

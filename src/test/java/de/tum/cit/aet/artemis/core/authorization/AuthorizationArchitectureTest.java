@@ -39,6 +39,8 @@ import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLecture.Enf
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLectureUnit.EnforceRoleInLectureUnit;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.ElevatedAccessService;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
 import de.tum.cit.aet.artemis.exam.service.ExamRegistrationService;
 import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
 
@@ -165,7 +167,7 @@ class AuthorizationArchitectureTest extends AbstractArchitectureTest {
     // must be authorized — otherwise it would bypass this rule (and, in modules without a *ResourceArchitectureTest
     // subclass, the module-level shortcut-annotation rule does not run either).
     private static final Set<Class<? extends Annotation>> MAPPING_ANNOTATIONS = Set.of(GetMapping.class, PostMapping.class, PutMapping.class, PatchMapping.class,
-            DeleteMapping.class, RequestMapping.class);
+            DeleteMapping.class, QueryMapping.class, QueryOrPostMapping.class, RequestMapping.class);
 
     /**
      * REST endpoints that intentionally perform authorization WITHOUT an Artemis annotation (a shared-secret token, an

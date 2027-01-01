@@ -133,7 +133,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         textSubmission = submissionRepository.save(textSubmission);
         long resultCount = resultRepository.count();
 
-        request.get("/api/programming/programming-submissions/" + textSubmission.getId() + "/lock", authorizedCourse ? HttpStatus.BAD_REQUEST : HttpStatus.FORBIDDEN, Map.class);
+        request.postWithoutBody("/api/programming/programming-submissions/" + textSubmission.getId() + "/lock", authorizedCourse ? HttpStatus.BAD_REQUEST : HttpStatus.FORBIDDEN,
+                Map.class);
 
         assertThat(resultRepository.count()).isEqualTo(resultCount);
         assertThat(((TextSubmission) submissionRepository.findByIdElseThrow(textSubmission.getId())).getText()).isEqualTo("Unchanged text submission");
@@ -281,8 +282,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         // the list of complaints opens an accepted complaint through the round after the one of the result it is about
         var paramMap = new LinkedMultiValueMap<String, String>();
         paramMap.add("correction-round", "1");
-        var response = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class,
-                paramMap);
+        var response = request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
+                ProgrammingSubmissionForTutorAssessmentDTO.class, paramMap);
 
         assertThat(response.results()).as("exactly the answer is returned").hasSize(1);
         var returnedResult = response.results().getFirst();
@@ -605,14 +606,14 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     void createManualProgrammingExerciseResult_keepsEmptyDetailTextInResponses() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
         String lockUrl = "/api/programming/programming-submissions/" + submission.getId() + "/lock";
-        request.get(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        request.postWithoutBody(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
         // A title without a description: the empty detail text tells the client that text is a title, not a legacy comment.
         var titledFeedback = new ProgrammingManualFeedbackDTO(null, "Encapsulation", "", false, null, 1.0, null, FeedbackType.MANUAL_UNREFERENCED, null, null, null, null);
         var body = new ProgrammingManualResultRequestDTO(null, 1.0, null, true, List.of(titledFeedback), null);
 
         var savedResult = request.putWithResponseBody("/api/programming/participations/" + submission.getParticipation().getId() + "/manual-results", body,
                 ProgrammingAssessmentResultDTO.class, HttpStatus.OK);
-        var loadedResult = request.get(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class).results().getFirst();
+        var loadedResult = request.postWithoutBody(lockUrl, HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class).results().getFirst();
 
         for (var result : List.of(savedResult, loadedResult)) {
             assertThat(result.feedbacks()).filteredOn(feedback -> feedback.type() == FeedbackType.MANUAL_UNREFERENCED).singleElement().satisfies(feedback -> {
@@ -1212,7 +1213,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(automaticResult, testCase, false, "failed");
 
         // 1. the editor loads the assessment
-        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
+        var lockedSubmission = request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
                 ProgrammingSubmissionForTutorAssessmentDTO.class);
         var lockedResult = latestResultOf(lockedSubmission);
         assertThat(lockedResult.feedbacks()).hasSize(1);
@@ -1363,7 +1364,7 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         participationUtilService.addTestCaseFeedbackToResult(runningRebuild, firstContainerTestCase, true, null);
         assertThat(runningRebuild.getId()).as("the running rebuild is the latest result").isGreaterThan(finishedBuild.getId());
 
-        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
+        var lockedSubmission = request.postWithoutBody("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK,
                 ProgrammingSubmissionForTutorAssessmentDTO.class);
 
         var lockedResult = latestResultOf(lockedSubmission);
@@ -1398,7 +1399,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     private ProgrammingAssessmentResultDTO lockAndGetManualResult(long submissionId) throws Exception {
-        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submissionId + "/lock", HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class);
+        var lockedSubmission = request.postWithoutBody("/api/programming/programming-submissions/" + submissionId + "/lock", HttpStatus.OK,
+                ProgrammingSubmissionForTutorAssessmentDTO.class);
         var lockedResult = latestResultOf(lockedSubmission);
         assertThat(lockedResult.feedbacks()).extracting(ProgrammingAssessmentFeedbackDTO::type).containsExactly(FeedbackType.AUTOMATIC);
         return lockedResult;
@@ -1578,11 +1580,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // request to manually assess latest submission (correction round: 0)
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "0");
         queryInterceptor.startQueryCount();
-        var submissionWithoutFirstAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
-                ProgrammingSubmissionForTutorAssessmentDTO.class, params);
+        var submissionWithoutFirstAssessment = request.postWithoutBody("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock",
+                HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class, params);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains(" from participation ") && sql.contains("correction_round") && sql.contains("count("))
                 .hasSize(1).allSatisfy(sql -> assertThat(sql).doesNotContain("initialization_state", " join jhi_user "));
         // verify that a new submission was created
@@ -1661,13 +1662,13 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         // nothing may try to read or add feedback of it - doing so answered 500 and the dashboard never offered the round.
         LinkedMultiValueMap<String, String> paramsSecondCorrectionWithoutLock = new LinkedMultiValueMap<>();
         paramsSecondCorrectionWithoutLock.add("correction-round", "1");
-        final var unlockedSubmissionForSecondRound = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
-                ProgrammingSubmissionForTutorAssessmentDTO.class, paramsSecondCorrectionWithoutLock);
+        final var unlockedSubmissionForSecondRound = request.postWithoutBody("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock",
+                HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class, paramsSecondCorrectionWithoutLock);
         assertThat(unlockedSubmissionForSecondRound.id()).isEqualTo(submissionWithoutFirstAssessment.id());
 
         // An older submission link for round two must reopen the current commit with the feedback of round one.
         queryInterceptor.startQueryCount();
-        var roundTwoFromOlderLink = request.get("/api/programming/programming-submissions/" + firstSubmission.getId() + "/lock?correction-round=1", HttpStatus.OK,
+        var roundTwoFromOlderLink = request.postWithoutBody("/api/programming/programming-submissions/" + firstSubmission.getId() + "/lock?correction-round=1", HttpStatus.OK,
                 ProgrammingSubmissionForTutorAssessmentDTO.class);
         assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains(" from long_feedback_text "));
         assertThat(roundTwoFromOlderLink.id()).isEqualTo(thirdSubmission.getId());
@@ -1677,11 +1678,10 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
         // SECOND ROUND OF CORRECTION
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
-        paramsSecondCorrection.add("lock", "true");
         paramsSecondCorrection.add("correction-round", "1");
 
-        final var submissionWithoutSecondAssessment = request.get("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment", HttpStatus.OK,
-                ProgrammingSubmissionForTutorAssessmentDTO.class, paramsSecondCorrection);
+        final var submissionWithoutSecondAssessment = request.postWithoutBody("/api/programming/exercises/" + exercise.getId() + "/programming-submission-without-assessment/lock",
+                HttpStatus.OK, ProgrammingSubmissionForTutorAssessmentDTO.class, paramsSecondCorrection);
 
         // verify that the submission is not new
         // it should contain the latest automatic result, and the first manual result, and the lock for the second manual result
@@ -1713,8 +1713,6 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         // assess submission and submit
         assertThat(manualResultLockedFirstRound.id()).isNotEqualTo(manualResultLockedSecondRound.id());
         var secondAssessment = new ProgrammingManualResultRequestDTO(manualResultLockedSecondRound.id(), 90D, null, true, ProgrammingRequests.manualFeedbacks(feedbacks), null);
-
-        paramsSecondCorrection.add("lock", "true");
 
         var secondSubmittedManualResult = request.putWithResponseBodyAndParams("/api/programming/participations/" + studentParticipation.getId() + "/manual-results",
                 secondAssessment, ProgrammingAssessmentResultDTO.class, HttpStatus.OK, paramsSecondCorrection);

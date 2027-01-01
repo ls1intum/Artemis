@@ -311,7 +311,8 @@ class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationT
 
         FileUploadResultDTO savedResult = request.putWithResponseBody(API_FILE_UPLOAD_SUBMISSIONS + submission.getId() + "/feedback", body, FileUploadResultDTO.class,
                 HttpStatus.OK, true);
-        FileUploadResultDTO loadedResult = request.get(API_FILE_UPLOAD_SUBMISSIONS + submission.getId(), HttpStatus.OK, FileUploadSubmissionDTO.class).results().getFirst();
+        FileUploadResultDTO loadedResult = request.postWithoutBody(API_FILE_UPLOAD_SUBMISSIONS + submission.getId() + "/lock", HttpStatus.OK, FileUploadSubmissionDTO.class)
+                .results().getFirst();
 
         for (FileUploadResultDTO result : List.of(savedResult, loadedResult)) {
             assertThat(result.feedbacks()).singleElement().satisfies(feedback -> {
@@ -718,10 +719,9 @@ class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationT
 
         // request to manually assess latest submission (correction round: 0)
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
-        params.add("lock", "true");
         params.add("correction-round", "0");
-        FileUploadSubmissionDTO submissionWithoutFirstAssessment = request.get("/api/fileupload/exercises/" + exercise.getId() + "/file-upload-submission-without-assessment",
-                HttpStatus.OK, FileUploadSubmissionDTO.class, params);
+        FileUploadSubmissionDTO submissionWithoutFirstAssessment = request.postWithoutBody(
+                "/api/fileupload/exercises/" + exercise.getId() + "/file-upload-submission-without-assessment/lock", HttpStatus.OK, FileUploadSubmissionDTO.class, params);
         // verify that no new submission was created
         assertThat(submissionWithoutFirstAssessment.id()).isEqualTo(submission.getId());
         // verify that the lock has been set
@@ -787,11 +787,10 @@ class FileUploadAssessmentIntegrationTest extends AbstractFileUploadIntegrationT
 
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
         LinkedMultiValueMap<String, String> paramsSecondCorrection = new LinkedMultiValueMap<>();
-        paramsSecondCorrection.add("lock", "true");
         paramsSecondCorrection.add("correction-round", "1");
 
-        final var submissionWithoutSecondAssessment = request.get("/api/fileupload/exercises/" + exercise.getId() + "/file-upload-submission-without-assessment", HttpStatus.OK,
-                FileUploadSubmissionDTO.class, paramsSecondCorrection);
+        final var submissionWithoutSecondAssessment = request.postWithoutBody("/api/fileupload/exercises/" + exercise.getId() + "/file-upload-submission-without-assessment/lock",
+                HttpStatus.OK, FileUploadSubmissionDTO.class, paramsSecondCorrection);
 
         // verify that the submission is not new
         assertThat(submissionWithoutSecondAssessment.id()).isEqualTo(submission.getId());

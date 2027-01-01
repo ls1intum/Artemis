@@ -28,7 +28,7 @@ describe('Programming repository export operations', () => {
 
     it('preserves selected IDs and all data options on the identified instructor operation', () => {
         service.exportIdentifiedReposByParticipations(1, [2, 3], options).subscribe();
-        const req = http.expectOne({ method: 'POST', url: 'api/programming/programming-exercises/1/export-repos-by-participation-ids/2,3/for-instructor' });
+        const req = http.expectOne({ method: 'QUERY', url: 'api/programming/programming-exercises/1/export-repos-by-participation-ids/2,3/for-instructor' });
         expect(req.request.body).toEqual(options);
         req.flush(new Blob());
     });
@@ -36,7 +36,7 @@ describe('Programming repository export operations', () => {
     it('keeps the tutor-purpose selected-ID route and forwards the explicit anonymous options', () => {
         const anonymous = { ...options, anonymizeRepository: true };
         service.exportReposByParticipations(1, [2, 3], anonymous).subscribe();
-        const req = http.expectOne({ method: 'POST', url: 'api/programming/programming-exercises/1/export-repos-by-participation-ids/2,3' });
+        const req = http.expectOne({ method: 'QUERY', url: 'api/programming/programming-exercises/1/export-repos-by-participation-ids/2,3' });
         expect(req.request.body).toEqual(anonymous);
         req.flush(new Blob());
     });
@@ -44,7 +44,7 @@ describe('Programming repository export operations', () => {
     it('reuses the instructor identifiers operation for ALL with all options intact', () => {
         const all = { ...options, exportAllParticipants: true };
         service.exportReposByParticipantIdentifiers(1, ['ALL'], all).subscribe();
-        const req = http.expectOne({ method: 'POST', url: 'api/programming/programming-exercises/1/export-repos-by-participant-identifiers/ALL' });
+        const req = http.expectOne({ method: 'QUERY', url: 'api/programming/programming-exercises/1/export-repos-by-participant-identifiers/ALL' });
         expect(req.request.body).toEqual(all);
         req.flush(new Blob());
     });

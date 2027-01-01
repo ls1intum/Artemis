@@ -44,10 +44,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingParticipationResultsService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
@@ -122,7 +122,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
     private UserTestRepository userRepository;
 
     @Mock
-    private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
+    private ProgrammingParticipationResultsService programmingParticipationResultsService;
 
     private User user;
 
@@ -138,7 +138,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
                 programmingExerciseStudentParticipationRepository, submissionService, programmingExerciseRepository, authCheckService, resultService, participationAuthCheckService,
                 repositoryService, Optional.of(vcsAccessLogRepository), Optional.of(vcsStaffRepositoryAccessLogRepository), auxiliaryRepositoryRepository,
                 Optional.of(sharedQueueManagementService), Optional.of(continuousIntegrationTriggerService), repositoryAccessService, userRepository,
-                programmingExerciseBuildConfigRepository);
+                programmingParticipationResultsService);
         user = new User();
         user.setLogin("student1");
         lenient().when(userRepository.getUserWithAuthorities()).thenReturn(user);
@@ -286,7 +286,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
         var resourceWithoutCi = new ProgrammingExerciseParticipationResource(programmingExerciseParticipationService, resultRepository, participationRepository,
                 programmingExerciseStudentParticipationRepository, submissionService, programmingExerciseRepository, authCheckService, resultService, participationAuthCheckService,
                 repositoryService, Optional.of(vcsAccessLogRepository), Optional.of(vcsStaffRepositoryAccessLogRepository), auxiliaryRepositoryRepository,
-                Optional.of(sharedQueueManagementService), Optional.empty(), repositoryAccessService, userRepository, programmingExerciseBuildConfigRepository);
+                Optional.of(sharedQueueManagementService), Optional.empty(), repositoryAccessService, userRepository, programmingParticipationResultsService);
         withAResettableParticipation();
 
         assertThatExceptionOfType(UnsupportedOperationException.class).isThrownBy(() -> resourceWithoutCi.resetRepository(PARTICIPATION_ID, null));
@@ -350,7 +350,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
         var resourceWithoutLog = new ProgrammingExerciseParticipationResource(programmingExerciseParticipationService, resultRepository, participationRepository,
                 programmingExerciseStudentParticipationRepository, submissionService, programmingExerciseRepository, authCheckService, resultService, participationAuthCheckService,
                 repositoryService, Optional.empty(), Optional.empty(), auxiliaryRepositoryRepository, Optional.of(sharedQueueManagementService),
-                Optional.of(continuousIntegrationTriggerService), repositoryAccessService, userRepository, programmingExerciseBuildConfigRepository);
+                Optional.of(continuousIntegrationTriggerService), repositoryAccessService, userRepository, programmingParticipationResultsService);
 
         assertThat(resourceWithoutLog.getVcsAccessLogForParticipationRepo(PARTICIPATION_ID).getStatusCode().is4xxClientError()).isTrue();
     }

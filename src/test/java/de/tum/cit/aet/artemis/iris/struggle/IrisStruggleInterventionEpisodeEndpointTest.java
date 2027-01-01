@@ -28,10 +28,10 @@ import de.tum.cit.aet.artemis.iris.dto.EpisodeOutcomeAppliedDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.RevealAmbientRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisProactiveEpisodeRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -49,7 +49,7 @@ class IrisStruggleInterventionEpisodeEndpointTest extends AbstractIrisIntegratio
     private UserUtilService userUtilService;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private IrisProactiveEpisodeRepository irisProactiveEpisodeRepository;

@@ -16,7 +16,6 @@ import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationJenkinsLocalVCTest;
 
@@ -45,6 +45,9 @@ class AuthorizationCheckServiceTest extends AbstractSpringIntegrationJenkinsLoca
     private ParticipationUtilService participationUtilService;
 
     @Autowired
+    private StudentParticipationTestRepository participationRepository;
+
+    @Autowired
     private UserTestRepository userRepository;
 
     @Autowired
@@ -58,33 +61,28 @@ class AuthorizationCheckServiceTest extends AbstractSpringIntegrationJenkinsLoca
     @Nested
     class IsUserAllowedToGetResultTest {
 
-        private ModelingExercise modelingExercise;
-
         private StudentParticipation participation;
-
-        private Result result;
 
         @BeforeEach
         void initTestCase() {
             Course course = courseUtilService.addEnrolledCourseWithModelingAndTextExercise(TEST_PREFIX);
-            modelingExercise = (ModelingExercise) course.getExercises().iterator().next();
+            var modelingExercise = (ModelingExercise) course.getExercises().iterator().next();
 
             participation = participationUtilService.createAndSaveParticipationForExercise(modelingExercise, TEST_PREFIX + "student1");
             participation.setTestRun(true);
-            result = new Result();
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
         void testIsAllowedAsInstructorDuringTestRun() {
-            boolean isUserAllowedToGetResult = authCheckService.isUserAllowedToGetResult(modelingExercise, participation, result, true);
+            boolean isUserAllowedToGetResult = isUserAllowedToGetResult(false);
             assertThat(isUserAllowedToGetResult).isTrue();
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void testIsNotAllowedAsStudentDuringTestRun() {
-            boolean isUserAllowedToGetResult = authCheckService.isUserAllowedToGetResult(modelingExercise, participation, result, true);
+            boolean isUserAllowedToGetResult = isUserAllowedToGetResult(true);
             assertThat(isUserAllowedToGetResult).isFalse();
         }
 
@@ -93,7 +91,7 @@ class AuthorizationCheckServiceTest extends AbstractSpringIntegrationJenkinsLoca
         void testIsNotAllowedAsInstructorForNonTestRunExerciseBeforeDeadline() {
             participation.setTestRun(false);
 
-            boolean isUserAllowedToGetResult = authCheckService.isUserAllowedToGetResult(modelingExercise, participation, result, true);
+            boolean isUserAllowedToGetResult = isUserAllowedToGetResult(true);
             assertThat(isUserAllowedToGetResult).isFalse();
         }
 
@@ -102,8 +100,13 @@ class AuthorizationCheckServiceTest extends AbstractSpringIntegrationJenkinsLoca
         void testIsNotAllowedAsStudentForNonTestRunExerciseBeforeDeadline() {
             participation.setTestRun(false);
 
-            boolean isUserAllowedToGetResult = authCheckService.isUserAllowedToGetResult(modelingExercise, participation, result, true);
+            boolean isUserAllowedToGetResult = isUserAllowedToGetResult(true);
             assertThat(isUserAllowedToGetResult).isFalse();
+        }
+
+        private boolean isUserAllowedToGetResult(boolean assessed) {
+            participationRepository.save(participation);
+            return authCheckService.isUserAllowedToGetResult(participationRepository.findContextById(participation.getId()).orElseThrow(), assessed, true);
         }
     }
 

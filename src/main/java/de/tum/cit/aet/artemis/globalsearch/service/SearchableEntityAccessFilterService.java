@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseForSearchFilterDTO;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
@@ -72,7 +73,7 @@ public class SearchableEntityAccessFilterService {
      * a redundant database round-trip. Both are {@code null} for admin-global (no courseId filter)
      * searches, where the result courses are unknown until after the Weaviate query.
      */
-    public record FilterBuildResult(Filter filter, boolean hasAccess, Map<Long, Course> accessibleCoursesById, Set<Long> staffCourseIds, Set<Long> editorCourseIds) {
+    public record FilterBuildResult(Filter filter, boolean hasAccess, Map<Long, SearchedCourseDTO> accessibleCoursesById, Set<Long> staffCourseIds, Set<Long> editorCourseIds) {
     }
 
     /**
@@ -170,44 +171,36 @@ public class SearchableEntityAccessFilterService {
         if (isAdmin && !hasCourseScope && !hasExclusions && !needsCommFiltering) {
             return new FilterBuildResult(buildTypeDiscriminatorFilter(searchableTypes, hiddenTypes), true, null, null, null);
         }
-        List<Course> accessibleCourses;
-        if (isAdmin && !hasCourseScope) {
-            accessibleCourses = courseRepository.findAll();
+        List<SearchedCourseDTO> accessibleCourses;
+        if (!hasCourseScope) {
+            accessibleCourses = courseRepository.findAllAccessibleCoursesForSearch(user.getId(), isAdmin);
         }
-        else if (hasCourseScope) {
-            if (rejectInaccessibleCourseIds) {
-                accessibleCourses = courseIds.stream().map(id -> {
-                    Course course = courseRepository.findByIdElseThrow(id);
-                    authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
-                    return course;
-                }).toList();
-            }
-            else if (isAdmin) {
-                accessibleCourses = new ArrayList<>(courseRepository.findAllById(new HashSet<>(courseIds)));
-            }
-            else {
-                accessibleCourses = courseRepository.findAllAccessibleCoursesForUserAndIdIn(user.getId(), false, new HashSet<>(courseIds));
-            }
+        else if (rejectInaccessibleCourseIds) {
+            accessibleCourses = courseIds.stream().map(id -> {
+                Course course = courseRepository.findByIdElseThrow(id);
+                authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, user);
+                return SearchedCourseDTO.of(course);
+            }).toList();
         }
         else {
-            accessibleCourses = courseRepository.findAllAccessibleCoursesForUser(user.getId(), false);
+            accessibleCourses = courseRepository.findAccessibleCoursesForSearchByIds(user.getId(), isAdmin, new HashSet<>(courseIds));
         }
         if (hasExclusions) {
-            accessibleCourses = accessibleCourses.stream().filter(course -> !excludeCourseIds.contains(course.getId())).toList();
+            accessibleCourses = accessibleCourses.stream().filter(course -> !excludeCourseIds.contains(course.id())).toList();
         }
         if (accessibleCourses.isEmpty()) {
             return new FilterBuildResult(null, false, null, null, null);
         }
-        List<Course> accessibleCoursesEnabledCommunication = accessibleCourses.stream()
-                .filter(course -> course.getCourseInformationSharingConfiguration().isAnyCommunicationEnabled()).toList();
+        List<SearchedCourseDTO> accessibleCoursesEnabledCommunication = accessibleCourses.stream()
+                .filter(course -> course.courseInformationSharingConfiguration().isAnyCommunicationEnabled()).toList();
 
         CourseRoleSets roleSets = groupCoursesByRole(user, accessibleCourses);
         CourseRoleSets roleSetsEnabledCommunication = groupCoursesByRole(user, accessibleCoursesEnabledCommunication);
         StudentExamInfo studentExamInfo = fetchStudentExamInfo(user.getId(), roleSets.studentCourseIds());
 
-        Map<Long, Course> accessibleCoursesById = new HashMap<>();
-        for (Course course : accessibleCourses) {
-            accessibleCoursesById.put(course.getId(), course);
+        Map<Long, SearchedCourseDTO> accessibleCoursesById = new HashMap<>();
+        for (SearchedCourseDTO course : accessibleCourses) {
+            accessibleCoursesById.put(course.id(), course);
         }
         Set<Long> staffCourseIds = new HashSet<>(roleSets.staffCourseIds());
         Set<Long> editorCourseIds = new HashSet<>(roleSets.editorCourseIds());
@@ -315,16 +308,16 @@ public class SearchableEntityAccessFilterService {
     private record CourseRoleSets(List<Long> editorCourseIds, List<Long> taCourseIds, List<Long> studentCourseIds, List<Long> staffCourseIds, List<Long> allAccessibleCourseIds) {
     }
 
-    private CourseRoleSets groupCoursesByRole(User user, List<Course> courses) {
+    private CourseRoleSets groupCoursesByRole(User user, List<SearchedCourseDTO> courses) {
         List<Long> editorCourseIds = new ArrayList<>();
         List<Long> taCourseIds = new ArrayList<>();
         List<Long> studentCourseIds = new ArrayList<>();
-        for (Course course : courses) {
-            Role role = getUserRoleInCourse(user, course);
+        for (SearchedCourseDTO course : courses) {
+            Role role = getUserRoleInCourse(user, course.id());
             switch (role) {
-                case EDITOR, INSTRUCTOR -> editorCourseIds.add(course.getId());
-                case TEACHING_ASSISTANT -> taCourseIds.add(course.getId());
-                default -> studentCourseIds.add(course.getId());
+                case EDITOR, INSTRUCTOR -> editorCourseIds.add(course.id());
+                case TEACHING_ASSISTANT -> taCourseIds.add(course.id());
+                default -> studentCourseIds.add(course.id());
             }
         }
         List<Long> staffCourseIds = new ArrayList<>(editorCourseIds.size() + taCourseIds.size());
@@ -332,17 +325,17 @@ public class SearchableEntityAccessFilterService {
         staffCourseIds.addAll(taCourseIds);
 
         List<Long> allAccessibleCourseIds = new ArrayList<>(courses.size());
-        for (Course course : courses) {
-            allAccessibleCourseIds.add(course.getId());
+        for (SearchedCourseDTO course : courses) {
+            allAccessibleCourseIds.add(course.id());
         }
         return new CourseRoleSets(editorCourseIds, taCourseIds, studentCourseIds, staffCourseIds, allAccessibleCourseIds);
     }
 
-    private Role getUserRoleInCourse(User user, Course course) {
-        if (authCheckService.isAtLeastEditorInCourse(course, user)) {
+    private Role getUserRoleInCourse(User user, long courseId) {
+        if (authCheckService.isAtLeastEditorInCourse(courseId, user)) {
             return Role.EDITOR;
         }
-        if (authCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
+        if (authCheckService.isAtLeastTeachingAssistantInCourse(courseId, user)) {
             return Role.TEACHING_ASSISTANT;
         }
         return Role.STUDENT;

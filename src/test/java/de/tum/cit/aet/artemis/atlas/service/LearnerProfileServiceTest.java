@@ -56,6 +56,21 @@ class LearnerProfileServiceTest {
     }
 
     @Test
+    void getLearnerProfile_shouldReturnStoredValuesInRange() {
+        when(learnerProfileRepository.findDTOByUserId(2)).thenReturn(Optional.of(new LearnerProfileDTO(42, 0, 7, true)));
+
+        assertThat(learnerProfileService.getLearnerProfile(2)).isEqualTo(new LearnerProfileDTO(42, 1, 3, true));
+    }
+
+    @Test
+    void getLearnerProfile_shouldReturnDefaultsWithoutCreatingAProfile() {
+        when(learnerProfileRepository.findDTOByUserId(2)).thenReturn(Optional.empty());
+
+        assertThat(learnerProfileService.getLearnerProfile(2)).isEqualTo(LearnerProfileDTO.DEFAULT);
+        verify(learnerProfileRepository, never()).save(any(LearnerProfile.class));
+    }
+
+    @Test
     void getOrCreateLearnerProfile_shouldReturnExistingProfile() {
         User user = new User();
         user.setId(2L);

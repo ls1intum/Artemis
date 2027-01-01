@@ -15,7 +15,7 @@ describe('supportsAiVariantGeneration', () => {
         expect(supportsAiVariantGeneration(exercise)).toBe(true);
         expect(supportsAiVariantGeneration({ ...exercise, projectType: ProjectType.PLAIN_MAVEN } as ProgrammingExercise)).toBe(true);
         expect(supportsAiVariantGeneration({ ...exercise, projectType: ProjectType.MAVEN_BLACKBOX } as ProgrammingExercise)).toBe(false);
-        expect(supportsAiVariantGeneration({ ...exercise, programmingLanguage: ProgrammingLanguage.PYTHON } as ProgrammingExercise)).toBe(false);
+        expect(supportsAiVariantGeneration({ ...exercise, programmingLanguage: ProgrammingLanguage.PYTHON, projectType: undefined } as ProgrammingExercise)).toBe(true);
         expect(supportsAiVariantGeneration({ ...exercise, staticCodeAnalysisEnabled: true } as ProgrammingExercise)).toBe(false);
         expect(supportsAiVariantGeneration(exerciseOfType(ExerciseType.PROGRAMMING))).toBe(false);
     });
@@ -102,7 +102,21 @@ describe('variantGenerationBlocker', () => {
     });
 
     it.each([
-        [{ programmingLanguage: ProgrammingLanguage.PYTHON }, 'unsupportedLanguage'],
+        [ProgrammingLanguage.PYTHON, undefined],
+        [ProgrammingLanguage.C, ProjectType.GCC],
+        [ProgrammingLanguage.OCAML, undefined],
+    ] as const)('creates a separate %s variant without allowing in-place adaptation', (language, projectType) => {
+        const original = source();
+        original.programmingLanguage = language;
+        original.projectType = projectType;
+        expect(supportsAiVariantGeneration(original)).toBe(true);
+        expect(variantGenerationBlocker(original, { canAdapt: false, canCreateVariant: true })).toBeUndefined();
+        expect(variantGenerationBlocker(original, { supported: true, canAdapt: false, canCreateVariant: false })).toBe(key('variantTestsUnsupported'));
+    });
+
+    it.each([
+        [{ programmingLanguage: ProgrammingLanguage.RUST }, 'unsupportedLanguage'],
+        [{ programmingLanguage: ProgrammingLanguage.C, projectType: ProjectType.FACT }, 'unsupportedProjectType'],
         [{ projectType: ProjectType.MAVEN_BLACKBOX }, 'unsupportedProjectType'],
         [{ staticCodeAnalysisEnabled: true }, 'staticCodeAnalysis'],
         [{ buildConfig: { sequentialTestRuns: true } }, 'sequentialTestRuns'],

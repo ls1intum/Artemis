@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntry
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntryUpdatedEvent;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.FinishedJobRow;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 /**
@@ -413,8 +414,7 @@ public class SharedQueueManagementService {
         if (!buildJobIdsSlice.hasContent()) {
             return new SliceImpl<>(List.of(), buildJobIdsSlice.getPageable(), buildJobIdsSlice.hasNext());
         }
-        var jobs = buildJobRepository.findWithDataByIdIn(buildJobIdsSlice.getContent()).stream()
-                .collect(Collectors.toMap(row -> row.job().getId(), FinishedBuildJobMapper::fromRow));
+        var jobs = buildJobRepository.findWithDataByIdIn(buildJobIdsSlice.getContent()).stream().collect(Collectors.toMap(FinishedJobRow::jobId, FinishedBuildJobMapper::fromRow));
         return buildJobIdsSlice.map(jobs::get);
     }
 

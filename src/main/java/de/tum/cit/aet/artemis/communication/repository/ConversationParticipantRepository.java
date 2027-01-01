@@ -77,8 +77,7 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
                     WHERE participant.user = user AND participant.conversation.id = :conversationId
                 ) AND (EXISTS (
                     SELECT role.id FROM UserCourseRole role WHERE role.user = user AND role.course.id = :courseId
-                ) OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF user.authorities
-                    OR :#{T(de.tum.cit.aet.artemis.account.domain.Authority).SUPER_ADMIN_AUTHORITY} MEMBER OF user.authorities
+                ) OR EXISTS (SELECT authority.name FROM user.authorities authority WHERE authority.name IN ('ROLE_ADMIN', 'ROLE_SUPER_ADMIN'))
                 )))
                 AND LOCATE('[', CONCAT(COALESCE(user.firstName, ''), COALESCE(user.lastName, ''))) = 0
                 AND LOCATE(']', CONCAT(COALESCE(user.firstName, ''), COALESCE(user.lastName, ''))) = 0

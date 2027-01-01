@@ -12,8 +12,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Response projection of the own {@link StudentExam} returned by the exam-conduction entry point
- * ({@code GET courses/{courseId}/exams/{examId}/own-student-exam},
- * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getOwnStudentExam}).
+ * ({@code PUT courses/{courseId}/exams/{examId}/own-student-exam},
+ * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getOrCreateOwnStudentExam}).
  * <p>
  * The response carries the student exam <em>without exercises</em> — the exercise graph is loaded separately once the
  * student clicks start (the {@code .../conduction} endpoint). It mirrors the scalar shape of the shared

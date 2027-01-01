@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.athena.service.connectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatExceptionOfType;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -343,7 +343,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
         athenaRequestMockProvider.verify();
         // Athena's programming module does not read the profile, so it is not even looked up.
-        verify(learnerProfileApi, never()).getOrCreateLearnerProfile(any());
+        verify(learnerProfileApi, never()).getLearnerProfile(anyLong());
     }
 
     @Test
@@ -358,7 +358,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
         athenaRequestMockProvider.verify();
         // Athena's modeling module does not read the profile, so it is not even looked up.
-        verify(learnerProfileApi, never()).getOrCreateLearnerProfile(any());
+        verify(learnerProfileApi, never()).getLearnerProfile(anyLong());
     }
 
     /**
@@ -368,7 +368,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         LearnerProfile profile = new LearnerProfile();
         profile.setId(42L);
         LearnerProfileApi learnerProfileApi = mock(LearnerProfileApi.class);
-        when(learnerProfileApi.getOrCreateLearnerProfile(any())).thenReturn(profile);
+        when(learnerProfileApi.getLearnerProfile(anyLong())).thenReturn(LearnerProfileDTO.of(profile));
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(learnerProfileApi));
         return learnerProfileApi;
     }
@@ -407,7 +407,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         profile.setFeedbackFormality(1);
         profile.setHasSetupFeedbackPreferences(true);
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
-        when(mockLearnerProfileApi.getOrCreateLearnerProfile(currentUser)).thenReturn(profile);
+        when(mockLearnerProfileApi.getLearnerProfile(currentUser.getId())).thenReturn(LearnerProfileDTO.of(profile));
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
 
         athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.exercise.id").value(textExercise.getId()),
@@ -520,7 +520,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     @Test
     void testExtractLearnerProfile_NullSubmission() throws Exception {
         // Test that null submission returns null
-        LearnerProfile result = invokeExtractLearnerProfile(null);
+        LearnerProfileDTO result = invokeExtractLearnerProfile(null);
         assertThat(result).isNull();
     }
 
@@ -531,7 +531,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         Participation nonStudentParticipation = mock(Participation.class); // Not a StudentParticipation
         submission.setParticipation(nonStudentParticipation);
 
-        LearnerProfile result = invokeExtractLearnerProfile(submission);
+        LearnerProfileDTO result = invokeExtractLearnerProfile(submission);
         assertThat(result).isNull();
     }
 
@@ -543,7 +543,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         // Don't set any participant - student will be null
         submission.setParticipation(studentParticipation);
 
-        LearnerProfile result = invokeExtractLearnerProfile(submission);
+        LearnerProfileDTO result = invokeExtractLearnerProfile(submission);
         assertThat(result).isNull();
     }
 
@@ -560,7 +560,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         // Set learnerProfileApi to empty
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.empty());
 
-        LearnerProfile result = invokeExtractLearnerProfile(submission);
+        LearnerProfileDTO result = invokeExtractLearnerProfile(submission);
         assertThat(result).isNull();
     }
 
@@ -576,13 +576,13 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
 
         // Mock LearnerProfileApi
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
-        LearnerProfile expectedProfile = mock(LearnerProfile.class);
-        when(mockLearnerProfileApi.getOrCreateLearnerProfile(student)).thenReturn(expectedProfile);
+        LearnerProfileDTO expectedProfile = new LearnerProfileDTO(42, 1, 3, true);
+        when(mockLearnerProfileApi.getLearnerProfile(student.getId())).thenReturn(expectedProfile);
 
         // Set learnerProfileApi to the mock
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
 
-        LearnerProfile result = invokeExtractLearnerProfile(submission);
+        LearnerProfileDTO result = invokeExtractLearnerProfile(submission);
         assertThat(result).isEqualTo(expectedProfile);
     }
 
@@ -659,7 +659,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     void testBuildLearnerProfileDTO_SendsNoProfileWhenTheLookupFails() throws Exception {
         User student = ((StudentParticipation) textSubmission.getParticipation()).getStudent().orElseThrow();
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
-        when(mockLearnerProfileApi.getOrCreateLearnerProfile(student)).thenThrow(new RuntimeException("API Error"));
+        when(mockLearnerProfileApi.getLearnerProfile(student.getId())).thenThrow(new RuntimeException("API Error"));
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
         var athenaConfig = new CourseAthenaConfigDTO(true, true, 2, 3);
 
@@ -677,7 +677,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         User requester = new User();
         requester.setId(5L);
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
-        when(mockLearnerProfileApi.getOrCreateLearnerProfile(requester)).thenReturn(profile);
+        when(mockLearnerProfileApi.getLearnerProfile(requester.getId())).thenReturn(LearnerProfileDTO.of(profile));
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
         var athenaConfig = new CourseAthenaConfigDTO(true, true, 2, 3);
 
@@ -696,7 +696,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
 
         assertThat(invokeBuildLearnerProfileDTOForTeam(GRADING_FEEDBACK_ENABLED, false, tutor)).isNull();
-        verify(mockLearnerProfileApi, never()).getOrCreateLearnerProfile(any());
+        verify(mockLearnerProfileApi, never()).getLearnerProfile(anyLong());
     }
 
     @Test
@@ -816,10 +816,10 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     /**
      * Helper method to invoke the private extractLearnerProfile method via reflection
      */
-    private LearnerProfile invokeExtractLearnerProfile(Submission submission) throws Exception {
+    private LearnerProfileDTO invokeExtractLearnerProfile(Submission submission) throws Exception {
         Method extractLearnerProfileMethod = AthenaFeedbackSuggestionsService.class.getDeclaredMethod("extractLearnerProfile", Submission.class, User.class);
         extractLearnerProfileMethod.setAccessible(true);
-        return (LearnerProfile) extractLearnerProfileMethod.invoke(athenaFeedbackSuggestionsService, submission, null);
+        return (LearnerProfileDTO) extractLearnerProfileMethod.invoke(athenaFeedbackSuggestionsService, submission, null);
     }
 
     /**
@@ -865,7 +865,7 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     private void stubLearnerProfile(LearnerProfile learnerProfile) {
         User student = ((StudentParticipation) textSubmission.getParticipation()).getStudent().orElseThrow();
         LearnerProfileApi mockLearnerProfileApi = mock(LearnerProfileApi.class);
-        when(mockLearnerProfileApi.getOrCreateLearnerProfile(student)).thenReturn(learnerProfile);
+        when(mockLearnerProfileApi.getLearnerProfile(student.getId())).thenReturn(LearnerProfileDTO.of(learnerProfile));
         ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "learnerProfileApi", Optional.of(mockLearnerProfileApi));
     }
 }

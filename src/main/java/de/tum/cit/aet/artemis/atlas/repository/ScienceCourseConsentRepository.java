@@ -35,16 +35,19 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 @Repository
 public interface ScienceCourseConsentRepository extends ArtemisJpaRepository<ScienceCourseConsent, Long> {
 
+    /** Whether a user currently consents to the science data collection in a course. */
+    record ConsentState(long courseId, boolean active) {
+    }
+
     Optional<ScienceCourseConsent> findByUserIdAndCourseId(long userId, long courseId);
 
     @Query("""
-            SELECT consent
+            SELECT consent.course.id, consent.active
             FROM ScienceCourseConsent consent
-                JOIN FETCH consent.course
             WHERE consent.user.id = :userId
                 AND consent.course.id IN :courseIds
             """)
-    List<ScienceCourseConsent> findAllByUserIdAndCourseIdIn(@Param("userId") long userId, @Param("courseIds") Set<Long> courseIds);
+    List<ConsentState> findConsentStates(@Param("userId") long userId, @Param("courseIds") Set<Long> courseIds);
 
     @Modifying
     @Query("""

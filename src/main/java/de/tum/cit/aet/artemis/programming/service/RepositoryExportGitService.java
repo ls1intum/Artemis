@@ -10,6 +10,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -32,11 +33,10 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.dto.StudentRepositoryExportDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 
 /**
@@ -114,11 +114,11 @@ public class RepositoryExportGitService {
      * Stager Task #6: Combine all commits after last instructor commit
      *
      * @param repository             Local Repository Object.
-     * @param participation          participation whose authors are combined
+     * @param participation          participation whose student becomes the author; the commit of a team is made in the name of Artemis
      * @param overwriteDefaultBranch If false keeps the default branch and creates squash commit in separate branch, if true squashes the default branch
      * @param latestSetupCommitHash  The commit hash of the latest setup commit in the student repository
      */
-    public void combineAllStudentCommits(Repository repository, StudentParticipation participation, boolean overwriteDefaultBranch, String latestSetupCommitHash) {
+    public void combineAllStudentCommits(Repository repository, StudentRepositoryExportDTO participation, boolean overwriteDefaultBranch, String latestSetupCommitHash) {
         try (Git studentGit = new Git(repository)) {
             gitService.setRemoteUrl(repository);
 
@@ -136,9 +136,8 @@ public class RepositoryExportGitService {
 
             studentGit.reset().setMode(ResetCommand.ResetType.SOFT).setRef(latestSetupCommitHash).call();
             studentGit.add().addFilepattern(".").call();
-            var optionalStudent = participation.getStudents().stream().findFirst();
-            var name = optionalStudent.map(User::getName).orElse(artemisGitName);
-            var email = optionalStudent.map(User::getEmail).orElse(artemisGitEmail);
+            var name = Objects.requireNonNullElse(participation.studentName(), artemisGitName);
+            var email = Objects.requireNonNullElse(participation.studentEmail(), artemisGitEmail);
             GitService.commit(studentGit).setMessage("All student changes in one commit").setCommitter(name, email).call();
         }
         catch (EntityNotFoundException | GitAPIException | JGitInternalException ex) {

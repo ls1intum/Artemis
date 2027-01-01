@@ -30,7 +30,9 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.Genera
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCaseType;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
@@ -88,12 +90,29 @@ public class GenerationSeedService {
         String statement = requests.isAuthoritativeProblemStatement(readable) ? readable.getProblemStatement() : "";
         files.add(new WorkspaceFile("problem-statement.md", statement.getBytes(StandardCharsets.UTF_8), false));
         var savedTests = testCases.findByExerciseId(exercise.getId());
-        var baseline = savedTests.stream().filter(test -> test.isActive() && !test.isInvisible()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
-                .filter(test -> test.getBonusPoints() > 0 || (test.getWeight() != null && test.getWeight() > 0 && test.getBonusMultiplier() > 0)).map(test -> test.getTestName())
-                .filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
+        var baseline = savedTests.stream().filter(GenerationSeedService::isGraded).map(ProgrammingExerciseTestCase::getTestName).filter(name -> name != null && !name.isBlank())
+                .collect(Collectors.toSet());
         var hidden = savedTests.stream().filter(test -> test.isActive() && test.isAfterDueDate()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
                 .map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
         return new Seed(new WorkspaceSnapshot(files), Map.copyOf(heads), new GradingContext(exercise.getDueDate() != null, baseline, hidden));
+    }
+
+    private static boolean isGraded(ProgrammingExerciseTestCase test) {
+        return test.isActive() && !test.isInvisible() && test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL
+                && (test.getBonusPoints() > 0 || (test.getWeight() != null && test.getWeight() > 0 && test.getBonusMultiplier() > 0));
+    }
+
+    /**
+     * @param exercise source exercise for a structured variant
+     * @return whether the fixed test harness would lose a test binding or expose a hidden case
+     */
+    public boolean hasIncompatibleVariantTests(ProgrammingExercise exercise) {
+        var savedTests = testCases.findByExerciseId(exercise.getId());
+        if (savedTests.stream().filter(ProgrammingExerciseTestCase::isActive)
+                .anyMatch(test -> test.isInvisible() || test.isAfterDueDate() || !GradingContext.isStructuredTestName(test.getTestName()))) {
+            return true;
+        }
+        return exercise.getProgrammingLanguage() != ProgrammingLanguage.PYTHON && savedTests.stream().filter(GenerationSeedService::isGraded).count() > GradingContext.MAX_EXAMPLES;
     }
 
     /**

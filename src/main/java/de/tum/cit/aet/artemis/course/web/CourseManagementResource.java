@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -50,9 +49,7 @@ import de.tum.cit.aet.artemis.course.service.CourseOverviewService;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
-import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 
@@ -90,13 +87,10 @@ public class CourseManagementResource {
 
     private final ExerciseRepository exerciseRepository;
 
-    private final StudentParticipationRepository studentParticipationRepository;
-
     public CourseManagementResource(UserRepository userRepository, CourseService courseService, CourseRepository courseRepository, AuthorizationCheckService authCheckService,
             SubmissionService submissionService, AssessmentDashboardService assessmentDashboardService, ExerciseRepository exerciseRepository,
             CourseForUserGroupService courseForUserGroupService, CourseOverviewService courseOverviewService, CourseLoadService courseLoadService,
-            TeamAssignmentConfigRepository teamAssignmentConfigRepository, StudentParticipationRepository studentParticipationRepository) {
-        this.studentParticipationRepository = studentParticipationRepository;
+            TeamAssignmentConfigRepository teamAssignmentConfigRepository) {
         this.teamAssignmentConfigRepository = teamAssignmentConfigRepository;
         this.courseService = courseService;
         this.courseRepository = courseRepository;
@@ -122,8 +116,7 @@ public class CourseManagementResource {
     public ResponseEntity<List<CourseManagementDTO>> getCourses(@RequestParam(defaultValue = "false") boolean onlyActive) {
         log.debug("REST request to get all courses the user has access to");
         User user = userRepository.getUserWithAuthorities();
-        List<Course> courses = courseForUserGroupService.getCoursesForTutors(user, onlyActive);
-        return ResponseEntity.ok(courses.stream().map(CourseManagementDTO::of).toList());
+        return ResponseEntity.ok(courseForUserGroupService.getCoursesForTutors(user, onlyActive));
     }
 
     /**
@@ -215,7 +208,7 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<CourseWithContentDTO> getCourseWithExercisesAndLecturesAndCompetencies(@PathVariable Long courseId) {
         log.debug("REST request to get course {} for tutors", courseId);
-        return ResponseEntity.ok(CourseWithContentDTO.of(courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId)));
+        return ResponseEntity.ok(courseLoadService.loadCourseWithExercisesLecturesLectureUnitsCompetenciesAndPrerequisites(courseId));
     }
 
     /**
@@ -243,16 +236,7 @@ public class CourseManagementResource {
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<LockedCourseSubmissionDTO>> getLockedSubmissionsForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all locked submissions for course : {}", courseId);
-        User user = userRepository.getUserWithAuthorities();
-
-        List<Submission> submissions = submissionService.getLockedSubmissions(courseId, user);
-        for (Submission submission : submissions) {
-            submissionService.hideDetails(submission, user);
-        }
-
-        List<Long> participationIds = submissions.stream().map(submission -> submission.getParticipation().getId()).distinct().toList();
-        Map<Long, Integer> submissionCounts = studentParticipationRepository.countSubmissionsPerParticipationByIdsAsMap(participationIds);
-        return ResponseEntity.ok(submissions.stream().map(submission -> LockedCourseSubmissionDTO.of(submission, submissionCounts)).toList());
+        return ResponseEntity.ok(LockedCourseSubmissionDTO.of(submissionService.getLockedSubmissions(courseId)));
     }
 
     /**

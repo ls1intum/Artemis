@@ -44,6 +44,7 @@ describe('DataExportService', () => {
         const windowSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
         service.downloadDataExport(1);
         expect(windowSpy).toHaveBeenCalledWith('api/core/data-exports/1', '_blank');
+        httpMock.expectOne({ method: 'PUT', url: 'api/core/data-exports/1/mark-as-downloaded' }).flush(null);
     });
 
     it('should make POST request to request data export as admin for another user', async () => {

@@ -119,8 +119,6 @@ export function getTextSubmissionWithResultsResource(submissionId: Signal<number
  * Query parameters for getTextSubmissionWithoutAssessment
  */
 export interface GetTextSubmissionWithoutAssessmentParams {
-    head?: boolean;
-    lock?: boolean;
     correctionRound?: number;
 }
 
@@ -139,8 +137,6 @@ export function getTextSubmissionWithoutAssessmentResource(exerciseId: Signal<nu
         }
         const queryParams = params?.() ?? {};
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'head', queryParams.head);
-        appendQueryParam(searchParams, 'lock', queryParams.lock);
         appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         const queryString = searchParams.toString();
         const query = queryString ? '?' + queryString : '';

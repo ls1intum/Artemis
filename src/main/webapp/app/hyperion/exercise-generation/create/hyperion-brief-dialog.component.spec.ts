@@ -17,7 +17,7 @@ import { HyperionBriefDialogComponent } from 'app/hyperion/exercise-generation/c
 import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { ProgrammingExercise, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { HyperionMetadataSuggestion } from 'app/hyperion/exercise-generation/hyperion-generation-stream.model';
 
@@ -63,8 +63,91 @@ describe('HyperionBriefDialogComponent', () => {
         generationService = TestBed.inject(HyperionExerciseGenerationService);
         navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         suggestMetadataSpy = vi.spyOn(generationService, 'suggestMetadata').mockReturnValue(of(SUGGESTION));
+        vi.spyOn(generationService, 'getSupportedGenerationLanguages').mockReturnValue(of([ProgrammingLanguage.JAVA]));
         component.visible.set(true);
         fixture.detectChanges();
+    });
+
+    function reopenWith(languages: ProgrammingLanguage[]) {
+        component.visible.set(false);
+        fixture.detectChanges();
+        vi.mocked(generationService.getSupportedGenerationLanguages).mockReturnValue(of(languages));
+        component.visible.set(true);
+        fixture.detectChanges();
+    }
+
+    it.each([
+        [ProgrammingLanguage.PYTHON, undefined],
+        [ProgrammingLanguage.C, ProjectType.GCC],
+        [ProgrammingLanguage.OCAML, undefined],
+    ])('offers %s only with a qualified worker and preserves the selection during metadata derivation', async (language, projectType) => {
+        expect(document.getElementById(`hyperion-language-${language}`)).toBeNull();
+        reopenWith([ProgrammingLanguage.JAVA, language]);
+        expect(component.language()).toBe(ProgrammingLanguage.JAVA);
+        const choice = document.getElementById(`hyperion-language-${language}`) as HTMLInputElement;
+        expect(choice).not.toBeNull();
+        choice.click();
+        await fixture.whenStable();
+        expect(component.language()).toBe(language);
+        const metadata = new Subject<HyperionMetadataSuggestion>();
+        suggestMetadataSpy.mockReturnValue(metadata);
+        setupSucceeds();
+        const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'choice-run' }));
+        component.brief.set(BRIEF);
+        component.generate();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(choice.disabled).toBe(true);
+        component.language.set(ProgrammingLanguage.JAVA);
+        metadata.next(SUGGESTION);
+        expect(suggestMetadataSpy).toHaveBeenCalledExactlyOnceWith(COURSE_ID, BRIEF, undefined);
+        const [draft, empty] = vi.mocked(programmingExerciseService.automaticSetup).mock.calls[0];
+        expect(empty).toBe(false);
+        expect(draft.programmingLanguage).toBe(language);
+        expect(draft.packageName).toBeUndefined();
+        expect(draft.projectType).toBe(projectType);
+        expect(draft.buildConfig?.checkoutSolutionRepository).toBe(language === ProgrammingLanguage.OCAML);
+        expect(draft.staticCodeAnalysisEnabled).toBe(false);
+        expect(draft.releaseDate?.isAfter(dayjs())).toBe(true);
+        expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: BRIEF });
+    });
+
+    it('keeps an unavailable language until the instructor clears the brief or explicitly picks another language', () => {
+        reopenWith([ProgrammingLanguage.PYTHON]);
+        component.brief.set(BRIEF);
+        reopenWith([ProgrammingLanguage.JAVA]);
+        expect(component.language()).toBe(ProgrammingLanguage.PYTHON);
+        component.brief.set('');
+        expect(component.language()).toBe(ProgrammingLanguage.JAVA);
+    });
+
+    it('clears course-specific brief text and blocks setup after a failed language lookup', () => {
+        component.brief.set(BRIEF);
+        fixture.componentRef.setInput('courseId', COURSE_ID + 1);
+        fixture.detectChanges();
+        expect(component.brief()).toBe('');
+        component.visible.set(false);
+        fixture.detectChanges();
+        vi.mocked(generationService.getSupportedGenerationLanguages).mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        component.visible.set(true);
+        fixture.detectChanges();
+        expect(query('hyperion-brief-unavailable')).not.toBeNull();
+        component.brief.set(BRIEF);
+        component.generate();
+        expect(suggestMetadataSpy).not.toHaveBeenCalled();
+    });
+
+    it('never sends a Python brief to a Java worker when capacity changes', () => {
+        reopenWith([ProgrammingLanguage.PYTHON]);
+        expect(component.language()).toBe(ProgrammingLanguage.PYTHON);
+        component.brief.set(BRIEF);
+        reopenWith([ProgrammingLanguage.JAVA]);
+        component.generate();
+        expect(component.canGenerate()).toBe(false);
+        expect(suggestMetadataSpy).not.toHaveBeenCalled();
+        reopenWith([]);
+        expect(query('hyperion-brief-unavailable')).not.toBeNull();
+        expect(component.canGenerate()).toBe(false);
     });
 
     function setupSucceeds(): void {

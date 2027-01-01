@@ -1,9 +1,8 @@
 package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
 import java.util.HashSet;
-import java.util.Optional;
+import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.context.annotation.Conditional;
@@ -11,13 +10,14 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
-import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathCompetencyRowDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathExerciseRowDTO;
+import de.tum.cit.aet.artemis.atlas.dto.LearningPathUnitRowDTO;
+import de.tum.cit.aet.artemis.atlas.dto.RecommendableCompetencyDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
-import de.tum.cit.aet.artemis.atlas.repository.PrerequisiteRepository;
 
 /**
  * Service to fetch learning paths together with their competencies.
@@ -29,61 +29,41 @@ public class LearningPathRepositoryService {
 
     private final LearningPathRepository learningPathRepository;
 
-    private final CompetencyRepository competencyRepository;
-
-    private final PrerequisiteRepository prerequisiteRepository;
-
     private final CourseCompetencyRepository courseCompetencyRepository;
 
     private final CompetencyLectureUnitLinkRepository lectureUnitLinkRepository;
 
-    public LearningPathRepositoryService(LearningPathRepository learningPathRepository, CompetencyRepository competencyRepository, PrerequisiteRepository prerequisiteRepository,
-            CourseCompetencyRepository courseCompetencyRepository, CompetencyLectureUnitLinkRepository lectureUnitLinkRepository) {
+    private final CompetencyExerciseLinkRepository exerciseLinkRepository;
+
+    public LearningPathRepositoryService(LearningPathRepository learningPathRepository, CourseCompetencyRepository courseCompetencyRepository,
+            CompetencyLectureUnitLinkRepository lectureUnitLinkRepository, CompetencyExerciseLinkRepository exerciseLinkRepository) {
         this.learningPathRepository = learningPathRepository;
-        this.competencyRepository = competencyRepository;
-        this.prerequisiteRepository = prerequisiteRepository;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.lectureUnitLinkRepository = lectureUnitLinkRepository;
+        this.exerciseLinkRepository = exerciseLinkRepository;
     }
 
-    private LearningPathWithCompetencies loadCompetencies(LearningPath learningPath) {
-        Set<CourseCompetency> competencies = new HashSet<>(competencyRepository.findByLearningPathId(learningPath.getId()));
-        competencies.addAll(prerequisiteRepository.findByLearningPathId(learningPath.getId()));
-        return new LearningPathWithCompetencies(learningPath, competencies);
-    }
-
-    private LearningPathWithCompetencies loadCompetenciesAndLectureUnitsAndExercises(LearningPath learningPath) {
-        // Competencies and prerequisites share a table. Load both together, keeping the sibling collections separate.
-        var competencies = courseCompetencyRepository.findLearningPathCompetenciesByCourseId(learningPath.getCourse().getId());
-        var byId = competencies.stream().collect(Collectors.toMap(CourseCompetency::getId, Function.identity()));
-        competencies.forEach(competency -> {
-            // Score rounding needs the course settings after the repository session has closed.
-            competency.setCourse(learningPath.getCourse());
-            competency.setLectureUnitLinks(new HashSet<>());
-        });
-        if (!byId.isEmpty()) {
-            for (var link : lectureUnitLinkRepository.findLearningPathLinksByCompetencyIdIn(byId.keySet())) {
-                var competency = byId.get(link.getCompetency().getId());
-                link.setCompetency(competency);
-                competency.getLectureUnitLinks().add(link);
-            }
+    /**
+     * Finds a learning path with the competencies and prerequisites of its course, their released learning objects, and the progress of its owner.
+     *
+     * @param learningPathId the id of the learning path
+     * @return the learning path with its competencies
+     */
+    public LearningPathWithCompetencies findWithCompetenciesAndReleasedLearningObjectsByIdElseThrow(long learningPathId) {
+        var learningPath = learningPathRepository.findOwnerByIdElseThrow(learningPathId);
+        var competencies = courseCompetencyRepository.findLearningPathCompetencies(learningPath.courseId(), learningPath.userId());
+        if (competencies.isEmpty()) {
+            return new LearningPathWithCompetencies(learningPath, Set.of());
         }
-        return new LearningPathWithCompetencies(learningPath, new HashSet<>(competencies));
-    }
-
-    public LearningPathWithCompetencies findWithEagerUserAndCourseAndCompetenciesByIdElseThrow(long learningPathId) {
-        return loadCompetencies(learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId));
-    }
-
-    public Optional<LearningPathWithCompetencies> findWithEagerCompetenciesByCourseIdAndUserId(long courseId, long userId) {
-        return learningPathRepository.findByCourseIdAndUserId(courseId, userId).map(this::loadCompetencies);
-    }
-
-    public LearningPathWithCompetencies findWithCompetenciesAndLectureUnitsAndExercisesByIdElseThrow(long learningPathId) {
-        return loadCompetenciesAndLectureUnitsAndExercises(learningPathRepository.findWithEagerUserAndCourseByIdElseThrow(learningPathId));
-    }
-
-    public LearningPathWithCompetencies findWithEagerCompetenciesByCourseIdAndUserIdElseThrow(long courseId, long userId) {
-        return loadCompetencies(learningPathRepository.findByCourseIdAndUserIdElseThrow(courseId, userId));
+        // One query per kind of learning object, so that the lecture units of a competency are not repeated for each of its exercises.
+        var competencyIds = competencies.stream().map(LearningPathCompetencyRowDTO::id).collect(Collectors.toSet());
+        var units = lectureUnitLinkRepository.findLearningPathUnits(competencyIds, learningPath.userId()).stream().filter(LearningPathUnitRowDTO::isVisibleToStudents)
+                .collect(Collectors.groupingBy(LearningPathUnitRowDTO::competencyId));
+        var exercises = exerciseLinkRepository.findLearningPathExercises(competencyIds).stream().filter(LearningPathExerciseRowDTO::isVisibleToStudents)
+                .collect(Collectors.groupingBy(LearningPathExerciseRowDTO::competencyId));
+        var recommendable = competencies.stream()
+                .map(competency -> RecommendableCompetencyDTO.of(competency, units.getOrDefault(competency.id(), List.of()), exercises.getOrDefault(competency.id(), List.of())))
+                .toList();
+        return new LearningPathWithCompetencies(learningPath, new HashSet<>(recommendable));
     }
 }

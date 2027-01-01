@@ -73,6 +73,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisChatWebsocketDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
@@ -81,7 +82,6 @@ import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
@@ -92,6 +92,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisChatStatusUpdateD
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisJsonMessageContentDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.iris.util.IrisChatSessionFactory;
 import de.tum.cit.aet.artemis.iris.util.IrisMessageFactory;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -129,7 +130,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     private IrisChatSessionRepository irisChatSessionRepository;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private IrisAdminDashboardRepository irisAdminDashboardRepository;
@@ -418,11 +419,14 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         var messages = irisSessionRepository.findByIdWithMessagesAndContents(session.getId()).getMessages();
         assertThat(messages).containsExactly(first, second, later);
         assertThat(messages.getFirst().getContent()).extracting(part -> part.getContentAsString()).containsExactly("before", "{}", "after");
+        assertThat(irisMessageRepository.findDisplayedBySessionId(session.getId())).isEqualTo(IrisMessageResponseDTO.ofDisplayed(messages));
 
         var reversed = first.getContent().reversed();
         first.setContent(reversed);
         irisMessageRepository.saveAndFlush(first);
         assertThat(irisMessageRepository.findByIdElseThrow(first.getId()).getContent()).containsExactlyElementsOf(reversed);
+        assertThat(irisMessageRepository.findDisplayedBySessionId(session.getId()).getFirst().content()).extracting(IrisMessageContentResponseDTO::id)
+                .containsExactlyElementsOf(reversed.stream().map(IrisMessageContent::getId).toList());
     }
 
     @Test

@@ -87,12 +87,12 @@ test.describe('Exam student registration', { tag: '@slow' }, () => {
 
         // The student can not get into the exam any more.
         await login(studentOne);
-        const own = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`);
+        const own = await page.request.put(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`);
         expect(own.status()).toBeGreaterThanOrEqual(400);
         expect(own.status()).toBeLessThan(500);
         // Another student still can.
         await login(studentTwo);
-        expect((await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`)).status()).toBe(200);
+        expect((await page.request.put(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`)).status()).toBe(200);
     });
 
     test('Removing a student with the additional check deletes their participation and submissions, too', async ({ page, login, examAPIRequests, exerciseAPIRequests }) => {

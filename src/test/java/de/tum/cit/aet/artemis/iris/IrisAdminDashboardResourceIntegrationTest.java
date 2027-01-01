@@ -48,9 +48,9 @@ import de.tum.cit.aet.artemis.iris.dto.IrisDashboardTimeSeriesDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisDashboardTimeSeriesEntryDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisAdminDashboardService;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 
 class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationTest {
 
@@ -71,7 +71,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
     private IrisMessageService irisMessageService;
 
     @Autowired
-    private IrisMessageRepository irisMessageRepository;
+    private IrisMessageTestRepository irisMessageRepository;
 
     @Autowired
     private CourseUtilService courseUtilService;

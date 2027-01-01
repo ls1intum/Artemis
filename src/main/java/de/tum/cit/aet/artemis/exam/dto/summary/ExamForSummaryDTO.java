@@ -44,4 +44,9 @@ public record ExamForSummaryDTO(@JsonUnwrapped ExamForConductionDTO exam, ZonedD
         return new ExamForSummaryDTO(ExamForConductionDTO.of(exam, athenaFormativeFeedbackEnabled), exam.getPublishResultsDate(), exam.getExampleSolutionPublicationDate(),
                 exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd());
     }
+
+    public ExamForSummaryDTO withAthenaFormativeFeedbackEnabled(boolean enabled) {
+        return new ExamForSummaryDTO(exam.withAthenaFormativeFeedbackEnabled(enabled), publishResultsDate, exampleSolutionPublicationDate, examStudentReviewStart,
+                examStudentReviewEnd);
+    }
 }

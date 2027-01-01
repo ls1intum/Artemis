@@ -38,9 +38,6 @@ public interface FileUploadExerciseRepository extends ArtemisJpaRepository<FileU
             """)
     List<FileUploadExercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);
 
-    @EntityGraph(type = LOAD, attributePaths = { "competencyLinks.competency" })
-    Optional<FileUploadExercise> findWithEagerCompetenciesById(Long exerciseId);
-
     @EntityGraph(type = LOAD, attributePaths = { "course", "categories", "competencyLinks.competency", "exerciseVariantGroup" })
     Optional<FileUploadExercise> findWithEagerCategoriesAndCompetenciesById(Long exerciseId);
 
@@ -97,24 +94,11 @@ public interface FileUploadExerciseRepository extends ArtemisJpaRepository<FileU
         return allExercises.stream().findFirst();
     }
 
-    @NonNull
-    default FileUploadExercise findWithEagerCompetenciesByIdElseThrow(Long exerciseId) {
-        return getValueElseThrow(findWithEagerCompetenciesById(exerciseId), exerciseId);
-    }
-
     @EntityGraph(type = LOAD, attributePaths = { "gradingCriteria" })
     Optional<FileUploadExercise> findWithGradingCriteriaById(Long exerciseId);
 
     @NonNull
     default FileUploadExercise findWithGradingCriteriaByIdElseThrow(Long exerciseId) {
         return getValueElseThrow(findWithGradingCriteriaById(exerciseId), exerciseId);
-    }
-
-    @EntityGraph(type = LOAD, attributePaths = { "categories", "gradingCriteria" })
-    Optional<FileUploadExercise> findWithCategoriesAndGradingCriteriaById(long exerciseId);
-
-    @NonNull
-    default FileUploadExercise findWithCategoriesAndGradingCriteriaByIdElseThrow(long exerciseId) {
-        return getValueElseThrow(findWithCategoriesAndGradingCriteriaById(exerciseId), exerciseId);
     }
 }

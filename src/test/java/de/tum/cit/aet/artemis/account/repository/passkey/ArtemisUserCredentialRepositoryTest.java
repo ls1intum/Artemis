@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.account.domain.Authority;
 import de.tum.cit.aet.artemis.account.domain.PasskeyCredential;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialsRepository;
+import de.tum.cit.aet.artemis.account.test_repository.PasskeyCredentialsTestRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -42,7 +43,7 @@ class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndep
     private ArtemisPublicKeyCredentialUserEntityRepository userEntityRepository;
 
     @Autowired
-    private PasskeyCredentialsRepository passkeyCredentialsRepository;
+    private PasskeyCredentialsTestRepository passkeyCredentialsRepository;
 
     private User superAdminUser;
 
@@ -173,7 +174,7 @@ class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndep
             return readBefore;
         }).when(repository).findByCredentialId(credentialId);
 
-        new ArtemisUserCredentialRepository(userEntityRepository, repository, userTestRepository).save(afterLogin(credentialRecord, Instant.now()));
+        new ArtemisUserCredentialRepository(userEntityRepository, repository).save(afterLogin(credentialRecord, Instant.now()));
 
         PasskeyCredential afterLogin = passkeyCredentialsRepository.findByCredentialId(credentialId).orElseThrow();
         assertThat(afterLogin.getSignatureCount()).isEqualTo(7);
@@ -192,7 +193,7 @@ class ArtemisUserCredentialRepositoryTest extends AbstractSpringIntegrationIndep
             passkeyCredentialsRepository.delete(readBefore.orElseThrow());
             return readBefore;
         }).when(repository).findByCredentialId(credentialId);
-        var credentialRepository = new ArtemisUserCredentialRepository(userEntityRepository, repository, userTestRepository);
+        var credentialRepository = new ArtemisUserCredentialRepository(userEntityRepository, repository);
 
         assertThatThrownBy(() -> credentialRepository.save(afterLogin(credentialRecord, Instant.now()))).isInstanceOf(EntityNotFoundException.class);
 

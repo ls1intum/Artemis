@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -220,7 +221,7 @@ class LtiDeepLinkingServiceTest {
         lecture.setId(lectureId);
         lecture.setTitle("Test Lecture");
         when(lectureRepositoryApi.findById(lectureId)).thenReturn(Optional.of(lecture));
-        when(lectureRepositoryApi.findAllByCourseId(courseId)).thenReturn(Set.of(lecture));
+        when(lectureRepositoryApi.findLectureIdsByCourseId(courseId)).thenReturn(Set.of(lectureId));
 
         Set<Long> lectureIds = new HashSet<>();
         lectureIds.add(lectureId);
@@ -332,7 +333,7 @@ class LtiDeepLinkingServiceTest {
         lectures.add(lecture2);
 
         when(lectureRepositoryApi.findAllById(lectureIds)).thenReturn(lectures);
-        when(lectureRepositoryApi.findAllByCourseId(courseId)).thenReturn(new HashSet<>(lectures));
+        when(lectureRepositoryApi.findLectureIdsByCourseId(courseId)).thenReturn(lectures.stream().map(Lecture::getId).collect(Collectors.toSet()));
 
         String deepLinkResponse = ltiDeepLinkingService.performDeepLinking(oidcIdToken, "test_registration_id", courseId, lectureIds, DeepLinkingType.GROUPED_LECTURE);
 
@@ -352,9 +353,7 @@ class LtiDeepLinkingServiceTest {
     @Test
     void testLectureOfAnotherCourseIsRefused() throws MalformedURLException, URISyntaxException {
         createMockOidcIdToken();
-        Lecture lectureOfCourse = new Lecture();
-        lectureOfCourse.setId(2L);
-        when(lectureRepositoryApi.findAllByCourseId(1L)).thenReturn(Set.of(lectureOfCourse));
+        when(lectureRepositoryApi.findLectureIdsByCourseId(1L)).thenReturn(Set.of(2L));
 
         assertThatThrownBy(() -> ltiDeepLinkingService.performDeepLinking(oidcIdToken, "test_registration_id", 1L, Set.of(3L), DeepLinkingType.LECTURE))
                 .isInstanceOf(BadRequestAlertException.class);

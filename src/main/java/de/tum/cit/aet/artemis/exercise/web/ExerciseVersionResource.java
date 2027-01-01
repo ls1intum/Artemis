@@ -20,14 +20,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseVersion;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionMetadataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.versioning.ExerciseVersionSnapshotDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseVersionRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -99,12 +100,12 @@ public class ExerciseVersionResource {
     @EnforceAtLeastTutorInExercise(resourceIdFieldName = "exerciseId")
     public ResponseEntity<ExerciseSnapshotDTO> getExerciseSnapshot(@PathVariable Long exerciseId, @PathVariable Long versionId) {
         log.debug("REST request to get snapshot for ExerciseVersion : {}", versionId);
-        ExerciseVersion version = exerciseVersionRepository.findByIdElseThrow(versionId);
-        if (!version.getExerciseId().equals(exerciseId)) {
+        ExerciseVersionSnapshotDTO version = exerciseVersionRepository.findSnapshotById(versionId).orElseThrow(() -> new EntityNotFoundException("ExerciseVersion", versionId));
+        if (version.exerciseId() != exerciseId) {
             return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, "exerciseVersion", "exerciseVersionIdMismatch",
                     "The requested exercise version does not belong to the provided exercise ID.")).build();
         }
-        return ResponseEntity.ok(version.getExerciseSnapshot());
+        return ResponseEntity.ok(version.snapshot());
     }
 
 }

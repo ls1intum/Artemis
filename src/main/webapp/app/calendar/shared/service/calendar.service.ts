@@ -217,7 +217,7 @@ export class CalendarService implements OnDestroy {
     private readSubscriptionToken(): Observable<void> {
         const generation = this.stateGeneration;
         this.subscriptionTokenLoadFailedSignal.set(false);
-        return this.apiService.getCalendarEventSubscriptionToken().pipe(
+        return this.apiService.getOrCreateCalendarEventSubscriptionToken().pipe(
             map((token: string) => {
                 if (this.stateGeneration !== generation) return;
                 this.currentSubscriptionToken.set(token);

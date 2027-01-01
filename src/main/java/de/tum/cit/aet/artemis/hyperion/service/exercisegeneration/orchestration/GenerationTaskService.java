@@ -51,13 +51,11 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.Ge
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationPersistenceService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationReviewService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
-import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.variant.GenerationVariantService;
 import de.tum.cit.aet.artemis.hyperion.service.websocket.HyperionWebsocketService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import io.micrometer.common.KeyValue;
 import io.micrometer.observation.Observation;
@@ -76,7 +74,7 @@ public class GenerationTaskService {
 
     private final GenerationRunJournalService journal;
 
-    private final ProgrammingExerciseBuildConfigRepository buildConfigRepository;
+    private final GenerationRequestService requests;
 
     private static final Logger log = LoggerFactory.getLogger(GenerationTaskService.class);
 
@@ -115,57 +113,54 @@ public class GenerationTaskService {
 
     // Required: with the package-private test constructor also present, Spring cannot pick an injection constructor without it.
     @Autowired
-    public GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, @Qualifier("taskScheduler") TaskScheduler taskScheduler,
-            ObservationRegistry observationRegistry, HyperionAgentProperties agentProperties,
+    public GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            @Qualifier("taskScheduler") TaskScheduler taskScheduler, ObservationRegistry observationRegistry, HyperionAgentProperties agentProperties,
             @Value("${artemis.hyperion.agent.owner-heartbeat-interval:PT15S}") Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard,
             GenerationVariantService variants) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, agentProperties.getMaxJobDuration(), agentProperties.getMaxTokensPerJob(),
                 ownerHeartbeatInterval, shutdownGuard, agentProperties.getCachedInputTokenWeight(), variants);
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval) {
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, new GenerationShutdownGuard());
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
+            GenerationShutdownGuard shutdownGuard) {
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, shutdownGuard,
                 HyperionAgentProperties.DEFAULT_CACHED_INPUT_TOKEN_WEIGHT);
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
+            GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight) {
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, shutdownGuard,
                 cachedInputTokenWeight, null);
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight,
-            @Nullable GenerationVariantService variants) {
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
+            GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight, @Nullable GenerationVariantService variants) {
         this.journal = journal;
         this.variants = variants;
         this.cachedInputTokenWeight = cachedInputTokenWeight;
-        this.buildConfigRepository = buildConfigRepository;
+        this.requests = requests;
         HyperionGenerationTimeouts.validateMaxJobDuration(maxJobDuration);
         if (maxTokensPerJob <= 0) {
             throw new IllegalArgumentException("artemis.hyperion.agent.max-tokens-per-job must be positive");
@@ -288,8 +283,7 @@ public class GenerationTaskService {
                         .withTerminationReason(TerminationReason.NOT_STARTED));
                 return;
             }
-            if (!LanguageGenerationProfile.isSupported(exercise, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId),
-                    !auxiliaryRepositoryRepository.findByExerciseId(exerciseId).isEmpty())) {
+            if (!requests.isGenerationSupported(exercise) || !auxiliaryRepositoryRepository.findByExerciseId(exerciseId).isEmpty()) {
                 emitter.milestone(
                         ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation stopped because the exercise configuration is no longer supported.")
                                 .withTerminationReason(TerminationReason.NOT_STARTED));

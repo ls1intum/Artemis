@@ -8,6 +8,7 @@ import org.hibernate.Hibernate;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseForQuizExerciseDTO;
@@ -88,6 +89,22 @@ public record ProgrammingExerciseCourseDTO(Long id, String title, String descrip
         boolean complaintsEnabled, boolean requestMoreFeedbackEnabled, Integer accuracyOfScores, Integer presentationScore, Boolean enrollmentEnabled, boolean unenrollmentEnabled,
         boolean onboardingDone, boolean learningPathsEnabled, String color, String courseIcon, String enrollmentConfirmationMessage, String courseArchivePath, Integer maxPoints,
         String timeZone, String courseInformationSharingMessagingCodeOfConduct) implements Serializable {
+
+    /** For queries: takes the stored values and derives the others like the getters of {@link Course}. */
+    public ProgrammingExerciseCourseDTO(Long id, String title, String description, String shortName, ZonedDateTime startDate, ZonedDateTime endDate,
+            ZonedDateTime enrollmentStartDate, ZonedDateTime enrollmentEndDate, ZonedDateTime unenrollmentEndDate, String semester, boolean testCourse, Language language,
+            ProgrammingLanguage defaultProgrammingLanguage, Boolean onlineCourse, CourseInformationSharingConfiguration courseInformationSharingConfiguration,
+            Integer maxComplaints, Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
+            int maxComplaintResponseTextLimit, Integer accuracyOfScores, Integer presentationScore, Boolean enrollmentEnabled, boolean unenrollmentEnabled, boolean onboardingDone,
+            boolean learningPathsEnabled, String color, String storedCourseIcon, String enrollmentConfirmationMessage, String courseArchivePath, Integer maxPoints, String timeZone,
+            String courseInformationSharingMessagingCodeOfConduct) {
+        this(id, title, description, shortName, startDate, endDate, enrollmentStartDate, enrollmentEndDate, unenrollmentEndDate, semester, testCourse, language,
+                defaultProgrammingLanguage, Boolean.TRUE.equals(onlineCourse), courseInformationSharingConfiguration, maxComplaints, maxTeamComplaints, maxComplaintTimeDays,
+                maxRequestMoreFeedbackTimeDays, maxComplaintTextLimit, maxComplaintResponseTextLimit, maxComplaintTimeDays > 0, maxRequestMoreFeedbackTimeDays > 0,
+                accuracyOfScores, presentationScore, enrollmentEnabled, unenrollmentEnabled, onboardingDone, learningPathsEnabled, color,
+                ServedFileUrl.courseIcon(id, storedCourseIcon), enrollmentConfirmationMessage, courseArchivePath, maxPoints, timeZone,
+                courseInformationSharingMessagingCodeOfConduct);
+    }
 
     /**
      * Creates a {@link ProgrammingExerciseCourseDTO} from a {@link Course}.

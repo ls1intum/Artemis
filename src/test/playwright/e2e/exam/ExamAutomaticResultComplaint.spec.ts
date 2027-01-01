@@ -50,8 +50,8 @@ test.describe('Exam complaint about an automatic result', { tag: '@slow' }, () =
         await examManagement.openAssessmentDashboard(course.id!, exam.id!);
         await courseAssessment.clickExerciseDashboardButton(0);
         await exerciseAssessment.clickHaveReadInstructionsButton();
-        // Preserve the first state-changing lock GET in Node before the browser can evict its body.
-        // Re-reading the endpoint could create a result and hide the missing-result regression below.
+        // Preserve the response of the first lock request in Node before the browser can evict its body.
+        // Repeating the request could create a result and hide the missing-result regression below.
         let originalLockBody: { results?: unknown[] } | undefined;
         let originalLockStatus: number | undefined;
         let lockForwards = 0;
@@ -59,7 +59,7 @@ test.describe('Exam complaint about an automatic result', { tag: '@slow' }, () =
             '**/api/programming/programming-submissions/*/lock*',
             async (route) => {
                 try {
-                    expect(route.request().method()).toBe('GET');
+                    expect(route.request().method()).toBe('POST');
                     lockForwards++;
                     const response = await route.fetch({ maxRedirects: 0 });
                     const body = await response.body();

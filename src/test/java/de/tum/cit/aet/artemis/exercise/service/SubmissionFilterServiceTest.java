@@ -6,7 +6,6 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.GradingResultRowDTO;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
@@ -132,28 +132,26 @@ class SubmissionFilterServiceTest extends AbstractSpringIntegrationIndependentBa
     }
 
     @Test
-    void exportIgnoresUndatedSubmissionWithoutAnEligibleResultBeforeComparingDates() {
-        var participation = new StudentParticipation().exercise(exerciseByType.get(ExerciseType.PROGRAMMING));
-        var latest = new ProgrammingSubmission();
-        latest.setId(10L);
-        latest.setCommitHash("latest-commit");
-        latest.setParticipation(participation);
-        latest.setSubmissionDate(ZonedDateTime.parse("2026-01-01T12:00:00Z"));
-        var latestResult = new Result().assessmentType(AssessmentType.AUTOMATIC).rated(true).score(80D).completionDate(latest.getSubmissionDate());
-        latest.setResults(Set.of(latestResult));
+    void exportComparesOnlySubmissionsWithAnEligibleResult() {
+        var latestDate = ZonedDateTime.parse("2026-01-01T12:00:00Z");
+        var latest = new GradingResultRowDTO(1L, 10L, latestDate, true, 1L, AssessmentType.AUTOMATIC, true, true, latestDate);
+        var undatedWithUnratedResult = new GradingResultRowDTO(1L, 11L, null, true, 2L, AssessmentType.AUTOMATIC, false, true, latestDate);
+        var earlier = new GradingResultRowDTO(1L, 12L, latestDate.minusHours(1), true, 3L, AssessmentType.AUTOMATIC, true, true, latestDate.minusHours(1));
 
-        var undated = new ProgrammingSubmission();
-        undated.setId(11L);
-        undated.setParticipation(participation);
+        var exercise = exerciseByType.get(ExerciseType.PROGRAMMING);
+        assertThat(submissionFilterService.getLatestResultForExport(List.of(latest, undatedWithUnratedResult, earlier), exercise)).contains(latest);
+    }
 
-        var earlier = new ProgrammingSubmission();
-        earlier.setId(12L);
-        earlier.setCommitHash("earlier-commit");
-        earlier.setParticipation(participation);
-        earlier.setSubmissionDate(latest.getSubmissionDate().minusHours(1));
-        earlier.setResults(Set.of(new Result().assessmentType(AssessmentType.AUTOMATIC).rated(true).score(70D).completionDate(earlier.getSubmissionDate())));
+    @Test
+    void exportUsesLatestBuildResultWhileManualAssessmentIsPending() {
+        var date = ZonedDateTime.parse("2026-01-01T12:00:00Z");
+        var build = new GradingResultRowDTO(1L, 10L, date, true, 1L, AssessmentType.AUTOMATIC, true, true, date);
+        var athena = new GradingResultRowDTO(1L, 10L, date, true, 2L, AssessmentType.AUTOMATIC_ATHENA, true, true, date);
+        var draft = new GradingResultRowDTO(1L, 10L, date, true, 3L, AssessmentType.MANUAL, false, null, null);
 
-        assertThat(submissionFilterService.getLatestResultForExport(new LinkedHashSet<>(List.of(latest, undated, earlier)))).containsSame(latestResult);
+        assertThat(submissionFilterService.getLatestResultForExport(List.of(build, athena, draft), exerciseByType.get(ExerciseType.PROGRAMMING))).contains(build);
+        assertThat(submissionFilterService.getLatestResultForExport(List.of(athena), exerciseByType.get(ExerciseType.TEXT))).contains(athena);
+        assertThat(submissionFilterService.getLatestResultForExport(List.of(athena, draft), exerciseByType.get(ExerciseType.TEXT))).isEmpty();
     }
 
     @ParameterizedTest
@@ -428,19 +426,11 @@ class SubmissionFilterServiceTest extends AbstractSpringIntegrationIndependentBa
     /** The grade export keeps the finished assessment while a multi-container rebuild of the same submission is running. */
     @Test
     void shouldExportTheFinishedAssessment_whileARebuildIsRunning() {
-        var programmingExercise = exerciseByType.get(ExerciseType.PROGRAMMING);
-        programmingExercise.setAssessmentDueDate(ZonedDateTime.now().minusHours(1));
+        var submissionDate = ZonedDateTime.now().minusDays(1);
+        var manualResult = new GradingResultRowDTO(1L, 1L, submissionDate, true, 1L, AssessmentType.SEMI_AUTOMATIC, true, true, ZonedDateTime.now().minusHours(2));
+        var runningBuild = new GradingResultRowDTO(1L, 1L, submissionDate, true, 2L, AssessmentType.AUTOMATIC, true, null, null);
 
-        var submission = new ProgrammingSubmission().submissionDate(ZonedDateTime.now().minusDays(1));
-        submission.setId(1L);
-        var manualResult = new Result().rated(true).score(80.0).completionDate(ZonedDateTime.now().minusHours(2)).assessmentType(AssessmentType.SEMI_AUTOMATIC);
-        manualResult.setId(1L);
-        var runningBuild = new Result().rated(true).assessmentType(AssessmentType.AUTOMATIC);
-        runningBuild.setId(2L);
-
-        submission.setResults(Set.of(manualResult, runningBuild));
-        submission.setParticipation(new StudentParticipation().exercise(programmingExercise));
-        assertThat(submissionFilterService.getLatestResultForExport(Set.of(submission))).contains(manualResult);
+        assertThat(submissionFilterService.getLatestResultForExport(List.of(manualResult, runningBuild), exerciseByType.get(ExerciseType.PROGRAMMING))).contains(manualResult);
     }
 
     @Test

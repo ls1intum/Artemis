@@ -90,6 +90,16 @@ public interface SubmissionPolicyRepository extends ArtemisJpaRepository<Submiss
      */
     default Map<Long, SubmissionPolicy> findAllByExerciseId(Collection<? extends Exercise> exercises) {
         List<Long> programmingExerciseIds = exercises.stream().filter(ProgrammingExercise.class::isInstance).map(Exercise::getId).toList();
+        return findAllByExerciseIds(programmingExerciseIds);
+    }
+
+    /**
+     * Variant of {@link #findAllByExerciseId(Collection)} for callers that did not load the exercises.
+     *
+     * @param programmingExerciseIds the ids of the programming exercises
+     * @return the policies by the id of their exercise; an exercise without a policy has no entry
+     */
+    default Map<Long, SubmissionPolicy> findAllByExerciseIds(List<Long> programmingExerciseIds) {
         if (programmingExerciseIds.isEmpty()) {
             return Map.of();
         }

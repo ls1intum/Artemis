@@ -189,6 +189,25 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
             """)
     List<ChannelListEntryDTO> findChannelList(long courseId, long userId, boolean joinedOnly, boolean studentVisibility, ZonedDateTime now);
 
+    /**
+     * Reads the given channels, regardless of whether a viewer joined them or may see them. The caller checks the access.
+     *
+     * @param channelIds the channels to read
+     * @return the channels in no particular order
+     */
+    @Query("""
+            SELECT c.id, c.creationDate, c.lastMessageDate, creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                c.name, c.description, c.topic, c.isPublic, c.isAnnouncementChannel, c.isArchived, c.isCourseWide, e.id, l.id, exam.id,
+                COALESCE(e.releaseDate, l.startDate, exam.startDate), COALESCE(e.dueDate, l.endDate, exam.endDate)
+            FROM Channel c
+                LEFT JOIN c.creator creator
+                LEFT JOIN c.exercise e
+                LEFT JOIN c.lecture l
+                LEFT JOIN c.exam exam
+            WHERE c.id IN :channelIds
+            """)
+    List<ChannelListEntryDTO> findListEntriesByIds(Set<Long> channelIds);
+
     @Query("""
             SELECT c.id, c.name
             FROM Channel c
@@ -212,6 +231,8 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
     Set<Channel> findChannelByCourseIdAndName(@Param("courseId") Long courseId, @Param("name") String name);
 
     boolean existsChannelByNameAndCourseId(String name, Long courseId);
+
+    boolean existsByIdAndIsCourseWideTrue(long channelId);
 
     boolean existsByCourseIdAndNameIn(Long courseId, Collection<String> names);
 

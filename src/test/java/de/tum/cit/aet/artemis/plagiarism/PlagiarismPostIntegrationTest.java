@@ -14,7 +14,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -36,9 +41,11 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.Reaction;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
+import de.tum.cit.aet.artemis.communication.dto.AnswerPostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostBroadcastDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostContextFilterDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
+import de.tum.cit.aet.artemis.communication.dto.PostingDetailsDTO;
 import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.ConversationMessageRepository;
 import de.tum.cit.aet.artemis.communication.test_repository.PostTestRepository;
@@ -53,7 +60,7 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismPostCreationDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismPostCreationResponseDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismPostUpdateRequestDTO;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
@@ -67,7 +74,7 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
     private ConversationMessageRepository conversationMessageRepository;
 
     @Autowired
-    private PlagiarismCaseRepository plagiarismCaseRepository;
+    private PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     private ConversationUtilService conversationUtilService;
@@ -268,7 +275,8 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
         var replacement = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
 
         // a second request that loaded the first post before it was deleted, for example from a second tab, must not delete its replacement
-        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), firstPost.getId())).isEqualTo(PlagiarismCaseRepository.PostDeletionResult.POST_NOT_FOUND);
+        assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(plagiarismCase.getId(), firstPost.getId()))
+                .isEqualTo(PlagiarismCaseTestRepository.PostDeletionResult.POST_NOT_FOUND);
 
         assertThat(postRepository.findById(replacement.getId())).as("the replacement is kept").isPresent();
     }
@@ -371,6 +379,36 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
         // get the number of posts with a certain plagiarism context
         assertThat(returnedPosts).hasSameSizeAs(existingPlagiarismPosts);
         assertThat(returnedPosts.getFirst().authorRole()).isEqualTo(UserRole.INSTRUCTOR);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "instructor1", "student1" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetPostsOfPlagiarismCase_haveTheCompleteContent(String login) throws Exception {
+        long postId = existingPlagiarismPosts.getFirst().getId();
+        var student = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "student1");
+        var instructor = userTestRepository.getUserByLoginElseThrow(TEST_PREFIX + "instructor1");
+        for (int hoursAgo : List.of(1, 2)) {
+            var answer = new AnswerPost();
+            answer.setPost(existingPlagiarismPosts.getFirst());
+            answer.setAuthor(hoursAgo == 1 ? instructor : student);
+            answer.setContent("Written " + hoursAgo + " hours ago");
+            answer.setCreationDate(ZonedDateTime.now().minusHours(hoursAgo));
+            answerPostRepository.save(answer);
+        }
+        var reaction = new Reaction();
+        reaction.setPost(existingPlagiarismPosts.getFirst());
+        reaction.setUser(student);
+        reaction.setEmojiId("smile");
+        reactionRepository.save(reaction);
+        userUtilService.changeUser(TEST_PREFIX + login);
+
+        String posts = request.get("/api/plagiarism/courses/" + courseId + "/posts?plagiarismCaseId=" + plagiarismCaseId, HttpStatus.OK, String.class);
+
+        var details = PostingDetailsDTO.withoutBookmarks(Map.of(student.getId(), UserRole.USER, instructor.getId(), UserRole.INSTRUCTOR));
+        var expected = List.of(PostResponseDTO.from(postRepository.findById(postId).orElseThrow(), details));
+        assertThat(expected.getFirst().answers()).extracting(AnswerPostResponseDTO::content).containsExactly("Written 2 hours ago", "Written 1 hours ago");
+        JSONAssert.assertEquals(request.getObjectMapper().writeValueAsString(expected), posts, JSONCompareMode.STRICT);
     }
 
     @Test

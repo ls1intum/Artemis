@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -40,11 +39,12 @@ import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
 import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.OneToOneChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
+import de.tum.cit.aet.artemis.communication.repository.conversation.ConversationRepository.ConversationAccess;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.ConversationMemberSearchFilters;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService.Preference;
-import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
+import de.tum.cit.aet.artemis.core.dto.CourseViewerDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -221,7 +221,7 @@ public class ConversationResource extends ConversationManagementResource {
      * @param conversationId the id of the conversation
      * @return ResponseEntity with status 200 (Ok)
      */
-    @Operation(summary = "Mark a conversation as read", description = "Marks all messages of the conversation as read for the caller.")
+    @Operation(summary = "Mark a conversation as read", description = "Marks all messages of the conversation as read for the caller. A caller who opens a course-wide channel for the first time joins it.")
     @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     @ApiResponse(responseCode = "400", description = OTHER_COURSE, content = @Content)
     @ApiResponse(responseCode = "403", description = CONVERSATION_ACCESS, content = @Content)
@@ -232,16 +232,29 @@ public class ConversationResource extends ConversationManagementResource {
     public ResponseEntity<Void> markAsRead(@PathVariable Long courseId, @PathVariable Long conversationId) {
         checkCommunicationEnabledElseThrow(courseId);
 
-        var requestingUser = userRepository.getUserWithAuthorities();
-        var conversationFromDatabase = this.conversationService.getConversationById(conversationId);
+        // The client sends this request whenever it loads a conversation, so the checks read no entities.
+        String login = userRepository.getCurrentUserLogin();
+        var conversation = conversationService.getConversationAccessElseThrow(conversationId, login);
+        var viewer = authorizationCheckService.getCurrentCourseViewerElseThrow(courseId);
+        checkMayReadElseThrow(conversation, courseId, viewer);
 
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, courseRepository.findByIdElseThrow(courseId), requestingUser);
-        checkConversationMembership(conversationFromDatabase, requestingUser);
-        checkEntityIdMatchesPathIds(conversationFromDatabase, Optional.of(courseId), Optional.of(conversationId));
-
-        conversationService.markAsRead(courseId, conversationId, requestingUser);
+        conversationService.markAsRead(courseId, conversationId, viewer.userId(), login);
 
         return ResponseEntity.ok().build();
+    }
+
+    private void checkMayReadElseThrow(ConversationAccess conversation, Long courseId, CourseViewerDTO viewer) {
+        boolean sameCourse = courseId.equals(conversation.courseId());
+        // Staff of the course of the channel see it before the students do. The viewer only knows the role in the course of the path.
+        if (!conversation.visibleToStudents() && !(sameCourse ? viewer.staff() : authorizationCheckService.isAtLeastTeachingAssistantInCourse(conversation.courseId()))) {
+            throw new AccessForbiddenException("This channel is not visible to students yet");
+        }
+        if (!conversation.courseWide() && !conversation.member()) {
+            throw noConversationAccess();
+        }
+        if (!sameCourse) {
+            throw courseIdMismatch();
+        }
     }
 
     /**
@@ -327,15 +340,10 @@ public class ConversationResource extends ConversationManagementResource {
     public ResponseEntity<List<ResponsibleUserDTO>> getResponsibleUsersForCodeOfConduct(@PathVariable Long courseId) {
         checkCommunicationEnabledElseThrow(courseId);
 
-        var requestingUser = userRepository.getUserWithAuthorities();
-
         var course = courseRepository.findByIdElseThrow(courseId);
-        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, requestingUser);
+        authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, null);
 
-        var responsibleUsers = userRepository.searchAllWithCourseRolesByLoginOrNameInCourse(Pageable.unpaged(), "", course.getId(), Set.of(CourseRole.INSTRUCTOR))
-                .map((user) -> new ResponsibleUserDTO(user.getName(), user.getEmail())).toList();
-
-        return ResponseEntity.ok(responsibleUsers);
+        return ResponseEntity.ok(userRepository.findResponsibleUsers(course.getId()));
     }
 
     /**
@@ -388,7 +396,7 @@ public class ConversationResource extends ConversationManagementResource {
     private void checkEntityIdMatchesPathIds(Conversation conversation, Optional<Long> courseId, Optional<Long> conversationId) {
         courseId.ifPresent(courseIdValue -> {
             if (!conversation.getCourse().getId().equals(courseIdValue)) {
-                throw new BadRequestAlertException("The courseId in the path does not match the courseId in the conversation", "conversation", "courseIdMismatch");
+                throw courseIdMismatch();
             }
         });
         conversationId.ifPresent(conversationIdValue -> {
@@ -405,8 +413,16 @@ public class ConversationResource extends ConversationManagementResource {
             return;
         }
 
+        throw noConversationAccess();
+    }
+
+    private static BadRequestAlertException courseIdMismatch() {
+        return new BadRequestAlertException("The courseId in the path does not match the courseId in the conversation", "conversation", "courseIdMismatch");
+    }
+
+    private static AccessForbiddenAlertException noConversationAccess() {
         // suppress error alert with skipAlert: true so that the client can display a custom error message
-        throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this conversation.", "conversation", "noAccess", true);
+        return new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "You don't have access to this conversation.", "conversation", "noAccess", true);
     }
 
     /**

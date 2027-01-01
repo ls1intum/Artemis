@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationAccessDTO;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -44,7 +45,7 @@ class ParticipationLockPolicyTest {
         when(exercise.isPracticeExamExercise()).thenReturn(true);
         assertThat(service.isLocked(participation, exercise)).isFalse();
         var projection = new GitRepositoryAccessDTO(34L, 56L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, 78L, null, ExamMode.PRACTICE);
-        assertThat(service.isLocked(participation, projection)).isFalse();
+        assertThat(service.isLocked(ParticipationAccessDTO.of(participation), projection)).isFalse();
         verify(api, times(2)).isSubmitted(12L);
         verify(exercise, never()).getExam();
         verify(policies, never()).findByProgrammingExerciseId(34L);
@@ -74,7 +75,7 @@ class ParticipationLockPolicyTest {
         when(exercise.getId()).thenReturn(34L);
         assertThat(service.isLocked(participation, exercise)).isTrue();
         var projection = new GitRepositoryAccessDTO(34L, 56L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, null, null, null);
-        assertThat(service.isLocked(participation, projection)).isTrue();
+        assertThat(service.isLocked(ParticipationAccessDTO.of(participation), projection)).isTrue();
     }
 
     private ParticipationAuthorizationCheckService service(Optional<StudentExamApi> api) {

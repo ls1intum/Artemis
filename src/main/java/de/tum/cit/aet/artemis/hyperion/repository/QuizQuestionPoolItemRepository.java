@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
@@ -107,7 +108,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @param pageable       the page to return
      * @return the page
      */
-    default Page<QuizQuestionPoolItem> findPoolPageForCourse(long courseId, Collection<Long> competencyIds, Collection<Long> lectureUnitIds, Pageable pageable) {
+    default Page<QuizQuestionPoolItemRowDTO> findPoolPageForCourse(long courseId, Collection<Long> competencyIds, Collection<Long> lectureUnitIds, Pageable pageable) {
         return findPoolPageMatchingFilters(courseId, competencyIds.isEmpty(), nullIfEmpty(competencyIds), lectureUnitIds.isEmpty(), nullIfEmpty(lectureUnitIds), pageable);
     }
 
@@ -124,7 +125,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @return the page
      */
     @Query(value = """
-            SELECT item
+            SELECT item.id, item.lectureUnitId, item.language, item.questionType, item.difficulty, item.reviewState, item.testedLines, item.question, item.generatorModel,
+                item.judgeModel, item.updatedAt
             FROM QuizQuestionPoolItem item
             WHERE item.course.id = :courseId
             """ + MATCHES_FILTERS + IN_POOL + """
@@ -134,7 +136,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             FROM QuizQuestionPoolItem item
             WHERE item.course.id = :courseId
             """ + MATCHES_FILTERS + IN_POOL)
-    Page<QuizQuestionPoolItem> findPoolPageMatchingFilters(@Param("courseId") long courseId, @Param("anyCompetency") boolean anyCompetency,
+    Page<QuizQuestionPoolItemRowDTO> findPoolPageMatchingFilters(@Param("courseId") long courseId, @Param("anyCompetency") boolean anyCompetency,
             @Param("competencyIds") @Nullable Collection<Long> competencyIds, @Param("anyLectureUnit") boolean anyLectureUnit,
             @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds, Pageable pageable);
 

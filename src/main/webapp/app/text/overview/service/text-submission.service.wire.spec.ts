@@ -256,16 +256,16 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
     });
 
     it.each([
-        ['lock', 1, { lock: 'true', 'correction-round': '1' }],
-        ['head', 0, { head: 'true' }],
-        [undefined, 0, {}],
-    ] as const)('should ask for a submission without assessment with option %s in round %s', (option, correctionRound, query) => {
+        [true, 1, 'POST', '/api/text/exercises/5/text-submission-without-assessment/lock', { 'correction-round': '1' }],
+        [false, 0, 'GET', '/api/text/exercises/5/text-submission-without-assessment', {}],
+        [undefined, 0, 'GET', '/api/text/exercises/5/text-submission-without-assessment', {}],
+    ] as const)('should ask for a submission without assessment with lock %s in round %s', (lock, correctionRound, method, path, query) => {
         const { blocks: _blocks, results: _results, ...locked } = serverParticipation.submissions[0];
         let loaded: unknown = 'not loaded';
-        service.getSubmissionWithoutAssessment(5, option, correctionRound).subscribe((response) => (loaded = response));
+        service.getSubmissionWithoutAssessment(5, lock, correctionRound).subscribe((response) => (loaded = response));
 
         const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: 'GET', path: '/api/text/exercises/5/text-submission-without-assessment', query });
+        expect(parse(req)).toEqual({ method, path, query });
         req.flush(copy({ ...locked, participation: serverParticipation } satisfies TextSubmissionWithoutAssessment));
 
         // The results and blocks come inside the participation and move to the submission; the dates stay as sent.
@@ -282,7 +282,7 @@ describe('TextSubmissionService and TextEditorService wire contract', () => {
 
     it('should give undefined when no submission is left to assess', () => {
         let loaded: unknown = 'not loaded';
-        service.getSubmissionWithoutAssessment(5, 'lock').subscribe((response) => (loaded = response));
+        service.getSubmissionWithoutAssessment(5, true).subscribe((response) => (loaded = response));
 
         httpMock.expectOne(() => true).flush(null);
 

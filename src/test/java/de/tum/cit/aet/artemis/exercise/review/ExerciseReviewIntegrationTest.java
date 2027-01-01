@@ -428,7 +428,7 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
 
         request.getList(reviewThreadsPath(exercise.getId()), HttpStatus.FORBIDDEN, CommentThreadDTO.class);
 
-        assertThat(commentThreadRepository.findWithCommentsByExerciseId(exercise.getId())).isEmpty();
+        assertThat(commentThreadRepository.findWithCommentsAndGroupByExerciseId(exercise.getId())).isEmpty();
     }
 
     @Test

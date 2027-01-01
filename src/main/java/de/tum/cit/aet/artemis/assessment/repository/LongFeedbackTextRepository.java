@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.LongFeedbackText;
+import de.tum.cit.aet.artemis.assessment.dto.FeedbackTextAccessDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -37,14 +38,15 @@ public interface LongFeedbackTextRepository extends ArtemisJpaRepository<LongFee
     List<LongFeedbackText> findByFeedbackIds(@Param("feedbackIds") List<Long> feedbackIds);
 
     @Query("""
-            SELECT longFeedback
+            SELECT longFeedback.text, feedback.visibility, result.assessmentType, result.completionDate, participation.id
             FROM LongFeedbackText longFeedback
-                LEFT JOIN FETCH longFeedback.feedback feedback
-                LEFT JOIN FETCH feedback.result result
-                LEFT JOIN FETCH result.submission
-            WHERE longFeedback.feedback.id = :feedbackId
+                JOIN longFeedback.feedback feedback
+                JOIN feedback.result result
+                LEFT JOIN result.submission submission
+                LEFT JOIN submission.participation participation
+            WHERE feedback.id = :feedbackId
             """)
-    Optional<LongFeedbackText> findWithFeedbackAndResultAndParticipationByFeedbackId(@Param("feedbackId") final Long feedbackId);
+    Optional<FeedbackTextAccessDTO> findTextWithAccessByFeedbackId(@Param("feedbackId") long feedbackId);
 
     @Modifying
     @Transactional // ok because of delete
@@ -61,8 +63,4 @@ public interface LongFeedbackTextRepository extends ArtemisJpaRepository<LongFee
             WHERE lft.feedback.result.id = :resultId
             """)
     void deleteByFeedbackResultId(@Param("resultId") long resultId);
-
-    default LongFeedbackText findByFeedbackIdWithFeedbackAndResultAndParticipationElseThrow(final Long feedbackId) {
-        return getValueElseThrow(findWithFeedbackAndResultAndParticipationByFeedbackId(feedbackId), feedbackId);
-    }
 }

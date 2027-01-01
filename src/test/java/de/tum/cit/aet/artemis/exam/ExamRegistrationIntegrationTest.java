@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.exam;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -71,6 +73,7 @@ import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -114,6 +117,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private ExamSubmissionService examSubmissionService;
+
+    @Autowired
+    private ExerciseDateService exerciseDateService;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -601,9 +607,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(unsubmitted).isEqualTo(submitted ? Set.of() : Set.of(second));
         var assessed = studentExamService.assessEmptySubmissionsOfStudentExams(practice, instructor, unsubmitted);
         assertThat(assessed).isEqualTo(submitted ? Set.of(first, second) : Set.of(first));
-        var original = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(first, false).getFirst();
+        var original = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(first).getFirst();
         assertThat(original.getInitializationState()).isEqualTo(InitializationState.FINISHED);
-        var retake = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(second, false).getFirst();
+        var retake = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(second).getFirst();
         assertThat(retake.getInitializationState()).isEqualTo(submitted ? InitializationState.FINISHED : InitializationState.INITIALIZED);
         // Practice exams have no correction rounds.
         assertThat(original.findLatestSubmission().orElseThrow().getLatestResult()).isNull();
@@ -741,7 +747,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var participation = studentParticipationRepository.findByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(student1.getId(), List.of(exercise))
                 .getFirst();
         assertThat(participation.findLatestSubmission().orElseThrow().getLatestResult().getScore()).isZero();
-        assertThat(studentExamRepository.findStudentExam(exercise, participation)).contains(existing);
+        assertThat(studentExamRepository.findByExerciseIdAndUserId(exercise.getId(), student1.getId())).contains(existing);
+        assertThat(exerciseDateService.getIndividualDueDate(exercise, participation)).isCloseTo(exam.getStartDate().plusSeconds(existing.getWorkingTime()),
+                within(1, ChronoUnit.SECONDS));
 
         examRegistrationService.unregisterStudentFromExam(exam, false, student1);
         assertThat(studentExamRepository.existsById(existing.getId())).isFalse();
@@ -909,7 +917,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         var generated = studentExamRepository.findWithExercisesByUserIdAndExamId(userUtilService.getUserByLogin(login).getId(), examId, false).orElseThrow();
         int expectedExercises = exam.getNumberOfExercisesInExam();
-        await().untilAsserted(() -> assertThat(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(generated, false)).hasSize(expectedExercises));
+        await().untilAsserted(() -> assertThat(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(generated)).hasSize(expectedExercises));
     }
 
     /**

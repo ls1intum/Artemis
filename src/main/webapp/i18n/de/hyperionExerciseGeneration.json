@@ -3,11 +3,11 @@
         "hyperion": {
             "generation": {
                 "entry": {
-                    "description": "Generiere aus deiner Beschreibung eine Java-Aufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
+                    "description": "Generiere aus deiner Beschreibung eine Programmieraufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "action": "Generieren"
                 },
                 "brief": {
-                    "header": "Java-Aufgabe generieren",
+                    "header": "Programmieraufgabe generieren",
                     "intro": "KI erstellt aus deiner Beschreibung eine Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "consequences": "Erstellt einen unveröffentlichten Entwurf. Plane etwa {{min}}–{{max}} Minuten ein und prüfe die Aufgabe vor der Veröffentlichung.",
                     "label": "Was sollen Studierende lernen und umsetzen?",
@@ -320,8 +320,8 @@
                 "blocker": {
                     "requiresEditor": "Du brauchst Editor-Rechte in diesem Kurs, um die Aufgabe mit KI zu ändern.",
                     "examExercise": "Die KI-Erstellung ganzer Aufgaben ist nur für Kursaufgaben verfügbar.",
-                    "unsupportedLanguage": "KI-Erstellung unterstützt nur Java-Aufgaben.",
-                    "unsupportedProjectType": "Diese Java-Aufgabe verwendet einen Projekttyp, den die KI-Erstellung nicht prüfen kann, etwa Maven-Blackbox-Tests. KI-Erstellung unterstützt Java-Aufgaben mit Gradle oder Maven; der Projekttyp lässt sich nach dem Anlegen nicht ändern, lege dafür eine Gradle- oder Maven-Aufgabe an.",
+                    "unsupportedLanguage": "Die KI unterstützt diese Programmiersprache für diese Aktion nicht.",
+                    "unsupportedProjectType": "Dieser Projekttyp wird nicht unterstützt. Verwende Gradle oder Maven für Java und GCC für C.",
                     "staticCodeAnalysis": "Deaktiviere zuerst die statische Codeanalyse in den Aufgabeneinstellungen. Die KI-Prüfung bildet deren Abzüge nicht ab.",
                     "sequentialTestRuns": "Deaktiviere zuerst sequenzielle Testläufe in den Aufgabeneinstellungen. Die KI-Prüfung führt alle Tests in einem Durchlauf aus.",
                     "auxiliaryRepositories": "Entferne zuerst die zusätzlichen Repositories. KI-Erstellung schreibt nur in Vorlage, Lösung und Tests.",
@@ -331,6 +331,7 @@
                     "consistencyCheckBusy": "Warte, bis die laufende Konsistenzprüfung abgeschlossen ist.",
                     "repositorySetupBusy": "Warte, bis der Repository-Vorgang abgeschlossen ist.",
                     "capabilitiesLoading": "Es wird geprüft, ob eine Variante erstellt werden kann…",
+                    "variantTestsUnsupported": "Varianten benötigen sichtbare Tests mit Namen wie test_total. C und OCaml unterstützen bis zu 64 bewertete Tests.",
                     "variantUnavailable": "Aus dieser Aufgabe kann keine Variante erstellt werden. Prüfe die Aufgabeneinstellungen und versuche es erneut.",
                     "saveBeforeVariant": "Speichere deine Änderungen, bevor du eine Variante erstellst. Die Variante verwendet die gespeicherte Aufgabe.",
                     "capabilitiesUnavailable": "Es wird geprüft, ob diese Aufgabe geändert werden kann. Lade die Seite neu, falls dies anhält.",

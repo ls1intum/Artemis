@@ -17,7 +17,7 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilServi
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseUtilService;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
+import de.tum.cit.aet.artemis.plagiarism.test_repository.PlagiarismCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeatureService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
@@ -59,7 +59,7 @@ public abstract class AbstractProgrammingIntegrationJenkinsLocalVCTemplateTest e
     protected ExamTestRepository examRepository;
 
     @Autowired
-    protected PlagiarismCaseRepository plagiarismCaseRepository;
+    protected PlagiarismCaseTestRepository plagiarismCaseRepository;
 
     @Autowired
     protected PostTestRepository postRepository;

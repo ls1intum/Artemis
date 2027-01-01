@@ -152,7 +152,7 @@ describe('AdminSbomService', () => {
             });
 
             const req = httpMock.expectOne('/api/admin/sbom/vulnerabilities/refresh');
-            expect(req.request.method).toBe('GET');
+            expect(req.request.method).toBe('POST');
             req.flush(mockVulnerabilities);
         });
     });

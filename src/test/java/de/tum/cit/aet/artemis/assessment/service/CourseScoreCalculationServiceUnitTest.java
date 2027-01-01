@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.CourseScoreSettingsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.MaxAndReachablePointsDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -71,7 +72,7 @@ class CourseScoreCalculationServiceUnitTest {
         exercise.setBonusPoints(0.0);
         exercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_COMPLETELY);
 
-        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(course, null, 1L,
+        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(1L, CourseScoreSettingsDTO.from(course), null, 1L,
                 List.of(ratedParticipation(exercise, 1L, 50.0), ratedParticipation(exercise, 2L, 60.0)), new MaxAndReachablePointsDTO(10.0, 10.0, 0.0), List.of());
 
         assertThat(scores.absoluteScore()).isEqualTo(6.0);
@@ -103,7 +104,7 @@ class CourseScoreCalculationServiceUnitTest {
         long studentId = 2L;
         when(studentParticipationRepository.sumPresentationScoreByStudentIdAndCourseId(course.getId(), studentId)).thenReturn(150.0);
 
-        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(course, gradingScale, studentId, List.of(),
+        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(1L, CourseScoreSettingsDTO.from(course), gradingScale, studentId, List.of(),
                 new MaxAndReachablePointsDTO(20.0, 20.0, 4.0), List.of());
 
         assertThat(scores.presentationScore()).isEqualTo(3.0);
@@ -120,8 +121,8 @@ class CourseScoreCalculationServiceUnitTest {
         gradingScale.setPresentationsNumber(2);
         gradingScale.setPresentationsWeight(20.0);
 
-        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(course, gradingScale, 2L, List.of(), new MaxAndReachablePointsDTO(0.0, 0.0, 0.0),
-                List.of());
+        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(1L, CourseScoreSettingsDTO.from(course), gradingScale, 2L, List.of(),
+                new MaxAndReachablePointsDTO(0.0, 0.0, 0.0), List.of());
 
         assertThat(scores.presentationScore()).isZero();
         assertThat(scores.absoluteScore()).isZero();
@@ -157,10 +158,10 @@ class CourseScoreCalculationServiceUnitTest {
         teamPlagiarism.setVerdictPointDeduction(50);
 
         List<StudentParticipation> participations = List.of(participation1, participation2);
-        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L, participations, List.of(teamPlagiarism)))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
-        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(2L, participations, List.of(teamPlagiarism)))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
+        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 1L, participations,
+                List.of(teamPlagiarism))).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
+        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(variantCourse.getId(), CourseScoreSettingsDTO.from(variantCourse), 2L, participations,
+                List.of(teamPlagiarism))).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
     }
 
     private static TextExercise variantExercise(long id, Course course, ExerciseVariantGroup group) {

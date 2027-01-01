@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +13,9 @@ import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDT
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.exercise.dto.CourseExerciseListRowDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseIdDTO;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseSpecificationService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -26,6 +28,8 @@ import de.tum.cit.aet.artemis.text.repository.TextExerciseRepository;
 @Service
 public class TextExerciseService {
 
+    private final ExerciseDataRepository exerciseDataRepository;
+
     private final TextExerciseRepository textExerciseRepository;
 
     private final ExerciseSpecificationService exerciseSpecificationService;
@@ -33,7 +37,8 @@ public class TextExerciseService {
     private final InstanceMessageSendService instanceMessageSendService;
 
     public TextExerciseService(TextExerciseRepository textExerciseRepository, ExerciseSpecificationService exerciseSpecificationService,
-            InstanceMessageSendService instanceMessageSendService) {
+            InstanceMessageSendService instanceMessageSendService, ExerciseDataRepository exerciseDataRepository) {
+        this.exerciseDataRepository = exerciseDataRepository;
         this.textExerciseRepository = textExerciseRepository;
         this.exerciseSpecificationService = exerciseSpecificationService;
         this.instanceMessageSendService = instanceMessageSendService;
@@ -50,7 +55,7 @@ public class TextExerciseService {
      * @param user           The user for whom to fetch all available exercises
      * @return A wrapper object containing a list of all found exercises and the total number of pages
      */
-    public SearchResultPageDTO<TextExercise> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final boolean isCourseFilter, final boolean isExamFilter,
+    public SearchResultPageDTO<ExerciseDataDTO> getAllOnPageWithSize(final SearchTermPageableSearchDTO<String> search, final boolean isCourseFilter, final boolean isExamFilter,
             final User user) {
         if (!isCourseFilter && !isExamFilter) {
             return new SearchResultPageDTO<>(List.of(), 0);
@@ -58,8 +63,7 @@ public class TextExerciseService {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.EXERCISE);
         final var searchTerm = search.getSearchTerm();
         Specification<TextExercise> specification = exerciseSpecificationService.getExerciseSearchSpecification(searchTerm, isCourseFilter, isExamFilter, user.getId());
-        Page<TextExercise> exercisePage = textExerciseRepository.findAll(specification, pageable);
-        return new SearchResultPageDTO<>(exercisePage.getContent(), exercisePage.getTotalPages());
+        return exerciseDataRepository.findSearchResults(textExerciseRepository.findBy(specification, query -> query.as(ExerciseIdDTO.class).page(pageable)));
     }
 
     /**

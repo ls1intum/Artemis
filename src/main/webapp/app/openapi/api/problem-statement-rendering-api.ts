@@ -55,7 +55,7 @@ export class ProblemStatementRenderingApi {
      */
     previewProblemStatement(exerciseId: number, problemStatementRenderRequest: ProblemStatementRenderRequest, options?: import('./request-options').RequestOptions): Observable<HttpResponse<RenderedProblemStatement>> {
         const url = `${this.basePath}/api/exercise/exercises/${exerciseId}/problem-statement/preview`;
-        return this.http.post<RenderedProblemStatement>(url, problemStatementRenderRequest, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
+        return this.http.request<RenderedProblemStatement>('QUERY', url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), body: problemStatementRenderRequest, observe: 'response' });
     }
 
     /**
@@ -66,7 +66,7 @@ export class ProblemStatementRenderingApi {
      */
     renderProblemStatement(problemStatementRenderRequest: ProblemStatementRenderRequest, options?: import('./request-options').RequestOptions): Observable<HttpResponse<RenderedProblemStatement>> {
         const url = `${this.basePath}/api/exercise/problem-statement/render`;
-        return this.http.post<RenderedProblemStatement>(url, problemStatementRenderRequest, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
+        return this.http.request<RenderedProblemStatement>('QUERY', url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), body: problemStatementRenderRequest, observe: 'response' });
     }
 
 }

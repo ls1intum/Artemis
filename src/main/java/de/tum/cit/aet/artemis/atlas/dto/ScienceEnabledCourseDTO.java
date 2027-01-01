@@ -12,10 +12,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record ScienceEnabledCourseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long courseId, String courseTitle, String courseShortName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean active, Instant createdDate, String createdBy, Instant lastModifiedDate, String lastModifiedBy) {
 
-    public static ScienceEnabledCourseDTO of(ScienceEnabledCourse enabledCourse) {
-        return of(enabledCourse, enabledCourse.getCourse());
-    }
-
     /**
      * Builds the DTO from an entry whose {@code course} may not be usable, taking the course from the caller instead.
      * <p>

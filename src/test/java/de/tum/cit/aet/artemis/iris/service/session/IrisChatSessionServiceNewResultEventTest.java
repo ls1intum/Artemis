@@ -41,7 +41,6 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
@@ -51,6 +50,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
 import de.tum.cit.aet.artemis.iris.service.pyris.event.NewResultEvent;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
+import de.tum.cit.aet.artemis.iris.test_repository.IrisMessageTestRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -89,7 +89,7 @@ class IrisChatSessionServiceNewResultEventTest {
         UserAiPreferenceService userAiPreferenceService = mock(UserAiPreferenceService.class);
         when(userAiPreferenceService.hasOptedIntoLlmUsage(USER_ID)).thenReturn(true);
 
-        irisChatSessionService = new IrisChatSessionService(mock(IrisMessageService.class), mock(IrisMessageRepository.class), mock(LLMTokenUsageService.class),
+        irisChatSessionService = new IrisChatSessionService(mock(IrisMessageService.class), mock(IrisMessageTestRepository.class), mock(LLMTokenUsageService.class),
                 irisSettingsService, mock(IrisChatWebsocketService.class), mock(AuthorizationCheckService.class), mock(IrisSessionRepository.class), irisChatSessionRepository,
                 mock(ProgrammingExerciseStudentParticipationRepository.class), mock(ProgrammingSubmissionRepository.class), mock(IrisRateLimitService.class),
                 JsonObjectMapper.get(), mock(ExerciseRepository.class), submissionRepository, mock(CourseRepository.class), Optional.<LectureRepositoryApi>empty(),

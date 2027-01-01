@@ -22,12 +22,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseTeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
@@ -56,13 +55,8 @@ class TeamAssignmentConfigRepositoryDefaultsTest {
         return result;
     }
 
-    private static TeamAssignmentConfig configOf(long exerciseId, int minTeamSize, int maxTeamSize) {
-        TeamAssignmentConfig config = new TeamAssignmentConfig();
-        config.setMinTeamSize(minTeamSize);
-        config.setMaxTeamSize(maxTeamSize);
-        // the key is read from the database column, so it is set directly
-        ReflectionTestUtils.setField(config, "exerciseId", exerciseId);
-        return config;
+    private static ExerciseTeamAssignmentConfigDTO configOf(long exerciseId, int minTeamSize, int maxTeamSize) {
+        return new ExerciseTeamAssignmentConfigDTO(exerciseId, exerciseId, minTeamSize, maxTeamSize);
     }
 
     @Test

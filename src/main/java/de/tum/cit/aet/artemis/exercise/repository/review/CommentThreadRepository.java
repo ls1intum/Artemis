@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThread;
+import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
 
 /**
  * Spring Data repository for the CommentThread entity.
@@ -34,19 +35,19 @@ public interface CommentThreadRepository extends ArtemisJpaRepository<CommentThr
     List<CommentThread> findByExerciseIdAndOutdatedFalseAndLineNumberIsNotNull(long exerciseId);
 
     /**
-     * Find all comment threads for a given exercise with their comments loaded.
+     * Find all comment threads for a given exercise, without their comments, see {@link CommentRepository#findDTOsByExerciseId}.
      *
      * @param exerciseId the exercise id
-     * @return list of comment threads with comments
+     * @return the comment threads, ordered by id
      */
     @Query("""
-            SELECT ct
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO(ct.id, ct.group.id, ct.exercise.id, ct.targetType, ct.auxiliaryRepositoryId,
+                ct.initialVersion.id, ct.initialCommitSha, ct.filePath, ct.initialFilePath, ct.lineNumber, ct.initialLineNumber, ct.outdated, ct.resolved)
             FROM CommentThread ct
-                LEFT JOIN FETCH ct.comments c
-                LEFT JOIN FETCH c.author
             WHERE ct.exercise.id = :exerciseId
+            ORDER BY ct.id
             """)
-    Set<CommentThread> findWithCommentsByExerciseId(@Param("exerciseId") long exerciseId);
+    List<CommentThreadDTO> findDTOsByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Find all comment threads for a given exercise with their comments and optional thread groups loaded.
