@@ -254,7 +254,7 @@ export class LecturePlaybackService {
     }
 
     private interrupted(): boolean {
-        return document.hidden || !!document.activeElement?.closest('input, textarea, [contenteditable="true"], [aria-modal="true"]');
+        return document.hidden || !!document.activeElement?.closest('input:not([type="checkbox"]), textarea, [contenteditable="true"], [aria-modal="true"]');
     }
 
     /** A fresh end event is required. Never infer completion from an old checkmark or the initial result. */

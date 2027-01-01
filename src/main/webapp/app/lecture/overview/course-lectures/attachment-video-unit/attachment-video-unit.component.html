@@ -48,7 +48,7 @@
     }
 
     @if (inPlayback() && !hasPdf() && hasDownloadableFile()) {
-        <button type="button" tumAetUiButton size="small" variant="outlined" data-testid="playback-download" (click)="handleDownload()">
+        <button type="button" tumAetUiButton size="small" severity="secondary" variant="outlined" data-testid="playback-download" (click)="handleDownload()">
             <fa-icon [icon]="faDownload" />
             {{ 'artemisApp.attachmentVideoUnit.download' | artemisTranslate }} {{ getFileName() }}
         </button>

@@ -67,6 +67,24 @@ describe('LecturePlaybackService', () => {
         expect(navigate).not.toHaveBeenCalled();
     });
 
+    it('distinguishes a focused playback switch from typing in Iris', () => {
+        const input = document.createElement('input');
+        document.body.append(input);
+        try {
+            playback.start(10);
+            input.focus();
+            playback.finish(10);
+            expect(playback.seconds()).toBeUndefined();
+            playback.replaying();
+            input.type = 'checkbox';
+            input.focus();
+            playback.finish(10);
+            expect(playback.seconds()).toBe(8);
+        } finally {
+            input.remove();
+        }
+    });
+
     it('respects cancellation, disabled autoplay, replay and edits', async () => {
         playback.start(10);
         playback.finish(10);
