@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.course.dto;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
@@ -36,11 +38,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param numberOfLectures             the number of lectures
  * @param numberOfFaqs                 the number of FAQs
  * @param numberOfTutorialGroups       the number of tutorial groups
+ * @param examsLosingBonus             the titles of the exams in other courses that use the grades of this course or of its exams as a bonus, with the titles of their courses
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseSummaryDTO(long numberOfStudents, long numberOfTutors, long numberOfEditors, long numberOfInstructors, long numberOfParticipations, long numberOfSubmissions,
         long numberOfResults, long numberOfConversations, long numberOfPosts, long numberOfAnswerPosts, long numberOfCompetencies, long numberOfCompetencyProgress,
         long numberOfLearnerProfiles, long numberOfIrisChatSessions, long numberOfLLMTraces, long numberOfBuilds, long numberOfExams, long numberOfExercises,
         long numberOfProgrammingExercises, long numberOfTextExercises, long numberOfModelingExercises, long numberOfQuizExercises, long numberOfFileUploadExercises,
-        long numberOfLectures, long numberOfFaqs, long numberOfTutorialGroups) {
+        long numberOfLectures, long numberOfFaqs, long numberOfTutorialGroups, List<String> examsLosingBonus) {
 }

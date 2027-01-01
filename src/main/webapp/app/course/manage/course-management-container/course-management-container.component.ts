@@ -35,6 +35,7 @@ import { CourseSidebarItemService } from 'app/course/shared/services/sidebar-ite
 import { CourseTitleBarComponent } from 'app/course/shared/course-title-bar/course-title-bar.component';
 import { HasAnyAuthorityDirective } from 'app/foundation/auth/has-any-authority.directive';
 import { ActionType, EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
+import { lostBonusWarning, summaryCategories } from 'app/shared-ui/delete-dialog/entity-summary.util';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -499,7 +500,13 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
             return of([]);
         }
 
-        return this.courseAdminService.getCourseSummary(courseId).pipe(map((response) => (response.body ? this.buildDeletionSummaryCategories(response.body) : [])));
+        return this.courseAdminService
+            .getCourseSummary(courseId)
+            .pipe(
+                map((response) =>
+                    response.body ? summaryCategories([lostBonusWarning(response.body.examsLosingBonus), ...this.buildDeletionSummaryCategories(response.body)]) : [],
+                ),
+            );
     }
 
     private buildDeletionSummaryCategories(summary: CourseSummaryDTO): EntitySummaryCategory[] {
@@ -610,7 +617,11 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
             return of([]);
         }
 
-        return this.courseAdminService.getCourseSummary(courseId).pipe(map((response) => (response.body ? this.buildResetSummaryCategories(response.body) : [])));
+        return this.courseAdminService
+            .getCourseSummary(courseId)
+            .pipe(
+                map((response) => (response.body ? summaryCategories([lostBonusWarning(response.body.examsLosingBonus), ...this.buildResetSummaryCategories(response.body)]) : [])),
+            );
     }
 
     private buildResetSummaryCategories(summary: CourseSummaryDTO): EntitySummaryCategory[] {

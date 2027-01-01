@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -70,11 +71,13 @@ public class ExamDeletionSummaryService {
 
     private final Optional<PlagiarismResultApi> plagiarismResultApi;
 
+    private final BonusRepository bonusRepository;
+
     public ExamDeletionSummaryService(ExamRepository examRepository, ExerciseGroupRepository exerciseGroupRepository, ParticipationRepository participationRepository,
             SubmissionRepository submissionRepository, ResultRepository resultRepository, ComplaintRepository complaintRepository, BuildJobRepository buildJobRepository,
             ChannelRepository channelRepository, PostRepository postRepository, AnswerPostRepository answerPostRepository, ExamUserRepository examUserRepository,
             StudentExamRepository studentExamRepository, ExamSessionRepository examSessionRepository, ExamLiveEventRepository examLiveEventRepository,
-            Optional<PlagiarismResultApi> plagiarismResultApi) {
+            Optional<PlagiarismResultApi> plagiarismResultApi, BonusRepository bonusRepository) {
         this.examRepository = examRepository;
         this.exerciseGroupRepository = exerciseGroupRepository;
         this.participationRepository = participationRepository;
@@ -90,6 +93,7 @@ public class ExamDeletionSummaryService {
         this.examSessionRepository = examSessionRepository;
         this.examLiveEventRepository = examLiveEventRepository;
         this.plagiarismResultApi = plagiarismResultApi;
+        this.bonusRepository = bonusRepository;
     }
 
     /**
@@ -114,7 +118,8 @@ public class ExamDeletionSummaryService {
         return new ExamDeletionSummaryDTO(exerciseCounts, numberOfCommunicationPosts, numberOfAnswerPosts, examUserRepository.countByExamId(examId),
                 studentExamRepository.countStudentExamsNotStartedByExamIdIgnoreTestRuns(examId), studentExamRepository.countStudentExamsStartedByExamIdIgnoreTestRuns(examId),
                 studentExamRepository.countStudentExamsSubmittedByExamIdIgnoreTestRuns(examId), exerciseGroupRepository.countByExamId(examId),
-                studentExamRepository.countTestRunsByExamId(examId), examSessionRepository.countByExamId(examId), examLiveEventRepository.countByExamId(examId));
+                studentExamRepository.countTestRunsByExamId(examId), examSessionRepository.countByExamId(examId), examLiveEventRepository.countByExamId(examId),
+                bonusRepository.findTitlesOfExamsWithBonusFromExam(examId));
     }
 
     /**
