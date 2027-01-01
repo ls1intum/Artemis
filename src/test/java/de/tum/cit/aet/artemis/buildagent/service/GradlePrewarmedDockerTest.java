@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.ExecInContainerPattern;
 
@@ -35,6 +37,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.buildagent.service.runner.DockerBuildJobRunner;
 import de.tum.cit.aet.artemis.buildagent.service.runner.PreparedBuildJob;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
@@ -65,6 +68,12 @@ class GradlePrewarmedDockerTest {
         var runner = new DockerBuildJobRunner(configuration, containers, mock(BuildAgentDockerService.class), logs, Optional.of(pool), prefix);
         var repositories = gradingRepositories();
         try {
+            // Exercise the Docker filesystem guard without filling the machine.
+            ReflectionTestUtils.setField(containers, "imageCleanupDiskSpaceThresholdMb", Integer.MAX_VALUE);
+            assertThatThrownBy(() -> containers.prepareGradleContainer(prefix + "full", image, containers::stopUnresponsiveContainer)).isInstanceOf(LocalCIException.class)
+                    .hasMessageContaining("disk space");
+            await().atMost(Duration.ofSeconds(10)).until(() -> docker.listContainersCmd().withShowAll(true).withNameFilter(List.of(prefix)).exec().isEmpty());
+            ReflectionTestUtils.setField(containers, "imageCleanupDiskSpaceThresholdMb", 1);
             pool.maintain(Instant.now());
             var spares = docker.listContainersCmd().withNameFilter(List.of(prefix)).exec();
             assertThat(spares).hasSize(1);

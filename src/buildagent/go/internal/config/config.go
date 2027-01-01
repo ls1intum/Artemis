@@ -4,7 +4,9 @@ package config
 
 import (
 	"crypto/rand"
+	_ "crypto/sha256" // Docker image digests
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -14,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/distribution/reference"
 )
 
 // Config holds all settings of the agent. The README describes the settings that an
@@ -62,6 +66,8 @@ type Git struct {
 // Docker holds the settings of the build containers, the network check and the
 // cleanup.
 type Docker struct {
+	PrewarmSize     int           // single-use Gradle containers, zero disables the pool
+	PrewarmImage    string        // explicit tag or digest selected by the operator
 	Defaults        Limits        // for jobs that do not set their own limits
 	URI             string        // the address of the Docker daemon
 	Prefix          string        // the start of the name of every build container
@@ -298,8 +304,10 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 			HostKeyVerification: text(versionControlPrefix+"SSHHOSTKEYVERIFICATION", "if-available"),
 		},
 		Docker: Docker{
-			URI:    text(ciPrefix+"DOCKERCONNECTIONURI", "unix:///var/run/docker.sock"),
-			Prefix: text(ciPrefix+"BUILDCONTAINERPREFIX", "local-ci-"), Architecture: text(ciPrefix+"IMAGEARCHITECTURE", "amd64"),
+			PrewarmSize:  min(slots, number(ciPrefix+"GRADLEPREWARM_POOLSIZE", 0, 0)),
+			PrewarmImage: strings.TrimSpace(text(ciPrefix+"GRADLEPREWARM_IMAGE", "")),
+			URI:          text(ciPrefix+"DOCKERCONNECTIONURI", "unix:///var/run/docker.sock"),
+			Prefix:       text(ciPrefix+"BUILDCONTAINERPREFIX", "local-ci-"), Architecture: text(ciPrefix+"IMAGEARCHITECTURE", "amd64"),
 			AllowedNetworks: list(ciPrefix + "CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS"),
 			AllowEscalation: flag(ciPrefix+"ALLOWPRIVILEGEESCALATION", true),
 			MaxCPU:          number(ciPrefix+"CONTAINERFLAGSLIMIT_MAXCPUCOUNT", 4, 0),
@@ -327,6 +335,13 @@ func parse(lookup func(string) (string, bool), revision string) (Config, error) 
 		value := text(ciPrefix+"PROXIES_DEFAULT_"+strings.ReplaceAll(variable, "_", ""), "")
 		if useProxy {
 			config.Docker.Proxy = append(config.Docker.Proxy, variable+"="+value)
+		}
+	}
+	if config.Docker.PrewarmSize > 0 {
+		image, parseErr := reference.ParseNormalizedNamed(config.Docker.PrewarmImage)
+		if parseErr != nil || reference.IsNameOnly(image) || useProxy {
+			slog.Warn("Gradle prewarming requires a tagged or digest-pinned image and no container proxy")
+			config.Docker.PrewarmSize = 0
 		}
 	}
 	config.Docker.Defaults, err = dockerLimits(lookup)

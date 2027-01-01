@@ -19,6 +19,8 @@ Use the image for the standalone agent service. Keep the existing core and its d
 | `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. Required to clone over HTTP. The agent then always clones from here, also if the core knows another address. Set it with SSH too, because the agent uses it to report its address and to read the SSH fingerprints of the core |
 | `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PORT` | Standalone Redis or Valkey endpoint used by the core |
 | `SPRING_DATA_REDIS_USERNAME`, `SPRING_DATA_REDIS_PASSWORD`, `SPRING_DATA_REDIS_SSL_ENABLED` | Store authentication and TLS |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_POOLSIZE` | Number of single-use Gradle containers to prepare when idle, capped at the number of build slots. Defaults to `0` (off) |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE` | Exact local grading image with tag or digest. Use the same image as the exercise |
 | `ARTEMIS_CONTINUOUSINTEGRATION_IMAGEARCHITECTURE` | Image architecture, `amd64` by default. Set `arm64` on native ARM systems |
 | `ARTEMIS_CONTINUOUSINTEGRATION_SPECIFYCONCURRENTBUILDS`, `ARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE` | Set the first to `true` and the second to the number of build slots |
 | `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS` | Comma-separated list of permitted build networks. `none` is always permitted |
@@ -45,6 +47,12 @@ Use a restart policy such as `restart: on-failure`. After a short outage of the 
 2. Remove its remaining build containers. The Go agent only removes build containers with its own label. The names of the Java containers start with the configured `ARTEMIS_CONTINUOUSINTEGRATION_BUILDCONTAINERPREFIX`, which is `local-ci-` by default.
 3. Give the Go agent its own environment file. It does not start with settings that only the core uses, for example `ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE`, `ARTEMIS_VERSIONCONTROL_LOCALVCSREPOPATH` and `ARTEMIS_VERSIONCONTROL_REPOSITORYAUTHENTICATIONMECHANISMS`.
 4. Allow at least 90 seconds for stopping the agent, for example with `stop_grace_period: 90s` in Docker Compose. Running builds may continue for the pause grace period, 60 seconds by default. Removing their containers can take another 20 seconds, and the agent needs up to 8 seconds to remove its registration. If you increase `ARTEMIS_CONTINUOUSINTEGRATION_PAUSEGRACEPERIODSECONDS`, increase this time too.
+
+## Single-use Gradle prewarming
+
+With the pool enabled the agent starts one Gradle daemon per spare on an empty offline project, using the locally installed image. It checks the complete marked script, wrapper files, repository layout, image ID, network and effective limits before handing a container to one job. A spare is discarded after two hours or when the agent pauses. Jobs keep their ordinary Docker path on a miss. See [the LocalCI setup guide](https://docs.artemis.tum.de/admin/production-setup/localci-build-environment#keep-gradle-running-in-a-single-use-container) for sizing and disk space.
+
+To run the offline Docker test, set `ARTEMIS_GRADLE_PREWARM_TEST_IMAGE` to a local grading image containing the current Gradle distribution and run `go test -count=1 -race -tags=integration -run '^TestSingleUsePrewarmedGradle$' ./internal/runner`. The test checks the grading daemon PID, cold fallback with an empty pool or a changed CPU quota, and disposal. When updating a template, verify the generated scripts and all three wrapper files before updating the fingerprints in `internal/runner/prewarm_profile.go`.
 
 ## Compatibility tests
 

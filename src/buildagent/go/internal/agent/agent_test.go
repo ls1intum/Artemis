@@ -83,6 +83,8 @@ func (*testLab) Sweep(context.Context) error                              { retu
 func (*testLab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
 func (*testLab) RemoveAttempt(context.Context, model.Job) error           { return nil }
 func (*testLab) Version(context.Context) (string, error)                  { return "1.0", nil }
+func (*testLab) PrewarmGradle(context.Context)                            {}
+func (*testLab) DrainGradle()                                             {}
 func (*testLab) OperatingSystem(context.Context) (string, error)          { return "", nil }
 func (*testLab) PublicKey() *string                                       { return nil }
 func (*testLab) ObservedAddress(context.Context) (string, error)          { return "127.0.0.1", nil }
@@ -740,4 +742,34 @@ func TestStaleDetectionKeepsFinishedBuild(t *testing.T) {
 	if result := receive(t, store.completed); result.BuildJobQueueItem.Status != model.Successful {
 		t.Fatalf("the finished build ended as %s", result.BuildJobQueueItem.Status)
 	}
+}
+
+type prewarmRunner struct {
+	*testLab
+	offers, drains int
+}
+
+func (r *prewarmRunner) PrewarmGradle(context.Context) { r.offers++ }
+func (r *prewarmRunner) DrainGradle()                  { r.drains++ }
+
+func TestPrewarmOnlyWhenTheQueueAndAgentAreIdle(t *testing.T) {
+	lab := newLab()
+	r := &prewarmRunner{testLab: lab}
+	a := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute}, lab, r)
+	lab.reported = true
+	a.fill(t.Context())
+	if r.offers != 1 {
+		t.Fatal("an idle agent did not offer to prewarm")
+	}
+	lab.pending <- model.Job{ID: "first"}
+	a.fill(t.Context())
+	if receive(t, lab.started) != "first" || r.offers != 1 {
+		t.Fatal("prewarming competed with a queued build")
+	}
+	a.pause(model.Paused)
+	if r.drains != 1 {
+		t.Fatal("did not release spares on pause")
+	}
+	lab.returns <- runner.Outcome{}
+	receive(t, a.finished)
 }

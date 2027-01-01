@@ -52,6 +52,9 @@ type DistributedDataProvider interface {
 
 // Runner executes builds. runner.Runner is the implementation for Docker.
 type Runner interface {
+	// PrewarmGradle and DrainGradle never wait for Docker.
+	PrewarmGradle(context.Context)
+	DrainGradle()
 	// Version returns the version of Docker, or an error if it is unavailable.
 	Version(context.Context) (string, error)
 	// OperatingSystem returns the system of the Docker host, or an empty text.
@@ -275,6 +278,9 @@ func (agent *Agent) Run(parent context.Context) error {
 		if !shuttingDown && agent.ready.Load() && agent.paused == "" && len(agent.active) < agent.config.Slots {
 			agent.fill(ctx)
 		}
+		if !agent.ready.Load() {
+			agent.runner.DrainGradle()
+		}
 		update := false
 		select {
 		case <-quit:
@@ -362,6 +368,9 @@ func (agent *Agent) fill(ctx context.Context) {
 			return
 		}
 		if job == nil {
+			if len(agent.active) == 0 {
+				agent.runner.PrewarmGradle(ctx)
+			}
 			return
 		}
 		budget := agent.config.Timeout
@@ -452,6 +461,7 @@ func (agent *Agent) pause(status model.AgentStatus) {
 	if agent.paused != "" {
 		return
 	}
+	agent.runner.DrainGradle()
 	agent.paused = status
 	if len(agent.active) > 0 {
 		agent.grace = time.After(agent.config.PauseGrace)

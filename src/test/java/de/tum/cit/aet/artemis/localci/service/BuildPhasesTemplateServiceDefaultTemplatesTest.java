@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +57,10 @@ class BuildPhasesTemplateServiceDefaultTemplatesTest {
         var phases = service.getBuildPlanPhasesFor(ProgrammingLanguage.JAVA, Optional.of(ProjectType.PLAIN_GRADLE), staticAnalysis, false);
         var settings = new ProgrammingExerciseBuildConfig();
         assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isTrue();
+        // The Go agent verifies the complete marked script. Keep its fixtures in sync with what the core actually sends.
+        String script = new LocalCIBuildConfigurationService(new BuildScriptProviderService()).createBuildScriptFromActivePhases(settings, phases, true);
+        String fixture = Files.readString(Path.of("src/buildagent/go/internal/gradle/testdata", staticAnalysis ? "standard-analysis.sh" : "standard.sh"));
+        assertThat(script).isEqualTo(fixture.replace("#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n"));
         settings.setTestCheckoutPath("/");
         settings.setAssignmentCheckoutPath("/assignment");
         settings.setSolutionCheckoutPath("solution");

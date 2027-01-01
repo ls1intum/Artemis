@@ -125,6 +125,9 @@ func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 		if !first && time.Since(time.Unix(container.Created, 0)) < runner.config.Docker.ContainerExpiry {
 			continue
 		}
+		if runner.pool.owns(container.ID, container.Names[0]) {
+			continue
+		}
 		jobID := strings.TrimPrefix(container.Names[0], prefix)
 		job, ok := active[jobID]
 		if !ok || first && model.Value(job.BuildAgent.MemberAddress) != runner.config.Member {
@@ -172,6 +175,10 @@ func (runner *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
 	}
 	if ok, err := spaceOK(); err != nil || ok {
 		return err
+	}
+	if lowSpace {
+		// Release idle writable layers before trying to evict grading images.
+		runner.DrainGradle()
 	}
 	history, err := runner.usage.ImageUsage(ctx)
 	if err != nil {

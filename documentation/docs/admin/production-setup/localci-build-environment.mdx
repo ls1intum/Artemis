@@ -3,7 +3,7 @@ id: localci-build-environment
 title: LocalCI Build Environment
 sidebar_label: LocalCI Build Environment
 description: What a LocalCI build sees and what an administrator can change - environment variables, user, network, Docker images and registries, dependency caches, templates and build logs.
-last_reviewed: 2026-11-30
+last_reviewed: 2027-01-01
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -186,29 +186,47 @@ Existing exercises keep their stored image and scripts. Instructors can [update 
 
 ### Keep Gradle running in a single-use container
 
-Docker build agents can prepare a small pool of containers for the standard Java Gradle grading plan, including its static analysis variant.
+Both Java and Go Docker build agents can prepare a small pool of containers for the standard Java Gradle grading plan, including its static analysis variant.
 While the agent is idle, it starts Gradle on an empty project using the distribution cached in the image. When a matching submission arrives, the agent
 copies the repositories into one ready container and runs the normal grading phases. It discards the container after that job. Student repositories, test
 results and writable Gradle caches are never reused between jobs.
 
-To enable the pool, set these properties on each Docker build agent. Choose the exact image reference used by the exercise and make it available in the agent's
-local Docker image store. The image must contain the distribution used by the Artemis Java grading wrapper.
+Choose the exact tagged or digest-pinned image used by the exercise and make it available in the agent's local Docker image store.
+The image must contain the distribution used by the Artemis Java grading wrapper. Set these properties on a Java Docker build agent.
 
 ```yaml
 artemis:
     continuous-integration:
         gradle-prewarm:
-            pool-size: 2
+            pool-size: 1
             image: "registry.example.org/artemis/java:25-1"
 ```
 
-Start with one or two containers per agent and leave memory for active builds. In a Java 25 staging measurement, two idle containers used about 416 MiB
+For a Go Docker build agent, set the equivalent environment variables. The Go agent reads its configuration from the environment.
+
+```shell
+ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_POOLSIZE=1
+ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE=registry.example.org/artemis/java:25-1
+```
+
+On Go agents, the container network must match `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERDEFAULTS_NETWORK` (default `bridge`).
+For an offline agent, use `none` and configure the exercises to use that network too. The Go agent requires the complete standard compile and test script
+with or without static analysis. A partial exam build, extra repository, custom environment or container proxy uses the ordinary build path.
+
+Start with one spare per agent and leave memory for active builds. In a Java 25 staging measurement, two idle containers used about 416 MiB
 together. The pool is capped by the agent's build concurrency. During a burst, jobs can use available containers immediately and take the ordinary Docker
 path when the pool runs out. The build log reports `Using a prewarmed Gradle container` on a hit.
 
 The agent checks the image, wrapper, grading plan, network, resource limits and environment before using a prepared container. A different image or a
 custom plan runs through the normal build path. Preparation uses offline mode only for the empty project. An exercise retains its usual network and dependency
-resolution settings. Leave `pool-size` at its default of `0` to disable this feature. Kubernetes uses its existing job lifecycle.
+resolution settings. Set the pool size to its default of `0` and restart the agent to disable prewarming. Kubernetes uses its existing job lifecycle.
+
+A warm JVM consumes CPU before the job arrives and keeps memory and a writable Docker layer until claimed or discarded. On small agents, measure
+idle memory, free disk space and completed builds per CPU-hour alongside feedback latency. Both agents check free space and available inodes inside
+the container before and after starting Gradle. The Go agent also checks the checkout filesystem. They use the existing
+`image-cleanup.disk-space-threshold-mb` setting (`ARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_DISKSPACETHRESHOLDMB` on Go, default 2,000 MiB) even if automatic
+image cleanup is off. These checks do not reserve space. Allow for concurrent builds and image pulls and set a
+[storage limit](#limiting-the-storage-of-a-build) where supported. Pause drains unused spares. A claimed container is never returned to the pool.
 
 ### Images from a private registry
 
@@ -359,6 +377,7 @@ Set agent settings on the build agents and core settings on the core nodes, see 
 | Image pull limits | `image-pull-timeout-seconds`, `image-pull-stall-timeout-seconds` | 300, 60 | Build agent |
 | Removal of unused images | `image-cleanup.enabled`, `expiry-days`, `cleanup-schedule-time` | off, 2, `0 0 3 * * *` | Build agent |
 | Removal of hanging containers | `container-cleanup.expiry-minutes`, `cleanup-schedule-minutes` | 5, 60 | Build agent |
+| [Single-use Gradle containers](#keep-gradle-running-in-a-single-use-container) | `gradle-prewarm.pool-size` and `gradle-prewarm.image` | 0 (off), no image | Docker build agent |
 | Proxy for builds | `proxies.use-system-proxy` and `proxies.default.*` | off | Build agent |
 | Build log size | `build-logs.max-lines-per-job`, `max-chars-per-line` | 10000, 1024 | Build agent |
 | Concurrent builds | `specify-concurrent-builds`, `concurrent-build-size` | derived from CPUs, 1 | Build agent |

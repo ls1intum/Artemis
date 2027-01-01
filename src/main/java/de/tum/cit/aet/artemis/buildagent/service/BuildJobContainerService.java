@@ -156,6 +156,13 @@ public class BuildJobContainerService implements EnvironmentAware {
             options=$2
             [ "${JAVA_TOOL_OPTIONS:-$options}" = "$options" ]
             export JAVA_TOOL_OPTIONS="$options"
+            reserve=$3
+            check_space() {
+                free=$(df -Pk /var/tmp | awk 'END { print $4 }')
+                inodes=$(df -Pi /var/tmp | awk 'END { print $4 }')
+                [ "$free" -ge "$reserve" ] && [ "$inodes" -gt 0 ] || exit 75
+            }
+            check_space
             set -- "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/$distribution"/*/*/bin/gradle
             [ "$#" -eq 1 ] && [ -x "$1" ] || exit 1
             project=$(mktemp -d)
@@ -163,6 +170,7 @@ public class BuildJobContainerService implements EnvironmentAware {
             cd "$project"
             : > settings.gradle
             "$1" --offline --daemon help
+            check_space
             """;
 
     private final BuildAgentConfiguration buildAgentConfiguration;
@@ -170,6 +178,9 @@ public class BuildJobContainerService implements EnvironmentAware {
     private final BuildLogsMap buildLogsMap;
 
     private final TempFileUtilService tempFileUtilService;
+
+    @Value("${artemis.continuous-integration.image-cleanup.disk-space-threshold-mb:2000}")
+    private int imageCleanupDiskSpaceThresholdMb;
 
     @Value("${artemis.continuous-integration.proxies.use-system-proxy:false}")
     private boolean useSystemProxy;
@@ -341,7 +352,12 @@ public class BuildJobContainerService implements EnvironmentAware {
         String id = configureContainer(name, image, "", new DockerRunConfig(List.of(), null, 0, 0, 0)).getId();
         try {
             startContainer(id);
-            if (executeDockerCommand(id, null, false, "sh", "-ec", GRADLE_WARMUP, "artemis-gradle-warmup", distribution, GRADLE_PREWARM_JVM_OPTIONS) != 0) {
+            String reserveKiB = Long.toString(imageCleanupDiskSpaceThresholdMb * 1024L);
+            int exit = executeDockerCommand(id, null, false, "sh", "-ec", GRADLE_WARMUP, "artemis-gradle-warmup", distribution, GRADLE_PREWARM_JVM_OPTIONS, reserveKiB);
+            if (exit == 75) {
+                throw new LocalCIException("Insufficient Docker disk space or inodes for Gradle prewarming");
+            }
+            if (exit != 0) {
                 throw new LocalCIException("Gradle daemon preparation failed in image " + image);
             }
             return id;

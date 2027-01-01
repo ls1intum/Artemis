@@ -189,6 +189,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         when(stop.withTimeout(15)).thenReturn(stop);
         var inspected = dockerClient.inspectExecCmd("exec-1234").exec();
         when(inspected.getExitCodeLong()).thenReturn(0L, 1L);
+        ReflectionTestUtils.setField(buildJobContainerService, "imageCleanupDiskSpaceThresholdMb", 2000);
 
         assertThat(buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME, buildJobContainerService::stopUnresponsiveContainer)).isEqualTo(DUMMY_CONTAINER_ID);
         verify(execCreateCmd, never()).withUser(anyString());
@@ -196,6 +197,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         verify(execCreateCmd).withCmd(args.capture());
         assertThat(args.getValue()[2]).contains("--offline --daemon help", "wrapper/dists", "mktemp -d");
         assertThat(args.getValue()[4]).matches("gradle-[0-9.]+-bin");
+        assertThat(args.getValue()[6]).isEqualTo("2048000");
         assertThat(captureHostConfig()).isEqualTo(buildAgentConfiguration.hostConfig());
 
         assertThatThrownBy(() -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME, buildJobContainerService::stopUnresponsiveContainer))
