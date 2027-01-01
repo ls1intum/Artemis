@@ -180,10 +180,10 @@ class GitServiceRepositoryStateTest {
         try (Repository checkout = checkoutOf(slug)) {
             workingCopy = checkout.getWorkTree().toPath();
         }
-        Files.writeString(workingCopy.resolve("draft.txt"), "unsaved");
+        FileUtils.write(workingCopy.resolve("draft.txt").toFile(), "unsaved", StandardCharsets.UTF_8);
         Path origin = pathFor(slug);
         try (Git other = Git.cloneRepository().setURI(origin.toUri().toString()).setDirectory(baseDir.resolve("other").toFile()).call()) {
-            Files.writeString(baseDir.resolve("other/README.md"), "last push");
+            FileUtils.write(baseDir.resolve("other/README.md").toFile(), "last push", StandardCharsets.UTF_8);
             GitService.commit(other).setAll(true).setMessage("Update from the offline IDE").call();
             other.push().call();
         }
