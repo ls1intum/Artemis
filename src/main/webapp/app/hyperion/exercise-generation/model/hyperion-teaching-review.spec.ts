@@ -379,12 +379,35 @@ describe('instructor checks on the saved exercise', () => {
         ]);
     });
 
+    it.each(['', '### Setup\n', '## Exercise\n'])('keeps the active heading depth across tasks and excludes sibling reading (layout %#)', (intro) => {
+        const brief = 'Learning goals: Explain stack overflow';
+        const first = intro + '[task][Initialize storage](initialize,reinitialize)\nImplement initialization.';
+        const second = '### Stack operations\nUse the initialized storage.\n[task][Stack overflow](pushFull,reuse)\nImplement push.';
+        const assessedTests = { initialize: '', reinitialize: '', pushFull: '', reuse: '' };
+        const check = (heading: string) => {
+            const problemStatement = [first, second, heading, 'Explain stack overflow with an example.'].join('\n');
+            return teachingReview({ ...context, brief }, { ...snapshot, assessedTests, problemStatement }).evidence?.findings;
+        };
+        expect(check('### Extra reading')).toEqual([{ check: 'reasoning', evidence: 'Explain stack overflow → Stack overflow' }]);
+        expect(check('#### Explanation')).toEqual([]);
+    });
+
+    it('does not count the next task heading as evidence for the preceding task', () => {
+        const brief = 'Learning goals: Explain stack overflow';
+        const problemStatement =
+            '[task][Initialize storage](initialize,reinitialize)\nInitialize storage.\n### Stack overflow\n[task][Stack overflow](pushFull,reuse)\nImplement push.';
+        const assessedTests = { initialize: '', reinitialize: '', pushFull: '', reuse: '' };
+        const { goals } = teachingReview({ ...context, brief }, { ...snapshot, assessedTests, problemStatement });
+        expect(goals[0].tasks.map((task) => task.title)).toEqual(['Stack overflow']);
+    });
+
     it('includes explanation subsections and stops at an independent section', () => {
         const brief = 'Learning goals: Explain stack overflow';
         const question = 'Explain stack overflow with an example.';
         const task = '[task][Stack overflow](pushFull,reuse)\n';
         const checks = (heading: string) => teachingReview({ ...context, brief }, { ...snapshot, problemStatement: task + heading + '\n' + question }).evidence?.findings;
         expect(checks('### Explanation')).toEqual([]);
+        expect(teachingReview({ ...context, brief }, { ...snapshot, problemStatement: task + '### Explain stack overflow with an example' }).evidence?.findings).toEqual([]);
         expect(checks('## Extra reading')?.map((check) => check.check)).toEqual(['reasoning']);
     });
 

@@ -179,18 +179,26 @@ function statementProse(statement: string): string {
 }
 
 /** Keep sub-steps with this task. Only a sibling list item or section can introduce the next task. */
-function taskInstructions(before: string, after: string, onlyTask: boolean) {
+function taskInstructions(context: { remaining: string; sectionDepth: number }, after: string, index: number, taskCount: number) {
     const boundary = /^([ \t]*)(?:(\d+[.)][ \t]+)|(#{1,6})[ \t]+)/gm;
-    const preceding = [...before.matchAll(boundary)];
+    const preceding = [...context.remaining.matchAll(boundary)];
     const previous = preceding.at(-1);
     const item = previous?.[2] ? previous : undefined;
-    const sectionDepth = Math.max(2, preceding.findLast((match) => match[3])?.[3].length ?? 0);
-    const sibling = [...after.matchAll(boundary)].find((match) => {
-        if (match[3]) return match[3].length <= sectionDepth;
-        return !onlyTask && !!item && match[1].length <= item[1].length;
+    const sectionDepth = Math.max(2, preceding.findLast((match) => match[3])?.[3].length ?? context.sectionDepth);
+    const following = [...after.matchAll(boundary)];
+    const lastHeading = following.findLast((match) => match[3]);
+    const sibling = following.find((match) => {
+        if (match[3]) {
+            // A heading immediately before the next task introduces that task, even at a deeper level.
+            const introducesNext = index + 1 < taskCount && match === lastHeading && !after.slice(match.index).trimEnd().includes('\n');
+            return match[3].length <= sectionDepth || introducesNext;
+        }
+        return taskCount > 1 && !!item && match[1].length <= item[1].length;
     });
-    const prefix = item ? before.slice(item.index) : '';
-    return { instruction: prefix + ' ' + after.slice(0, sibling?.index), remaining: sibling ? after.slice(sibling.index) : '' };
+    const prefix = item ? context.remaining.slice(item.index) : '';
+    // A heading can apply to the next task even when its text belongs to this task.
+    const next = { remaining: sibling ? after.slice(sibling.index) : '', sectionDepth: lastHeading?.[3].length ?? sectionDepth };
+    return { instruction: prefix + ' ' + after.slice(0, sibling?.index), next };
 }
 
 // Structured exercises have no Java design table. Attribute work only when there is one task
@@ -210,7 +218,7 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts, statement:
     const testsByName = new Map(Object.entries(snapshot.assessedTests ?? {}));
     const bindings = [...statement.matchAll(taskRegex)];
     // Only the unconsumed text can introduce the next task.
-    let before = statement.slice(0, bindings[0]?.index);
+    let context = { remaining: statement.slice(0, bindings[0]?.index), sectionDepth: 2 };
     return bindings.map((binding, index) => {
         const title = binding[1];
         const tests = binding[2]
@@ -224,8 +232,8 @@ function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts, statement:
         const status = design.find(([name]) => name === type)?.at(-1);
         const work = studentWork(snapshot, type, status) ?? (bindings.length === 1 && !type ? singleStarter(snapshot) : undefined);
         const after = statement.slice(binding.index + binding[0].length, bindings[index + 1]?.index);
-        const { instruction, remaining } = taskInstructions(before, after, bindings.length === 1);
-        before = remaining;
+        const { instruction, next } = taskInstructions(context, after, index, bindings.length);
+        context = next;
         const responsibility = row?.[2];
         return { task: { title, responsibility, tests, work }, instruction, vocabulary: terms([title, instruction, type, responsibility].join(' ')) };
     });
