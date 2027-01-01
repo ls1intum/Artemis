@@ -54,10 +54,11 @@ const VERBS: [CompetencyTaxonomy, RegExp][] = [
 function cognitiveLevel(text: string): CompetencyTaxonomy | undefined {
     // A course competency has a single-word level after its title. Method parameters such as (List<Reading> readings) are not levels.
     const explicit = text.match(/(?:^|\s)\((\p{L}+)\)/u)?.[1];
-    // Prefer the requested action in both "Explain how to compute" and "Students should explain how to compute".
+    // In "use examples to explain how to compute", the assessed action is "explain".
     const action = text
         .trim()
         .replace(/^(?:students?|learners?|beginners?|they)\s+(?:should|will|must|can)\s+(?:be able to\s+)?/i, '')
+        .replace(/^use\b.*?\bto\s+/i, '')
         .split(/\s+/, 1)[0];
     return (
         VERBS.find(([, pattern]) => pattern.test(explicit ?? ''))?.[0] ??

@@ -200,6 +200,9 @@ describe('teachingReview', () => {
     it.each([
         ['Students should explain how to compute overlap.', 'UNDERSTAND'],
         ['Learners will be able to explain how to compute the fare.', 'UNDERSTAND'],
+        ['Students should use examples to justify their choice of data structure.', 'EVALUATE'],
+        ['Students should use a diagram to explain how to compute the fare.', 'UNDERSTAND'],
+        ['Students should use a list to store readings.', 'APPLY'],
         ['Students can filter the list of readings.', 'APPLY'],
         ['Students should explain how to compute overlap (Analyze).', 'ANALYZE'],
     ])('preserves the quoted learner goal and prioritizes its requested action in %s', (brief, level) => {
