@@ -13,7 +13,7 @@ import { TeamsImportDialogComponent } from 'app/exercise/team/teams-import-dialo
 import { TeamsImportFromFileFormComponent } from 'app/exercise/team/teams-import-dialog/teams-import-from-file-form.component';
 import { flatMap } from 'lodash-es';
 import { MockProvider } from 'ng-mocks';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { mockExercise, mockSourceExercise, mockSourceTeamStudents, mockSourceTeams, mockTeam, mockTeamStudents, mockTeams } from 'test/helpers/mocks/service/mock-team.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -147,6 +147,26 @@ describe('TeamsImportDialogComponent', () => {
 
         const teamsToBeDeleted = root.querySelector('[jhiTranslate="artemisApp.team.importPreview.teamsToBeDeleted"]')!.parentElement!;
         expect(teamsToBeDeleted.lastChild!.textContent!.trim()).toBe('4');
+    });
+
+    it('leaves out conflicting teams from the import when the teams of the exercise arrive after the source teams', () => {
+        const teamsOfExercise = new Subject<Team[]>();
+        vi.spyOn(teamService, 'findAllByExerciseId').mockReturnValue(teamsOfExercise);
+        fixture.detectChanges();
+
+        const root = fixture.nativeElement as HTMLElement;
+        comp.setShowImportFromExercise(false);
+        comp.onTeamsChanged(mockSourceTeams);
+        fixture.detectChanges();
+        root.querySelector<HTMLInputElement>('input#import-strategy-create-only')!.click();
+        fixture.detectChanges();
+        const teamsToBeImported = () => root.querySelector('[jhiTranslate="artemisApp.team.importPreview.teamsToBeImported"]')!.nextSibling!.textContent!.trim();
+        expect(teamsToBeImported()).toBe(String(mockSourceTeams.length));
+
+        teamsOfExercise.next([...teams, { ...mockSourceTeams[0], students: [] }]);
+        fixture.detectChanges();
+
+        expect(teamsToBeImported()).toBe(String(mockSourceTeams.length - 1));
     });
 
     describe('onInit', () => {

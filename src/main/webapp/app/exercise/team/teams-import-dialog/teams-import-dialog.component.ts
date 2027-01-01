@@ -106,6 +106,9 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
         this.teamService.findAllByExerciseId(this.exercise().id!).subscribe((teams) => {
             this.teams.set(teams);
             this.computePotentialConflictsBasedOnExistingTeams();
+            if (this.sourceTeams()) {
+                this.computeSourceTeamsFreeOfConflicts();
+            }
         });
     }
 
