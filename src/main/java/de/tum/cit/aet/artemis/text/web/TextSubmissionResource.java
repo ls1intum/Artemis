@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseAthenaConfigDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDataDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseParticipationRowDTO;
@@ -328,7 +329,7 @@ public class TextSubmissionResource extends AbstractSubmissionResource {
     }
 
     private List<TextSubmissionResponseDTO> getSubmissionList(Long exerciseId, boolean submittedOnly, boolean assessedByMe, int correctionRound, boolean includeParticipant) {
-        return getSubmissionsForList(exerciseId, submittedOnly, assessedByMe, correctionRound).stream()
+        return getSubmissionsForList(exerciseId, ExerciseType.TEXT, submittedOnly, assessedByMe, correctionRound).stream()
                 .map(submission -> TextSubmissionResponseDTO.ofForList(submission, includeParticipant, assessedByMe)).toList();
     }
 
