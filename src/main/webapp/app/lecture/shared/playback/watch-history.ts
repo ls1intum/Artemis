@@ -171,10 +171,12 @@ export class WatchHistory {
         const context = new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
         const data = await firstValueFrom(this.api.getLecturePlayback(this.lectureId, { context })).catch(() => undefined);
         const unit = data?.units.find((item) => item.unitId === this.unitId);
+        // Only a confirmed source change blocks new samples. If the read failed, the server still
+        // checks the recording revision and protects newer positions on the next fresh checkpoint.
+        this.previous = undefined;
+        this.invalidated = !!data && unit?.mediaRevision !== this.mediaRevision;
         if (unit?.mediaRevision === this.mediaRevision) {
             this.progress.set(unit.progress);
-            this.previous = undefined;
-            this.invalidated = false;
             this.failed.set(false);
         }
     }

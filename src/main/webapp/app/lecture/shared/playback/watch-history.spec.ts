@@ -114,6 +114,36 @@ describe('WatchHistory', () => {
         expect(save.mock.calls[1][2]).toMatchObject({ position: 34, version: 0, ranges: [{ start: 32, end: 34 }] });
     });
 
+    it('saves only fresh playback when the history read after a clear fails', async () => {
+        const { sample, save, history, getLecturePlayback } = setup(saved);
+        save.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409 })));
+        getLecturePlayback.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        sample('play', 14, 0);
+        sample('time', 34, 20000);
+        await vi.waitFor(() => expect(getLecturePlayback).toHaveBeenCalledOnce());
+        expect(history.failed()).toBe(true);
+        expect(history.resumeAt()).toBeUndefined();
+
+        sample('time', 36, 22000);
+        sample('time', 54, 40000);
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(save.mock.calls[1][2]).toEqual({ mediaRevision: 'revision', position: 54, duration: 100, version: 0, ranges: [{ start: 36, end: 54 }] });
+        await vi.waitFor(() => expect(history.failed()).toBe(false));
+    });
+
+    it('stops collecting playback for a recording confirmed to have been replaced', async () => {
+        const { sample, save, history, getLecturePlayback } = setup(saved);
+        save.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409 })));
+        getLecturePlayback.mockReturnValueOnce(of({ units: [{ unitId: 17, mediaRevision: 'replacement', progress: saved }] }));
+        sample('play', 14, 0);
+        sample('pause', 18, 4000);
+        await vi.waitFor(() => expect(getLecturePlayback).toHaveBeenCalledOnce());
+        sample('play', 32, 5000);
+        sample('pause', 34, 7000);
+        expect(save).toHaveBeenCalledOnce();
+        expect(history.resumeAt()).toBeUndefined();
+    });
+
     it('joins continuous intervals split by a failed checkpoint while playback continues', async () => {
         const { sample, save, history } = setup();
         const response = new Subject<LectureUnitProgress>();
