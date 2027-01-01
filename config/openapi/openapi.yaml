@@ -4488,6 +4488,52 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/admin/privacy-statement:
+    put:
+      tags: [admin-privacy-statement]
+      summary: Save the privacy statement
+      description: Replaces the whole text in the language of the body, or creates
+        it if there is none. The body needs a text, the type and the language.
+      operationId: AdminPrivacyStatement_updatePrivacyStatement
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        required: true
+      responses:
+        '200':
+          description: The saved privacy statement.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        '400': {description: 'The text is blank, or the body is missing or names an
+            unknown type or language.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the privacy statement cannot be written.}
+  /api/admin/imprint:
+    put:
+      tags: [admin-imprint]
+      summary: Save the imprint
+      description: Replaces the whole text in the language of the body, or creates
+        it if there is none. The body needs a text, the type and the language.
+      operationId: AdminImprint_updateImprint
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Imprint'}
+        required: true
+      responses:
+        '200':
+          description: The saved imprint.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Imprint'}
+        '400': {description: 'The text is blank, or the body is missing or names an
+            unknown type or language.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the imprint cannot be written.}
   /api/account/users/select-llm-usage:
     put:
       tags: [user]
@@ -14651,6 +14697,50 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/core/public/privacy-statement:
+    get:
+      tags: [public-privacy-statement]
+      summary: Get the privacy statement
+      description: Needs no login. If there is no privacy statement in the requested
+        language, the response contains the one in the other language.
+      operationId: PublicPrivacyStatement_getPrivacyStatement
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The privacy statement.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        '400': {description: 'The language is missing or not supported, or there is
+            no privacy statement in any language.'}
+        '500': {description: The file of the privacy statement cannot be read.}
+  /api/core/public/imprint:
+    get:
+      tags: [public-imprint]
+      summary: Get the imprint
+      description: Needs no login. If there is no imprint in the requested language,
+        the response contains the one in the other language.
+      operationId: PublicImprint_getImprint
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The imprint.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Imprint'}
+        '400': {description: 'The language is missing or not supported, or there is
+            no imprint in any language.'}
+        '500': {description: The file of the imprint cannot be read.}
   /api/communication/saved-posts:
     get:
       tags: [saved-post]
@@ -17023,6 +17113,53 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/WorkerStatus'}
+  /api/admin/privacy-statement-for-update:
+    get:
+      tags: [admin-privacy-statement]
+      summary: Get the privacy statement for editing
+      description: Unlike the public endpoint, it never returns the privacy statement
+        in the other language.
+      operationId: AdminPrivacyStatement_getPrivacyStatementForUpdate
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The privacy statement, without a text if there is none in this
+            language.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        '400': {description: The language is missing or not supported.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the privacy statement cannot be read.}
+  /api/admin/imprint-for-update:
+    get:
+      tags: [admin-imprint]
+      summary: Get the imprint for editing
+      description: Unlike the public endpoint, it never returns the imprint in the
+        other language.
+      operationId: AdminImprint_getImprintForUpdate
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The imprint, without a text if there is none in this language.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Imprint'}
+        '400': {description: The language is missing or not supported.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the imprint cannot be read.}
   /api/account/pending-email-change:
     get:
       tags: [account]
@@ -22084,6 +22221,25 @@ components:
           uniqueItems: true
         course: {$ref: '#/components/schemas/CourseForBonus'}
         exam: {$ref: '#/components/schemas/ExamForBonus'}
+    LegalDocumentType:
+      type: string
+      enum: [PRIVACY_STATEMENT, IMPRINT]
+    PrivacyStatement:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/LegalDocumentType'}
+        text: {type: string, description: 'The text in Markdown, left out if it is
+            empty'}
+        language: {$ref: '#/components/schemas/Language'}
+      required: [language, type]
+    Imprint:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/LegalDocumentType'}
+        text: {type: string, description: 'The text in Markdown, left out if it is
+            empty'}
+        language: {$ref: '#/components/schemas/Language'}
+      required: [language, type]
     AiSelectionDecision:
       type: string
       enum: [NO_AI, LOCAL_AI, CLOUD_AI]
