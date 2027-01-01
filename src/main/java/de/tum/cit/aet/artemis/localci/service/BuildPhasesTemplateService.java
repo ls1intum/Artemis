@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
@@ -141,8 +142,7 @@ public class BuildPhasesTemplateService {
 
         String yamlString = null;
         try {
-            Path resourcePath = Path.of("templates", "phases", programmingLanguage.name().toLowerCase(Locale.ROOT), templateFileName);
-            var resource = this.resourceLoaderService.getResource(resourcePath);
+            var resource = phaseTemplate(programmingLanguage, templateFileName);
             if (resource != null && resource.exists()) {
                 yamlString = readResourceAsString(resource);
             }
@@ -158,6 +158,10 @@ public class BuildPhasesTemplateService {
         List<BuildPhaseDTO> phases = readBuildPhases(yamlString);
         templateCache.put(uniqueKey, phases);
         return phases;
+    }
+
+    private Resource phaseTemplate(ProgrammingLanguage language, String fileName) {
+        return resourceLoaderService.getResource(Path.of("templates", "phases", language.name().toLowerCase(Locale.ROOT), fileName));
     }
 
     /**
@@ -255,7 +259,11 @@ public class BuildPhasesTemplateService {
         String image = getDefaultDockerImageFor(language, projectType);
         if (language == ProgrammingLanguage.JAVA && projectType.filter(ProjectType::isGradle).isPresent() && !staticAnalysis && !sequentialRuns
                 && programmingLanguageConfiguration.canUsePreparedJavaGradleImage() && mavenCentralMirrorService.usesMirror("https://reposilite.aet.cit.tum.de/releases")) {
-            return image + "-gradle";
+            // An administrator can replace the YAML for this project type without changing the configured Docker image.
+            String fileName = buildScriptProviderService.buildTemplateName(projectType, false, false, "yaml");
+            if (phaseTemplate(language, fileName) instanceof ClassPathResource) {
+                return image + "-gradle";
+            }
         }
         return image;
     }

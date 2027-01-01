@@ -22,6 +22,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -78,6 +80,9 @@ class BuildPhasesTemplateServiceTest {
         var config = new ProgrammingExerciseBuildConfig();
         when(programmingLanguageConfiguration.getImage(ProgrammingLanguage.JAVA, project)).thenReturn("java");
         when(programmingLanguageConfiguration.canUsePreparedJavaGradleImage()).thenReturn(true);
+        var path = Path.of("templates", "phases", "java", "plain_gradle.yaml");
+        when(buildScriptProviderService.buildTemplateName(project, false, false, "yaml")).thenReturn("plain_gradle.yaml");
+        when(resourceLoaderService.getResource(path)).thenReturn(new ClassPathResource(path.toString()));
 
         assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java");
         ReflectionTestUtils.setField(mirrorService, "mirrorUrl", "https://mirror.example.org/releases");
@@ -93,6 +98,10 @@ class BuildPhasesTemplateServiceTest {
         config.setSequentialTestRuns(false);
         exercise.setStaticCodeAnalysisEnabled(true);
         assertThat(service.getTemplateDockerImageFor(exercise, config)).isEqualTo("java");
+
+        exercise.setStaticCodeAnalysisEnabled(false);
+        when(resourceLoaderService.getResource(path)).thenReturn(new FileSystemResource(path));
+        assertThat(service.getTemplateDockerImageFor(exercise, config)).as("custom phase template").isEqualTo("java");
     }
 
     @Test
