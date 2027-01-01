@@ -245,9 +245,22 @@ foreign key when a parent lookup or deletion slows down with the number of child
 
 ### Update only the required fields {/* #prefer-a-modifying-query-to-saving-a-detached-entity */}
 
-Saving a detached entity can read the row before writing it and copy stale fields back. For an existing
-row, a targeted `@Modifying` query can update only the fields that changed. Check the affected row count.
-A bulk update does not insert a missing row or refresh an already loaded instance.
+Every repository call of a service has its own session. `save` therefore reads the row again and then writes all of its
+columns. If another request changed the row in between, `save` writes the old values back.
+
+For a few columns, use a `@Modifying` query. Put the conditions into the `WHERE` clause and check the number of
+changed rows. Zero means that the row is missing or that a condition is not true. If the endpoint has a different answer
+for each case, read the reason only then.
+
+The query does not do everything that `save` does:
+
+- **Audit columns:** it does not set `lastModifiedBy` and `lastModifiedDate`. Set both if a person edited the row.
+- **Callbacks and versions:** `@PreUpdate` does not run and `@Version` is not checked. `Lecture`, `LectureUnit`, `ExerciseUnit` and `CourseCompetency` have callbacks.
+- **Loaded entities:** an entity in memory keeps the old values. Do not save it afterwards. Inside a `@Transactional` default method, consider `flushAutomatically` and `clearAutomatically`.
+- **Side effects:** notifications, the search index and caches still need their update.
+
+Load, change and save an entity if the change covers many fields, adds or removes children, or uses the logic of the entity.
+Load it late and save it soon. Use one `saveAll` instead of `save` in a loop, unless one failure must not stop the others.
 
 ### Keep transactions in repositories {/* #avoid-transactions */}
 

@@ -3,11 +3,8 @@ package de.tum.cit.aet.artemis.shared.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.TreeSet;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.domain.Specification;
@@ -25,23 +22,17 @@ import de.tum.cit.aet.artemis.course.domain.Course;
  */
 class EntityReadArchitectureTest extends AbstractArchitectureTest {
 
-    /** The violations that existed when the rule was introduced and still have to be removed. */
-    private static final Path KNOWN_VIOLATIONS = Path.of("src/test/resources/architecture/entity-reads-without-write.txt");
+    private static final String GUIDELINE = "See documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes.";
 
     @Test
     void readOnlyCodeShouldUseProjections() throws IOException {
-        var violations = new RepositoryCallGraph(productionClasses).findEntityReadsWithoutWrite();
-        var knownViolations = new TreeSet<>(Files.readAllLines(KNOWN_VIOLATIONS));
+        var graph = new RepositoryCallGraph(productionClasses);
 
-        var newViolations = new TreeSet<>(violations);
-        newViolations.removeAll(knownViolations);
-        assertThat(newViolations)
-                .as("These queries load entities, but no code that calls them writes to the database. Return a DTO projection instead. Do not add them to %s. See %s",
-                        KNOWN_VIOLATIONS, "documentation/docs/developer/guidelines/database.mdx#entities-only-for-writes")
-                .isEmpty();
+        assertThat(graph.findEntityReadsWithoutWrite())
+                .as("These queries load entities, but no code that calls them writes to the database. Return a DTO projection instead. %s", GUIDELINE).isEmpty();
 
-        knownViolations.removeAll(violations);
-        assertThat(knownViolations).as("These queries no longer violate the rule. Remove their lines from %s", KNOWN_VIOLATIONS).isEmpty();
+        new KnownViolations("entity-reads-by-caller.txt").assertNoneAdded(graph.findCallersThatReadEntitiesWithoutWrite(),
+                "These methods load entities, but neither they nor their callers write to the database. Use an ID, an EXISTS query or a DTO projection. " + GUIDELINE);
     }
 
     @Test
@@ -50,6 +41,15 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
 
         assertThat(new RepositoryCallGraph(classes).findEntityReadsWithoutWrite()).containsExactly("shared ExampleRepository.findByShortName",
                 "shared ExampleRepository.findByTitle");
+    }
+
+    @Test
+    void shouldReportEachCallerThatOnlyReads() {
+        var classes = new ClassFileImporter().importClasses(ExampleRepository.class, ExampleFragment.class, ExampleFragmentImpl.class, ExampleService.class);
+
+        assertThat(new RepositoryCallGraph(classes).findCallersThatReadEntitiesWithoutWrite()).containsExactly(
+                "shared ExampleService.checkAccess < ExampleRepository.findByIdElseThrow", "shared ExampleService.readDirectly < ExampleRepository.findByTitle",
+                "shared ExampleService.readThroughDefaultMethod < ExampleRepository.findByShortNameElseThrow");
     }
 
     @Test
@@ -114,6 +114,10 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
         @Query("UPDATE Course course SET course.title = :title WHERE course.id = :courseId")
         void updateTitle(long courseId, String title);
 
+        default List<Course> filterByTitle(List<Course> courses, String title) {
+            return courses.stream().filter(course -> title.equals(course.getTitle())).toList();
+        }
+
         default Course findByShortNameElseThrow(String shortName) {
             return getValueElseThrow(findByShortName(shortName));
         }
@@ -123,6 +127,10 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
     private static class ExampleService {
 
         private ExampleRepository repository;
+
+        int countMatchingCourses(List<Course> courses) {
+            return repository.filterByTitle(courses, "title").size();
+        }
 
         String readDirectly() {
             return repository.findByTitle("title").map(Course::getTitle).orElseThrow();
@@ -134,6 +142,10 @@ class EntityReadArchitectureTest extends AbstractArchitectureTest {
 
         String readProjection() {
             return repository.findTitle(1).orElseThrow();
+        }
+
+        long checkAccess() {
+            return repository.findByIdElseThrow(1L).getId();
         }
 
         void writeInCaller() {
