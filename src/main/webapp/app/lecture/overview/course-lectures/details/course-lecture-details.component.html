@@ -163,7 +163,7 @@
                     #irisNotifications="irisPanelNotifications"
                     [label]="'artemisApp.courseOverview.exerciseDetails.iris'"
                     [iconTemplate]="irisLogoTpl"
-                    [startsCollapsed]="!focused() && irisPanelStartsCollapsed()"
+                    [startsCollapsed]="irisPanelStartsCollapsed()"
                     [badge]="irisNotifications.unreadCount()"
                     [notice]="irisNotifications.preview()"
                     (noticeDismiss)="irisNotifications.dismissPreview()"

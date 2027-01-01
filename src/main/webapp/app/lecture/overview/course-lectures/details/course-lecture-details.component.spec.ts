@@ -367,6 +367,16 @@ describe('CourseLectureDetailsComponent', () => {
         expect(irisPanelInput()).toBeTruthy();
     });
 
+    it('keeps the Iris panel collapsed during playback for students who declined AI', async () => {
+        Object.defineProperty(courseLecturesDetailsComponent, 'focused', { value: signal(1) });
+        const accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
+        accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.NO_AI } as User);
+        courseLecturesDetailsComponent.irisSettings.set({ settings: { enabled: true } } as any);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(irisPanelInput()).toBe(true);
+    });
+
     it('should open the iris panel expanded for a user who accepted AI', async () => {
         const accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
         accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
