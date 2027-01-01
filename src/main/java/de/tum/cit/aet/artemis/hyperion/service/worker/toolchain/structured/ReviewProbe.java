@@ -18,19 +18,21 @@ import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 /** A deliberately faulty solution and independent examples. Neither is written to the candidate repositories. */
 record ReviewProbe(List<Example> examples, String path, int line, String replacement) {
 
-    private static final Pattern PYTHON_CALL = Pattern.compile("assignment[.][a-z][a-z0-9_]*[.][a-zA-Z][a-zA-Z0-9_]*[(][-0-9, ]+[)]");
+    private static final String PYTHON_PACKAGE = "assignment.";
 
-    private static final Pattern PYTHON_VALUE = Pattern.compile("-?[0-9]+|True|False");
+    private static final Pattern PYTHON_CALL = Pattern.compile("assignment\\.[a-z][a-z0-9_]*\\.[a-zA-Z]\\w*\\([-0-9, ]+\\)");
 
-    private static final Pattern OCAML_CALL = Pattern.compile("Assignment[.][a-z][a-zA-Z0-9_]* [-0-9() ]+");
+    private static final Pattern PYTHON_VALUE = Pattern.compile("-?\\d+|True|False");
 
-    private static final Pattern OCAML_VALUE = Pattern.compile("-?[0-9]+|true|false");
+    private static final Pattern OCAML_CALL = Pattern.compile("Assignment\\.[a-z]\\w* [-0-9() ]+");
 
-    private static final Pattern SOLUTION_FILE = Pattern.compile("solution/(main[.]c|src/assignment[.]ml|[a-z][a-z0-9_]*[.]py)");
+    private static final Pattern OCAML_VALUE = Pattern.compile("-?\\d+|true|false");
 
-    private static final Pattern FUNCTION = Pattern.compile("(?m)^(?:def |let (?:rec )?)([a-zA-Z][a-zA-Z0-9_]*)\\b");
+    private static final Pattern SOLUTION_FILE = Pattern.compile("solution/(main\\.c|src/assignment\\.ml|[a-z][a-z0-9_]*\\.py)");
 
-    private static final Pattern INTEGER = Pattern.compile("-?[0-9]+");
+    private static final Pattern FUNCTION = Pattern.compile("(?m)^(?:def |let (?:rec )?)([a-zA-Z]\\w*)\\b");
+
+    private static final Pattern INTEGER = Pattern.compile("-?\\d+");
 
     /**
      * Models sometimes give the bare filename or copy a call as written in the task. Qualify those calls only against
@@ -48,7 +50,7 @@ record ReviewProbe(List<Example> examples, String path, int line, String replace
             return new ReviewProbe(examples, file.path(), line, replacement);
         }
         String module = file.path().substring("solution/".length(), file.path().lastIndexOf('.'));
-        String qualifier = tool == GenerationBuildTool.PYTEST ? "assignment." + module + "." : "Assignment.";
+        String qualifier = tool == GenerationBuildTool.PYTEST ? PYTHON_PACKAGE + module + "." : "Assignment.";
         var functions = FUNCTION.matcher(new String(file.content(), StandardCharsets.UTF_8)).results().map(match -> match.group(1)).toList();
         var qualified = examples.stream().map(example -> {
             String input = qualify(example.input().strip(), tool, qualifier, functions);
@@ -61,8 +63,8 @@ record ReviewProbe(List<Example> examples, String path, int line, String replace
         if (input.startsWith(qualifier)) {
             return input;
         }
-        if (tool == GenerationBuildTool.PYTEST && input.startsWith(qualifier.substring("assignment.".length()))) {
-            return "assignment." + input;
+        if (tool == GenerationBuildTool.PYTEST && input.startsWith(qualifier.substring(PYTHON_PACKAGE.length()))) {
+            return PYTHON_PACKAGE + input;
         }
         if (functions.size() == 1 && INTEGER.matcher(input).matches()) {
             return qualifier + functions.getFirst() + (tool == GenerationBuildTool.PYTEST ? "(" : " (") + input + ")";

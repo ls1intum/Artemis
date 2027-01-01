@@ -63,14 +63,16 @@ class StructuredDraftReviewTest {
         var parameters = PythonFixture.assignment("sha256:" + "a".repeat(64)).parameters();
         var review = new StructuredDraftReview(runner, parameters, usage, () -> false, mock(), verifier, PythonFixture.INTRO);
         var result = review.review(PythonFixture.INTRO, GenerationBuildTool.PYTEST, author);
-        assertThat(result.candidate()).isEqualTo(author.candidate());
-        assertThat(result.verifiedDigest()).isEqualTo(author.candidate().sha256());
+        if (!result.terminationReason().equals("CONVERGED")) {
+            assertThat(result.candidate()).isEqualTo(author.candidate());
+        }
+        assertThat(result.verifiedDigest()).isEqualTo(result.candidate().sha256());
         return result;
     }
 
     @Test
     void reportsConflictingAnswerWithoutTreatingTheReviewerAsTheAuthority() throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.toolCall("independent", PROBE));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", "```json\n" + PROBE + "```"));
         when(verifier.review(any())).thenReturn(DIFFERENT);
         var result = review();
         assertThat(result.review().findings()).singleElement().satisfies(finding -> {
@@ -80,9 +82,37 @@ class StructuredDraftReviewTest {
         assertThat(result.usage().modelCalls()).isOne();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "[]", "[{\"name\":\"test_pair\",\"input\":[2,3],\"expected\":\"5\"}]", "[{\"name\":\"!\",\"input\":\"2\",\"expected\":\"4\"}]" })
+    void preservesQuotedFindingsWhenTheExecutableCheckIsMalformed(String examples) throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", """
+                {"issues":[{"problem":"OMISSION","quote":"tram fare","correction":"No fare calculation."}],
+                "examples":%s,"path":"solution/tickets.py","line":4,"replacement":"return 0"}
+                """.formatted(examples)));
+        var result = review();
+        assertThat(result.review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.UNCOVERED_REQUIREMENT, Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
+        assertThat(result.usage().modelCalls()).isOne();
+        verify(verifier, never()).review(any());
+    }
+
+    @Test
+    void cannotInferAnAllClearFromAMissingIssuesField() throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("\"issues\":[],", "")));
+        assertThat(review().review().hasBlockingFindings()).isTrue();
+        verify(verifier, never()).review(any());
+    }
+
+    @Test
+    void cannotApproveAProseReview() throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", "The tests seem sufficient."));
+        var result = review();
+        assertThat(result.terminationReason()).isEqualTo("REVIEW_UNAVAILABLE");
+        assertThat(result.review().hasBlockingFindings()).isTrue();
+    }
+
     @Test
     void recognizesAFaultAlreadyDetectedByTheSuite() throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.toolCall("independent", PROBE));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE));
         when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of(new TestFailureEvidence("test_short_trip", "assert 9 == 6")));
         var result = review();
         assertThat(result.review().findings()).isEmpty();
@@ -91,7 +121,7 @@ class StructuredDraftReviewTest {
 
     @Test
     void preservesContractFindingsWhenExecutableExamplesAreInconclusive() throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.toolCall("independent", PROBE.replace("[]", """
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("[]", """
                 [{"problem":"OMISSION","quote":"tram fare","correction":"No fare calculation."},
                  {"problem":"STARTER","quote":"invented sentence","correction":"Unsupported claim."}]""")));
         when(verifier.review(any())).thenReturn(List.of());
@@ -102,16 +132,53 @@ class StructuredDraftReviewTest {
     @ValueSource(strings = { "false,\"expected\":\"4\",\"alongside\":\"test_cap\"", "true,\"expected\":\"5\",\"alongside\":\"test_cap\"",
             "true,\"expected\":\"4\",\"alongside\":\"unknown\"" })
     void declinesUnconfirmedExamples(String answer) throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.toolCall("independent", PROBE), PythonFixture.toolCall("confirm", "{\"approved\":" + answer + "}"));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE), PythonFixture.text("confirm", "{\"approved\":" + answer + "}"));
         when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of());
         var result = review();
         assertThat(result.review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
         assertThat(result.usage().modelCalls()).isEqualTo(2);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void onlyPromotesAnExampleWhenTheNewSuiteCatchesTheFault(boolean caught) throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE), PythonFixture.text("confirm", """
+                {"approved":true,"expected":"4","alongside":"test_short_trip"}
+                """));
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(DIFFERENT).thenReturn(List.of()).thenReturn(caught ? DIFFERENT : List.of());
+        when(verifier.verify(any())).thenReturn(new VerificationResult(true, true, true, 4, List.of()));
+        var result = review();
+        assertThat(result.verification().testCount()).isEqualTo(caught ? 4 : 3);
+        assertThat(result.review().hasBlockingFindings()).isEqualTo(!caught);
+        assertThat(result.candidate().sha256().equals(author.candidate().sha256())).isEqualTo(!caught);
+        assertThat(result.usage().modelCalls()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "template/tickets.py", "solution/missing.py", "tickets.py/other" })
+    void aReviewNeverMutatesAnUnknownSourceOrStarter(String path) throws IOException {
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE.replace("solution/tickets.py", path)));
+        assertThat(review().review().hasBlockingFindings()).isTrue();
+        verify(verifier, never()).review(any());
+    }
+
+    @Test
+    void rejectsUnknownCallsAndNonliteralAdditions() {
+        var unknown = new ReviewProbe.Example("test_extra", "discount(4)", "0");
+        var probe = new ReviewProbe(List.of(unknown), "tickets.py", 4, "return 0");
+        assertThatThrownBy(() -> probe.resolve(author.draft(), GenerationBuildTool.PYTEST)).isInstanceOf(ReviewProbe.InvalidProbe.class);
+        assertThatThrownBy(() -> author.reviewTests(List.of(unknown))).isInstanceOf(IllegalArgumentException.class);
+        for (String invalid : List.of("assignment.fare(2)", "assignment../fare(2)")) {
+            assertThatThrownBy(() -> author.reviewTests(List.of(new ReviewProbe.Example("test_valid", invalid, "0")))).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(new ReviewProbe.Example("test_extra", "assignment.tickets.fare(-1)", "fare(-1)").canAdd(GenerationBuildTool.PYTEST)).isFalse();
+        assertThat(new ReviewProbe.Example("test_extra", "Assignment.double 1", "f 2").canAdd(GenerationBuildTool.DUNE)).isFalse();
+        assertThat(new ReviewProbe.Example("test_extra", "print_endline x", "0").canAdd(GenerationBuildTool.DUNE)).isFalse();
+    }
+
     @Test
     void failedProbeIsNotEvidenceThatTheTestsCatchTheFault() throws IOException {
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.toolCall("independent", PROBE));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.text("independent", PROBE));
         when(verifier.review(any())).thenThrow(new IOException("build output"));
         var result = review();
         assertThat(result.review().findings()).extracting(SpecFidelityReport.Finding::kind).containsExactly(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);

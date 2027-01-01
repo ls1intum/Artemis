@@ -65,19 +65,19 @@ class PythonGenerationAdapterTest {
     }
 
     @Test
-    void oneSubmissionVerifiesBothTreesAndRequiresInstructorReview() throws IOException {
+    void keepsVerifiedDraftWhenTheReviewerNeverProvidesAValidProbe() throws IOException {
         var assignment = PythonFixture.assignment(IMAGE);
         ChatModel model = authoringSession(assignment);
         when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(0, "", "", false), new SandboxExecResultDTO(1, "", "", false));
         when(environment.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(true), report(false));
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"), PythonFixture.text("independent", "The exercise is correct."));
         var checkpoints = new ArrayList<GenerationOutput>();
         var output = adapter.generate(assignment, () -> false, mock(GenerationObserver.class), checkpoints::add);
         assertThat(output.verification().mechanicallyVerified()).as(output.verification().report()).isTrue();
         assertThat(output.verifiedDigest()).isEqualTo(output.candidate().sha256());
         assertThat(output.terminationReason()).isEqualTo("REVIEW_UNAVAILABLE");
         assertThat(output.review().hasBlockingFindings()).isTrue();
-        assertThat(output.review().findings()).containsExactly(SpecFidelityReport.MANUAL_REVIEW);
+        assertThat(output.review().findings()).singleElement().satisfies(finding -> assertThat(finding.kind()).isEqualTo(SpecFidelityReport.Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE));
         assertThat(output.usage().modelCalls()).isEqualTo(2);
         assertThat(checkpoints).singleElement().extracting(GenerationOutput::accountingState).isEqualTo(GenerationOutput.AccountingState.PENDING);
         verify(environment, times(2)).resetSession("session");
@@ -172,6 +172,34 @@ class PythonGenerationAdapterTest {
                 .hasMessageContaining("Starter already passes");
         assertThatThrownBy(() -> DraftVerifier.checkReport(broken, expected, false, GenerationBuildTool.PYTEST)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("NameError");
+    }
+
+    @Test
+    void reviewRequiresMatchingExitCodeAndAssertionsInsteadOfCrashes() throws IOException {
+        var draft = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS);
+        var verifier = new DraftVerifier(environment, "session", () -> false, GenerationBuildTool.PYTEST);
+        var failed = new SandboxExecResultDTO(1, "", "", false);
+        var passed = new SandboxExecResultDTO(0, "", "", false);
+        when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(2, "", "", false), failed, failed, passed, passed, failed);
+        when(environment.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(true), report(false), reportWithAssertion(), report(true),
+                reportWithAssertion());
+        assertThatThrownBy(() -> verifier.review(draft)).hasMessageContaining("independent build failed");
+        assertThatThrownBy(() -> verifier.review(draft)).hasMessageContaining("disagrees");
+        assertThatThrownBy(() -> verifier.review(draft)).hasMessageContaining("NotImplementedError");
+        assertThatThrownBy(() -> verifier.review(draft)).hasMessageContaining("disagrees");
+        assertThat(verifier.review(draft)).isEmpty();
+        assertThat(verifier.review(draft)).singleElement().satisfies(failure -> assertThat(failure.testName()).isEqualTo("test_cap"));
+    }
+
+    private static TarArchiveInputStream reportWithAssertion() {
+        String xml = """
+                <testsuites><testsuite name="pytest">
+                <testcase classname="behavior.test_exercise" name="test_short_trip"/>
+                <testcase classname="behavior.test_exercise" name="test_cap"><failure message="assert 14 == 12">assert 14 == 12</failure></testcase>
+                <testcase classname="behavior.test_exercise" name="test_negative"/>
+                </testsuite></testsuites>
+                """;
+        return new TarArchiveInputStream(WorkspaceArchive.buildWorkspaceTarStream(Map.of("results.xml", xml), Map.of()));
     }
 
     private static TarArchiveInputStream report(boolean passed) {

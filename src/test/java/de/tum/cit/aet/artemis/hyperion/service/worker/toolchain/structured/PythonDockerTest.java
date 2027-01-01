@@ -98,11 +98,11 @@ class PythonDockerTest {
         var clients = mock(LlmClientService.class);
         var model = mock(ChatModel.class);
         when(clients.chatModel("testpreset")).thenReturn(model);
-        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"), PythonFixture.toolCall("independent", """
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"), PythonFixture.text("independent", """
                 {"issues":[],"examples":[{"name":"test_interior","input":"assignment.tickets.fare(2)","expected":"4"},
                 {"name":"test_zero","input":"assignment.tickets.fare(0)","expected":"0"}],"path":"solution/tickets.py",
                 "line":4,"replacement":"return min(12, 2 * stops if stops >= 3 else 0)"}
-                """), PythonFixture.toolCall("confirm", """
+                """), PythonFixture.text("confirm", """
                 {"approved":true,"expected":"4","alongside":"test_short_trip"}
                 """));
         List<GenerationOutput> checkpoints = new ArrayList<>();

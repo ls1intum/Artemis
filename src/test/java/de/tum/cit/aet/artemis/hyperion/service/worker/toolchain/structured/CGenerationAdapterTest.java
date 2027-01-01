@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
@@ -136,6 +137,22 @@ class CGenerationAdapterTest {
         assertThatThrownBy(() -> DraftVerifier.checkReport(report, expected, false, GenerationBuildTool.GCC)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Program timed out");
         assertThat(DraftVerifier.checkReport(report.replace("Program timed out", "Output mismatch"), expected, false, GenerationBuildTool.GCC)).hasSize(1);
+    }
+
+    @Test
+    void bindsAnExtraGradingCaseWithoutChangingTheOriginalSuite() throws IOException {
+        DraftVerifier verifier = mock();
+        when(verifier.verify(any())).thenReturn(new VerificationResult(true, true, true, 2, List.of()));
+        var tools = new CAuthoringTools(CAuthoringTools.projectFiles(PythonFixture.template("c/gcc")), verifier, mock(), new JsonMapper());
+        tools.submit("Add one.", List.of(new GradedDraft.Task("Increment", "Print the successor.", List.of("test_next", "test_zero"))), SOLUTION, STARTER, EXAMPLES);
+        var probe = new ReviewProbe(List.of(new ReviewProbe.Example("test_negative", "-2", "-1")), "main.c", 4, "return 0;").resolve(tools.draft(), GenerationBuildTool.GCC);
+        assertThat(probe.path()).isEqualTo("solution/main.c");
+        var sample = probe.examples().getFirst();
+        assertThat(sample.canAdd(GenerationBuildTool.GCC)).isTrue();
+        var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_next"));
+        assertThat(new String(tools.reviewTests(List.of(sample)).content(), java.nio.charset.StandardCharsets.UTF_8)).contains("test_negative").doesNotContain("test_zero");
+        assertThat(repaired.tests()).containsAll(tools.draft().tests()).contains("test_negative");
+        assertThat(tools.draft().tests()).doesNotContain("test_negative");
     }
 
     @Test
