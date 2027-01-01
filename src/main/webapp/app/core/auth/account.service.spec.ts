@@ -818,12 +818,16 @@ describe('AccountService', () => {
         });
     });
 
-    it('should call update language url with language key', () => {
-        accountService.updateLanguage('EN').subscribe(() => {});
+    it('should send the language key as plain text', () => {
+        const next = vi.fn();
+        accountService.updateLanguage('de').subscribe(next);
 
         const req = httpMock.expectOne({ method: 'POST', url: updateLanguageUrl });
-        req.flush({});
-        expect(req.request.body).toBe('EN');
+        expect(req.request.serializeBody()).toBe('de');
+        expect(req.request.headers.get('Content-Type') ?? req.request.detectContentTypeHeader()).toBe('text/plain');
+        req.flush(null);
+        // the navigation bar switches the language when the server has answered, although the answer has no body
+        expect(next).toHaveBeenCalledOnce();
     });
 
     describe('test prefilled username', () => {
@@ -1231,11 +1235,11 @@ describe('AccountService', () => {
             expect(accountService.userIdentity()).toBeUndefined();
         });
 
-        it('should set userIdentity to undefined when response body is null', async () => {
+        it('should set userIdentity to undefined when nobody is signed in', async () => {
             const identityPromise = accountService.identity();
 
             const req = httpMock.expectOne({ method: 'GET', url: getUserUrl });
-            req.flush(null);
+            req.flush(null, { status: 204, statusText: 'No Content' });
 
             const userReceived = await identityPromise;
 

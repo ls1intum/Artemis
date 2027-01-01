@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { firstValueFrom } from 'rxjs';
@@ -19,6 +19,10 @@ describe('AuthServerProvider', () => {
     const tokenKey = 'authenticationToken';
     const storedToken = 'test token with some length';
     const respPayload = { id_token: storedToken };
+
+    const loginUrl = 'api/core/public/authenticate';
+    const saml2Url = 'api/core/public/saml2';
+    const logoutUrl = 'api/core/public/logout';
 
     beforeEach(async () => {
         TestBed.configureTestingModule({
@@ -47,7 +51,8 @@ describe('AuthServerProvider', () => {
 
             const loginPromise = firstValueFrom(service.login(credentials));
 
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/authenticate` });
+            const req = httpMock.expectOne({ method: 'POST', url: loginUrl });
+            expect(req.request.serializeBody()).toBe('{"username":"Test user","password":"password1234","rememberMe":true}');
             req.flush(respPayload);
 
             await loginPromise;
@@ -58,39 +63,57 @@ describe('AuthServerProvider', () => {
 
             const loginPromise = firstValueFrom(service.login(credentials));
 
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/authenticate` });
+            const req = httpMock.expectOne({ method: 'POST', url: loginUrl });
+            expect(req.request.serializeBody()).toBe('{"username":"Test user","password":"password1234","rememberMe":false}');
             req.flush(respPayload);
 
             await loginPromise;
+        });
+
+        it('should pass on the whole answer of a refused login', async () => {
+            const loginPromise = firstValueFrom(service.login(new Credentials('Test user', 'wrong-password', false)));
+
+            httpMock.expectOne(loginUrl).flush(null, { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '30' } });
+
+            const error = await loginPromise.catch((refusal: HttpErrorResponse) => refusal);
+            expect(error).toBeInstanceOf(HttpErrorResponse);
+            expect(error).toMatchObject({ status: 429, error: null });
+            expect((error as HttpErrorResponse).headers.get('Retry-After')).toBe('30');
         });
     });
 
     it('should logout', async () => {
         const logoutPromise = firstValueFrom(service.logout());
 
-        const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/logout` });
+        const req = httpMock.expectOne({ method: 'POST', url: logoutUrl });
+        expect(req.request.body).toBeNull();
         req.flush(respPayload);
 
         await logoutPromise;
     });
 
     describe('test login with SAML2', () => {
-        it('should login with SAML2 if login should be remembered', async () => {
-            const loginPromise = firstValueFrom(service.loginSAML2(true));
+        it.each([true, false])('should send as plain text whether the login should be remembered: %s', async (rememberMe) => {
+            const loginPromise = firstValueFrom(service.loginSAML2(rememberMe));
 
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/saml2` });
-            req.flush(respPayload);
+            const req = httpMock.expectOne({ method: 'POST', url: saml2Url });
+            // the server reads the body as it is, and only the bare word true remembers the user
+            expect(req.request.serializeBody()).toBe(String(rememberMe));
+            expect(req.request.headers.get('Content-Type') ?? req.request.detectContentTypeHeader()).toBe('text/plain');
+            req.flush(null);
 
             await loginPromise;
         });
 
-        it('should login with SAML2 if login should not be remembered', async () => {
+        it('should pass on the reason of a refused SAML2 login', async () => {
             const loginPromise = firstValueFrom(service.loginSAML2(false));
 
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/saml2` });
-            req.flush(respPayload);
+            httpMock.expectOne(saml2Url).flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-artemisApp-error': 'home.errors.internalAccount' } });
 
-            await loginPromise;
+            const error = await loginPromise.catch((refusal: HttpErrorResponse) => refusal);
+            expect(error).toBeInstanceOf(HttpErrorResponse);
+            expect((error as HttpErrorResponse).status).toBe(403);
+            expect((error as HttpErrorResponse).headers.get('X-artemisApp-error')).toBe('home.errors.internalAccount');
         });
     });
 

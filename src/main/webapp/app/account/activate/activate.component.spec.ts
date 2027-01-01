@@ -6,19 +6,20 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { of, throwError } from 'rxjs';
 
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { ActivateService } from 'app/account/activate/activate.service';
 import { ActivateComponent } from 'app/account/activate/activate.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('ActivateComponent', () => {
+    const activateUrl = 'api/core/public/activate';
+
     let comp: ActivateComponent;
-    let activateService: ActivateService;
+    let httpMock: HttpTestingController;
     let profileService: ProfileService;
 
     beforeEach(async () => {
@@ -30,6 +31,7 @@ describe('ActivateComponent', () => {
                 SessionStorageService,
                 ProfileService,
                 provideHttpClient(),
+                provideHttpClientTesting(),
             ],
         })
             .overrideTemplate(ActivateComponent, '')
@@ -44,30 +46,32 @@ describe('ActivateComponent', () => {
 
         const fixture = TestBed.createComponent(ActivateComponent);
         comp = fixture.componentInstance;
-        activateService = TestBed.inject(ActivateService);
+        httpMock = TestBed.inject(HttpTestingController);
     });
 
-    it('calls activate with the key from params', () => {
-        vi.spyOn(activateService, 'activate').mockReturnValue(of());
+    const activationRequest = (): TestRequest => httpMock.expectOne((request) => request.method === 'POST' && request.urlWithParams.startsWith(`${activateUrl}?`));
+
+    it.each(['ABC123', 'a+b&c=d%20e f'])('sends the key from the link: %s', (key) => {
+        (TestBed.inject(ActivatedRoute) as MockActivatedRoute).setParameters({ key });
 
         comp.activateAccount();
 
-        expect(activateService.activate).toHaveBeenCalledWith('ABC123');
+        const query = new URLSearchParams(activationRequest().request.urlWithParams.split('?')[1]);
+        expect([...query]).toEqual([['key', key]]);
     });
 
     it('should set success to true upon successful activation', () => {
-        vi.spyOn(activateService, 'activate').mockReturnValue(of({}));
-
         comp.activateAccount();
+        // the server answers without a body
+        activationRequest().flush(null);
 
         expect(comp.error()).toBe(false);
         expect(comp.success()).toBe(true);
     });
 
     it('should set error to true upon activation failure', () => {
-        vi.spyOn(activateService, 'activate').mockReturnValue(throwError(() => new Error('ERROR')));
-
         comp.activateAccount();
+        activationRequest().flush({ errorKey: 'invalidActivationKey' }, { status: 400, statusText: 'Bad Request' });
 
         expect(comp.error()).toBe(true);
         expect(comp.success()).toBe(false);
@@ -124,12 +128,12 @@ describe('ActivateComponent', () => {
                     SessionStorageService,
                     ProfileService,
                     provideHttpClient(),
+                    provideHttpClientTesting(),
                     provideRouter([]),
                 ],
             }).compileComponents();
 
             vi.spyOn(TestBed.inject(ProfileService), 'getProfileInfo').mockReturnValue({ registrationEnabled: true } as any);
-            vi.spyOn(TestBed.inject(ActivateService), 'activate').mockReturnValue(of());
 
             templateFixture = TestBed.createComponent(ActivateComponent);
             templateFixture.detectChanges();

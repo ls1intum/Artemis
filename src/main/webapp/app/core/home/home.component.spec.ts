@@ -40,6 +40,15 @@ describe('HomeComponent', () => {
 
     let router: MockRouter;
 
+    const loginOptionsUrl = 'api/core/public/login-options';
+
+    /** The only request for login options, which must carry exactly this identifier once the server has decoded the address. */
+    function loginOptionsRequestFor(usernameOrEmail: string): TestRequest {
+        const req = httpMock.expectOne((request) => request.method === 'GET' && request.urlWithParams.startsWith(`${loginOptionsUrl}?`));
+        expect([...new URLSearchParams(req.request.urlWithParams.split('?')[1])]).toEqual([['usernameOrEmail', usernameOrEmail]]);
+        return req;
+    }
+
     const route = {
         data: of({}),
         children: [],
@@ -164,11 +173,18 @@ describe('HomeComponent', () => {
 
         expect(component.isIdentifierValid()).toBe(true);
         component.onContinue();
-        const req = httpMock.expectOne((request) => request.url === 'api/core/public/login-options');
-        expect(req.request.params.get('usernameOrEmail')).toBe(email);
-        expect(req.request.urlWithParams).toContain('%2B');
-        req.flush({ loginMethod: 'PASSWORD' });
+        loginOptionsRequestFor(email).flush({ loginMethod: 'PASSWORD' });
         expect(component.currentStage()).toBe(2);
+    });
+
+    it.each(['a+b@example.org', 'r&d 100%'])('should ask for exactly the identifier that was typed: %s', (identifier) => {
+        component.usernameRegexPattern.set(/^[a-z0-9&% ]+$/);
+        component.username = identifier;
+        component.checkIdentifierValidity();
+
+        component.onContinue();
+
+        loginOptionsRequestFor(identifier);
     });
 
     it.each(['user+tag', 'abc', 'user+tag@', 'user+tag@@example.org', 'user name@example.org', "o'brien+tag@example.org"])(
@@ -178,7 +194,7 @@ describe('HomeComponent', () => {
             component.checkIdentifierValidity();
             expect(component.isIdentifierValid()).toBe(false);
             component.onContinue();
-            httpMock.expectNone((request) => request.url === 'api/core/public/login-options');
+            httpMock.expectNone((request) => request.urlWithParams.startsWith(loginOptionsUrl));
             expect(component.currentStage()).toBe(1);
         },
     );
@@ -207,9 +223,7 @@ describe('HomeComponent', () => {
         expect(input.injector.get(NgModel).valid).toBe(true);
         expect(fixture.debugElement.query(By.directive(TumAetUiButtonComponent)).componentInstance.disabled()).toBe(false);
         component.onContinue();
-        const req = httpMock.expectOne((request) => request.url === 'api/core/public/login-options');
-        expect(req.request.params.get('usernameOrEmail')).toBe(identifier);
-        req.flush({ loginMethod: 'PASSWORD' });
+        loginOptionsRequestFor(identifier).flush({ loginMethod: 'PASSWORD' });
         expect(component.currentStage()).toBe(2);
     });
 
@@ -253,7 +267,7 @@ describe('HomeComponent', () => {
             component.onContinue();
             expect(component.isCheckingIdentifier()).toBe(true);
 
-            const req = httpMock.expectOne('api/core/public/login-options?usernameOrEmail=testUser');
+            const req = loginOptionsRequestFor('testUser');
             expect(req.request.method).toBe('GET');
             req.flush({ loginMethod: 'PASSWORD', idpName: 'Custom Identity Provider' });
 
@@ -275,7 +289,7 @@ describe('HomeComponent', () => {
             vi.spyOn(component, 'isIdentifierValid').mockReturnValue(true);
 
             component.onContinue();
-            respond(httpMock.expectOne('api/core/public/login-options?usernameOrEmail=otherUser'));
+            respond(loginOptionsRequestFor('otherUser'));
 
             expect(component.authenticationUnavailable()).toBe(false);
             expect(component.authenticationError()).toBe(false);
@@ -288,7 +302,7 @@ describe('HomeComponent', () => {
 
             component.onContinue();
 
-            const req = httpMock.expectOne('api/core/public/login-options?usernameOrEmail=oidcUser');
+            const req = loginOptionsRequestFor('oidcUser');
             req.flush({ loginMethod: 'OIDC', idpName: null });
 
             expect(component.loginMethod()).toBe('OIDC');
@@ -303,7 +317,7 @@ describe('HomeComponent', () => {
 
             component.onContinue();
 
-            const req = httpMock.expectOne('api/core/public/login-options?usernameOrEmail=samlUser');
+            const req = loginOptionsRequestFor('samlUser');
             req.flush({ loginMethod: 'SAML2', idpName: 'SAML Provider' });
 
             expect(component.loginMethod()).toBe('SAML2');
@@ -316,7 +330,7 @@ describe('HomeComponent', () => {
 
             component.onContinue();
 
-            const req = httpMock.expectOne('api/core/public/login-options?usernameOrEmail=invalidMethodUser');
+            const req = loginOptionsRequestFor('invalidMethodUser');
             req.flush({ loginMethod: 'UNKNOWN_JUNK_METHOD_STRING', idpName: 'Fallback Provider' });
 
             expect(component.loginMethod()).toBe('PASSWORD');
@@ -329,7 +343,7 @@ describe('HomeComponent', () => {
 
             component.onContinue();
 
-            const req = httpMock.expectOne('api/core/public/login-options?usernameOrEmail=networkErrorUser');
+            const req = loginOptionsRequestFor('networkErrorUser');
             req.error(new ProgressEvent('Network error'));
 
             expect(component.isCheckingIdentifier()).toBe(false);

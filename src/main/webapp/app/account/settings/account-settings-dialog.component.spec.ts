@@ -12,7 +12,7 @@ import { User } from 'app/account/user/user.model';
 import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_TIMEOUT_MS, EMAIL_ALLOWED_URL } from 'app/account/shared/email-allowed';
+import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_TIMEOUT_MS } from 'app/account/shared/email-allowed';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
@@ -164,6 +164,7 @@ describe('AccountSettingsDialogComponent', () => {
     });
 
     describe('email restriction', () => {
+        const emailAllowedUrl = 'api/core/public/email-allowed';
         let http: HttpTestingController;
 
         beforeEach(() => {
@@ -198,7 +199,7 @@ describe('AccountSettingsDialogComponent', () => {
             component.settingsForm.email().value.set('grace@example.com');
             await pause();
 
-            const request = http.expectOne(EMAIL_ALLOWED_URL);
+            const request = http.expectOne(emailAllowedUrl);
             expect(request.request.method).toBe('QUERY');
             expect(request.request.body).toEqual({ email: 'grace@example.com' });
             http.verify();
@@ -207,7 +208,7 @@ describe('AccountSettingsDialogComponent', () => {
         it('refuses an address that the server does not allow', async () => {
             restrictedTo();
             await typeEmail('ada@other.org');
-            http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: false });
+            http.expectOne(emailAllowedUrl).flush({ allowed: false });
             await pause();
 
             expect(component.settingsForm.email().valid()).toBe(false);
@@ -218,7 +219,7 @@ describe('AccountSettingsDialogComponent', () => {
             restrictedTo();
             await typeEmail('grace@example.com');
 
-            const request = http.expectOne(EMAIL_ALLOWED_URL);
+            const request = http.expectOne(emailAllowedUrl);
             expect(request.request.timeout).toBe(EMAIL_ALLOWED_TIMEOUT_MS);
             request.flush({ allowed: true });
         });
@@ -226,7 +227,7 @@ describe('AccountSettingsDialogComponent', () => {
         it('accepts an address that the server allows, whatever the pattern looks like', async () => {
             restrictedTo();
             await typeEmail('Grace@EXAMPLE.com');
-            http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+            http.expectOne(emailAllowedUrl).flush({ allowed: true });
             await pause();
 
             expect(component.settingsForm.email().valid()).toBe(true);
@@ -235,7 +236,7 @@ describe('AccountSettingsDialogComponent', () => {
         it('does not block the form when the server cannot answer, because the decision is made again on saving', async () => {
             restrictedTo();
             await typeEmail('grace@example.com');
-            http.expectOne(EMAIL_ALLOWED_URL).flush('Too many requests', { status: 429, statusText: 'Too Many Requests' });
+            http.expectOne(emailAllowedUrl).flush('Too many requests', { status: 429, statusText: 'Too Many Requests' });
             await pause();
 
             expect(component.settingsForm.email().valid()).toBe(true);
@@ -245,7 +246,7 @@ describe('AccountSettingsDialogComponent', () => {
             // the server accepts non-ASCII addresses, which the format check of Angular refuses
             restrictedTo();
             await typeEmail('Jörg.Müller@example.com');
-            http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+            http.expectOne(emailAllowedUrl).flush({ allowed: true });
             await pause();
 
             expect(component.settingsForm.email().valid()).toBe(true);
@@ -255,7 +256,7 @@ describe('AccountSettingsDialogComponent', () => {
             restrictedTo();
             await typeEmail('a@b');
 
-            http.expectNone(EMAIL_ALLOWED_URL);
+            http.expectNone(emailAllowedUrl);
             expect(component.settingsForm.email().valid()).toBe(false);
         });
 
@@ -263,7 +264,7 @@ describe('AccountSettingsDialogComponent', () => {
             restrictedTo();
             await typeEmail('ada@other.org');
 
-            const request = http.expectOne(EMAIL_ALLOWED_URL);
+            const request = http.expectOne(emailAllowedUrl);
             expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
             request.flush('Server error', { status: 500, statusText: 'Internal Server Error' });
         });
@@ -272,10 +273,10 @@ describe('AccountSettingsDialogComponent', () => {
             restrictedTo();
             await typeEmail('Ada@Example.COM');
 
-            http.expectNone(EMAIL_ALLOWED_URL);
+            http.expectNone(emailAllowedUrl);
             expect(component.settingsForm.email().valid()).toBe(true);
             await typeEmail('grace@example.com');
-            http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+            http.expectOne(emailAllowedUrl).flush({ allowed: true });
         });
 
         it('names the allowed addresses in the message, because the hint of the field is hidden while the field shows an error', async () => {
@@ -283,7 +284,7 @@ describe('AccountSettingsDialogComponent', () => {
             component.visible.set(true);
             fixture.detectChanges();
             await typeEmail('ada@other.org');
-            http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: false });
+            http.expectOne(emailAllowedUrl).flush({ allowed: false });
             await pause();
             component.settingsForm.email().markAsTouched();
             fixture.detectChanges();
@@ -297,7 +298,7 @@ describe('AccountSettingsDialogComponent', () => {
             createComponent();
             await typeEmail('anyone@anywhere.org');
 
-            http.expectNone(EMAIL_ALLOWED_URL);
+            http.expectNone(emailAllowedUrl);
             expect(component.settingsForm.email().valid()).toBe(true);
             await typeEmail('not-an-address');
             expect(component.settingsForm.email().valid()).toBe(false);
