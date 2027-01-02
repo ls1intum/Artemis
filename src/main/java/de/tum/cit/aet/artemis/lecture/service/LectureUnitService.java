@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -82,6 +83,11 @@ public class LectureUnitService {
         this.competencyRelationApi = competencyRelationApi;
         this.contentProcessingApi = contentProcessingApi;
         this.applicationEventPublisher = applicationEventPublisher;
+    }
+
+    /** A link or start-time edit may still refer to the same recording and keep its viewing history. */
+    boolean recordingChanged(String previousSource, String newSource) {
+        return !Objects.equals(videoSourceResolver.mediaRevision(previousSource), videoSourceResolver.mediaRevision(newSource));
     }
 
     /**

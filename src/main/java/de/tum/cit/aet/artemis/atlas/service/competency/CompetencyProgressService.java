@@ -42,7 +42,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyLearningObjectsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.CourseCompetencyProgressDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
-import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.ExerciseProgressSnapshotDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryExerciseDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.MasteryProgressDTO;
@@ -652,69 +651,21 @@ public class CompetencyProgressService {
 
     private CompetencyProgress calculateMastery(CompetencyMasteryInputs input) {
         var value = new CompetencyProgress();
-        calculateProgress(input.exercises(), input.lectureUnits(), value);
-        calculateConfidence(input.exercises(), input.lectureUnits(), value);
+        value.setProgress(input.progress());
+        calculateConfidence(input, value);
         return value;
     }
 
-    /**
-     * Calculate the progress for the given user in a competency.
-     * The progress for exercises is the percentage of points achieved in all exercises linked to the competency.
-     * Each lecture unit contributes up to one unit, including partial video coverage.
-     * The final progress is a weighted average of the progress in exercises and lecture units.
-     *
-     * @param exerciseInfos      The information about the exercises linked to the competency
-     * @param lectureUnitInfos   The information about the lecture units linked to the competency
-     * @param competencyProgress The progress entity to update
-     */
-    private void calculateProgress(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos,
-            CompetencyProgress competencyProgress) {
-        double numberOfLearningObjects = (double) lectureUnitInfos.size() + exerciseInfos.size();
-        if (numberOfLearningObjects == 0) {
-            // If nothing is linked to the competency, the competency is considered completed
-            competencyProgress.setProgress(100.0);
-            return;
-        }
-
-        double achievedPoints = exerciseInfos.stream().mapToDouble(info -> info.lastPoints() != null ? info.lastPoints() : 0).sum();
-        double maxPoints = exerciseInfos.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::maxPoints).sum();
-        double exerciseProgress = maxPoints > 0 ? achievedPoints / maxPoints * 100 : 0;
-
-        double completedUnits = lectureUnitInfos.stream().mapToDouble(CompetencyLectureUnitMasteryCalculationDTO::fraction).sum();
-        double lectureProgress = !lectureUnitInfos.isEmpty() ? 100.0 * completedUnits / lectureUnitInfos.size() : 0.0;
-
-        double weightedExerciseProgress = ((double) exerciseInfos.size()) / numberOfLearningObjects * exerciseProgress;
-        double weightedLectureProgress = ((double) lectureUnitInfos.size()) / numberOfLearningObjects * lectureProgress;
-
-        double progress = weightedExerciseProgress + weightedLectureProgress;
-        // Bonus points can lead to a progress > 100%
-        competencyProgress.setProgress((double) Math.clamp(roundPercentage(progress), 0, 100));
-    }
-
-    // Neutralize summation-order noise on exact half points, e.g. 49.49999999999999.
-    private static long roundPercentage(double value) {
-        double half = Math.floor(value) + 0.5;
-        return Math.round(Math.abs(value - half) < 1e-10 ? half : value);
-    }
-
-    /**
-     * Calculate the confidence score for the given user in a competency based on the exercises linked to the competency.
-     *
-     * @param exerciseInfos      The information about the exercises linked to the competency
-     * @param lectureUnitInfos   The information about the lecture units linked to the competency
-     * @param competencyProgress The progress entity to update
-     */
-    private void calculateConfidence(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos,
-            CompetencyProgress competencyProgress) {
+    private void calculateConfidence(CompetencyMasteryInputs input, CompetencyProgress competencyProgress) {
+        var exerciseInfos = input.exercises();
         Set<CompetencyExerciseMasteryCalculationDTO> scoredExercises = exerciseInfos.stream()
                 .filter(info -> info.lastScore() != null && info.lastPoints() != null && info.lastModifiedDate() != null).collect(Collectors.toSet());
 
         double recencyConfidenceHeuristic = calculateRecencyConfidenceHeuristic(scoredExercises);
         double difficultyConfidenceHeuristic = calculateDifficultyConfidenceHeuristic(scoredExercises, exerciseInfos);
         double quickSolveConfidenceHeuristic = calculateQuickSolveConfidenceHeuristic(scoredExercises);
-        double linkWeightedProgress = calculateLinkWeightedProgress(exerciseInfos, lectureUnitInfos);
-        double rounded = Math.clamp(roundPercentage(linkWeightedProgress), 0, 100);
-        double competencyLinkWeightConfidenceHeuristic = Math.clamp(rounded - competencyProgress.getProgress(), -MAX_CONFIDENCE_HEURISTIC, MAX_CONFIDENCE_HEURISTIC);
+        double competencyLinkWeightConfidenceHeuristic = Math.clamp(input.linkWeightedProgress() - competencyProgress.getProgress(), -MAX_CONFIDENCE_HEURISTIC,
+                MAX_CONFIDENCE_HEURISTIC);
 
         // Standard factor of 1 (no change to mastery compared to progress) plus the confidence heuristics
         double confidence = DEFAULT_CONFIDENCE + recencyConfidenceHeuristic + difficultyConfidenceHeuristic + quickSolveConfidenceHeuristic
@@ -829,34 +780,6 @@ public class CompetencyProgressService {
         double quickSolveConfidence = numberOfQuicklySolvedProgrammingExercises / programmingParticipationScores.size();
 
         return Math.clamp(quickSolveConfidence, -MAX_CONFIDENCE_HEURISTIC, MAX_CONFIDENCE_HEURISTIC);
-    }
-
-    /**
-     * Calculate the unrounded percentage for the confidence heuristic, using the weight of each learning object.
-     *
-     * @param exerciseInfos    the exercises linked to the competency
-     * @param lectureUnitInfos the lecture units linked to the competency
-     * @return progress weighted by the competency links
-     */
-    private double calculateLinkWeightedProgress(Set<CompetencyExerciseMasteryCalculationDTO> exerciseInfos, Set<CompetencyLectureUnitMasteryCalculationDTO> lectureUnitInfos) {
-        double numberOfLearningObjects = (double) lectureUnitInfos.size() + exerciseInfos.size();
-        if (numberOfLearningObjects == 0) {
-            // With no learning objects both versions of progress are 100%, so the weight adjustment is zero.
-            return 100;
-        }
-
-        double linkWeightedAchievedPoints = exerciseInfos.stream().mapToDouble(info -> info.lastPoints() != null ? info.lastPoints() * info.competencyLinkWeight() : 0).sum();
-        double linkWeightedMaxPoints = exerciseInfos.stream().mapToDouble(info -> info.maxPoints() * info.competencyLinkWeight()).sum();
-        double linkWeightedExerciseProgress = linkWeightedMaxPoints > 0 ? linkWeightedAchievedPoints / linkWeightedMaxPoints * 100 : 0;
-
-        double linkWeightedCompletedLectureUnits = lectureUnitInfos.stream().mapToDouble(info -> info.fraction() * info.competencyLinkWeight()).sum();
-        double linkWeightedLectureUnits = lectureUnitInfos.stream().mapToDouble(CompetencyLectureUnitMasteryCalculationDTO::competencyLinkWeight).sum();
-        double linkWeightedLectureProgress = linkWeightedLectureUnits > 0 ? linkWeightedCompletedLectureUnits / linkWeightedLectureUnits * 100 : 0;
-
-        double weightedExerciseProgress = exerciseInfos.size() / numberOfLearningObjects * linkWeightedExerciseProgress;
-        double weightedLectureProgress = lectureUnitInfos.size() / numberOfLearningObjects * linkWeightedLectureProgress;
-
-        return weightedExerciseProgress + weightedLectureProgress;
     }
 
     /**
