@@ -102,6 +102,14 @@ export class TeamsImportDialogComponent implements OnInit, OnDestroy {
      */
     ngOnInit() {
         this.computePotentialConflictsBasedOnExistingTeams();
+        // The dialog data holds only the teams that the page shows ("Own teams" hides the others), but an import affects all teams of the exercise.
+        this.teamService.findAllByExerciseId(this.exercise().id!).subscribe((teams) => {
+            this.teams.set(teams);
+            this.computePotentialConflictsBasedOnExistingTeams();
+            if (this.sourceTeams()) {
+                this.computeSourceTeamsFreeOfConflicts();
+            }
+        });
     }
 
     /**
