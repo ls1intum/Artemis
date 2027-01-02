@@ -40,6 +40,7 @@ api/tutor-participation-resources.ts
 api/participation-update-resources.ts
 api/hyperion-programming-variant-resources.ts
 api/user-course-notification-status-resources.ts
+api/token-resources.ts
 api/hyperion-problem-statement-resources.ts
 api/quiz-exercise-deletion-resources.ts
 api/iris-global-search-resources.ts
@@ -49,6 +50,7 @@ api/push-notification-resources.ts
 api/quiz-assessment-resources.ts
 api/quiz-exercise-batch-resources.ts
 api/student-exam-conduction-resources.ts
+api/user-resources.ts
 api/one-to-one-chat-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts
 api/apollon-conversion-resources.ts

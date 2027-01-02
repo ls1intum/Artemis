@@ -250,7 +250,7 @@ public class PlagiarismCaseService {
             // data-privacy cleanups). The count reflects what was actually deleted.
             try {
                 plagiarismCase.getPlagiarismSubmissions().forEach(submission -> plagiarismSubmissionRepository.updatePlagiarismCase(submission.getId(), null));
-                plagiarismCaseRepository.delete(plagiarismCase);
+                plagiarismCaseRepository.deleteCase(plagiarismCase.getId());
                 deleted++;
             }
             catch (Exception e) {

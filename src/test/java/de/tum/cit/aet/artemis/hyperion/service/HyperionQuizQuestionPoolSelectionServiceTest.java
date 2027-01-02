@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDrawDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
@@ -80,7 +81,7 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
 
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L, request(List.of(9L, 10L), 5));
 
-        assertThat(selection.items()).extracting(QuizQuestionPoolItem::getId).containsExactly(1L, 5L, 4L, 6L, 3L);
+        assertThat(selection.itemIds()).containsExactly(1L, 5L, 4L, 6L, 3L);
         assertThat(selection.competencyIdsWithoutQuestions()).isEmpty();
     }
 
@@ -92,12 +93,14 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
         QuizQuestionPoolItem otherUnit = item(4L, 10L, 101L, QuizQuestionGenerationType.SINGLE_CHOICE);
         stubEligible(List.of(drawnFirst, drawnSecond, otherCell, otherUnit));
         HyperionQuizQuestionPoolSelectionService.Selection first = service.select(5L, request(List.of(9L, 10L), 2));
-        assertThat(first.items()).containsExactly(drawnFirst, drawnSecond);
+        assertThat(first.itemIds()).containsExactly(1L, 2L);
+        drawnFirst.setSelectionCount(1);
+        drawnSecond.setSelectionCount(1);
 
         stubEligible(List.of(otherCell, otherUnit, drawnFirst, drawnSecond));
         HyperionQuizQuestionPoolSelectionService.Selection second = service.select(5L, request(List.of(9L, 10L), 2));
 
-        assertThat(second.items()).containsExactly(otherCell, otherUnit);
+        assertThat(second.itemIds()).containsExactly(3L, 4L);
     }
 
     @Test
@@ -116,7 +119,7 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
 
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L, request(List.of(9L), 3));
 
-        assertThat(selection.items()).extracting(QuizQuestionPoolItem::getId).containsExactly(4L, 2L, 3L);
+        assertThat(selection.itemIds()).containsExactly(4L, 2L, 3L);
     }
 
     @Test
@@ -131,7 +134,7 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L,
                 new QuizQuestionPoolSelectionRequestDTO(List.of(9L), List.of(90L), 10, List.of(QuizQuestionGenerationType.SINGLE_CHOICE), List.of(QuizQuestionDifficulty.MEDIUM)));
 
-        assertThat(selection.items()).extracting(QuizQuestionPoolItem::getId).containsExactly(5L);
+        assertThat(selection.itemIds()).containsExactly(5L);
     }
 
     @Test
@@ -142,12 +145,8 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
 
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L, request(List.of(9L, 10L), 1));
 
-        assertThat(selection.items()).containsExactly(first);
+        assertThat(selection.itemIds()).containsExactly(first.getId());
         assertThat(selection.competencyIdsWithoutQuestions()).containsExactly(10L);
-        assertThat(first.getSelectionCount()).isEqualTo(1);
-        assertThat(first.getLastSelectedAt()).isNotNull();
-        assertThat(second.getSelectionCount()).isZero();
-        assertThat(second.getLastSelectedAt()).isNull();
         verify(itemRepository).recordSelection(eq(List.of(1L)), any(ZonedDateTime.class));
         verify(itemRepository, never()).saveAll(any());
     }
@@ -158,7 +157,7 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
 
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L, request(List.of(9L), 8));
 
-        assertThat(selection.items()).hasSize(1);
+        assertThat(selection.itemIds()).hasSize(1);
     }
 
     @Test
@@ -170,7 +169,7 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
 
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L, request(List.of(9L, 10L), 5));
 
-        assertThat(selection.items()).extracting(QuizQuestionPoolItem::getId).containsExactly(1L, 2L);
+        assertThat(selection.itemIds()).containsExactly(1L, 2L);
         assertThat(selection.competencyIdsWithoutQuestions()).isEmpty();
     }
 
@@ -182,7 +181,7 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
 
         HyperionQuizQuestionPoolSelectionService.Selection selection = service.select(5L, request(List.of(10L), 5));
 
-        assertThat(selection.items()).isEmpty();
+        assertThat(selection.itemIds()).isEmpty();
         assertThat(selection.competencyIdsWithoutQuestions()).containsExactly(10L);
     }
 
@@ -205,7 +204,8 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
     }
 
     private void stubEligible(List<QuizQuestionPoolItem> items) {
-        when(itemRepository.findAllForSelection(anyLong(), any())).thenReturn(items);
+        when(itemRepository.findAllForSelection(anyLong(), any())).thenReturn(items.stream().map(item -> new QuizQuestionPoolDrawDTO(item.getId(), item.getLectureUnitId(),
+                item.getQuestionType(), item.getDifficulty(), item.getSelectionCount(), item.getLastSelectedAt())).toList());
     }
 
     private static QuizQuestionPoolSelectionRequestDTO request(List<Long> competencyIds, int count) {

@@ -22,6 +22,9 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller with which users see where they are signed in and end their sessions.
@@ -49,6 +52,8 @@ public class UserSessionResource {
      */
     @GetMapping("sessions")
     @EnforceAtLeastStudent
+    @Operation(summary = "List the active sessions of the own account")
+    @ApiResponse(responseCode = "200", description = "The sessions, the latest sign-in first.")
     public ResponseEntity<List<UserSessionDTO>> getSessions() {
         String currentSessionId = SecurityUtils.getCurrentSessionId();
         List<UserSessionDTO> sessions = userSessionService.findActiveSessions(userRepository.getUserIdElseThrow()).stream()
@@ -64,6 +69,9 @@ public class UserSessionResource {
      */
     @DeleteMapping("sessions/{sessionId}")
     @EnforceAtLeastStudent
+    @Operation(summary = "End a session of the own account")
+    @ApiResponse(responseCode = "204", description = "The session has ended.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user has no such active session.", content = @Content)
     public ResponseEntity<Void> endSession(@PathVariable String sessionId) {
         boolean isOwnActiveSession = userSessionService.findActiveSessions(userRepository.getUserIdElseThrow()).stream().anyMatch(session -> session.getId().equals(sessionId));
         if (!isOwnActiveSession) {
@@ -80,6 +88,8 @@ public class UserSessionResource {
      */
     @DeleteMapping("sessions")
     @EnforceAtLeastStudent
+    @Operation(summary = "End all sessions of the own account", description = "Ends the session of this request too.")
+    @ApiResponse(responseCode = "204", description = "The sessions have ended.", content = @Content)
     public ResponseEntity<Void> endAllSessions() {
         userSessionService.endSessions(userRepository.getUserIdElseThrow(), null);
         return ResponseEntity.noContent().build();

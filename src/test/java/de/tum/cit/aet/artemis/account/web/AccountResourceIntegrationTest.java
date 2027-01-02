@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -35,6 +36,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.dto.BasicInformationUpdateResultDTO;
 import de.tum.cit.aet.artemis.account.dto.EmailAllowedDTO;
 import de.tum.cit.aet.artemis.account.dto.EmailAllowedRequestDTO;
 import de.tum.cit.aet.artemis.account.dto.LoginOptionsDTO;
@@ -624,6 +626,42 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(updatedUser.get().getFirstName()).isEqualTo(updatedFirstName);
     }
 
+    @Test
+    @WithMockUser(username = AUTHENTICATEDUSER)
+    void saveAccountWithTheValuesOfTheClientKeepsTheOthers() throws Exception {
+        User user = userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
+        user.setImageUrl("stored-picture.png");
+        user = userTestRepository.save(user);
+        String body = "{\"login\":\"%s\",\"firstName\":\"Grace\",\"lastName\":\"Hopper\",\"email\":\"%s\",\"langKey\":\"de\"}".formatted(AUTHENTICATEDUSER, user.getEmail());
+
+        request.putWithResponseBody("/api/account/basic-information", body, BasicInformationUpdateResultDTO.class, HttpStatus.OK, true);
+
+        User updatedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER).orElseThrow();
+        assertThat(updatedUser.getFirstName()).isEqualTo("Grace");
+        assertThat(updatedUser.getLastName()).isEqualTo("Hopper");
+        assertThat(updatedUser.getLangKey()).isEqualTo("de");
+        assertThat(updatedUser).usingRecursiveComparison().comparingOnlyFields("email", "imageUrl", "activated", "internal", "password", "registrationNumber").isEqualTo(user);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = AUTHENTICATEDUSER)
+    void saveAccountWithoutLastNameAndEmail(boolean internal) throws Exception {
+        User user = userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
+        user.setInternal(internal);
+        user.setLastName(null);
+        user.setEmail(null);
+        userTestRepository.save(user);
+        String body = "{\"login\":\"%s\",\"firstName\":\"Grace\",\"langKey\":\"en\"}".formatted(AUTHENTICATEDUSER);
+
+        request.putWithResponseBody("/api/account/basic-information", body, BasicInformationUpdateResultDTO.class, HttpStatus.OK, true);
+
+        User updatedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER).orElseThrow();
+        assertThat(updatedUser.getFirstName()).isEqualTo("Grace");
+        assertThat(updatedUser.getLastName()).isNull();
+        assertThat(updatedUser.getEmail()).isNull();
+    }
+
     /**
      * The profile picture is owned by the server and changes only through the upload and removal of the picture, not through the account information.
      */
@@ -1085,32 +1123,17 @@ class AccountResourceIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(userRecoveryKeyService.findResetKeyHash(createdUser.getId())).isNull();
     }
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(AiSelectionDecision.class)
     @WithMockUser(username = AUTHENTICATEDUSER)
-    void acceptExternalLLMUsageSuccessful() throws Exception {
+    void saveChoiceOfAiFeatures(AiSelectionDecision decision) throws Exception {
         User user = userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
         userUtilService.clearAiSelectionDecision(user);
 
-        SelectedLLMUsageDTO selectedLLMUsageDTO = new SelectedLLMUsageDTO(AiSelectionDecision.CLOUD_AI);
-        request.put("/api/account/users/select-llm-usage", selectedLLMUsageDTO, HttpStatus.OK);
+        request.put("/api/account/users/select-llm-usage", new SelectedLLMUsageDTO(decision), HttpStatus.OK);
 
-        Optional<User> updatedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER);
-        assertThat(updatedUser).isPresent();
-        assertThat(userAiPreferenceService.findRecordedDecision(updatedUser.get().getId()).recordedAt()).isNotNull();
-    }
-
-    @Test
-    @WithMockUser(username = AUTHENTICATEDUSER)
-    void selectNoAIUsageSuccessful() throws Exception {
-        User user = userUtilService.createAndSaveUser(AUTHENTICATEDUSER);
-        userUtilService.clearAiSelectionDecision(user);
-
-        SelectedLLMUsageDTO selectedLLMUsageDTO = new SelectedLLMUsageDTO(AiSelectionDecision.NO_AI);
-        request.put("/api/account/users/select-llm-usage", selectedLLMUsageDTO, HttpStatus.OK);
-
-        Optional<User> updatedUser = userTestRepository.findOneByLogin(AUTHENTICATEDUSER);
-        assertThat(updatedUser).isPresent();
-        assertThat(userAiPreferenceService.findRecordedDecision(updatedUser.get().getId()).recordedAt()).isNotNull();
+        assertThat(userAiPreferenceService.findDecision(user.getId())).isEqualTo(decision);
+        assertThat(userAiPreferenceService.findRecordedDecision(user.getId()).recordedAt()).isNotNull();
     }
 
     @Test

@@ -1,0 +1,34 @@
+<tumaet-ui-dialog [(visible)]="isOpen" size="small" [header]="'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.header' | artemisTranslate">
+    <div class="flex flex-col gap-4">
+        <span jhiTranslate="artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.message"></span>
+        <tumaet-ui-form-field [hint]="'artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.reasonHint' | artemisTranslate">
+            <span tumAetUiFormFieldLabel id="cancel-session-reason-label" jhiTranslate="artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.reasonLabel"></span>
+            <textarea
+                tumAetUiTextarea
+                id="cancel-session-reason"
+                aria-labelledby="cancel-session-reason-label"
+                class="w-full"
+                rows="3"
+                [maxlength]="REASON_MAX_LENGTH"
+                [(ngModel)]="reason"
+                data-testid="cancel-session-reason"
+            ></textarea>
+        </tumaet-ui-form-field>
+    </div>
+    <ng-template #footer>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" data-testid="keep-session-button" (click)="isOpen.set(false)">
+            <span jhiTranslate="artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.rejectButtonLabel"></span>
+        </button>
+        <button
+            type="button"
+            tumAetUiButton
+            severity="danger"
+            data-button-intent="destructive"
+            data-button-intent-reason="Cancels the session and notifies the registered students"
+            data-testid="confirm-cancel-session-button"
+            (click)="confirm()"
+        >
+            <span jhiTranslate="artemisApp.pages.tutorialGroupDetail.confirmationDialog.cancelSession.acceptButtonLabel"></span>
+        </button>
+    </ng-template>
+</tumaet-ui-dialog>

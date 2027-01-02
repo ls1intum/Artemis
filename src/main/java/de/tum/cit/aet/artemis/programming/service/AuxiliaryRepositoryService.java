@@ -74,10 +74,11 @@ public class AuxiliaryRepositoryService {
         }).toList());
         validateAndUpdateExistingAuxiliaryRepositoriesOfProgrammingExercise(programmingExercise, newOrEditedAuxiliaryRepositories, updatedExercise);
 
-        List<AuxiliaryRepository> removedAuxiliaryRepositories = programmingExercise.getAuxiliaryRepositories().stream()
-                .filter(repo -> updatedExercise.getAuxiliaryRepositories().stream().noneMatch(updatedRepo -> repo.getId().equals(updatedRepo.getId()))).toList();
+        List<Long> removedAuxiliaryRepositoryIds = programmingExercise.getAuxiliaryRepositories().stream().map(AuxiliaryRepository::getId)
+                .filter(repositoryId -> updatedExercise.getAuxiliaryRepositories().stream().noneMatch(updatedRepo -> repositoryId.equals(updatedRepo.getId()))).toList();
 
-        auxiliaryRepositoryRepository.deleteAll(removedAuxiliaryRepositories);
+        // The database removes the tokens of the repositories and keeps their access log entries.
+        auxiliaryRepositoryRepository.deleteAllByIdInBatch(removedAuxiliaryRepositoryIds);
     }
 
     private void validateAndUpdateExistingAuxiliaryRepositoriesOfProgrammingExercise(ProgrammingExercise programmingExercise,

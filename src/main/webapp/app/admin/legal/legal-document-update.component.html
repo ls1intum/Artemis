@@ -36,7 +36,7 @@
             (click)="updateLegalDocument()"
             id="update-legal-document-btn"
             data-testid="save-button"
-            [disabled]="!currentContentTrimmed() || isSaving()"
+            [disabled]="!legalDocument() || !currentContentTrimmed() || isSaving()"
         >
             <fa-icon [icon]="faSave" />
             <span jhiTranslate="entity.action.save"></span>

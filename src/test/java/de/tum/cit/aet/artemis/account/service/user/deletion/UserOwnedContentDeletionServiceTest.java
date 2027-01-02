@@ -29,7 +29,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
-import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamUserTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
@@ -83,7 +83,7 @@ class UserOwnedContentDeletionServiceTest extends AbstractSpringIntegrationIndep
     private ExamUtilService examUtilService;
 
     @Autowired
-    private ExamUserRepository examUserRepository;
+    private ExamUserTestRepository examUserRepository;
 
     @Autowired
     private StudentExamTestRepository studentExamTestRepository;

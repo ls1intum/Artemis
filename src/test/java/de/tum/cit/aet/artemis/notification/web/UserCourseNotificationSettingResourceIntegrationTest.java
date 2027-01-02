@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +89,22 @@ class UserCourseNotificationSettingResourceIntegrationTest extends AbstractSprin
         assertThat(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId(user.getLogin(), course.getId()))
                 .contains(new CourseNotificationPresetDTO(user.getId(), true, null));
         assertThat(userCourseNotificationSettingPresetRepository.findUserAndPresetByLoginAndCourseId(TEST_PREFIX + "missing", course.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldDeleteTheSettingsOfOnlyTheGivenUser() {
+        User otherUser = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        for (User owner : List.of(user, otherUser)) {
+            userCourseNotificationSettingPresetRepository.save(new UserCourseNotificationSettingPreset(owner, course, (short) 0));
+            userCourseNotificationSettingSpecificationRepository.insertSetting(owner.getId(), course.getId(), (short) 1, true, true, true);
+        }
+
+        settingService.deleteAllForUser(user.getId());
+
+        assertThat(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(user.getId(), course.getId())).isNull();
+        assertThat(userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseId(user.getId(), course.getId())).isEmpty();
+        assertThat(userCourseNotificationSettingPresetRepository.findUserCourseNotificationSettingPresetByUserIdAndCourseId(otherUser.getId(), course.getId())).isNotNull();
+        assertThat(userCourseNotificationSettingSpecificationRepository.findAllByUserIdAndCourseId(otherUser.getId(), course.getId())).hasSize(1);
     }
 
     @Test

@@ -123,6 +123,24 @@ class OpenApiSpecificationTest {
                 .noneMatch(parameter -> parameter.startsWith("plagiarismCaseId"));
     }
 
+    @Test
+    void applicationSpecificationExposesExactlyTheOwnAccountOperations() {
+        assertThat(operationsWithPrefix("/api/account/")).containsExactlyInAnyOrder("put /api/account/basic-information", "get /api/account/pending-email-change",
+                "delete /api/account/pending-email-change", "post /api/account/pending-email-change/resend", "put /api/account/profile-picture",
+                "delete /api/account/profile-picture", "put /api/account/users/select-llm-usage", "post /api/account/change-password", "post /api/account/revoke-credentials",
+                "delete /api/account/user-vcs-access-token", "get /api/account/student-git-token", "put /api/account/student-git-token", "post /api/account/tool-token",
+                "get /api/account/sessions", "delete /api/account/sessions", "delete /api/account/sessions/{sessionId}", "get /api/account/agent-tokens",
+                "post /api/account/agent-tokens", "delete /api/account/agent-tokens/{tokenId}", "get /api/account/agent-token-scopes", "get /api/account/passkeys/user",
+                "put /api/account/passkeys/{passkeyId}", "delete /api/account/passkeys/{passkeyId}");
+    }
+
+    @Test
+    void applicationSpecificationExposesExactlyTheLegalDocumentOperationsOfCoreAndAdmin() {
+        assertThat(operationsWithPrefix("/api/core/")).containsExactlyInAnyOrder("get /api/core/public/imprint", "get /api/core/public/privacy-statement");
+        assertThat(operationsWithPrefix("/api/admin/")).containsExactlyInAnyOrder("get /api/admin/imprint-for-update", "put /api/admin/imprint",
+                "get /api/admin/privacy-statement-for-update", "put /api/admin/privacy-statement");
+    }
+
     /**
      * The whole {@code fileupload.web} package is scanned, without a path exclusion.
      */

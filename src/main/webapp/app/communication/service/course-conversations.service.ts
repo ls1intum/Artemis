@@ -318,10 +318,14 @@ export class CourseConversationsService implements OnDestroy {
     /**
      * New views wait for accepted metadata before replaying the retained selection. Cancellation waits for background
      * recovery; an HTTP failure reports false while keeping the gate subscribed for a later successful retry.
+     *
+     * @param requestedConversationId the conversation in the URL. If it is not cached, e.g. a chat that was just created on the tutorial
+     *        group page, the view waits for a new list. Otherwise it would show the retained selection and write it to the URL instead.
      */
-    public prepareConversationView(): Observable<boolean> {
+    public prepareConversationView(requestedConversationId?: number): Observable<boolean> {
         return defer(() => {
             if (!this.conversationsLoaded) return of(false);
+            if (requestedConversationId && !this.getCachedConversation(requestedConversationId)) this.unreadStateVersion++;
             if (this.acceptedUnreadSnapshotVersion === this.unreadStateVersion) return of(true);
             let resolved = false;
             return merge(

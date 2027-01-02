@@ -212,6 +212,19 @@ public interface PresentationAssessmentInstanceRepository
     List<PresentationAssessmentExportDTO> findExportRowsByStudentId(@Param("userId") long userId);
 
     /**
+     * Deletes a presentation assessment instance. The database deletes its rubric ratings ({@code ON DELETE CASCADE}).
+     *
+     * @param instanceId the id of the instance
+     */
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM PresentationAssessmentInstance instance
+            WHERE instance.id = :instanceId
+            """)
+    void deleteInstance(@Param("instanceId") long instanceId);
+
+    /**
      * Deletes all presentation assessment instances of the course with a single statement, keeping the presentation assessments themselves.
      * Their rubric ratings are removed by the database ({@code ON DELETE CASCADE}).
      *

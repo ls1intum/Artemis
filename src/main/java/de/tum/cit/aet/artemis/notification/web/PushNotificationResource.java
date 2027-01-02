@@ -31,7 +31,6 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationApiType;
-import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceConfigurationId;
 import de.tum.cit.aet.artemis.notification.domain.push_notification.PushNotificationDeviceType;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterBodyDTO;
 import de.tum.cit.aet.artemis.notification.dto.PushNotificationRegisterDTO;
@@ -154,13 +153,9 @@ public class PushNotificationResource {
             log.warn("Deprecated request body used to unregister a push-notification device; clients should pass 'token' and 'deviceType' as query parameters instead.");
         }
 
-        final var deviceId = new PushNotificationDeviceConfigurationId(userRepository.getUser(), effectiveToken, effectiveDeviceType);
-
-        if (!pushNotificationDeviceConfigurationRepository.existsById(deviceId)) {
+        if (pushNotificationDeviceConfigurationRepository.deleteRegistration(effectiveToken, effectiveDeviceType, userRepository.getUserIdElseThrow()) == 0) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-
-        pushNotificationDeviceConfigurationRepository.deleteById(deviceId);
 
         return ResponseEntity.ok().build();
     }

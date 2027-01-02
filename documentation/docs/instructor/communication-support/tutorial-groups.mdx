@@ -68,7 +68,7 @@ The assigned tutor and the session schedule are the most important settings of a
 
 ## Defining Tutorial Group Free Days
 
-By clicking on the <code>Holidays</code> button, the instructor can define course-wide days where no tutorial group sessions are held (no matter which tutorial group). If such a day overlaps with a tutorial group session, the session is automatically cancelled and the holiday given as the reason.
+By clicking on the <code>Holidays</code> button, the instructor can define course-wide days where no tutorial group sessions are held (no matter which tutorial group). If such a day overlaps with a tutorial group session, the session is automatically cancelled and the holiday given as the reason. When the holiday is deleted or no longer covers the session, the session takes place again. In both cases, Artemis notifies the registered students of upcoming sessions, with one notification per tutorial group.
 
 <Image src={instructorsHolidaysImg} alt={"Holidays page with the calendar of the month and the list of holidays"} size={ImageSize.large} />
 
@@ -102,7 +102,7 @@ The **Registration Date** column shows when each student was registered for the 
 
 ## Managing the Sessions of a Tutorial Group
 
-By clicking on the title of a tutorial group, the tutor can view the group's details, including the list of <code>Sessions</code> that are scheduled for the tutorial group. From this list, the tutor can cancel or reschedule sessions. The tutor can also create new sessions by clicking on the <code>Create Session</code> button. Furthermore, the tutor can enter the number of attending students for each session. This information is used to calculate the utilization of the tutorial group.
+By clicking on the title of a tutorial group, the tutor can view the group's details, including the list of <code>Sessions</code> that are scheduled for the tutorial group. From this list, the tutor can cancel or reschedule sessions. When an upcoming session is cancelled or reactivated, Artemis notifies all registered students, except those who turned this notification off in their settings. The tutor can enter a reason for the cancellation, which the students see in the notification. The tutor can also create new sessions by clicking on the <code>Create Session</code> button. Furthermore, the tutor can enter the number of attending students for each session. This information is used to calculate the utilization of the tutorial group.
 
 <Callout variant={CalloutVariant.info}>
 

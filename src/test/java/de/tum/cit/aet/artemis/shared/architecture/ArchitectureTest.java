@@ -509,23 +509,22 @@ class ArchitectureTest extends AbstractArchitectureTest {
      * association a query did not fetch reads as absent once the session closes - so each needs the code that reads it
      * converted first. Do not add to it.
      */
-    private static final Set<String> FIELDS_ALLOWED_TO_FETCH_EAGERLY = Set.of("de.tum.cit.aet.artemis.assessment.domain.AssessmentNote.creator",
-            "de.tum.cit.aet.artemis.assessment.domain.Complaint.complaintResponse", "de.tum.cit.aet.artemis.assessment.domain.Complaint.result",
-            "de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse.complaint", "de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission.submission",
-            "de.tum.cit.aet.artemis.assessment.domain.GradingCriterion.structuredGradingInstructions", "de.tum.cit.aet.artemis.assessment.domain.GradingScale.course",
-            "de.tum.cit.aet.artemis.assessment.domain.GradingScale.exam", "de.tum.cit.aet.artemis.assessment.domain.GradingScale.gradeSteps",
-            "de.tum.cit.aet.artemis.assessment.domain.Rating.result", "de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile.user",
-            "de.tum.cit.aet.artemis.communication.domain.AnswerPost.reactions", "de.tum.cit.aet.artemis.communication.domain.Post.answers",
-            "de.tum.cit.aet.artemis.communication.domain.Post.plagiarismCase", "de.tum.cit.aet.artemis.communication.domain.Post.reactions",
-            "de.tum.cit.aet.artemis.communication.domain.conversation.Channel.exam", "de.tum.cit.aet.artemis.communication.domain.conversation.Channel.exercise",
-            "de.tum.cit.aet.artemis.communication.domain.conversation.Channel.lecture", "de.tum.cit.aet.artemis.core.domain.CalendarSubscriptionTokenStore.user",
-            "de.tum.cit.aet.artemis.iris.domain.message.IrisMessage.content", "de.tum.cit.aet.artemis.lecture.domain.Attachment.attachmentVideoUnit",
-            "de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit.attachment", "de.tum.cit.aet.artemis.lecture.domain.LectureTranscription.lectureUnit",
-            "de.tum.cit.aet.artemis.lecture.domain.LectureUnitProcessingState.lectureUnit", "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase.post",
-            "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission.plagiarismComparison", "de.tum.cit.aet.artemis.quiz.domain.QuizPointStatistic.pointCounters",
-            "de.tum.cit.aet.artemis.quiz.domain.QuizQuestionStatistic.quizQuestion", "de.tum.cit.aet.artemis.text.domain.TextBlock.feedback",
-            "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupChannel", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupSchedule",
-            "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule.tutorialGroup");
+    private static final Set<String> FIELDS_ALLOWED_TO_FETCH_EAGERLY = Set.of("de.tum.cit.aet.artemis.assessment.domain.Complaint.complaintResponse",
+            "de.tum.cit.aet.artemis.assessment.domain.Complaint.result", "de.tum.cit.aet.artemis.assessment.domain.ComplaintResponse.complaint",
+            "de.tum.cit.aet.artemis.assessment.domain.ExampleSubmission.submission", "de.tum.cit.aet.artemis.assessment.domain.GradingCriterion.structuredGradingInstructions",
+            "de.tum.cit.aet.artemis.assessment.domain.GradingScale.course", "de.tum.cit.aet.artemis.assessment.domain.GradingScale.exam",
+            "de.tum.cit.aet.artemis.assessment.domain.GradingScale.gradeSteps", "de.tum.cit.aet.artemis.assessment.domain.Rating.result",
+            "de.tum.cit.aet.artemis.atlas.domain.profile.LearnerProfile.user", "de.tum.cit.aet.artemis.communication.domain.AnswerPost.reactions",
+            "de.tum.cit.aet.artemis.communication.domain.Post.answers", "de.tum.cit.aet.artemis.communication.domain.Post.plagiarismCase",
+            "de.tum.cit.aet.artemis.communication.domain.Post.reactions", "de.tum.cit.aet.artemis.communication.domain.conversation.Channel.exam",
+            "de.tum.cit.aet.artemis.communication.domain.conversation.Channel.exercise", "de.tum.cit.aet.artemis.communication.domain.conversation.Channel.lecture",
+            "de.tum.cit.aet.artemis.core.domain.CalendarSubscriptionTokenStore.user", "de.tum.cit.aet.artemis.iris.domain.message.IrisMessage.content",
+            "de.tum.cit.aet.artemis.lecture.domain.Attachment.attachmentVideoUnit", "de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit.attachment",
+            "de.tum.cit.aet.artemis.lecture.domain.LectureTranscription.lectureUnit", "de.tum.cit.aet.artemis.lecture.domain.LectureUnitProcessingState.lectureUnit",
+            "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase.post", "de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission.plagiarismComparison",
+            "de.tum.cit.aet.artemis.quiz.domain.QuizPointStatistic.pointCounters", "de.tum.cit.aet.artemis.quiz.domain.QuizQuestionStatistic.quizQuestion",
+            "de.tum.cit.aet.artemis.text.domain.TextBlock.feedback", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupChannel",
+            "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup.tutorialGroupSchedule", "de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule.tutorialGroup");
 
     /**
      * No new {@code @OneToOne}, {@code @OneToMany} or {@code @ManyToMany} may be fetched eagerly.

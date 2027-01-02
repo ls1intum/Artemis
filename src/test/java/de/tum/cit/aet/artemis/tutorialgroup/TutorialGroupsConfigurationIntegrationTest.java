@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupConfigurationDTO;
@@ -271,6 +272,15 @@ class TutorialGroupsConfigurationIntegrationTest extends AbstractTutorialGroupIn
         this.buildAndSaveExampleIndividualTutorialGroupSession(tutorialGroupWithSchedule.getId(), FIRST_SEPTEMBER_MONDAY_00_00);
         tutorialGroupUtilService.addTutorialGroupFreePeriod(configuration.getId(), FOURTH_AUGUST_MONDAY_00_00, FOURTH_AUGUST_MONDAY_00_00, "Holiday");
 
+        var otherCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        otherCourse.setTimeZone(exampleTimeZone);
+        courseRepository.save(otherCourse);
+        var otherConfiguration = tutorialGroupUtilService.createTutorialGroupConfiguration(otherCourse.getId(), FIRST_AUGUST_MONDAY, FIRST_SEPTEMBER_MONDAY);
+        var groupOfOtherCourse = setUpTutorialGroupWithSchedule(otherCourse.getId(), "tutor1");
+        this.buildAndSaveExampleIndividualTutorialGroupSession(groupOfOtherCourse.getId(), FIRST_SEPTEMBER_MONDAY_00_00);
+        tutorialGroupUtilService.addTutorialGroupFreePeriod(otherConfiguration.getId(), FOURTH_AUGUST_MONDAY_00_00, FOURTH_AUGUST_MONDAY_00_00, "Holiday");
+        var sessionsOfOtherCourse = this.getTutorialGroupSessionsAscending(groupOfOtherCourse.getId()).stream().map(TutorialGroupSession::getId).toList();
+
         var sessions = this.getTutorialGroupSessionsAscending(tutorialGroupWithSchedule.getId());
         assertThat(sessions).hasSize(3);
         var firstAugustMondaySession = sessions.getFirst();
@@ -305,6 +315,9 @@ class TutorialGroupsConfigurationIntegrationTest extends AbstractTutorialGroupIn
                 persistedSchedule.getLocation(), TutorialGroupSessionStatus.ACTIVE, null);
         assertThat(tutorialGroupFreePeriodRepository.findAllByTutorialGroupsConfigurationCourseId(courseId)).hasSize(0);
 
+        assertThat(this.getTutorialGroupSessionsAscending(groupOfOtherCourse.getId())).as("the sessions of the other course stay").extracting(TutorialGroupSession::getId)
+                .hasSize(3).isEqualTo(sessionsOfOtherCourse);
+        assertThat(tutorialGroupFreePeriodRepository.findAllByTutorialGroupsConfigurationCourseId(otherCourse.getId())).hasSize(1);
     }
 
     @Nested

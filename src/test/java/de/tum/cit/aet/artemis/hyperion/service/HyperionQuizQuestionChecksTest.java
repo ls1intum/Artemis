@@ -172,6 +172,7 @@ class HyperionQuizQuestionChecksTest {
     @Test
     void defectOf_doesNotTreatANumericSubstringAsContainment() {
         assertThat(defectOf(question("How many constraints are binding?", "2", "12", "3", "4"))).isEmpty();
+        assertThat(defectOf(question("Which index refers to the first element?", "0", "1", "-1", "2"))).isEmpty();
     }
 
     @Test

@@ -21,6 +21,7 @@ import { QuizQuestionPoolProgress } from '../model/quiz-question-pool-progress';
 import { QuizQuestionPoolPage } from '../model/quiz-question-pool-page';
 import { QuizQuestionPoolSelectionCandidate } from '../model/quiz-question-pool-selection-candidate';
 import { HyperionCourseSettings } from '../model/hyperion-course-settings';
+import { QuizQuestionPoolSetupMaterial } from '../model/quiz-question-pool-setup-material';
 import { appendQueryParam } from './query-params';
 
 const BASE_PATH = '';
@@ -137,5 +138,21 @@ export function getQuizQuestionPoolSettingsResource(courseId: Signal<number | un
             return undefined;
         }
         return `${BASE_PATH}/api/hyperion/courses/${courseIdValue}/quiz-question-pool/settings`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
+ */
+export function getQuizQuestionPoolSetupMaterialResource(courseId: Signal<number | undefined> | number): HttpResourceRef<QuizQuestionPoolSetupMaterial | undefined> {
+    return httpResource<QuizQuestionPoolSetupMaterial>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/hyperion/courses/${courseIdValue}/quiz-question-pool/setup-material`;
     });
 }

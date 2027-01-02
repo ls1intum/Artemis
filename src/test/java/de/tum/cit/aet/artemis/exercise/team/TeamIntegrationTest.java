@@ -21,6 +21,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -827,6 +829,21 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
         assertThat(participation.submissions()).hasSize(1);
         // The feedback dialog only loads the referenced source files when the submission carries its commit.
         assertThat(participation.submissions().iterator().next().commitHash()).as("Submission reports the commit it was built from").isEqualTo("1234567890abcdef");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCourseWithExercisesAndParticipationsForTeam_ReportsComplaint() throws Exception {
+        Team team = teamUtilService.addTeamForExercise(exercise, tutor);
+        ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true, "1234567890abcdef", SubmissionType.MANUAL);
+        submission = programmingExerciseUtilService.addProgrammingSubmissionToTeamExercise((ProgrammingExercise) exercise, submission, team);
+        Result result = participationUtilService.addResultToSubmission(AssessmentType.MANUAL, ZonedDateTime.now(), submission);
+        result.setHasComplaint(true);
+        resultRepository.save(result);
+
+        request.performMvcRequest(get(resourceUrlCourseWithExercisesAndParticipationsForTeam(course, team) + "/for-staff")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.exercises[0].studentParticipations[0].submissions[0].results[0].id").value(result.getId()))
+                .andExpect(jsonPath("$.exercises[0].studentParticipations[0].submissions[0].results[0].hasComplaint").value(true));
     }
 
     @Test

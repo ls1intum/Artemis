@@ -6,7 +6,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OneToOne;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import org.springframework.data.annotation.CreatedDate;
@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @EntityListeners(AuditingEntityListener.class)
 public class AssessmentNote extends DomainObject {
 
-    @OneToOne
+    @ManyToOne
     @JoinColumn(name = "creator_id", referencedColumnName = "id")
     private User creator;
 

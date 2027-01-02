@@ -4,13 +4,14 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
@@ -45,16 +46,16 @@ public interface VcsAccessLogRepository extends ArtemisJpaRepository<VcsAccessLo
     List<VcsAccessLogEntryDTO> findAllByParticipationId(@Param("participationId") long participationId);
 
     /**
-     * Retrieves a list of {@link VcsAccessLog} entities associated with the specified participation ID.
-     * The results are ordered by the log ID in ascending order.
+     * Deletes the entries older than a date, for the cleanup.
      *
-     * @param date The date before which all log ids should be fetched
-     * @return a set of ids of the access logs, which have a timestamp before the date
+     * @param date the date before which the entries are outdated
+     * @return the number of deleted entries
      */
+    @Transactional // ok because of delete
+    @Modifying
     @Query("""
-            SELECT vcsAccessLog.id
-            FROM VcsAccessLog vcsAccessLog
+            DELETE FROM VcsAccessLog vcsAccessLog
             WHERE vcsAccessLog.timestamp < :date
             """)
-    Set<Long> findAllIdsBeforeDate(@Param("date") ZonedDateTime date);
+    int deleteAllBeforeDate(@Param("date") ZonedDateTime date);
 }

@@ -167,12 +167,10 @@ public class ExampleSubmissionService {
      * @param exampleParticipationId the ID of the example participation to delete
      */
     public void deleteById(long exampleParticipationId) {
-        exampleParticipationRepository.findByIdWithResultsAndTutorParticipations(exampleParticipationId).ifPresent(exampleParticipation -> {
-            tutorParticipationRepository.deleteAll(exampleParticipation.getTutorParticipations());
-            // the submission points to the participation, so it is deleted first, together with its results
-            submissionRepository.deleteAllById(exampleParticipation.getSubmissions().stream().map(Submission::getId).toList());
-            exampleParticipationRepository.deleteById(exampleParticipationId);
-        });
+        tutorParticipationRepository.deleteAllByIdInBatch(tutorParticipationRepository.findIdsByTrainedExampleParticipationId(exampleParticipationId));
+        // the submission points to the participation, so it is deleted first, together with its results
+        submissionRepository.deleteAllById(exampleParticipationRepository.findSubmissionIdsById(exampleParticipationId));
+        exampleParticipationRepository.deleteExampleParticipation(exampleParticipationId);
     }
 
     /**

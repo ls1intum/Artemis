@@ -358,7 +358,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
 
         assertThat(setVerdict(caseId, PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now())).isOne();
         assertThat(plagiarismComparisonRepository.deleteComparisonsExceptEvidenceOfVerdicts(resultId)).isTrue();
-        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isFalse();
+        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isZero();
         assertThat(plagiarismCaseRepository.deletePostIfNoVerdict(caseId, post.getId())).isEqualTo(PlagiarismCaseTestRepository.PostDeletionResult.VERDICT_DETERMINED);
 
         var kept = plagiarismCaseRepository.findByIdWithPlagiarismSubmissionsElseThrow(caseId);
@@ -374,10 +374,10 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
         long resultId = addToAComparisonOfAnEarlierResult(plagiarismCase);
         var post = postRepository.findPostsByPlagiarismCaseId(caseId).getFirst();
 
-        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isFalse();
+        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isZero();
         assertThat(plagiarismComparisonRepository.deleteComparisonsExceptEvidenceOfVerdicts(resultId)).isFalse();
         assertThat(setVerdict(caseId, PlagiarismVerdict.PLAGIARISM, null, 0, ZonedDateTime.now())).isZero();
-        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isTrue();
+        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(caseId)).isOne();
         assertThat(plagiarismCaseRepository.findById(caseId)).isEmpty();
         assertThat(postRepository.findById(post.getId())).isEmpty();
     }
@@ -407,7 +407,7 @@ class ContinuousPlagiarismControlIntegrationTest extends AbstractSpringIntegrati
     @Test
     void shouldRejectNotificationForARemovedCase() {
         var plagiarismCase = createStaleCase();
-        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId())).isTrue();
+        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId())).isOne();
         var post = newNotification(plagiarismCase);
         assertThatThrownBy(() -> postRepository.savePlagiarismCasePostIfAbsent(post)).isInstanceOf(EntityNotFoundException.class);
     }

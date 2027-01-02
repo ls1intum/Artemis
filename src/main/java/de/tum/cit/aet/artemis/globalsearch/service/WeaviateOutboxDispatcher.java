@@ -481,7 +481,7 @@ public class WeaviateOutboxDispatcher {
         if (confirmed == null || confirmed < entry.getId()) {
             return false;
         }
-        outboxRepository.delete(entry);
+        outboxRepository.deleteRow(entry.getId());
         return true;
     }
 
@@ -683,7 +683,7 @@ public class WeaviateOutboxDispatcher {
     private void confirmWrite(WeaviateOutboxEntry entry, ZonedDateTime now, Optional<String> writtenContentHash) {
         collapseSupersededRows(entry);
         refreshSyncLedger(entry, now, writtenContentHash);
-        outboxRepository.delete(entry);
+        outboxRepository.deleteRow(entry.getId());
         if (entry.getOrigin() == WeaviateOutboxOrigin.LIVE && failureSource(entry).equals(liveFailureSource) && liveFailureRowId != null && entry.getId() >= liveFailureRowId) {
             forgetLiveFailure();
         }

@@ -321,8 +321,9 @@ describe('ManagementTutorialGroupDetailContainerComponent', () => {
 
         createComponent();
 
-        component.cancelSession(createModifyEvent(2));
+        component.cancelSession({ ...createModifyEvent(2), explanation: 'The tutor is sick' });
 
+        expect(tutorialGroupSessionApiService.cancelSession).toHaveBeenCalledExactlyOnceWith(2, 17, 2, 'The tutor is sick');
         expect(component.isLoading()).toBe(true);
         cancel$.next();
         cancel$.complete();

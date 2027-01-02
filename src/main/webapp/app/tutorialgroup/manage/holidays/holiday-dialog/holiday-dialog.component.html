@@ -87,6 +87,13 @@
                     [text]="'artemisApp.pages.tutorialFreePeriodsManagement.form.sessionsWillBeCancelled' | artemisTranslate: { count: sessionCountForSelectedSpan() }"
                 />
             }
+            @if (isEditMode()) {
+                <tumaet-ui-message
+                    severity="info"
+                    data-testid="holiday-released-sessions-hint"
+                    [text]="'artemisApp.pages.tutorialFreePeriodsManagement.form.releasedSessionsTakePlace' | artemisTranslate"
+                />
+            }
 
             <div class="flex justify-end gap-2">
                 <button tumAetUiButton severity="secondary" variant="outlined" type="button" data-testid="holiday-cancel" (click)="onCancel()">

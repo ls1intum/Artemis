@@ -5,16 +5,16 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { SessionSettingsComponent } from 'app/account/user/settings/sessions/session-settings.component';
-import { UserSessionDTO } from 'app/account/user/settings/sessions/user-session-api.service';
 import { LoginService } from 'app/core/login/login.service';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { UserSession } from 'app/openapi/model/user-session';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
-const SESSIONS_URL = 'api/account/sessions';
+const SESSIONS_URL = '/api/account/sessions';
 
-const currentSession: UserSessionDTO = { id: 'current-session', createdAt: '2026-12-23T10:00:00Z', clientName: 'Mozilla Firefox, Windows', current: true };
-const otherSession: UserSessionDTO = { id: 'other-session', createdAt: '2026-12-22T10:00:00Z', current: false };
+const currentSession: UserSession = { id: 'current-session', createdAt: '2026-12-23T10:00:00Z', clientName: 'Mozilla Firefox, Windows', current: true };
+const otherSession: UserSession = { id: 'other-session', createdAt: '2026-12-22T10:00:00Z', current: false };
 
 describe('SessionSettingsComponent', () => {
     let fixture: ComponentFixture<SessionSettingsComponent>;
@@ -44,7 +44,7 @@ describe('SessionSettingsComponent', () => {
         vi.clearAllMocks();
     });
 
-    async function answerSessions(sessions: UserSessionDTO[]) {
+    async function answerSessions(sessions: UserSession[]) {
         httpMock.expectOne({ method: 'GET', url: SESSIONS_URL }).flush(sessions);
         await fixture.whenStable();
         fixture.detectChanges();

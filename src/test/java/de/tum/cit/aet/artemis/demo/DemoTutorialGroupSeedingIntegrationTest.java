@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -39,6 +40,8 @@ import de.tum.cit.aet.artemis.course.service.CourseDemoService;
 import de.tum.cit.aet.artemis.demo.service.DemoCourseContentSeedingService;
 import de.tum.cit.aet.artemis.demo.service.DemoDataSeedingService;
 import de.tum.cit.aet.artemis.demo.service.DemoExerciseSeedingService;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
+import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
@@ -99,6 +102,9 @@ class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationI
     @Autowired
     private CourseAvailableTabsService courseAvailableTabsService;
 
+    @Autowired
+    private CourseNotificationService courseNotificationService;
+
     @Test
     void configuresTutorialGroupsOverTheWholeCourse() {
         seed();
@@ -156,6 +162,10 @@ class DemoTutorialGroupSeedingIntegrationTest extends AbstractSpringIntegrationI
 
         assertCancelledByReadingWeek(demoGroup(course, MONDAY_GROUP), readingWeek);
         assertCancelledByReadingWeek(demoGroup(course, THURSDAY_GROUP), readingWeek);
+        long demoStudentId = userTestRepository.findOneByLogin(UserDemoService.DEMO_STUDENT_LOGIN).orElseThrow().getId();
+        assertThat(courseNotificationService.getCourseNotifications(Pageable.unpaged(), course.getId(), demoStudentId).content())
+                .as("seeding does not announce the cancelled sessions").extracting(CourseNotificationDTO::notificationType)
+                .doesNotContain("tutorialGroupSessionCancelledNotification");
     }
 
     @Test

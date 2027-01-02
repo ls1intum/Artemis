@@ -34,6 +34,26 @@ public interface BonusRepository extends ArtemisJpaRepository<Bonus, Long> {
     boolean existsByBonusToGradingScaleId(long bonusToGradingScaleId);
 
     /**
+     * Deletes a bonus if it applies to the given exam.
+     *
+     * @param bonusId the id of the bonus
+     * @param examId  the id of the exam
+     * @return 1 if the bonus was deleted, or 0 if it does not exist or applies to another exam
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Bonus bonus
+            WHERE bonus.id = :bonusId
+                AND bonus.bonusToGradingScale.id IN (
+                    SELECT gradingScale.id
+                    FROM GradingScale gradingScale
+                    WHERE gradingScale.exam.id = :examId
+                )
+            """)
+    int deleteByIdAndExamId(@Param("bonusId") long bonusId, @Param("examId") long examId);
+
+    /**
      * Finds the exams that use the grades of the given exam as their bonus.
      *
      * @param sourceExamId the id of the exam with the source grading scale

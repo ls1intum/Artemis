@@ -243,6 +243,7 @@ class IrisChatSessionResourceTest extends AbstractIrisChatSessionTest {
 
         assertThat(request.getList(overviewUrl(), HttpStatus.OK, IrisChatSessionDTO.class)).isEmpty();
         assertThat(irisSessionRepository.findById(tutorSuggestionSession.getId())).isEmpty();
+        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(tutorSuggestionSession.getId())).isEmpty();
         List<AuditEvent> auditEvents = auditEventRepository.find(user.getLogin(), before, Constants.DELETE_ALL_IRIS_SESSIONS);
         assertThat(auditEvents).hasSize(1);
         assertThat(auditEvents.getFirst().getData()).containsEntry("sessions", String.valueOf(countBeforeDelete.sessions())).containsEntry("messages",

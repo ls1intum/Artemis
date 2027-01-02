@@ -1,5 +1,5 @@
 import { Component, inject, viewChild } from '@angular/core';
-import { CredentialRevocationChoice } from 'app/account/password/password.service';
+import { CredentialRevocationChoice } from 'app/openapi/model/credential-revocation-choice';
 import { MODULE_FEATURE_AGENT_ACCESS, MODULE_FEATURE_PASSKEY } from 'app/app.constants';
 import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentials/agent-token-settings/agent-token-settings.component';
 import { CredentialRevocationSettingsComponent } from 'app/account/user/settings/credentials/credential-revocation-settings/credential-revocation-settings.component';

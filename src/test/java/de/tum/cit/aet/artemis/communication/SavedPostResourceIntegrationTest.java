@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.communication;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -156,10 +157,20 @@ class SavedPostResourceIntegrationTest extends AbstractConversationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void shouldReturnNoContentWhenDeletingSavedPost() throws Exception {
+    void shouldDeleteOnlyOwnSavedPost() throws Exception {
+        User otherUser = userUtilService.createAndSaveUser(TEST_PREFIX + "student2");
+        SavedPost savedPostOfOtherUser = savedPostRepository.save(ConversationFactory.generateSavedPost(otherUser, testPost, PostingType.POST, SavedPostStatus.IN_PROGRESS));
+
         request.performMvcRequest(
                 MockMvcRequestBuilders.delete("/api/communication/saved-posts/{postId}?type={type}", testPost.getId(), PostingType.POST.toString().toLowerCase(Locale.ROOT)))
                 .andExpect(MockMvcResultMatchers.status().isNoContent());
+
+        assertThat(savedPostRepository.findSavedPostsByUserIdAndPostIdAndPostType(testUser.getId(), testPost.getId(), PostingType.POST)).isEmpty();
+        assertThat(savedPostRepository.existsById(savedPostOfOtherUser.getId())).isTrue();
+
+        request.performMvcRequest(
+                MockMvcRequestBuilders.delete("/api/communication/saved-posts/{postId}?type={type}", testPost.getId(), PostingType.POST.toString().toLowerCase(Locale.ROOT)))
+                .andExpect(MockMvcResultMatchers.status().isForbidden());
     }
 
     @Override

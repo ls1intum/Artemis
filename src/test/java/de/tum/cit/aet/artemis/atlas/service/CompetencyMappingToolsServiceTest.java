@@ -273,7 +273,7 @@ class CompetencyMappingToolsServiceTest {
         assertThat(result.get("success").asBoolean()).isFalse();
         assertThat(result.get("updated").asInt()).isZero();
         assertThat(result.get("errorDetails").get(0).asString()).isEqualTo("Failed to update relation");
-        verify(competencyRelationRepository).delete(existing);
+        verify(competencyRelationRepository).deleteRelation(9L);
         verify(competencyRelationService).createCompetencyRelation(tail, head, RelationType.ASSUMES, course);
     }
 

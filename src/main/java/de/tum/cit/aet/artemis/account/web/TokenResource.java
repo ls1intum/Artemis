@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,11 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -60,8 +66,13 @@ public class TokenResource {
      */
     @PostMapping("tool-token")
     @EnforceAtLeastStudent
-    public ResponseEntity<String> convertCookieToToolToken(@RequestParam(name = "tool") ToolTokenType tool,
-            @RequestParam(name = "as-cookie", defaultValue = "false") boolean asCookie, HttpServletRequest request, HttpServletResponse response) {
+    @Operation(summary = "Create a token for a tool", description = "The token is valid for at most one day and ends with the session of this request.")
+    @ApiResponse(responseCode = "200", description = "The token as plain text.", content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "400", description = "The tool is missing or unknown.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The request has no valid session, or the credentials of the account changed after this sign-in, so the user must sign in again.", content = @Content)
+    public ResponseEntity<String> convertCookieToToolToken(@Parameter(description = "The tool that will use the token.") @RequestParam(name = "tool") ToolTokenType tool,
+            @Parameter(description = "Whether the token also replaces the login cookie.") @RequestParam(name = "as-cookie", defaultValue = "false") boolean asCookie,
+            HttpServletRequest request, HttpServletResponse response) {
         JwtWithSource jwtWithSource = JWTFilter.extractValidJwt(request, tokenProvider);
 
         if (jwtWithSource == null) {

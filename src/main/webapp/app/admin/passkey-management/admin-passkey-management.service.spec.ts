@@ -7,7 +7,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { AdminPasskeyManagementService } from './admin-passkey-management.service';
 import { AdminPasskeyDTO } from './admin-passkey.dto';
-import { PasskeyDTO } from 'app/account/user/settings/credentials/passkey-settings/dto/passkey.dto';
+import { Passkey } from 'app/openapi/model/passkey';
 
 describe('AdminPasskeyManagementService', () => {
     let service: AdminPasskeyManagementService;
@@ -101,7 +101,7 @@ describe('AdminPasskeyManagementService', () => {
         it('should update passkey approval status to approved', async () => {
             const credentialId = 'cred1';
             const isSuperAdminApproved = true;
-            const mockResponse: PasskeyDTO = {
+            const mockResponse: Passkey = {
                 credentialId,
                 label: 'My Passkey',
                 created: new Date('2023-01-01').toISOString(),
@@ -124,7 +124,7 @@ describe('AdminPasskeyManagementService', () => {
         it('should update passkey approval status to not approved', async () => {
             const credentialId = 'cred2';
             const isSuperAdminApproved = false;
-            const mockResponse: PasskeyDTO = {
+            const mockResponse: Passkey = {
                 credentialId,
                 label: 'My Passkey 2',
                 created: new Date('2023-02-01').toISOString(),

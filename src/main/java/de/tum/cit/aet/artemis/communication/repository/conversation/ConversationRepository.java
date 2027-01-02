@@ -23,16 +23,95 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
 import de.tum.cit.aet.artemis.communication.dto.PostingConversationRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
+import de.tum.cit.aet.artemis.communication.repository.PostTutorSuggestionRepository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface ConversationRepository extends ArtemisJpaRepository<Conversation, Long> {
+public interface ConversationRepository extends ArtemisJpaRepository<Conversation, Long>, PostTutorSuggestionRepository {
 
-    @Transactional // ok because of delete
+    /**
+     * Deletes a course's posts before its conversations. MySQL can leave replies behind when the database cascades
+     * from a conversation through multiple posts. For the same reason, remove the tutor suggestion messages
+     * before deleting the posts. Participants are deleted with their conversations.
+     *
+     * @param courseId the id of the course
+     */
+    @Transactional // ok because the deletes must succeed together
+    default void deleteAllByCourseId(long courseId) {
+        deletePostsByCourseId(courseId);
+        deleteConversationsByCourseId(courseId);
+    }
+
+    /**
+     * Deletes the posts of a course without removing the conversations, also used when resetting the course.
+     *
+     * @param courseId the id of the course
+     */
+    @Transactional // ok because the messages and their post must be deleted together
+    default void deletePostsByCourseId(long courseId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByCourseId(courseId));
+        deleteCoursePosts(courseId);
+    }
+
+    @Query("""
+            SELECT s.id
+            FROM IrisTutorSuggestionSession s
+                JOIN Post p ON p.id = s.postId
+            WHERE p.conversation.course.id = :courseId
+            ORDER BY s.id
+            """)
+    List<Long> findTutorSessionIdsByCourseId(@Param("courseId") long courseId);
+
     @Modifying
-    void deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM Post p
+            WHERE p.conversation.course.id = :courseId
+            """)
+    void deleteCoursePosts(@Param("courseId") long courseId);
+
+    @Modifying
+    @Query("""
+            DELETE FROM Conversation conversation
+            WHERE conversation.course.id = :courseId
+            """)
+    void deleteConversationsByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Deletes the posts first for the same reason as {@link #deleteAllByCourseId(long)}.
+     *
+     * @param conversationId the id of the conversation
+     */
+    @Transactional // ok because a failed conversation delete must leave its posts intact
+    default void deleteConversation(long conversationId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByConversationId(conversationId));
+        deletePostsByConversationId(conversationId);
+        deleteConversationById(conversationId);
+    }
+
+    @Query("""
+            SELECT s.id
+            FROM IrisTutorSuggestionSession s
+                JOIN Post p ON p.id = s.postId
+            WHERE p.conversation.id = :conversationId
+            ORDER BY s.id
+            """)
+    List<Long> findTutorSessionIdsByConversationId(@Param("conversationId") long conversationId);
+
+    @Modifying
+    @Query("""
+            DELETE FROM Post p
+            WHERE p.conversation.id = :conversationId
+            """)
+    void deletePostsByConversationId(@Param("conversationId") long conversationId);
+
+    @Modifying
+    @Query("""
+            DELETE FROM Conversation conversation
+            WHERE conversation.id = :conversationId
+            """)
+    void deleteConversationById(@Param("conversationId") long conversationId);
 
     @EntityGraph(attributePaths = { "conversationParticipants.user", "course", "creator" })
     Optional<Conversation> findWithParticipantsById(long conversationId);

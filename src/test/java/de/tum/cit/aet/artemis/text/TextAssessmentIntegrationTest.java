@@ -281,6 +281,37 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void saveAssessmentMovesFeedbackToAnotherTextBlock() throws Exception {
+        TextSubmission submission = ParticipationFactory.generateTextSubmission("This is Part 1, and this is Part 2.", Language.ENGLISH, true);
+        submission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
+        TextBlock first = new TextBlock().startIndex(0).endIndex(15).automatic();
+        TextBlock second = new TextBlock().startIndex(16).endIndex(35).automatic();
+        textExerciseUtilService.addAndSaveTextBlocksToTextSubmission(Set.of(first, second), submission);
+        TextBlock added = new TextBlock().startIndex(20).endIndex(35).text("this is Part 2.");
+        added.setSubmission(submission);
+        added.computeId();
+        long participationId = submission.getParticipation().getId();
+        long resultId = submission.getLatestResult().getId();
+
+        Feedback feedback = new Feedback().credits(1.0).type(FeedbackType.MANUAL).detailText("Good point").reference(first.getId());
+        ResultDTO saved = saveOrSubmitTextAssessment(participationId, resultId, new TextAssessmentDTO(List.of(FeedbackDTO.of(feedback)), null, null), false, HttpStatus.OK);
+        feedback.setId(saved.feedbacks().getFirst().id());
+
+        // both directions between two stored blocks, because the order in which they are updated must not matter
+        for (TextBlock target : List.of(first, second, first, added)) {
+            feedback.setReference(target.getId());
+            saveOrSubmitTextAssessment(participationId, resultId, new TextAssessmentDTO(List.of(FeedbackDTO.of(feedback)), Set.of(TextBlockDTO.of(target)), null), false,
+                    HttpStatus.OK);
+
+            assertThat(textBlockRepository.findAllBySubmissionId(submission.getId())).filteredOn(block -> block.getFeedback() != null).singleElement().satisfies(block -> {
+                assertThat(block.getId()).isEqualTo(target.getId());
+                assertThat(block.getFeedback().getId()).isEqualTo(feedback.getId());
+            });
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void saveAssessmentWithExistingLongFeedbackPreservesFullText() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some submitted text", Language.ENGLISH, true);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");

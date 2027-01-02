@@ -40,7 +40,6 @@ class ExerciseVariantGroupServiceReservationTest {
         service = new ExerciseVariantGroupService(groups, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), Optional.empty(), guard, mock());
         when(guard.isCoordinationEnabled()).thenReturn(true);
         when(groups.findByIdAndCourseIdElseThrow(9L, 3L)).thenReturn(group);
-        when(groups.findByIdAndCourseIdWithoutExercisesElseThrow(9L, 3L)).thenReturn(group);
         for (long id : List.of(1L, 2L)) {
             var exercise = new ProgrammingExercise();
             exercise.setId(id);
@@ -62,7 +61,7 @@ class ExerciseVariantGroupServiceReservationTest {
     @Test
     void deletionFailureRemainsPrimaryWhenEveryReleaseFails() {
         var deletionFailure = new IllegalArgumentException("deletion failed");
-        doThrow(deletionFailure).when(groups).delete(group);
+        doThrow(deletionFailure).when(groups).deleteByIdAndCourseIdElseThrow(9L, 3L);
 
         assertThatThrownBy(() -> service.deleteGroup(9L, 3L)).isSameAs(deletionFailure);
         assertThat(deletionFailure.getSuppressed()).containsExactly(secondReleaseFailure);

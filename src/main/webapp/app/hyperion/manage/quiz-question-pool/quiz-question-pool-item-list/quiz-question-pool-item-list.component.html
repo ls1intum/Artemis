@@ -1,13 +1,19 @@
-<div class="flex flex-col gap-2" data-testid="quiz-question-pool-item-list">
+<!-- A thin line separates the questions, so that the tags of a folded question stay with its title; none follows the last one. -->
+<div class="flex flex-col divide-y divide-border" data-testid="quiz-question-pool-item-list">
     @for (item of views(); track item.question.id) {
         <jhi-quiz-question-pool-item
+            class="block py-1.5"
             [item]="item"
+            [courseId]="courseId()"
             [canReview]="canReview()"
             [canDelete]="canDelete()"
             [deletionBlocked]="deletionBlocked()"
             (toggleCollapsed)="toggleCollapsed.emit($event)"
             (review)="review.emit($event)"
+            (markReviewed)="markReviewed.emit($event)"
             (delete)="delete.emit($event)"
+            (edited)="edited.emit($event)"
+            (revert)="revert.emit($event)"
         />
     }
 </div>
