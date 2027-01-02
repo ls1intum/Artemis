@@ -351,6 +351,7 @@
                     "openRun": "Open the generation view",
                     "start": "Generate this exercise",
                     "viewRun": "View AI progress",
+                    "reviewDraft": "Review draft",
                     "viewResults": "View AI results",
                     "adapt": "Adapt exercise",
                     "moreActions": "More AI actions",
@@ -484,7 +485,7 @@
                     "tests": "Tests diff"
                 },
                 "emptyTitle": "No AI activity for this exercise yet",
-                "emptyHint": "Start generation here or from the Artemis Intelligence menu.",
+                "emptyHint": "Start generation here or from the AI tools menu.",
                 "unavailableHint": "Generation is unavailable after release or student participation.",
                 "repo": {
                     "solution": "Solution",

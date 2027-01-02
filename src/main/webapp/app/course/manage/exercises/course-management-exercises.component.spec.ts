@@ -18,6 +18,8 @@ import { SortService } from 'app/foundation/service/sort.service';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { ProgrammingExerciseEditSelectedComponent } from 'app/programming/manage/edit-selected/programming-exercise-edit-selected.component';
+import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
 import { MockProvider } from 'ng-mocks';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -27,11 +29,13 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { PROFILE_LOCALCI } from 'app/app.constants';
+import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
+import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, PROFILE_LOCALCI } from 'app/app.constants';
 import { TranslateService } from '@ngx-translate/core';
 import { QuizExerciseDeletionApi } from 'app/openapi/api/quiz-exercise-deletion-api';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
-import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
@@ -66,6 +70,7 @@ describe('Course Management Exercises Component', () => {
         course = { id: 1, title: 'Introduction to Programming in Java', shortName: 'INTRO_JAVA', exercises, isAtLeastEditor: true, isAtLeastInstructor: true } as Course;
         (parentRoute as any).data = of({ course });
 
+        TestBed.overrideTemplate(ProgrammingExerciseEditSelectedComponent, '');
         await TestBed.configureTestingModule({
             imports: [CourseManagementExercisesComponent],
             providers: [
@@ -764,6 +769,47 @@ describe('Course Management Exercises Component', () => {
 
             expect(comp.showConsistencyCheck()).toBe(true);
             expect(comp.consistencyExercises()).toEqual(comp.selectedProgrammingExercises());
+        });
+    });
+
+    describe('Generate with AI', () => {
+        function renderActions(existing: Exercise[] = []) {
+            course.exercises = existing;
+            fixture.detectChanges();
+            const actions = TestBed.inject(CourseTitleBarService).actionsTemplate()!.createEmbeddedView({});
+            actions.detectChanges();
+            fixture.componentRef.onDestroy(() => actions.destroy());
+            return actions.rootNodes.find((node): node is HTMLButtonElement => node instanceof HTMLButtonElement && node.dataset.testid === 'generate-exercise-button');
+        }
+
+        it.each(['title bar', 'empty state'])('opens the programming brief from the %s and returns to the list', async (entry) => {
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_HYPERION_EXERCISE_GENERATION);
+            vi.spyOn(TestBed.inject(HyperionExerciseGenerationService), 'getSupportedGenerationLanguages').mockReturnValue(of([ProgrammingLanguage.JAVA]));
+            course.isAtLeastInstructor = false;
+            const action = renderActions(entry === 'title bar' ? exercises : []);
+            const emptyAction = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-testid="generate-first-exercise-button"]');
+            const button = entry === 'title bar' ? action : emptyAction;
+            expect(button).toBeTruthy();
+            button!.click();
+            await fixture.whenStable();
+            expect(document.querySelector('[data-testid="hyperion-brief-input"]')).not.toBeNull();
+            expect(comp.addModalVisible()).toBe(false);
+
+            document.querySelector<HTMLButtonElement>('[data-testid="hyperion-brief-back"] button')!.click();
+            await fixture.whenStable();
+            expect(document.querySelector('[data-testid="hyperion-brief-content"]')).toBeNull();
+            expect(comp.addModalVisible()).toBe(false);
+        });
+
+        it.each(['tutor', 'generation disabled', 'programming disabled'])('hides both shortcuts for %s', (reason) => {
+            course.isAtLeastEditor = reason !== 'tutor';
+            course.isAtLeastInstructor = false;
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(reason !== 'generation disabled');
+            if (reason === 'programming disabled') {
+                TestBed.inject(FeatureToggleService).initializeFeatureToggles([]);
+            }
+            expect(renderActions()).toBeUndefined();
+            expect(fixture.nativeElement.querySelector('[data-testid="generate-first-exercise-button"]')).toBeNull();
         });
     });
 

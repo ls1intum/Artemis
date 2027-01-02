@@ -341,6 +341,30 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ScorePageDTOCourseScoreRowDTOCourseScoreSummary'}
       x-http-method: QUERY
+  /api/account/admin/users/deletion-impact:
+    post:
+      tags: [admin-user]
+      summary: Preview the permanent deletion of users
+      description: Changes nothing. The fingerprint of each user confirms the deletion
+        later.
+      operationId: AdminUser_getBulkUserDeletionImpact
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BulkUserDeletionImpactRequest'}
+        required: true
+      responses:
+        '200':
+          description: The impact for each user and for all users together.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BulkUserDeletionImpact'}
+        '400': {description: 'The list of logins is empty, or it contains a protected
+            user or the caller.'}
+        '403': {description: 'The caller is not an administrator, the server requires
+            a sign-in with an approved passkey, or the list contains an administrator.'}
+        '404': {description: One of the users does not exist.}
+      x-http-method: QUERY
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}:
     get:
       tags: [tutorial-group]
@@ -4615,6 +4639,18 @@ paths:
       responses:
         '200': {description: The response has no body.}
         '400': {description: The body is missing or names an unknown choice.}
+  /api/account/users/initialize:
+    put:
+      tags: [user]
+      summary: Create the password of a new LTI user
+      description: Works once, at the first sign-in through LTI.
+      operationId: User_initializeUser
+      responses:
+        '200':
+          description: The new password, or an empty object if no password was created.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserInitialization'}
   /api/account/student-git-token:
     get:
       tags: [account]
@@ -4724,6 +4760,33 @@ paths:
         '204': {description: The passkey is deleted.}
         '400': {description: The ID in the path is not Base64url.}
         '404': {description: The user has no such passkey.}
+  /api/account/passkeys/{passkeyId}/approval:
+    put:
+      tags: [passkey]
+      summary: Approve a passkey or revoke its approval
+      description: The body is true or false.
+      operationId: Passkey_updatePasskeyApproval
+      parameters:
+      - name: passkeyId
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: boolean}
+        required: true
+      responses:
+        '200':
+          description: The passkey with its new approval status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Passkey'}
+        '400': {description: 'The ID in the path is not Base64url, or the approval
+            of a passkey of the internal administrator would be revoked.'}
+        '403': {description: 'The caller is not a super administrator, or the server
+            requires a sign-in with an approved passkey.'}
+        '404': {description: The passkey does not exist.}
   /api/account/basic-information:
     put:
       tags: [account]
@@ -4756,6 +4819,182 @@ paths:
             in again.}
         '403': {description: The account is managed outside Artemis and registration
             is switched off.}
+  /api/account/admin/users:
+    get:
+      tags: [admin-user]
+      summary: List users page by page
+      operationId: AdminUser_getAllUsers
+      parameters:
+      - name: authorities
+        in: query
+        description: ADMIN and other authorities without the prefix ROLE_, or NO_AUTHORITY,
+          separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: string}
+      - name: origins
+        in: query
+        description: INTERNAL or EXTERNAL, separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: string}
+      - name: status
+        in: query
+        description: ACTIVATED or DEACTIVATED, separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: string}
+      - name: findWithoutCourseEnrollment
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: registrationNumbers
+        in: query
+        description: WITH_REG_NO or WITHOUT_REG_NO, separated by commas
+        required: false
+        explode: false
+        schema:
+          type: array
+          items: {type: string}
+      - name: searchTerm
+        in: query
+        required: true
+        schema: {type: string}
+      - name: page
+        in: query
+        required: true
+        schema: {type: integer, format: int32}
+      - name: pageSize
+        in: query
+        required: true
+        schema: {type: integer, format: int32}
+      - name: sortingOrder
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: sortedColumn
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The users on this page.
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/User'}
+        '400': {description: 'The page, the page size or the sorted column is not
+            valid.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+    put:
+      tags: [admin-user]
+      summary: Update a user
+      description: The request needs the ID of the user. Replaces the values of the
+        user. If the request has no password, the password stays as it is, but the
+        server generates one for an external user who becomes internal and for an
+        internal user without a password.
+      operationId: AdminUser_updateUser
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManagedUser'}
+        required: true
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: 'A value is not valid, the login or the email is already
+            used, the login is reserved, an organization does not exist, the user
+            is the Iris bot, or the default administrator would no longer be a super
+            administrator.'}
+        '403': {description: 'The caller is not an administrator, the server requires
+            a sign-in with an approved passkey, the user is or would become an administrator
+            and the caller is not a super administrator, or the password is longer
+            than 72 bytes.'}
+        '404': {description: The user does not exist.}
+    post:
+      tags: [admin-user]
+      summary: Create a user
+      description: The request must not have an ID. The user is activated at once.
+        The server chooses the organizations by the email address and ignores those
+        of the request. It generates a password for an internal user if the request
+        has none.
+      operationId: AdminUser_createUser
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManagedUser'}
+        required: true
+      responses:
+        '201':
+          description: The new user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: 'A value is not valid, the login or the email is already
+            used, the login is reserved, or the request has an ID.'}
+        '403': {description: 'The caller is not an administrator, the server requires
+            a sign-in with an approved passkey, the user would be an administrator
+            and the caller is not a super administrator, or the password is longer
+            than 72 bytes.'}
+    delete:
+      tags: [admin-user]
+      summary: Delete users permanently
+      description: Deletes each user on its own, so one failure does not stop the
+        others. The status in the result tells what happened.
+      operationId: AdminUser_deleteUsers
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BulkUserDeletionRequest'}
+        required: true
+      responses:
+        '200':
+          description: One result for each user.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserDeletionResult'}
+        '400': {description: 'The list of users is empty, or a login or fingerprint
+            is missing.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+  /api/account/admin/users/{userId}/sync-ldap:
+    put:
+      tags: [admin-user]
+      summary: Update a user from LDAP
+      operationId: AdminUser_syncUserViaLdap
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: This server does not use LDAP.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '404': {description: The user does not exist.}
   /api/videosource/courses/{courseId}/binding/refresh:
     post:
       tags: [gocast-integration]
@@ -9719,6 +9958,33 @@ paths:
         '403': {description: 'The user is an administrator or is neither an instructor
             nor an editor of any course, or the credentials of the account changed
             after this sign-in.'}
+  /api/account/admin/users/import:
+    post:
+      tags: [admin-user]
+      summary: Import users
+      description: Looks up every user by login, email or registration number, first
+        on this server and then in LDAP. Also stores whether a user is a test user,
+        if the entry says so.
+      operationId: AdminUser_importUsers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/Student'}
+        required: true
+      responses:
+        '200':
+          description: The users that could not be imported, because neither this
+            server nor LDAP knows them.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Student'}
+        '400': {description: The body is missing or cannot be read.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions/{sessionId}/cancel:
     patch:
       tags: [tutorial-group-session]
@@ -9988,6 +10254,50 @@ paths:
         '403': {description: 'The caller lacks the required role in the course, or
             the token lacks a scope this operation needs.'}
         '404': {description: The relation or the course does not exist.}
+  /api/account/admin/users/{userId}/deactivate:
+    patch:
+      tags: [admin-user]
+      summary: Deactivate a user
+      description: Also ends the sessions of the user and deletes the passkeys, SSH
+        keys and tokens.
+      operationId: AdminUser_deactivateUser
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The deactivated user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: The user is the Iris bot.}
+        '403': {description: 'The caller is not an administrator, the server requires
+            a sign-in with an approved passkey, or the user is an administrator and
+            the caller is not a super administrator.'}
+        '404': {description: The user does not exist.}
+  /api/account/admin/users/{userId}/activate:
+    patch:
+      tags: [admin-user]
+      summary: Activate a user
+      operationId: AdminUser_activateUser
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The activated user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: The user is the Iris bot.}
+        '403': {description: 'The caller is not an administrator, the server requires
+            a sign-in with an approved passkey, or the user is an administrator and
+            the caller is not a super administrator.'}
+        '404': {description: The user does not exist.}
   /api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title:
     get:
       tags: [tutorial-group]
@@ -17492,6 +17802,41 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/Passkey'}
+  /api/account/passkeys/admin:
+    get:
+      tags: [passkey]
+      summary: List the passkeys of the accounts with the administrator role
+      operationId: Passkey_getAllPasskeysForAdmin
+      responses:
+        '200':
+          description: The passkeys with their owners.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PasskeyAdmin'}
+        '403': {description: 'The caller is not a super administrator, or the server
+            requires a sign-in with an approved passkey.'}
+  /api/account/organizations/courses/{courseId}:
+    get:
+      tags: [organization]
+      summary: List the organizations of a course
+      operationId: Organization_getAllOrganizationsByCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The organizations, without the numbers of users and courses.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Organization'}
+                uniqueItems: true
+        '403': {description: The user is not at least a tutor of the course.}
   /api/account/agent-token-scopes:
     get:
       tags: [agent-token]
@@ -17505,6 +17850,135 @@ paths:
               schema:
                 type: array
                 items: {type: string}
+  /api/account/admin/users/{login}:
+    get:
+      tags: [admin-user]
+      summary: Get a user
+      operationId: AdminUser_getUser
+      parameters:
+      - name: login
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The user with the registration number.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '404': {description: The user does not exist.}
+    delete:
+      tags: [admin-user]
+      summary: Delete a user permanently
+      operationId: AdminUser_deleteUser
+      parameters:
+      - name: login
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PermanentUserDeletionRequest'}
+        required: true
+      responses:
+        '200':
+          description: The user is deleted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserDeletionResult'}
+        '400': {description: 'The fingerprint is missing, or the user is protected
+            or the caller.'}
+        '403': {description: 'The caller is not an administrator, the server requires
+            a sign-in with an approved passkey, or the user is an administrator or
+            a bot. Only for a bot, the body is a result with the status FORBIDDEN.'}
+        '404': {description: The user does not exist.}
+        '409':
+          description: The impact has changed since the preview, so nothing was deleted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserDeletionResult'}
+  /api/account/admin/users/{login}/course-roles:
+    get:
+      tags: [admin-user]
+      summary: List the course roles of a user
+      description: A user with several roles in one course has one entry per role.
+      operationId: AdminUser_getCourseRoles
+      parameters:
+      - name: login
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The course roles, ordered by the ID of the course.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserCourseRole'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '404': {description: The user does not exist.}
+  /api/account/admin/users/search:
+    get:
+      tags: [admin-user]
+      summary: Search users by login or name
+      description: Returns at most 25 users.
+      operationId: AdminUser_searchAllUsers
+      parameters:
+      - name: loginOrName
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The users that match.
+          headers:
+            X-Total-Count:
+              description: The total number of elements over all pages
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/User'}
+        '400': {description: The search text is missing or shorter than three characters.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+  /api/account/admin/users/not-enrolled:
+    get:
+      tags: [admin-user]
+      summary: List the logins of the users without a course
+      operationId: AdminUser_getNotEnrolledUsers
+      responses:
+        '200':
+          description: The logins.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+  /api/account/admin/users/authorities:
+    get:
+      tags: [admin-user]
+      summary: List the authorities a user can have
+      operationId: AdminUser_getAuthorities
+      responses:
+        '200':
+          description: The names of the authorities.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
   /api/videosource/courses/{courseId}/binding:
     delete:
       tags: [gocast-integration]
@@ -18960,6 +19434,54 @@ components:
           type: object
           additionalProperties: {type: number, format: double}
       required: [overallPoints, presentationPoints, uncappedPoints]
+    BulkUserDeletionImpactRequest:
+      type: object
+      properties:
+        logins:
+          type: array
+          items: {type: string, minLength: 1}
+          minItems: 1
+      required: [logins]
+    BulkUserDeletionImpact:
+      type: object
+      properties:
+        users:
+          type: array
+          items: {$ref: '#/components/schemas/UserDeletionImpact'}
+        totalAffectedObjects: {type: integer, format: int64}
+        categories:
+          type: array
+          items: {$ref: '#/components/schemas/UserDeletionImpactCategory'}
+      required: [categories, totalAffectedObjects, users]
+    UserDeletionAction:
+      type: string
+      enum: [DELETE, REMOVE_MEMBERSHIP, DETACH_ACTOR]
+    UserDeletionDataCategory:
+      type: string
+      enum: [ACCOUNT, ASSESSMENT, COMMUNICATION, COURSE_MEMBERSHIP, COURSE_REQUEST,
+        EXAM, LEARNING_ANALYTICS, LTI, PARTICIPATION, PLAGIARISM, TEAM, TUTORIAL_GROUP]
+    UserDeletionImpactCategory:
+      type: object
+      properties:
+        category: {$ref: '#/components/schemas/UserDeletionDataCategory'}
+        action: {$ref: '#/components/schemas/UserDeletionAction'}
+        count: {type: integer, format: int64}
+      required: [action, category, count]
+    UserDeletionImpact:
+      type: object
+      properties:
+        userId: {type: integer, format: int64}
+        login: {type: string}
+        automaticEligible: {type: boolean}
+        legacyDeleted: {type: boolean}
+        retentionOverrideRequired: {type: boolean}
+        totalAffectedObjects: {type: integer, format: int64}
+        impactFingerprint: {type: string}
+        categories:
+          type: array
+          items: {$ref: '#/components/schemas/UserDeletionImpactCategory'}
+      required: [automaticEligible, categories, impactFingerprint, legacyDeleted,
+        login, retentionOverrideRequired, totalAffectedObjects, userId]
     CreateOrUpdateTutorialGroupRequest:
       type: object
       properties:
@@ -22688,6 +23210,10 @@ components:
       properties:
         selection: {$ref: '#/components/schemas/AiSelectionDecision'}
       required: [selection]
+    UserInitialization:
+      type: object
+      properties:
+        password: {type: string}
     CourseAccessRights:
       type: object
       properties:
@@ -22772,6 +23298,46 @@ components:
         newAddressConfirmed: {type: boolean}
       required: [currentAddressConfirmed, expiresAt, newAddressConfirmed, newEmail,
         requestedAt]
+    ManagedUser:
+      type: object
+      properties:
+        createdBy: {type: string}
+        createdDate: {type: string, format: date-time}
+        lastModifiedBy: {type: string}
+        lastModifiedDate: {type: string, format: date-time}
+        id: {type: integer, format: int64}
+        login: {type: string, maxLength: 50, minLength: 4, pattern: '^[_''.@A-Za-z0-9-]*$'}
+        name: {type: string, maxLength: 101, minLength: 0}
+        firstName: {type: string, maxLength: 50, minLength: 0}
+        lastName: {type: string, maxLength: 50, minLength: 0}
+        email: {type: string, format: email, maxLength: 100, minLength: 5}
+        visibleRegistrationNumber: {type: string}
+        imageUrl: {type: string, maxLength: 256, minLength: 0}
+        activated: {type: boolean}
+        langKey: {type: string, maxLength: 6, minLength: 2}
+        internal: {type: boolean}
+        authorities:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        courseRoles:
+          type: array
+          items: {$ref: '#/components/schemas/CourseAccessRights'}
+        organizations:
+          type: array
+          items: {$ref: '#/components/schemas/Organization'}
+          uniqueItems: true
+        vcsAccessTokenExpiryDate: {type: string, format: date-time}
+        askToSetupPasskey: {type: boolean}
+        selectedLLMUsageTimestamp: {type: string, format: date-time}
+        selectedLLMUsage: {$ref: '#/components/schemas/AiSelectionDecision'}
+        password: {type: string, maxLength: 100, minLength: 8}
+        revokeCredentials: {type: boolean}
+        testUser: {type: boolean}
+        passkeySuperAdminApproved: {type: boolean}
+        loggedInWithPasskey: {type: boolean}
+        isTestUser: {type: boolean}
+      required: [login]
     GocastBindingConnectionStatus:
       type: string
       enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
@@ -29850,6 +30416,27 @@ components:
         clientName: {type: string}
         current: {type: boolean}
       required: [createdAt, current, id]
+    PasskeyAdmin:
+      type: object
+      properties:
+        credentialId: {type: string}
+        label: {type: string, description: Left out if it is empty}
+        created: {type: string, format: date-time}
+        lastUsed: {type: string, format: date-time}
+        isSuperAdminApproved: {type: boolean}
+        userId: {type: integer, format: int64}
+        userLogin: {type: string, minLength: 1}
+        userName: {type: string}
+      required: [created, credentialId, isSuperAdminApproved, userId, userLogin]
+    UserCourseRole:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        courseTitle: {type: string}
+        courseShortName: {type: string}
+        courseSemester: {type: string}
+        role: {$ref: '#/components/schemas/CourseRole'}
+      required: [courseId, role]
     PushNotificationUnregisterRequest:
       type: object
       description: Deprecated compatibility body; pass token and deviceType as query
@@ -29873,6 +30460,39 @@ components:
       type: object
       properties:
         numberOfDeletedExamRooms: {type: integer, format: int32}
+    BulkUserDeletionRequest:
+      type: object
+      properties:
+        users:
+          type: array
+          items: {$ref: '#/components/schemas/UserDeletionConfirmation'}
+          minItems: 1
+      required: [users]
+    UserDeletionConfirmation:
+      type: object
+      properties:
+        login: {type: string, minLength: 1}
+        impactFingerprint: {type: string, minLength: 1}
+      required: [impactFingerprint, login]
+    UserDeletionResult:
+      type: object
+      properties:
+        userId:
+          type: [integer, 'null']
+          format: int64
+        login: {type: string}
+        status: {$ref: '#/components/schemas/UserDeletionResultStatus'}
+        reason:
+          type: [string, 'null']
+      required: [login, reason, status, userId]
+    UserDeletionResultStatus:
+      type: string
+      enum: [DELETED, PLAN_CHANGED, BLOCKED, FORBIDDEN, FAILED]
+    PermanentUserDeletionRequest:
+      type: object
+      properties:
+        impactFingerprint: {type: string, minLength: 1}
+      required: [impactFingerprint]
     ComplaintBySubmissionQuery:
       type: object
       additionalProperties: false

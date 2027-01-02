@@ -38,7 +38,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
     private activeExerciseId?: number;
     private synchronizationSubscription?: Subscription;
     private subscribedExerciseId?: number;
-    private isReloading = false;
+    readonly threadLoadState = signal<'idle' | 'loading' | 'ready' | 'failed'>('idle');
     private pendingSyncUpdates: ReviewThreadSyncUpdate[] = [];
     private reloadSequence = 0;
 
@@ -81,7 +81,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
             return false;
         }
         this.reloadSequence++;
-        this.isReloading = false;
+        this.threadLoadState.set('idle');
         this.pendingSyncUpdates = [];
         this.activeExerciseId = exerciseId;
         this.threads.set([]);
@@ -107,7 +107,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
             return;
         }
         const reloadId = ++this.reloadSequence;
-        this.isReloading = true;
+        this.threadLoadState.set('loading');
         this.pendingSyncUpdates = [];
         this.exerciseReviewApi.getThreads(exerciseId).subscribe({
             next: (threads) => {
@@ -116,7 +116,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
                 }
                 this.setThreads(this.applyQueuedSyncUpdates(threads, this.pendingSyncUpdates));
                 this.pendingSyncUpdates = [];
-                this.isReloading = false;
+                this.threadLoadState.set('ready');
                 this.ensureSynchronizationSubscription(exerciseId);
                 onLoaded?.();
             },
@@ -126,7 +126,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
                 }
                 this.threads.set(this.applyQueuedSyncUpdates([], this.pendingSyncUpdates));
                 this.pendingSyncUpdates = [];
-                this.isReloading = false;
+                this.threadLoadState.set('failed');
                 this.alertService.error('artemisApp.review.loadFailed');
                 this.ensureSynchronizationSubscription(exerciseId);
             },
@@ -626,7 +626,7 @@ export class ExerciseReviewCommentService implements OnDestroy {
         if (!update || !this.activeExerciseId || update.exerciseId !== this.activeExerciseId) {
             return;
         }
-        if (this.isReloading) {
+        if (this.threadLoadState() === 'loading') {
             this.pendingSyncUpdates.push(update);
             return;
         }
@@ -741,6 +741,6 @@ export class ExerciseReviewCommentService implements OnDestroy {
         this.synchronizationSubscription = undefined;
         this.subscribedExerciseId = undefined;
         this.pendingSyncUpdates = [];
-        this.isReloading = false;
+        this.threadLoadState.set('idle');
     }
 }

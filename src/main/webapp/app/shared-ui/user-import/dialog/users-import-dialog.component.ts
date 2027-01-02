@@ -19,7 +19,7 @@ import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
 import { TutorialGroup } from 'app/tutorialgroup/shared/entities/tutorial-group.model';
-import { AdminUserService } from 'app/account/user/shared/admin-user.service';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from '../../components/help-icon/help-icon.component';
@@ -27,7 +27,11 @@ import { Student } from 'app/openapi/model/student';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { readExamUserDTOsFromCSVFile, readStudentDTOsFromCSVFile } from 'app/shared-ui/user-import/util/read-users-from-csv';
 import { TutorialGroupApi } from 'app/openapi/api/tutorial-group-api';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
+
+/** Compares every value that identifies a user. The server leaves out empty values, so a missing one equals an empty one. */
+function haveSameIdentifiers(first: Partial<StudentDTO>, second: Partial<StudentDTO>): boolean {
+    return (first.login ?? '') === (second.login ?? '') && (first.registrationNumber ?? '') === (second.registrationNumber ?? '') && (first.email ?? '') === (second.email ?? '');
+}
 
 @Component({
     selector: 'jhi-users-import-dialog',
@@ -50,7 +54,7 @@ export class UsersImportDialogComponent implements OnDestroy {
     private alertService = inject(AlertService);
     private examApi = inject(ExamApi);
     private courseManagementService = inject(CourseManagementService);
-    private adminUserService = inject(AdminUserService);
+    private readonly adminUserApi = inject(AdminUserApi);
     private tutorialGroupApiService = inject(TutorialGroupApi);
 
     readonly ActionType = ActionType;
@@ -180,13 +184,8 @@ export class UsersImportDialogComponent implements OnDestroy {
                 error: () => this.onSaveError(),
             });
         } else if (this.adminUserMode()) {
-            // convert StudentDTO to User
-            const artemisUsers = this.usersToImport().map((student) => cloneWith(student, { visibleRegistrationNumber: student.registrationNumber }));
-            this.adminUserService.importAll(artemisUsers).subscribe({
-                next: (res) => {
-                    const convertedStudents = res.body?.map((user) => cloneWith(user, { registrationNumber: user.visibleRegistrationNumber })) || [];
-                    this.onSaveSuccess(convertedStudents);
-                },
+            this.adminUserApi.importUsers(this.usersToImport()).subscribe({
+                next: (notFoundUsers) => this.onSaveSuccess(notFoundUsers),
                 error: () => this.onSaveError(),
             });
         } else {
@@ -231,6 +230,11 @@ export class UsersImportDialogComponent implements OnDestroy {
     wasNotFound(user: StudentDTO): boolean {
         if (!this.hasImported() || this.notFoundUsers?.length === 0) {
             return false;
+        }
+
+        if (this.adminUserMode()) {
+            // The server returns the rows as they were sent, and another row can share one of the values.
+            return this.notFoundUsers.some((notFound) => haveSameIdentifiers(notFound, user));
         }
 
         for (const notFound of this.notFoundUsers) {

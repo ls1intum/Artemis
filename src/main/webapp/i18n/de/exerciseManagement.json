@@ -7,6 +7,7 @@
             "action": {
                 "import": "Importieren",
                 "export": "Exportieren",
+                "generateWithAi": "Mit KI generieren",
                 "createVariantWithAi": "Variante erstellen"
             },
             "error": {

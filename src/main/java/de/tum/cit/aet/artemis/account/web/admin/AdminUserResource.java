@@ -18,6 +18,7 @@ import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -76,6 +77,11 @@ import de.tum.cit.aet.artemis.core.util.HeaderUtil;
 import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.core.web.util.ResponseUtil;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing users.
@@ -160,6 +166,10 @@ public class AdminUserResource {
      * @throws BadRequestAlertException 400 (Bad Request) if the login or email is already in use
      */
     @PostMapping("users")
+    @Operation(summary = "Create a user", description = "The request must not have an ID. The user is activated at once. The server chooses the organizations by the email address and ignores those of the request. It generates a password for an internal user if the request has none.")
+    @ApiResponse(responseCode = "201", description = "The new user.")
+    @ApiResponse(responseCode = "400", description = "A value is not valid, the login or the email is already used, the login is reserved, or the request has an ID.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, the user would be an administrator and the caller is not a super administrator, or the password is longer than 72 bytes.", content = @Content)
     public ResponseEntity<UserDTO> createUser(@Valid @RequestBody ManagedUserVM userToBeCreated) throws URISyntaxException, AccessForbiddenAlertException {
         this.userService.checkUsernameAndPasswordValidityElseThrow(userToBeCreated.getLogin(), userToBeCreated.getPassword());
 
@@ -194,6 +204,11 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body the activated user, or with status 404 (Not Found)
      */
     @PatchMapping("users/{userId}/activate")
+    @Operation(summary = "Activate a user")
+    @ApiResponse(responseCode = "200", description = "The activated user.")
+    @ApiResponse(responseCode = "400", description = "The user is the Iris bot.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, or the user is an administrator and the caller is not a super administrator.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<UserDTO> activateUser(@PathVariable long userId) throws AccessForbiddenAlertException {
         log.debug("REST request to activate User {}", userId);
         return userRepository.findOneWithCourseRolesAndAuthoritiesById(userId).map(userToBeActivated -> {
@@ -214,6 +229,11 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body the deactivated user, or with status 404 (Not Found)
      */
     @PatchMapping("users/{userId}/deactivate")
+    @Operation(summary = "Deactivate a user", description = "Also ends the sessions of the user and deletes the passkeys, SSH keys and tokens.")
+    @ApiResponse(responseCode = "200", description = "The deactivated user.")
+    @ApiResponse(responseCode = "400", description = "The user is the Iris bot.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, or the user is an administrator and the caller is not a super administrator.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<UserDTO> deactivateUser(@PathVariable long userId) throws AccessForbiddenAlertException {
         log.debug("REST request to deactivate User {}", userId);
         return userRepository.findOneWithCourseRolesAndAuthoritiesById(userId).map(userToBeDeactivated -> {
@@ -236,6 +256,11 @@ public class AdminUserResource {
      * @throws LoginAlreadyUsedException 400 (Bad Request) if the login is already in use
      */
     @PutMapping("users")
+    @Operation(summary = "Update a user", description = "The request needs the ID of the user. Replaces the values of the user. If the request has no password, the password stays as it is, but the server generates one for an external user who becomes internal and for an internal user without a password.")
+    @ApiResponse(responseCode = "200", description = "The updated user.")
+    @ApiResponse(responseCode = "400", description = "A value is not valid, the login or the email is already used, the login is reserved, an organization does not exist, the user is the Iris bot, or the default administrator would no longer be a super administrator.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, the user is or would become an administrator and the caller is not a super administrator, or the password is longer than 72 bytes.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<UserDTO> updateUser(@Valid @RequestBody ManagedUserVM managedUserVM) throws AccessForbiddenAlertException {
         this.userService.checkUsernameAndPasswordValidityElseThrow(managedUserVM.getLogin(), managedUserVM.getPassword());
         log.debug("REST request to update User : {}", managedUserVM);
@@ -315,6 +340,10 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body the "login" user, or with status 404 (Not Found)
      */
     @GetMapping("users/{login:" + Constants.LOGIN_REGEX + "}")
+    @Operation(summary = "Get a user")
+    @ApiResponse(responseCode = "200", description = "The user with the registration number.")
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<UserDTO> getUser(@PathVariable String login) {
         log.debug("REST request to get User : {}", login);
         return ResponseUtil.wrapOrNotFound(userRepository.findOneWithCourseRolesAndAuthoritiesByLogin(login).map(UserDTO::ofWithRegistrationNumber));
@@ -329,6 +358,10 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and the course roles of the user (empty if the user is in no course), or 404 (Not Found) if the user does not exist
      */
     @GetMapping("users/{login:" + Constants.LOGIN_REGEX + "}/course-roles")
+    @Operation(summary = "List the course roles of a user", description = "A user with several roles in one course has one entry per role.")
+    @ApiResponse(responseCode = "200", description = "The course roles, ordered by the ID of the course.")
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<List<UserCourseRoleDTO>> getCourseRoles(@PathVariable String login) {
         log.debug("REST request to get the course roles of User : {}", login);
         Long userId = userRepository.findIdByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login));
@@ -343,6 +376,11 @@ public class AdminUserResource {
      */
     @FeatureUsage(UserFeature.COURSE_MEMBERS)
     @GetMapping("users/search")
+    @Operation(summary = "Search users by login or name", description = "Returns at most 25 users.")
+    @ApiResponse(responseCode = "200", description = "The users that match.", headers = {
+            @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The search text is missing or shorter than three characters.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<UserDTO>> searchAllUsers(@RequestParam("loginOrName") String loginOrName) {
         log.debug("REST request to search all Users for {}", loginOrName);
         // restrict result size by only allowing reasonable searches
@@ -378,6 +416,10 @@ public class AdminUserResource {
      * @return the list of users who could not be imported, because they could NOT be found in the Artemis database and could NOT be found in the connected LDAP
      */
     @PostMapping("users/import")
+    @Operation(summary = "Import users", description = "Looks up every user by login, email or registration number, first on this server and then in LDAP. Also stores whether a user is a test user, if the entry says so.")
+    @ApiResponse(responseCode = "200", description = "The users that could not be imported, because neither this server nor LDAP knows them.")
+    @ApiResponse(responseCode = "400", description = "The body is missing or cannot be read.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<StudentDTO>> importUsers(@RequestBody List<StudentDTO> userDtos) {
         log.debug("REST request to import {} to Artemis", userDtos);
         List<StudentDTO> notFoundStudentsDtos = userService.importUsers(userDtos);
@@ -391,6 +433,11 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body the updated user
      */
     @PutMapping("users/{userId}/sync-ldap")
+    @Operation(summary = "Update a user from LDAP")
+    @ApiResponse(responseCode = "200", description = "The updated user.")
+    @ApiResponse(responseCode = "400", description = "This server does not use LDAP.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
     public ResponseEntity<UserDTO> syncUserViaLdap(@PathVariable Long userId) {
         log.debug("REST request to update ldap information User : {}", userId);
 
@@ -411,7 +458,12 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body all users
      */
     @GetMapping("users")
-    public ResponseEntity<List<UserDTO>> getAllUsers(UserPageableSearchDTO userSearch) {
+    @Operation(summary = "List users page by page")
+    @ApiResponse(responseCode = "200", description = "The users on this page.", headers = {
+            @Header(name = "X-Total-Count", description = "The total number of elements over all pages", schema = @Schema(type = "integer", format = "int64")) })
+    @ApiResponse(responseCode = "400", description = "The page, the page size or the sorted column is not valid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
+    public ResponseEntity<List<UserDTO>> getAllUsers(@ParameterObject UserPageableSearchDTO userSearch) {
         final Page<UserDTO> page = userRepository.getAllManagedUsers(userSearch);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return new ResponseEntity<>(page.getContent(), headers, HttpStatus.OK);
@@ -423,6 +475,9 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body all logins of not enrolled users
      */
     @GetMapping("users/not-enrolled")
+    @Operation(summary = "List the logins of the users without a course")
+    @ApiResponse(responseCode = "200", description = "The logins.")
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<String>> getNotEnrolledUsers() {
         List<String> logins = userRepository.findAllNotEnrolledUsers();
         return new ResponseEntity<>(logins, HttpStatus.OK);
@@ -434,6 +489,9 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK) and with body a string list of the all the roles
      */
     @GetMapping("users/authorities")
+    @Operation(summary = "List the authorities a user can have")
+    @ApiResponse(responseCode = "200", description = "The names of the authorities.")
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<String>> getAuthorities() {
         return ResponseEntity.ok(authorityRepository.getAuthorities());
     }
@@ -446,6 +504,11 @@ public class AdminUserResource {
     }
 
     @QueryMapping("users/deletion-impact")
+    @Operation(summary = "Preview the permanent deletion of users", description = "Changes nothing. The fingerprint of each user confirms the deletion later.")
+    @ApiResponse(responseCode = "200", description = "The impact for each user and for all users together.")
+    @ApiResponse(responseCode = "400", description = "The list of logins is empty, or it contains a protected user or the caller.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, or the list contains an administrator.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "One of the users does not exist.", content = @Content)
     public ResponseEntity<BulkUserDeletionImpactDTO> getBulkUserDeletionImpact(@Valid @RequestBody BulkUserDeletionImpactRequestDTO request) {
         List<User> targets = loadDeletionTargets(request.logins());
         return ResponseEntity.ok(userDeletionPlanService.createBulkImpact(targets, UserDeletionMode.ADMIN_FORCED));
@@ -459,6 +522,12 @@ public class AdminUserResource {
      * @return the outcome of the deletion
      */
     @DeleteMapping("users/{login:" + Constants.LOGIN_REGEX + "}")
+    @Operation(summary = "Delete a user permanently")
+    @ApiResponse(responseCode = "200", description = "The user is deleted.")
+    @ApiResponse(responseCode = "400", description = "The fingerprint is missing, or the user is protected or the caller.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, the server requires a sign-in with an approved passkey, or the user is an administrator or a bot. Only for a bot, the body is a result with the status FORBIDDEN.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user does not exist.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The impact has changed since the preview, so nothing was deleted.")
     public ResponseEntity<UserDeletionResultDTO> deleteUser(@PathVariable String login, @Valid @RequestBody PermanentUserDeletionRequestDTO request) {
         User target = userRepository.findOneWithAuthoritiesByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login));
         checkDeletionTarget(target);
@@ -485,6 +554,10 @@ public class AdminUserResource {
      * @return the ResponseEntity with status 200 (OK)
      */
     @DeleteMapping("users")
+    @Operation(summary = "Delete users permanently", description = "Deletes each user on its own, so one failure does not stop the others. The status in the result tells what happened.")
+    @ApiResponse(responseCode = "200", description = "One result for each user.")
+    @ApiResponse(responseCode = "400", description = "The list of users is empty, or a login or fingerprint is missing.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
     public ResponseEntity<List<UserDeletionResultDTO>> deleteUsers(@Valid @RequestBody BulkUserDeletionRequestDTO request) {
         log.debug("REST request to permanently delete {} users", request.users().size());
         String actor = userRepository.getUser().getLogin();
