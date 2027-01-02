@@ -89,18 +89,18 @@
                     <jhi-competency-rings [progress]="progress" [mastery]="mastery" />
                 </div>
                 <jhi-side-panel class="mt-4 block" [panelHeader]="'artemisApp.competency.table.panelHeader' | artemisTranslate">
-                    <div class="mb-1 flex">
-                        <div class="w-7/12"><span jhiTranslate="artemisApp.competency.mastery"></span><jhi-help-icon text="artemisApp.competency.masteryDescription" /></div>
-                        <div class="w-5/12">
+                    <div class="mb-1 flex gap-2">
+                        <div class="min-w-0 flex-1 hyphens-auto wrap-anywhere"><span jhiTranslate="artemisApp.competency.mastery"></span><jhi-help-icon text="artemisApp.competency.masteryDescription" /></div>
+                        <div class="shrink-0">
                             <span> {{ mastery }} %</span>
                             @if (competencyProgress()?.confidenceReason && competencyProgress()!.confidenceReason !== ConfidenceReason.NO_REASON) {
                                 <jhi-help-icon text="{{ 'artemisApp.competency.confidenceReasons.' + competencyProgress()!.confidenceReason }}" />
                             }
                         </div>
                     </div>
-                    <div class="mb-1 flex">
-                        <div class="w-7/12"><span jhiTranslate="artemisApp.competency.progress"></span><jhi-help-icon text="artemisApp.competency.progressDescription" /></div>
-                        <div class="w-5/12">{{ progress }} %</div>
+                    <div class="mb-1 flex gap-2">
+                        <div class="min-w-0 flex-1 hyphens-auto wrap-anywhere"><span jhiTranslate="artemisApp.competency.progress"></span><jhi-help-icon text="artemisApp.competency.progressDescription" /></div>
+                        <div class="shrink-0">{{ progress }} %</div>
                     </div>
                 </jhi-side-panel>
             </div>
