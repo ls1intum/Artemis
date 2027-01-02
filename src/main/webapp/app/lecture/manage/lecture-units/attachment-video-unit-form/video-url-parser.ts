@@ -18,10 +18,6 @@
  * can round-trip. If you add a host here, add it to `YouTubeUrlService.YOUTUBE_HOSTS` in the same PR.
  */
 
-export function isTumLiveUrl(url: URL): boolean {
-    return ['live.rbg.tum.de', 'tum.live'].includes(url.host);
-}
-
 /** Supported video hosting providers. */
 export type VideoProvider = 'youtube' | 'vimeo';
 

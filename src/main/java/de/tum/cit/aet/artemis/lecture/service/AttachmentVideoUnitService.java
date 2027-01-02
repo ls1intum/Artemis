@@ -225,8 +225,6 @@ public class AttachmentVideoUnitService {
             }
         }
 
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedAttachmentVideoUnit));
-
         // Process attachment if provided
         if (updateAttachment != null) {
             if (createdNewAttachment) {
@@ -315,6 +313,8 @@ public class AttachmentVideoUnitService {
                 attachmentService.regenerateStudentVersionOrRemoveOutdated(savedAttachmentVideoUnit.getAttachment());
             }
         }
+        // The attachment's release date is the fallback when the unit has no date. Read it only after both edits were saved.
+        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedAttachmentVideoUnit));
         return new AppliedUpdate(savedAttachmentVideoUnit, usesSubmittedStudentVersion);
     }
 

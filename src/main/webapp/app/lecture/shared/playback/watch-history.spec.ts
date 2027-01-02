@@ -148,12 +148,13 @@ describe('WatchHistory', () => {
     });
 
     it('drops invalidated intervals and uses fresh playback after another browser clears history', async () => {
-        const { sample, save, history, getLecturePlayback } = setup(saved);
+        const { sample, save, history, getLecturePlayback, changed } = setup(saved);
         save.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409 })));
         sample('play', 14, 0);
         sample('pause', 18, 4000);
         await vi.waitFor(() => expect(getLecturePlayback).toHaveBeenCalledOnce());
         expect(history.resumeAt()).toBeUndefined();
+        expect(changed).toHaveBeenCalledExactlyOnceWith(false);
         sample('play', 32, 5000);
         sample('pause', 34, 7000);
         expect(save.mock.calls[1][2]).toMatchObject({ position: 34, version: 0, ranges: [{ start: 32, end: 34 }] });

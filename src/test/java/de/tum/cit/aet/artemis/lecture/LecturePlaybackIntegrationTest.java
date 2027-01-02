@@ -236,7 +236,8 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         save(checkpoint(playback().units().getFirst().mediaRevision(), 0, 60, 0, 60));
         expectProgress(equal, 75);
         await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
-            var progressWithWeights = atlasProgress.findStudentProgress(weighted, userId).orElseThrow();
+            var progressWithWeights = atlasProgress.findStudentProgress(weighted, userId).orElse(null);
+            assertThat(progressWithWeights).isNotNull();
             assertThat(progressWithWeights.progress()).isEqualTo(75);
             // The weighted average is 2/3, so the existing confidence reduction reaches its cap.
             assertThat(progressWithWeights.confidence()).isEqualTo(0.75);

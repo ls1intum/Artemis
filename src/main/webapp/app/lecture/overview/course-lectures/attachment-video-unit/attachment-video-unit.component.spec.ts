@@ -457,10 +457,19 @@ describe('AttachmentVideoUnitComponent', () => {
         httpMock.expectNone('/api/lecture/lectures/8/playback');
     });
 
-    it('keeps download completion for slides alongside an unsupported iframe', () => {
-        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, videoSource: 'https://player.vimeo.com/video/1234' });
+    it('checks a private TUM.Live host before completing a collapsed card on download', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://video.example.org/w/lecture/1234' });
         const complete = vi.spyOn(component.onCompletion, 'emit');
         component.handleDownload();
+        httpMock.expectOne('/api/lecture/lectures/8/playback').flush({ units: [{ unitId: 1, mediaRevision: 'v1' }] });
+        expect(complete).not.toHaveBeenCalled();
+    });
+
+    it('keeps download completion for slides alongside an unsupported iframe', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://player.vimeo.com/video/1234' });
+        const complete = vi.spyOn(component.onCompletion, 'emit');
+        component.handleDownload();
+        httpMock.expectOne('/api/lecture/lectures/8/playback').flush({ units: [{ unitId: 1 }] });
         expect(complete).toHaveBeenCalledOnce();
     });
 

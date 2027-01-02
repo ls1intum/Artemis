@@ -208,6 +208,10 @@ export class WatchHistory {
         // checks the recording revision and protects newer positions on the next fresh checkpoint.
         this.previous = undefined;
         this.invalidated = !!data && unit?.mediaRevision !== this.mediaRevision;
+        if (data) {
+            const progress = unit?.progress;
+            this.onCoverageChange?.(!!progress && progress.watchedSeconds === progress.duration);
+        }
         if (unit?.mediaRevision === this.mediaRevision) {
             this.progress.set(unit.progress);
             this.failed.set(false);

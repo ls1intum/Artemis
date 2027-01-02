@@ -2,7 +2,7 @@ import { Component, ElementRef, computed, effect, inject, input, output, signal,
 import { NgTemplateOutlet } from '@angular/common';
 import dayjs from 'dayjs/esm';
 import { AbstractControl, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
-import { buildEmbedUrl, isTumLiveUrl, parseVideoUrl } from './video-url-parser';
+import { buildEmbedUrl, parseVideoUrl } from './video-url-parser';
 import { faArrowUp } from '@fortawesome/free-solid-svg-icons/faArrowUp';
 import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
@@ -74,6 +74,11 @@ function decodeFileName(fileName: string): string {
     } catch {
         return fileName;
     }
+}
+
+function isTumLiveUrl(url: URL): boolean {
+    const tumLiveUrls = ['live.rbg.tum.de', 'tum.live'];
+    return tumLiveUrls.includes(url.host);
 }
 
 function isVideoOnlyTumUrl(url: URL): boolean {

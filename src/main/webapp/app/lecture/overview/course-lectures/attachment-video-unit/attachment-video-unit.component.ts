@@ -28,7 +28,7 @@ import { LectureUnitComponent } from 'app/lecture/overview/course-lectures/lectu
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { PlaybackSample, WatchHistory } from 'app/lecture/shared/playback/watch-history';
 import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
-import { isTumLiveUrl, parseVideoUrl } from 'app/lecture/manage/lecture-units/attachment-video-unit-form/video-url-parser';
+import { parseVideoUrl } from 'app/lecture/manage/lecture-units/attachment-video-unit-form/video-url-parser';
 import { VideoPlayerComponent } from 'app/lecture/shared/video-player/video-player.component';
 import { YouTubePlayerComponent } from 'app/lecture/shared/youtube-player/youtube-player.component';
 import { PdfViewerComponent } from 'app/lecture/shared/pdf-viewer/pdf-viewer.component';
@@ -775,7 +775,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!isCollapsed) {
             this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
-            if (this.playbackContext() === 'competency') {
+            if (this.playbackContext() === 'competency' || (this.playbackContext() === 'learningPath' && !this.loadingHistory() && !this.embeddedHistory())) {
                 this.loadEmbeddedHistory(loadGeneration);
             }
             // reset stale state
@@ -1241,10 +1241,29 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         return '';
     }
 
-    private hasTrackableRecording(): boolean {
-        const source = this.rawVideoSource();
-        const url = source && URL.parse(source);
-        return !!this.history() || !!this.youtubeVideoId() || (!!url && (isTumLiveUrl(url) || parseVideoUrl(source ?? undefined)?.provider === 'youtube'));
+    private completeSlideDownload(): void {
+        const unit = this.lectureUnit();
+        if (this.history() || this.youtubeVideoId()) {
+            return;
+        }
+        if (!this.hasRenderableVideo() || this.playback()?.entry(unit.id)) {
+            this.onCompletion.emit({ lectureUnit: unit, completed: true });
+        } else if (unit.lecture?.id) {
+            // A collapsed card may have no history yet. Only the server knows which TUM.Live hosts this installation supports.
+            this.playbackApi
+                .getLecturePlayback(unit.lecture.id)
+                .pipe(takeUntilDestroyed(this.destroyRef))
+                .subscribe({
+                    next: ({ units }) => {
+                        if (units.some((row) => row.unitId === unit.id && !row.mediaRevision)) {
+                            this.onCompletion.emit({ lectureUnit: unit, completed: true });
+                        }
+                    },
+                    error: () => {
+                        /* Keep explicit completion available if the recording cannot be identified. */
+                    },
+                });
+        }
     }
 
     /** Downloads student version if available, otherwise instructor version. */
@@ -1261,9 +1280,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
             } else {
                 this.fileService.downloadFileByAttachmentName(link, attachment.name!, attachment.version);
             }
-            if (!this.hasTrackableRecording()) {
-                this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: true });
-            }
+            this.completeSlideDownload();
         }
     }
 
@@ -1289,9 +1306,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
 
         if (link) {
             this.fileService.downloadFileByAttachmentName(link, this.lectureUnit().attachment!.name!, this.lectureUnit().attachment!.version);
-            if (!this.hasTrackableRecording()) {
-                this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: true });
-            }
+            this.completeSlideDownload();
         }
     }
 
