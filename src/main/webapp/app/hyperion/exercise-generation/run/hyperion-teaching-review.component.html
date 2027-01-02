@@ -1,0 +1,86 @@
+@let result = review();
+<section class="flex flex-col gap-3 wrap-anywhere" aria-labelledby="hyperion-teaching-heading">
+    <h3 id="hyperion-teaching-heading" class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.heading"></h3>
+    <p class="m-0 text-muted-color" jhiTranslate="artemisApp.hyperion.generation.teaching.hint"></p>
+    @if (result.evidence; as evidence) {
+        <section class="flex flex-col gap-2 rounded-lg border border-border p-3" aria-labelledby="hyperion-evidence-heading" data-testid="hyperion-teaching-evidence">
+            <h4 id="hyperion-evidence-heading" class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.checks.heading"></h4>
+            <p
+                class="m-0"
+                jhiTranslate="artemisApp.hyperion.generation.teaching.checks.workload"
+                [translateValues]="{ tasks: evidence.taskCount, assessed: evidence.assessedCount, tests: evidence.testCount }"
+            ></p>
+            @if (evidence.findings.length) {
+                <ul class="m-0 flex list-none flex-col gap-3 p-0">
+                    @for (finding of evidence.findings; track $index) {
+                        <li class="flex flex-col gap-1">
+                            <strong [jhiTranslate]="'artemisApp.hyperion.generation.teaching.checks.' + finding.check + '.title'"></strong>
+                            @if (finding.evidence) {
+                                <span class="text-sm text-muted-color">{{ finding.evidence }}</span>
+                            }
+                            <span [jhiTranslate]="'artemisApp.hyperion.generation.teaching.checks.' + finding.check + '.advice'"></span>
+                        </li>
+                    }
+                </ul>
+            } @else {
+                <p class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.checks.none"></p>
+            }
+        </section>
+    }
+    @if (!result.available) {
+        <output jhiTranslate="artemisApp.hyperion.generation.teaching.unavailable"></output>
+    }
+    @for (goal of result.goals; track $index) {
+        <article class="flex flex-col gap-2 rounded-lg border border-border p-3" data-testid="hyperion-goal">
+            <div class="flex flex-wrap justify-between gap-2 text-muted-color">
+                <span [jhiTranslate]="'artemisApp.hyperion.generation.teaching.source.' + goal.source"></span>
+                @if (goal.level; as level) {
+                    <span
+                        >{{ 'artemisApp.hyperion.generation.teaching.level' | artemisTranslate }} · {{ 'artemisApp.courseCompetency.taxonomies.' + level | artemisTranslate }}</span
+                    >
+                }
+            </div>
+            <h4 class="m-0">{{ goal.text }}</h4>
+            @if (result.available) {
+                @for (task of goal.tasks; track $index) {
+                    <dl class="m-0 grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-4">
+                        @if (goal.source !== 'task') {
+                            <dt jhiTranslate="artemisApp.hyperion.generation.teaching.task"></dt>
+                            <dd class="m-0">{{ task.title }}</dd>
+                        }
+                        @if (task.responsibility) {
+                            <dt jhiTranslate="artemisApp.hyperion.generation.teaching.responsibility"></dt>
+                            <dd class="m-0">{{ task.responsibility }}</dd>
+                        }
+                        <dt jhiTranslate="artemisApp.hyperion.generation.teaching.work"></dt>
+                        <dd class="m-0">
+                            @if (task.work; as work) {
+                                <span [jhiTranslate]="'artemisApp.hyperion.generation.teaching.' + work.action"></span>
+                                <code>{{ work.path }}</code>
+                            } @else {
+                                <span class="text-state-warning" jhiTranslate="artemisApp.hyperion.generation.teaching.noWork"></span>
+                            }
+                        </dd>
+                        <dt jhiTranslate="artemisApp.hyperion.generation.teaching.assessment"></dt>
+                        <dd class="m-0">
+                            @if (task.tests.length) {
+                                <code>{{ task.tests.join(', ') }}</code>
+                            } @else {
+                                <span class="text-state-warning" jhiTranslate="artemisApp.hyperion.generation.teaching.noTests"></span>
+                            }
+                        </dd>
+                    </dl>
+                } @empty {
+                    <p class="m-0 text-state-warning" jhiTranslate="artemisApp.hyperion.generation.teaching.noMatch"></p>
+                }
+            }
+            <p class="m-0" [jhiTranslate]="'artemisApp.hyperion.generation.teaching.guidance.' + (goal.level ?? 'unknown')"></p>
+        </article>
+    } @empty {
+        <p class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.noGoals"></p>
+    }
+    @if (atlas && context().editLink; as editLink) {
+        <p class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.competencies"></p>
+        <a [routerLink]="editLink" jhiTranslate="artemisApp.hyperion.generation.teaching.edit" data-testid="hyperion-goal-checklist"></a>
+    }
+</section>

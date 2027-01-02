@@ -37,12 +37,10 @@ import {
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
-import {
-    AppliedActionType,
-    CompetencyOrchestrationFailureReason,
-    CompetencyOrchestrationResultDTO,
-    CompetencyOrchestrationStatus,
-} from 'app/atlas/shared/dto/competency-orchestration-dto';
+import { AppliedActionType } from 'app/openapi/model/applied-action-type';
+import { CompetencyOrchestrationFailureReason } from 'app/openapi/model/competency-orchestration-failure-reason';
+import { CompetencyOrchestrationResult } from 'app/openapi/model/competency-orchestration-result';
+import { CompetencyOrchestrationStatus } from 'app/openapi/model/competency-orchestration-status';
 
 describe('QuizQuestionPoolComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolComponent>;
@@ -1740,7 +1738,7 @@ describe('QuizQuestionPoolComponent', () => {
         const unit = (id: number, atlasReadable = true): PoolUnlinkedUnit => ({ lectureUnitId: id, name: `Unit ${id}`, lectureTitle: 'Lecture', atlasReadable });
         const withoutCompetencies: PoolSetupMaterial = { competencyCount: 0, unitsWithMaterial: 3, unlinkedUnits: [unit(41), unit(42), unit(43, false)] };
         const partlyUnlinked: PoolSetupMaterial = { competencyCount: 2, unitsWithMaterial: 5, unlinkedUnits: [unit(41), unit(42, false)] };
-        const success: CompetencyOrchestrationResultDTO = { status: CompetencyOrchestrationStatus.Success };
+        const success: CompetencyOrchestrationResult = { status: CompetencyOrchestrationStatus.Success };
 
         /** Shows the setup card of a course with the given material and plan, with Atlas's AI features available or not. */
         function showSetup(material: PoolSetupMaterial, options: { atlas?: boolean; missing?: number; agentToggle?: boolean } = {}): void {
@@ -1786,6 +1784,8 @@ describe('QuizQuestionPoolComponent', () => {
             showSetup(partlyUnlinked);
 
             expect(component.setupGap()).toBe('unlinkedUnits');
+            expect(text('pool-setup-unlinked')).toContain('Unit 41 (Lecture)');
+            expect(text('pool-setup-unlinked')).toContain('Unit 42 (Lecture)');
             expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits', { count: 2 });
             expect(byTestId('pool-setup-link-lectures').getAttribute('href')).toBe('/course-management/1/lectures');
             expect(byTestId('pool-setup-create-competencies')).toBeNull();
@@ -1828,7 +1828,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         it('hides the button that creates competencies while Atlas links', () => {
             showSetup(withoutCompetencies, { atlas: true });
-            vi.spyOn(poolService, 'linkWithAtlas').mockReturnValue(new Subject<CompetencyOrchestrationResultDTO>().asObservable());
+            vi.spyOn(poolService, 'linkWithAtlas').mockReturnValue(new Subject<CompetencyOrchestrationResult>().asObservable());
             expect(byTestId('pool-setup-create-competencies')).not.toBeNull();
 
             byTestId<HTMLButtonElement>('pool-setup-link-atlas').click();
@@ -1860,7 +1860,7 @@ describe('QuizQuestionPoolComponent', () => {
         it('links the units one after another with progress, counts a failed run, and reloads the material, the plan and the lecture units afterwards', () => {
             const material: PoolSetupMaterial = { competencyCount: 0, unitsWithMaterial: 3, unlinkedUnits: [unit(41), unit(42), unit(43)] };
             showSetup(material, { atlas: true });
-            const runs = new Map<number, Subject<CompetencyOrchestrationResultDTO>>([41, 42, 43].map((id) => [id, new Subject<CompetencyOrchestrationResultDTO>()]));
+            const runs = new Map<number, Subject<CompetencyOrchestrationResult>>([41, 42, 43].map((id) => [id, new Subject<CompetencyOrchestrationResult>()]));
             const link = vi.spyOn(poolService, 'linkWithAtlas').mockImplementation((id) => runs.get(id)!.asObservable());
             // afterwards a competency links the first and the last unit; the run on the second one failed
             vi.mocked(poolService.getSetupMaterial).mockReturnValue(of({ competencyCount: 2, unitsWithMaterial: 3, unlinkedUnits: [unit(42)] }));
@@ -1906,7 +1906,7 @@ describe('QuizQuestionPoolComponent', () => {
         it('counts a run Atlas finished only partly as not finished and warns', () => {
             showSetup({ competencyCount: 0, unitsWithMaterial: 2, unlinkedUnits: [unit(41), unit(42)] }, { atlas: true });
             // the language model failed on the first unit after Atlas had created a competency and linked the unit to it
-            const partial: CompetencyOrchestrationResultDTO = {
+            const partial: CompetencyOrchestrationResult = {
                 status: CompetencyOrchestrationStatus.Partial,
                 appliedActions: [
                     { type: AppliedActionType.Create, competencyId: 9, competencyTitle: 'Loops', detail: 'Created', justification: 'No competency covers loops' },
@@ -1935,7 +1935,7 @@ describe('QuizQuestionPoolComponent', () => {
             component.progress.set(progressWith({ total: 0 }));
             component.plan.set({ planned: 0, missing: 0 });
             component.setupMaterial.set(withoutCompetencies);
-            const run = new Subject<CompetencyOrchestrationResultDTO>();
+            const run = new Subject<CompetencyOrchestrationResult>();
             const link = vi.spyOn(poolService, 'linkWithAtlas').mockReturnValue(run.asObservable());
 
             component.linkWithAtlas();
@@ -1948,16 +1948,18 @@ describe('QuizQuestionPoolComponent', () => {
             expect(component.atlasLinkResult()).toBeUndefined();
         });
 
-        it('reads the material once while the course needs setup, and only for instructors', () => {
+        it('refreshes the unlinked units when an instructor links them in another tab', () => {
             setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
             const reads = vi.mocked(poolService.getSetupMaterial);
             reads.mockClear();
             vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ total: 0 })));
 
+            reads.mockReturnValueOnce(of(partlyUnlinked));
             component.refresh();
+            expect(component.setupMaterial()).toEqual(partlyUnlinked);
             component.refresh();
 
-            expect(reads).toHaveBeenCalledExactlyOnceWith(1);
+            expect(reads).toHaveBeenCalledTimes(2);
             expect(component.setupMaterial()).toEqual(linkedMaterial);
             expect(component.setupGap()).toBeUndefined();
         });
@@ -2363,6 +2365,20 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.questions().map((question) => question.id)).toEqual([1, 3]);
         expect(component.totalQuestionCount()).toBe(2);
         expect(successSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.deleted');
+    });
+
+    it('drops the competency filter after deleting its last question', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        component.selectCompetencies([10]);
+        expect(component.questions().map((item) => item.id)).toEqual([3]);
+        vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
+        vi.mocked(poolService.getQuestions).mockImplementation(pagesOf(questions().slice(0, 2)));
+
+        component.confirmDeleteQuestion(3);
+        fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)!.accept();
+
+        expect(component.selectedCompetencyIds()).toEqual([]);
+        expect(component.questions().map((item) => item.id)).toEqual([1, 2]);
     });
 
     it('should not let a list response requested before a deletion bring the deleted question back', () => {

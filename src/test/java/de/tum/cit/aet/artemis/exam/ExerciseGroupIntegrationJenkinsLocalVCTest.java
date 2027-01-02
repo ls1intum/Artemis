@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupCreateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupImportDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupImportResultDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupListRowDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupUpdateDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExerciseGroupRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
@@ -210,6 +211,23 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         List<ExerciseGroupDTO> result = request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + emptyExam.getId() + "/exercise-groups", HttpStatus.OK,
                 ExerciseGroupDTO.class);
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testGetExerciseGroupsForExam_containsGroupWithoutExercises() throws Exception {
+        Exam exam = examUtilService.addExam(course1);
+        ExerciseGroup emptyGroup = ExamFactory.generateExerciseGroup(false, exam);
+        exam = examRepository.save(exam);
+
+        List<ExerciseGroupDTO> result = request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/exercise-groups", HttpStatus.OK,
+                ExerciseGroupDTO.class);
+
+        assertThat(result).singleElement().satisfies(group -> {
+            assertThat(group.title()).isEqualTo(emptyGroup.getTitle());
+            assertThat(group.isMandatory()).isFalse();
+            assertThat(group.exercises()).isNull();
+        });
     }
 
     @Test
@@ -596,7 +614,7 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         verify(examAccessService).checkCourseAndExamAccessForEditorElseThrow(course1.getId(), exam.getId());
 
         List<ExerciseGroup> savedExerciseGroups = examRepository.findWithExerciseGroupsById(exam.getId()).orElseThrow().getExerciseGroups();
-        assertThat(exerciseGroupRepository.findWithExamAndExercisesByExamId(exam.getId())).extracting(ExerciseGroup::getId).containsExactlyElementsOf(orderedExerciseGroupIds);
+        assertThat(exerciseGroupRepository.findListRowsByExamId(exam.getId())).extracting(ExerciseGroupListRowDTO::id).containsExactlyElementsOf(orderedExerciseGroupIds);
         assertThat(savedExerciseGroups.getFirst().getTitle()).isEqualTo("second");
         assertThat(savedExerciseGroups.get(1).getTitle()).isEqualTo("third");
         assertThat(savedExerciseGroups.get(2).getTitle()).isEqualTo("first");

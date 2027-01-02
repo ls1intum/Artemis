@@ -202,6 +202,12 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         // what students receive names neither the reviewer nor the editor, nor when the question was reviewed or edited
         assertThat(List.of(started, reviewed)).allSatisfy(json -> assertThat(json).doesNotContain("reviewer", "reviewedAt", reviewer.getLogin(), reviewer.getLastName(), "editor",
                 "editedAt", editor.getLogin(), editor.getLastName()));
+
+        // A later edit must not expose an unreviewed replacement through the completed session.
+        stored = quizQuestionPoolItemRepository.findByIdElseThrow(poolItem1.getId());
+        quizQuestionPoolItemRepository.updateEditedQuestion(stored.getId(), stored.getVersion(), poolItem2.getQuestion(), stored.getQuestion(), stored.getTestedLines(),
+                editor.getId(), ZonedDateTime.now());
+        assertThat(request.get(practice + "/sessions/" + session.id(), HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).isNullOrEmpty();
     }
 
     @Test

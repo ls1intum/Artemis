@@ -1,23 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { map, take } from 'rxjs/operators';
+import { Observable } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
-import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ChannelDTO, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
+import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
+import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
+import { OneToOneChatDTO } from 'app/communication/shared/entities/conversation/one-to-one-chat.model';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
+import { ConversationMentionApi } from 'app/openapi/api/conversation-mention-api';
+import { Conversation } from 'app/openapi/model/conversation';
+import { ConversationUser } from 'app/openapi/model/conversation-user';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { ConversationMemberSearchFilter, ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ConversationUserDTO } from 'app/communication/shared/entities/conversation/conversation-user-dto.model';
 import { generateExampleChannelDTO, generateExampleGroupChatDTO, generateOneToOneChatDTO } from 'test/helpers/sample/conversationExampleModels';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
 
 describe('ConversationService', () => {
     let service: ConversationService;
+    let api: ConversationApi;
+    let mentionApi: ConversationMentionApi;
     let httpMock: HttpTestingController;
 
     beforeEach(() => {
-        vi.useFakeTimers();
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
@@ -27,133 +35,77 @@ describe('ConversationService', () => {
             ],
         });
         service = TestBed.inject(ConversationService);
+        api = TestBed.inject(ConversationApi);
+        mentionApi = TestBed.inject(ConversationMentionApi);
         httpMock = TestBed.inject(HttpTestingController);
     });
 
     afterEach(() => {
-        vi.useRealTimers();
         httpMock.verify();
         vi.restoreAllMocks();
     });
 
-    it('loads mention suggestions from the current conversation', () => {
-        const users = [{ name: 'Recent member', login: 'recent' }];
-        service.searchMembersForUserMentions(1, 42, 'rec').subscribe((response) => expect(response.body).toEqual(users));
-        const request = httpMock.expectOne('/api/communication/courses/1/conversations/42/members/mentions?loginOrName=rec');
-        expect(request.request.method).toBe('GET');
-        request.flush(users);
+    it('loads the conversations and converts each kind to its own class with dates', () => {
+        const creationDate = '2026-01-01T09:00:00.000Z';
+        const endDate = '2026-02-01T09:00:00.000Z';
+        const fromServer: Conversation[] = [
+            { type: 'channel', id: 1, name: 'general', creationDate, subTypeReferenceEndDate: endDate },
+            { type: 'groupChat', id: 2, creationDate, members: [{ login: 'first', isRequestingUser: true }] },
+            { type: 'oneToOneChat', id: 3, creationDate, unreadMessagesCount: 4, members: [{ login: 'second', isRequestingUser: false }] },
+        ];
+        let conversations: ConversationDTO[] = [];
+        service.getConversationsOfUser(5).subscribe((loaded) => (conversations = loaded));
+        httpMock.expectOne({ method: 'GET', url: '/api/communication/courses/5/conversations' }).flush(fromServer);
+
+        expect(conversations.map((conversation) => conversation.constructor)).toEqual([ChannelDTO, GroupChatDTO, OneToOneChatDTO]);
+        expect(conversations.map((conversation) => conversation.creationDate?.toISOString())).toEqual([creationDate, creationDate, creationDate]);
+        expect(getAsChannelDTO(conversations[0])?.subTypeReferenceEndDate?.toISOString()).toBe(endDate);
+        expect(conversations[1]).toMatchObject({ id: 2, members: [{ login: 'first', isRequestingUser: true }] });
+        expect(conversations[2]).toMatchObject({ id: 3, unreadMessagesCount: 4, members: [{ login: 'second', isRequestingUser: false }] });
     });
 
-    it('searchMembersOfConversation', () => {
-        const returnedFromService = [new ConversationUserDTO()];
-        const expected = returnedFromService;
-
-        service
-            .searchMembersOfConversation(1, 1, 'test', 1, 1, ConversationMemberSearchFilter.ALL)
-            .pipe(
-                take(1),
-                map((resp) => resp.body),
-            )
-            .subscribe((body) => expect(body).toEqual(expected));
-
-        const req = httpMock.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-        vi.advanceTimersByTime(0);
+    // The generated methods take the ids as plain numbers. A parameter that moves in a later generation would send them in the wrong place.
+    it.each<{ name: string; call: () => Observable<unknown>; method: string; url: string }>([
+        { name: 'favorite', call: () => api.updateIsFavorite(5, 42, true), method: 'POST', url: '/conversations/42/favorite?isFavorite=true' },
+        { name: 'hidden', call: () => api.updateIsHidden(5, 42, false), method: 'POST', url: '/conversations/42/hidden?isHidden=false' },
+        { name: 'muted', call: () => api.updateIsMuted(5, 42, true), method: 'POST', url: '/conversations/42/muted?isMuted=true' },
+        { name: 'read', call: () => api.markAsRead(5, 42), method: 'PATCH', url: '/conversations/42/mark-as-read' },
+        { name: 'unread', call: () => api.markMessageAsUnread(5, 42, 7), method: 'PATCH', url: '/conversations/42/messages/7/mark-as-unread' },
+        { name: 'enable', call: () => api.enableCommunication(5, true), method: 'PUT', url: '/enable?withMessaging=true' },
+        { name: 'enable without messaging', call: () => api.enableCommunication(5, false), method: 'PUT', url: '/enable?withMessaging=false' },
+        { name: 'mentions', call: () => mentionApi.suggestMentionRecipients(5, 42, 'ada'), method: 'GET', url: '/conversations/42/members/mentions?loginOrName=ada' },
+        {
+            // The server refuses a search without the term, so the empty term of the first page has to arrive too
+            name: 'first member page',
+            call: () => api.searchMembersOfConversation(5, 42, '', undefined, 0, 10, ['firstName,asc', 'lastName,asc']),
+            method: 'GET',
+            url: '/conversations/42/members/search?loginOrName=&page=0&size=10&sort=firstName%2Casc&sort=lastName%2Casc',
+        },
+        {
+            name: 'member search',
+            call: () => api.searchMembersOfConversation(5, 42, 'ada', 'TUTOR', 1, 10, ['firstName,asc', 'lastName,asc']),
+            method: 'GET',
+            url: '/conversations/42/members/search?loginOrName=ada&filter=TUTOR&page=1&size=10&sort=firstName%2Casc&sort=lastName%2Casc',
+        },
+    ])('sends the $name request to its own path', ({ call, method, url }) => {
+        call().subscribe();
+        const request = httpMock.expectOne({ method, url: '/api/communication/courses/5' + url });
+        expect(request.request.body).toBeNull();
+        request.flush(null);
     });
 
-    it('getConversationsOfUser', () => {
-        const returnedFromService = [new ConversationUserDTO()];
-        const expected = returnedFromService;
-
-        service
-            .getConversationsOfUser(1)
-            .pipe(
-                take(1),
-                map((resp) => resp.body),
-            )
-            .subscribe((body) => expect(body).toEqual(expected));
-
-        const req = httpMock.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
-        vi.advanceTimersByTime(0);
-    });
-
-    it('updateIsFavorite', () => {
-        service
-            .updateIsFavorite(1, 1, true)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual({}));
-
-        const req = httpMock.expectOne({ method: 'POST' });
-        req.flush({});
-        vi.advanceTimersByTime(0);
-    });
-
-    it('updateIsHidden', () => {
-        service
-            .updateIsHidden(1, 1, false)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual({}));
-
-        const req = httpMock.expectOne({ method: 'POST' });
-        req.flush({});
-        vi.advanceTimersByTime(0);
-    });
-
-    it('updateIsMuted', () => {
-        service
-            .updateIsMuted(1, 1, false)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual({}));
-
-        const req = httpMock.expectOne({ method: 'POST' });
-        req.flush({});
-        vi.advanceTimersByTime(0);
-    });
-
-    it('markAsRead', () => {
-        service
-            .markAsRead(1, 1)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual({}));
-        const req = httpMock.expectOne({ method: 'PATCH' });
-        req.flush({});
-    });
-
-    it('markMessageAsUnread', () => {
-        service
-            .markMessageAsUnread(1, 1, 1)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual({}));
-        const req = httpMock.expectOne({ method: 'PATCH' });
-        req.flush({});
-    });
-
-    it('acceptCodeOfConduct', () => {
-        service
-            .acceptCodeOfConduct(1)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toEqual({}));
-        const req = httpMock.expectOne({ method: 'PATCH' });
-        req.flush({});
-    });
-
-    it('checkIsCodeOfConductAccepted', () => {
-        service
-            .checkIsCodeOfConductAccepted(1)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toBe(true));
-        const req = httpMock.expectOne({ method: 'GET' });
-        req.flush(true);
-    });
-
-    it('getResponsibleUsersForCodeOfConduct', () => {
-        service
-            .getResponsibleUsersForCodeOfConduct(1)
-            .pipe(take(1))
-            .subscribe((res) => expect(res.body).toHaveLength(0));
-        const req = httpMock.expectOne({ method: 'GET' });
-        req.flush([]);
+    it('returns the found members together with the total count of the header', () => {
+        const members: ConversationUser[] = [
+            { id: 1, login: 'ada', isRequestingUser: false },
+            { id: 2, login: 'grace', isRequestingUser: true },
+        ];
+        let response: HttpResponse<ConversationUser[]> | undefined;
+        api.searchMembersOfConversation(5, 42, 'a', undefined, 0, 2).subscribe((found) => (response = found));
+        httpMock
+            .expectOne({ method: 'GET', url: '/api/communication/courses/5/conversations/42/members/search?loginOrName=a&page=0&size=2' })
+            .flush(members, { headers: { 'X-Total-Count': '11' } });
+        expect(response?.body).toEqual(members);
+        expect(response?.headers.get('X-Total-Count')).toBe('11');
     });
 
     it('should return the correct conversation name', () => {

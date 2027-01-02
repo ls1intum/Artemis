@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 
 /**
@@ -97,7 +97,7 @@ public final class GlobalSearchResultRanker {
      * @param now         the current time
      * @return the rows in their new order, without older semester copies
      */
-    public static List<Map<String, Object>> rank(List<Map<String, Object>> rows, boolean hasQuery, Map<Long, Course> coursesById, ZonedDateTime now) {
+    public static List<Map<String, Object>> rank(List<Map<String, Object>> rows, boolean hasQuery, Map<Long, SearchedCourseDTO> coursesById, ZonedDateTime now) {
         if (!hasQuery) {
             // A browse has no relevance order to adjust, and Weaviate cannot order this collection by course or title
             // before it cuts the list, so sorting the returned subset would only pretend to an order it cannot keep.
@@ -111,7 +111,7 @@ public final class GlobalSearchResultRanker {
         int sharedRank = 0;
         for (int index = 0; index < rows.size(); index++) {
             Map<String, Object> row = rows.get(index);
-            Course course = coursesById.get(courseId(row));
+            SearchedCourseDTO course = coursesById.get(courseId(row));
             String twinKey = twinKey(row, course);
             if (twinKey == null || !twinKey.equals(previousTwinKey)) {
                 sharedRank = index;
@@ -129,7 +129,7 @@ public final class GlobalSearchResultRanker {
         for (Ranked entry : ranked) {
             String twinKey = twinKey(entry.row(), entry.course());
             if (twinKey != null) {
-                long courseId = entry.course().getId();
+                long courseId = entry.course().id();
                 Long keptCourseId = courseOfKeptCopy.putIfAbsent(twinKey, courseId);
                 if (keptCourseId != null && keptCourseId != courseId) {
                     continue;
@@ -189,27 +189,27 @@ public final class GlobalSearchResultRanker {
     /**
      * Score factor of a row's course: full for a running course or an unknown one, lower the longer ago the course ended.
      */
-    static double courseFactor(@Nullable Course course, ZonedDateTime now) {
+    static double courseFactor(@Nullable SearchedCourseDTO course, ZonedDateTime now) {
         if (isRunning(course, now)) {
             return 1.0;
         }
-        return course.getEndDate().isAfter(now.minusYears(1)) ? RECENTLY_ENDED_FACTOR : LONG_ENDED_FACTOR;
+        return course.endDate().isAfter(now.minusYears(1)) ? RECENTLY_ENDED_FACTOR : LONG_ENDED_FACTOR;
     }
 
-    private static boolean isRunning(@Nullable Course course, ZonedDateTime now) {
-        return course == null || course.getEndDate() == null || !course.getEndDate().isBefore(now);
+    private static boolean isRunning(@Nullable SearchedCourseDTO course, ZonedDateTime now) {
+        return course == null || course.endDate() == null || !course.endDate().isBefore(now);
     }
 
     /**
      * The key under which semester copies of an item collapse, or null when the row is never merged: a row without a
      * course, a course row (each course is its own result) and a lecture unit row (see the class description).
      */
-    private static @Nullable String twinKey(Map<String, Object> row, @Nullable Course course) {
+    private static @Nullable String twinKey(Map<String, Object> row, @Nullable SearchedCourseDTO course) {
         String type = row.get(SearchableEntitySchema.Properties.TYPE) instanceof String value ? value : null;
         if (course == null || type == null || SearchableEntitySchema.TypeValues.COURSE.equals(type) || SearchableEntitySchema.TypeValues.LECTURE_UNIT.equals(type)) {
             return null;
         }
-        String courseTitle = normalize(SEMESTER.matcher(normalizeCase(course.getTitle())).replaceAll(" "));
+        String courseTitle = normalize(SEMESTER.matcher(normalizeCase(course.title())).replaceAll(" "));
         String title = normalize(normalizeCase(titleOf(row)));
         if (courseTitle.isEmpty() || title.isEmpty()) {
             return null;
@@ -233,6 +233,6 @@ public final class GlobalSearchResultRanker {
         return row.get(SearchableEntitySchema.Properties.COURSE_ID) instanceof Number number ? number.longValue() : null;
     }
 
-    private record Ranked(Map<String, Object> row, @Nullable Course course, double score, int position) {
+    private record Ranked(Map<String, Object> row, @Nullable SearchedCourseDTO course, double score, int position) {
     }
 }

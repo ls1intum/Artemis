@@ -51,7 +51,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
                     SELECT 1 FROM iris_message reply
                     WHERE reply.session_id = u.session_id
                         AND reply.sender NOT IN ('USER', 'CTXSWAP', 'COMMAND', 'SUMMARY')
-                        AND NOT (reply.sender = 'LLM' AND COALESCE(reply.intermediate, FALSE))
+                        AND NOT (reply.sender = 'LLM' AND reply.intermediate)
                         AND (reply.sent_at > u.sent_at OR (reply.sent_at = u.sent_at AND reply.id > u.id))
                 ) THEN 1 END)
             """;
@@ -74,12 +74,12 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
             SELECT COUNT(*),
                 COUNT(DISTINCT CASE WHEN m.sender = 'USER' THEN s.user_id END),
                 COUNT(DISTINCT CASE WHEN m.sender = 'USER' AND s.creation_date >= :from AND s.creation_date < :to THEN s.id END),
-                COUNT(CASE WHEN m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE) THEN 1 END),
-                COUNT(CASE WHEN m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE) AND m.helpful = TRUE THEN 1 END),
-                COUNT(CASE WHEN m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE) AND m.helpful = FALSE THEN 1 END),
-                COUNT(DISTINCT CASE WHEN m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE) AND m.helpful = TRUE
+                COUNT(CASE WHEN m.sender = 'LLM' AND NOT m.intermediate THEN 1 END),
+                COUNT(CASE WHEN m.sender = 'LLM' AND NOT m.intermediate AND m.helpful = TRUE THEN 1 END),
+                COUNT(CASE WHEN m.sender = 'LLM' AND NOT m.intermediate AND m.helpful = FALSE THEN 1 END),
+                COUNT(DISTINCT CASE WHEN m.sender = 'LLM' AND NOT m.intermediate AND m.helpful = TRUE
                     AND s.creation_date >= :from AND s.creation_date < :to THEN s.id END),
-                COUNT(DISTINCT CASE WHEN m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE) AND m.helpful = FALSE
+                COUNT(DISTINCT CASE WHEN m.sender = 'LLM' AND NOT m.intermediate AND m.helpful = FALSE
                     AND s.creation_date >= :from AND s.creation_date < :to THEN s.id END)
             FROM iris_message m
                 JOIN iris_session s ON s.id = m.session_id
@@ -121,7 +121,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
                  WHERE m.session_id = u.session_id
                      AND (m.sent_at > u.sent_at OR (m.sent_at = u.sent_at AND m.id > u.id))
                      AND m.sender NOT IN ('CTXSWAP', 'COMMAND', 'SUMMARY')
-                     AND NOT (m.sender = 'LLM' AND COALESCE(m.intermediate, FALSE))
+                     AND NOT (m.sender = 'LLM' AND m.intermediate)
                  ORDER BY m.sent_at, m.id LIMIT 1)
             """ + USER_MESSAGES)
     List<Object[]> findResponseTimes(@Param("from") Instant from, @Param("to") Instant to, @Param("aiSelection") String aiSelection);
@@ -192,7 +192,7 @@ public interface IrisAdminDashboardRepository extends ArtemisJpaRepository<IrisM
             WHERE m.sent_at >= :from AND m.sent_at < :to
                 AND s.discriminator IN ('CHAT', 'TUTOR_SUGGESTION')
                 AND (:aiSelection = 'ALL' OR EXISTS (SELECT 1 FROM user_ai_preference p WHERE p.user_id = s.user_id AND p.selection_decision = :aiSelection))
-                AND m.sender = 'LLM' AND NOT COALESCE(m.intermediate, FALSE)
+                AND m.sender = 'LLM' AND NOT m.intermediate
             GROUP BY CAST(m.sent_at AS DATE)
             """)
     List<IrisDashboardDailyRatingsDTO> findDailyRatings(@Param("from") Instant from, @Param("to") Instant to, @Param("aiSelection") String aiSelection);

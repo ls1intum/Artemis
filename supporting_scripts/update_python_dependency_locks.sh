@@ -10,7 +10,6 @@ for directory in \
     supporting_scripts/course-scripts/quick-course-setup \
     supporting_scripts/database_approval_check \
     supporting_scripts/hyperion/consistency-check-benchmark \
-    supporting_scripts/lecture-transcription \
     supporting_scripts/trailer \
     .github/python-dependencies; do
     python_version=3.10
@@ -19,9 +18,6 @@ for directory in \
     elif [[ "$directory" == supporting_scripts/code-coverage/generate_code_cov_table ]]; then
         # The script itself requires Python 3.14, and Soup Sieve 4 needs Python 3.11.5 or newer.
         python_version=3.14
-    elif [[ "$directory" == supporting_scripts/lecture-transcription ]]; then
-        # filelock 4.2.1, the first release without the known lock races, needs Python 3.11.
-        python_version=3.11
     elif [[ "$directory" == supporting_scripts/trailer ]]; then
         python_version=3.15
     fi

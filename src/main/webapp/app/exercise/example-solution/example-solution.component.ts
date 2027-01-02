@@ -1,5 +1,4 @@
 import { Component, OnInit, inject, input, signal, viewChild } from '@angular/core';
-import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExampleSolutionInfo, ExerciseService } from 'app/exercise/services/exercise.service';
@@ -45,8 +44,7 @@ export class ExampleSolutionComponent implements OnInit {
 
     loadExercise() {
         this.exercise.set(undefined);
-        this.exerciseService.getExerciseForExampleSolution(this.displayedExerciseId!).subscribe((exerciseResponse: HttpResponse<Exercise>) => {
-            const newExercise = exerciseResponse.body!;
+        this.exerciseService.getExerciseForExampleSolution(this.displayedExerciseId!).subscribe((newExercise) => {
             this.exercise.set(newExercise);
             this.exampleSolutionInfo.set(ExerciseService.extractExampleSolutionInfo(newExercise, this.artemisMarkdown));
         });

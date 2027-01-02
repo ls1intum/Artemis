@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -116,7 +117,7 @@ public class HyperionQuizQuestionPoolResource {
     @PostMapping("courses/{courseId}/quiz-question-pool/build/cancel")
     public ResponseEntity<Void> cancelQuizQuestionPoolBuild(@PathVariable long courseId) {
         log.debug("REST request to cancel the Hyperion quiz question pool build of course [{}]", courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         poolService.cancelBuild(courseId);
         return ResponseEntity.accepted().build();
     }
@@ -152,7 +153,7 @@ public class HyperionQuizQuestionPoolResource {
     @GetMapping("courses/{courseId}/quiz-question-pool/setup-material")
     public ResponseEntity<QuizQuestionPoolSetupMaterialDTO> getQuizQuestionPoolSetupMaterial(@PathVariable long courseId) {
         log.debug("REST request for the material the setup of the Hyperion quiz question pool of course [{}] finds", courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.getSetupMaterial(courseId));
     }
 
@@ -168,7 +169,7 @@ public class HyperionQuizQuestionPoolResource {
     @GetMapping("courses/{courseId}/quiz-question-pool/progress")
     public ResponseEntity<QuizQuestionPoolProgressDTO> getQuizQuestionPoolProgress(@PathVariable long courseId) {
         log.debug("REST request for the Hyperion quiz question pool progress of course [{}]", courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.getProgress(courseId));
     }
 
@@ -190,7 +191,7 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolPageDTO> getQuizQuestionPoolQuestions(@PathVariable long courseId, @RequestParam(required = false) List<Long> competencyIds,
             @RequestParam(required = false) List<Long> lectureUnitIds, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size) {
         log.debug("REST request for page [{}] of the Hyperion quiz question pool of course [{}]", page, courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.getItems(courseId, orEmpty(competencyIds), orEmpty(lectureUnitIds), page, size));
     }
 
@@ -205,7 +206,7 @@ public class HyperionQuizQuestionPoolResource {
     @GetMapping("courses/{courseId}/quiz-question-pool/settings")
     public ResponseEntity<HyperionCourseSettingsDTO> getQuizQuestionPoolSettings(@PathVariable long courseId) {
         log.debug("REST request for the Hyperion settings of course [{}]", courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.getSettings(courseId));
     }
 
@@ -226,7 +227,7 @@ public class HyperionQuizQuestionPoolResource {
         if (!settings.hasOrderedCorrectOptionRange()) {
             throw new BadRequestAlertException("The fewest correct options must not exceed the most", "QuizQuestionPool", "correctOptionRange");
         }
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.updateSettings(courseId, settings));
     }
 
@@ -243,7 +244,7 @@ public class HyperionQuizQuestionPoolResource {
     @EnforceAtLeastInstructorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/student-practice")
     public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolStudentPracticeDTO access) {
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, access.enabled(), Boolean.TRUE.equals(access.whenPoolComplete())));
     }
 
@@ -256,7 +257,7 @@ public class HyperionQuizQuestionPoolResource {
     @PutMapping("courses/{courseId}/quiz-question-pool/overnight-generation")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public ResponseEntity<Void> updateOvernightGeneration(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle) {
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         poolService.updateOvernightGeneration(courseId, toggle.enabled());
         return ResponseEntity.noContent().build();
     }
@@ -272,7 +273,7 @@ public class HyperionQuizQuestionPoolResource {
     @DeleteMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}")
     public ResponseEntity<Void> deleteQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId) {
         log.debug("REST request to delete question [{}] from the Hyperion quiz question pool of course [{}]", questionId, courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         poolService.deleteItem(courseId, questionId);
         return ResponseEntity.noContent().build();
     }
@@ -296,7 +297,7 @@ public class HyperionQuizQuestionPoolResource {
         if (competencyId != null) {
             throw new BadRequestAlertException("Name the competencies to clear with competencyIds", "QuizQuestionPool", "competencyIdRemoved");
         }
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.deleteItems(courseId, orEmpty(competencyIds), orEmpty(lectureUnitIds)));
     }
 
@@ -314,7 +315,7 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolItemDTO> updateQuizQuestionPoolReview(@PathVariable long courseId, @PathVariable long questionId,
             @Valid @RequestBody QuizQuestionPoolReviewDTO review) {
         log.debug("REST request to review quiz question pool item [{}] of course [{}]", questionId, courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.updateReviewState(courseId, questionId, review.reviewState()));
     }
 
@@ -333,7 +334,7 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolItemDTO> updateQuizQuestionPoolReviewed(@PathVariable long courseId, @PathVariable long questionId,
             @Valid @RequestBody QuizQuestionPoolReviewedDTO reviewed) {
         log.debug("REST request to mark quiz question pool item [{}] of course [{}] as reviewed: {}", questionId, courseId, reviewed.reviewed());
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.updateReviewed(courseId, questionId, reviewed.reviewed(), reviewed.version(), userRepository.getUserIdElseThrow()));
     }
 
@@ -353,7 +354,7 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolItemDTO> editQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId,
             @Valid @RequestBody QuizQuestionPoolEditDTO edit) {
         log.debug("REST request to edit quiz question pool item [{}] of course [{}]", questionId, courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.editQuestion(courseId, questionId, edit, userRepository.getUserIdElseThrow()));
     }
 
@@ -371,7 +372,7 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId,
             @Valid @RequestBody QuizQuestionPoolRevertDTO revert) {
         log.debug("REST request to revert the edit of quiz question pool item [{}] of course [{}]", questionId, courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId, revert.version()));
     }
 
@@ -387,7 +388,7 @@ public class HyperionQuizQuestionPoolResource {
     @GetMapping("courses/{courseId}/quiz-question-pool/lecture-units")
     public ResponseEntity<List<QuizQuestionPoolLectureUnitDTO>> getQuizQuestionPoolLectureUnits(@PathVariable long courseId) {
         log.debug("REST request to get the lecture units of the Hyperion quiz question pool of course [{}]", courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.getLectureUnits(courseId));
     }
 
@@ -404,7 +405,7 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolLectureUnitRelevanceDTO> updateQuizQuestionPoolLectureUnitRelevance(@PathVariable long courseId, @PathVariable long lectureUnitId,
             @Valid @RequestBody QuizQuestionPoolLectureUnitRelevanceDTO relevance) {
         log.debug("REST request to set the relevance of lecture unit [{}] for the quiz question pool of course [{}]", lectureUnitId, courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         poolService.updateLectureUnitRelevance(courseId, lectureUnitId, relevance.excluded());
         return ResponseEntity.ok(relevance);
     }
@@ -420,7 +421,7 @@ public class HyperionQuizQuestionPoolResource {
     @GetMapping("courses/{courseId}/quiz-question-pool/selection-candidates")
     public ResponseEntity<List<QuizQuestionPoolSelectionCandidateDTO>> getQuizQuestionPoolSelectionCandidates(@PathVariable long courseId) {
         log.debug("REST request to list the questions a draw may take from the Hyperion quiz question pool of course [{}]", courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.getSelectionCandidates(courseId));
     }
 
@@ -436,13 +437,19 @@ public class HyperionQuizQuestionPoolResource {
     public ResponseEntity<QuizQuestionPoolSelectionDTO> selectQuizQuestionPoolQuestions(@PathVariable long courseId,
             @Valid @RequestBody QuizQuestionPoolSelectionRequestDTO request) {
         log.debug("REST request to draw {} questions from the Hyperion quiz question pool of course [{}]", request.count(), courseId);
-        courseRepository.findByIdElseThrow(courseId);
+        requireCourse(courseId);
         return ResponseEntity.ok(poolService.selectQuestions(courseId, request));
     }
 
     /** The ids of an omitted query parameter are none. */
     private static List<Long> orEmpty(@Nullable List<Long> ids) {
         return ids == null ? List.of() : ids;
+    }
+
+    private void requireCourse(long courseId) {
+        if (!courseRepository.existsById(courseId)) {
+            throw new EntityNotFoundException("Course", courseId);
+        }
     }
 
     private void requireCompetencies(long courseId) {

@@ -132,20 +132,16 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         var viewer = userTestRepository.getUserWithCourseRolesAndAuthorities();
         var projected = assertThatDb(() -> courseService.findAllForDashboardWithExercisesForUser(viewer)).hasBeenCalledAtMostTimes(3);
         assertThat(projected).hasSize(3);
-        var reference = courseRepository.findAllForDashboardWhereUserHasAnyRole(viewer.getId(), ZonedDateTime.now());
-        for (var course : reference) {
-            var exercises = exerciseRepository.findByCourseIdIn(Set.of(course.getId()));
-            course.setExercises(exercises);
+        for (var actual : projected) {
+            var course = actual.course();
+            var exercises = exerciseRepository.findByCourseIdIn(Set.of(course.id()));
             var rows = studentParticipations.getAllParticipationsOfUserInExercises(viewer, exercises, false);
             exercises.forEach(exercise -> {
                 exerciseService.filterExerciseForCourseDashboard(exercise, rows, true);
                 exercise.filterSensitiveInformation();
             });
-            course.setLectures(Set.of());
-            course.setExams(Set.of());
-            var expected = scores.getScoresAndParticipationResults(course, null, viewer.getId(), 0, Map.of());
-            var actual = projected.stream().filter(candidate -> candidate.getId().equals(course.getId())).findFirst().orElseThrow();
-            var response = scores.getScoresAndParticipationResults(actual, null, viewer.getId(), 0, Map.of());
+            var expected = scores.getScoresAndParticipationResults(course, exercises, null, viewer.getId(), 0, Map.of());
+            var response = scores.getScoresAndParticipationResults(course, actual.exercises(), null, viewer.getId(), 0, Map.of());
             assertThat(response.participationResults()).singleElement().satisfies(result -> assertThat(result.score()).isEqualTo(80.0));
             assertThat(response.totalScores().studentScores().absoluteScore()).isPositive();
             assertThat(response).isEqualTo(expected);
@@ -164,8 +160,8 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     private StudentExamForConductionDTO startWorkingOnExam(StudentExam studentExam) throws Exception {
-        return request.get("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/" + studentExam.getId()
-                + "/conduction", HttpStatus.OK, StudentExamForConductionDTO.class);
+        return request.postWithResponseBody("/api/exam/courses/" + studentExam.getExam().getCourse().getId() + "/exams/" + studentExam.getExam().getId() + "/student-exams/"
+                + studentExam.getId() + "/conduction", null, StudentExamForConductionDTO.class, HttpStatus.OK);
     }
 
     private Void submitExam(StudentExam studentExam) throws Exception {

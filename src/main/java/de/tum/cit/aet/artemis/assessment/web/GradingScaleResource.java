@@ -30,7 +30,9 @@ import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingScaleUpdateDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.assessment.service.BonusService;
 import de.tum.cit.aet.artemis.assessment.service.GradingScaleService;
+import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -73,6 +75,8 @@ public class GradingScaleResource {
 
     private final GradingScaleRepository gradingScaleRepository;
 
+    private final BonusService bonusService;
+
     private final CourseRepository courseRepository;
 
     private final Optional<ExamRepositoryApi> examRepositoryApi;
@@ -80,7 +84,8 @@ public class GradingScaleResource {
     private final UserRepository userRepository;
 
     public GradingScaleResource(GradingScaleService gradingScaleService, GradingScaleRepository gradingScaleRepository, CourseRepository courseRepository,
-            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository) {
+            Optional<ExamRepositoryApi> examRepositoryApi, UserRepository userRepository, BonusService bonusService) {
+        this.bonusService = bonusService;
         this.gradingScaleService = gradingScaleService;
         this.gradingScaleRepository = gradingScaleRepository;
         this.courseRepository = courseRepository;
@@ -96,6 +101,7 @@ public class GradingScaleResource {
      */
     @GetMapping("courses/{courseId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @NullableSuccessBody
     public ResponseEntity<GradingScaleDTO> getGradingScaleForCourse(@PathVariable Long courseId) {
         log.debug("REST request to get grading scale for course: {}", courseId);
         Optional<GradingScale> gradingScale = gradingScaleRepository.findByCourseId(courseId);
@@ -107,10 +113,11 @@ public class GradingScaleResource {
      *
      * @param courseId the course to which the exam belongs
      * @param examId   the exam to which the grading scale belongs
-     * @return ResponseEntity with status 200 (Ok) with body the grading scale dto if it exists and 404 (Not found) otherwise
+     * @return the ResponseEntity with status 200 (OK) and with body the grading scale, or with an empty body if the exam has no grading scale
      */
     @GetMapping("courses/{courseId}/exams/{examId}/grading-scale")
     @EnforceAtLeastInstructorInCourse
+    @NullableSuccessBody
     public ResponseEntity<GradingScaleDTO> getGradingScaleForExam(@PathVariable Long courseId, @PathVariable Long examId) {
         log.debug("REST request to get grading scale for exam: {}", examId);
         checkExamBelongsToCourseElseThrow(courseId, examId);
@@ -287,6 +294,7 @@ public class GradingScaleResource {
     public ResponseEntity<Void> deleteGradingScaleForCourse(@PathVariable Long courseId) {
         log.debug("REST request to delete the grading scale for course: {}", courseId);
         GradingScale gradingScale = gradingScaleRepository.findByCourseIdOrElseThrow(courseId);
+        bonusService.checkCourseIsNoBonusSource(courseId);
         gradingScaleRepository.delete(gradingScale);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, "")).build();
     }
@@ -304,6 +312,7 @@ public class GradingScaleResource {
         log.debug("REST request to delete the grading scale for exam: {}", examId);
         checkExamBelongsToCourseElseThrow(courseId, examId);
         GradingScale gradingScale = gradingScaleRepository.findByExamIdOrElseThrow(examId);
+        bonusService.checkExamIsNoBonusSource(examId);
         gradingScaleRepository.delete(gradingScale);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, "")).build();
     }

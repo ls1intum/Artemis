@@ -33,7 +33,7 @@ import { ExamForOverview } from '../model/exam-for-overview';
 import { ExamForQuestionPool } from '../model/exam-for-question-pool';
 import { ExamInformation } from '../model/exam-information';
 import { LockedExamSubmission } from '../model/locked-exam-submission';
-import { OwnStudentExam } from '../model/own-student-exam';
+import { PracticeExamSolutionGroup } from '../model/practice-exam-solution-group';
 import { ExamSidebarData } from '../model/exam-sidebar-data';
 import { StatsForDashboard } from '../model/stats-for-dashboard';
 import { appendQueryParam } from './query-params';
@@ -540,8 +540,8 @@ export function getLockedSubmissionsForExamResource(courseId: Signal<number | un
  * @param courseId
  * @param examId
  */
-export function getOwnStudentExamResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<OwnStudentExam | undefined> {
-    return httpResource<OwnStudentExam>(() => {
+export function getPracticeExamSolutionGroupsResource(courseId: Signal<number | undefined> | number, examId: Signal<number | undefined> | number): HttpResourceRef<Array<PracticeExamSolutionGroup> | undefined> {
+    return httpResource<Array<PracticeExamSolutionGroup>>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;
@@ -550,7 +550,7 @@ export function getOwnStudentExamResource(courseId: Signal<number | undefined> |
         if (examIdValue === undefined) {
             return undefined;
         }
-        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/own-student-exam`;
+        return `${BASE_PATH}/api/exam/courses/${courseIdValue}/exams/${examIdValue}/solutions`;
     });
 }
 

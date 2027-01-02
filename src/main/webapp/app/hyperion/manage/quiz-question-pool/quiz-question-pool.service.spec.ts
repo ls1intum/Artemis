@@ -136,7 +136,7 @@ describe('QuizQuestionPoolService', () => {
     it('should run the Atlas orchestrator on one lecture unit without the error alert', () => {
         let result: unknown;
         service.linkWithAtlas(41).subscribe((value) => (result = value));
-        const run = httpMock.expectOne({ method: 'POST', url: 'api/atlas/orchestrator/lecture-units/41/run' });
+        const run = httpMock.expectOne({ method: 'POST', url: '/api/atlas/orchestrator/lecture-units/41/run' });
         expect(run.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         run.flush({ status: 'SUCCESS' });
 
@@ -148,7 +148,7 @@ describe('QuizQuestionPoolService', () => {
         let error: unknown;
         service.linkWithAtlas(41).subscribe({ next: (value) => (result = value), error: (failure) => (error = failure) });
         const partial = { status: 'PARTIAL', appliedActions: [{ type: 'CREATE', competencyId: 9, competencyTitle: 'Loops' }], failureReason: 'LLM_ERROR' };
-        httpMock.expectOne({ method: 'POST', url: 'api/atlas/orchestrator/lecture-units/41/run' }).flush(partial, { status: 207, statusText: 'Multi-Status' });
+        httpMock.expectOne({ method: 'POST', url: '/api/atlas/orchestrator/lecture-units/41/run' }).flush(partial, { status: 207, statusText: 'Multi-Status' });
 
         expect(error).toBeUndefined();
         expect(result).toEqual(partial);

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 
 /**
@@ -38,12 +38,12 @@ public class CourseForUserGroupService {
      * @param onlyActive whether to include only active courses (not finished)
      * @return a list of courses that the user is associated with
      */
-    public List<Course> getCoursesForTutors(User user, boolean onlyActive) {
-        List<Course> userCourses = courseRepository.findCoursesForAtLeastTutor(user.getId(), authCheckService.isCurrentUserAdminAccessEnabled());
+    public List<CourseManagementDTO> getCoursesForTutors(User user, boolean onlyActive) {
+        List<CourseManagementDTO> userCourses = courseRepository.findCoursesForAtLeastTutor(user.getId(), authCheckService.isCurrentUserAdminAccessEnabled());
         if (onlyActive) {
             // only include courses that have NOT been finished
             final var now = ZonedDateTime.now();
-            userCourses = userCourses.stream().filter(course -> course.getEndDate().isAfter(now)).toList();
+            userCourses = userCourses.stream().filter(course -> course.endDate().isAfter(now)).toList();
         }
         return userCourses;
     }

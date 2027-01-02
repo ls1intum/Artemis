@@ -37,7 +37,7 @@
     transition: box-shadow 0.1s linear;
     border: 1px solid var(--primary);
     background-color: var(--raised-bg);
-    border-radius: 3px;
+    border-radius: var(--radius);
 }
 
 .exam-container:hover {

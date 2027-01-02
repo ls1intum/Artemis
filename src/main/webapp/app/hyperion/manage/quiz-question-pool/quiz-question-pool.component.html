@@ -10,7 +10,6 @@
                 data-button-intent="destructive"
                 data-button-intent-reason="Stops the running build and discards the questions it has not generated yet"
                 type="button"
-                size="small"
                 severity="danger"
                 variant="outlined"
                 data-testid="pool-cancel-build-button"
@@ -24,13 +23,13 @@
                 ></span>
             </button>
         } @else {
-            <button tumAetUiButton type="button" size="small" data-testid="pool-build-button" [disabled]="isStartingBuild() || isModelMissing()" (click)="startBuild()">
+            <button tumAetUiButton type="button" severity="success" data-testid="pool-build-button" [disabled]="isStartingBuild() || isModelMissing()" (click)="startBuild()">
                 <fa-icon [icon]="faPlay" class="lg:me-1" />
                 <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
             </button>
         }
     }
-    <button tumAetUiButton type="button" size="small" severity="secondary" variant="outlined" data-testid="pool-refresh-button" [disabled]="isLoading()" (click)="refresh()">
+    <button tumAetUiButton type="button" severity="secondary" variant="outlined" data-testid="pool-refresh-button" [disabled]="isLoading()" (click)="refresh()">
         <fa-icon [icon]="faRotate" class="lg:me-1" />
         <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.refresh"></span>
     </button>
@@ -38,7 +37,6 @@
         <button
             tumAetUiButton
             type="button"
-            size="small"
             severity="primary"
             variant="outlined"
             data-testid="pool-create-quiz-button"
@@ -50,16 +48,7 @@
         </button>
     }
     @if (isInstructor() && settings() && progress() && !needsSetup()) {
-        <button
-            tumAetUiButton
-            type="button"
-            size="small"
-            severity="secondary"
-            variant="outlined"
-            data-testid="pool-settings-button"
-            [disabled]="isSavingSettings()"
-            (click)="openSettingsDialog()"
-        >
+        <button tumAetUiButton type="button" severity="warn" variant="outlined" data-testid="pool-settings-button" [disabled]="isSavingSettings()" (click)="openSettingsDialog()">
             <fa-icon [icon]="faGear" class="lg:me-1" />
             <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.open"></span>
         </button>
@@ -118,6 +107,13 @@
                         "
                         [translateValues]="{ count: missingCompetencies ? material.unitsWithMaterial : material.unlinkedUnits.length }"
                     ></p>
+                    @if (!missingCompetencies) {
+                        <ul class="m-0 max-h-40 max-w-full overflow-auto break-words ps-5 text-sm" data-testid="pool-setup-unlinked">
+                            @for (unit of material.unlinkedUnits; track unit.lectureUnitId) {
+                                <li>{{ unit.lectureTitle ? unit.name + ' (' + unit.lectureTitle + ')' : unit.name }}</li>
+                            }
+                        </ul>
+                    }
                     @if (atlasLinkableUnits().length) {
                         @if (atlasLinking(); as linking) {
                             <output class="m-0 flex items-center gap-2" data-testid="pool-setup-atlas-progress">
@@ -343,7 +339,7 @@
                     >
                         <ng-template tumAetUiEmptyStateActions>
                             @if (isInstructor()) {
-                                <button tumAetUiButton type="button" size="small" [disabled]="isStartingBuild() || isRunning() || isModelMissing()" (click)="startBuild()">
+                                <button tumAetUiButton type="button" severity="success" [disabled]="isStartingBuild() || isRunning() || isModelMissing()" (click)="startBuild()">
                                     <fa-icon [icon]="faPlay" class="me-1" />
                                     <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
                                 </button>
@@ -468,7 +464,6 @@
                                             <button
                                                 tumAetUiButton
                                                 type="button"
-                                                size="small"
                                                 severity="secondary"
                                                 variant="outlined"
                                                 [disabled]="busyLectureUnitIds().has(unit.lectureUnitId) || isRunning()"
@@ -530,15 +525,7 @@
                 </div>
             }
             @if (questions().length > 0) {
-                <button
-                    tumAetUiButton
-                    type="button"
-                    size="small"
-                    severity="secondary"
-                    variant="outlined"
-                    data-testid="pool-toggle-collapse-all"
-                    (click)="toggleAllQuestionsCollapsed()"
-                >
+                <button tumAetUiButton type="button" severity="secondary" variant="outlined" data-testid="pool-toggle-collapse-all" (click)="toggleAllQuestionsCollapsed()">
                     <fa-icon [icon]="allQuestionsCollapsed() ? faAnglesDown : faAnglesUp" />
                     <span
                         [jhiTranslate]="allQuestionsCollapsed() ? 'artemisApp.hyperion.quizQuestionPool.list.expandAll' : 'artemisApp.hyperion.quizQuestionPool.list.collapseAll'"
@@ -560,7 +547,6 @@
                     <button
                         tumAetUiButton
                         type="button"
-                        size="small"
                         severity="danger"
                         variant="outlined"
                         data-testid="pool-delete-questions"
@@ -631,7 +617,6 @@
                             type="button"
                             severity="secondary"
                             variant="outlined"
-                            size="small"
                             data-testid="pool-load-more"
                             [disabled]="isLoadingMore() || pendingFilterChange() !== undefined"
                             (click)="loadMoreQuestions()"

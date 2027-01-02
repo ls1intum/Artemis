@@ -48,6 +48,34 @@ export type ProgrammingExerciseResetOptions = {
     recreateBuildPlans: boolean;
 };
 
+export interface TestRepositoryPush {
+    id: number;
+    acceptedAt: string;
+    origin: 'GIT' | 'EDITOR' | 'SANDBOX' | 'HYPERION' | 'REVERT' | 'HISTORICAL' | 'INFERRED';
+    branch?: string;
+    previousSha?: string;
+    newSha: string;
+    actorLogin?: string;
+    builds?: {
+        id: number;
+        buildJobId?: string;
+        target: 'SOLUTION' | 'TEMPLATE';
+        dispatch?: 'REQUESTED' | 'SUBMITTED' | 'FAILED' | 'SKIPPED';
+        requestedAt: string;
+        status?: string;
+        retryCount?: number;
+        requestedTestsCommitHash?: string;
+        checkedOutTestsCommitHash?: string;
+        resultSuccessful?: boolean;
+        attributionConflict: boolean;
+    }[];
+}
+
+interface TestRepositoryPushPage {
+    entries?: TestRepositoryPush[];
+    nextBeforeId?: number;
+}
+
 @Service()
 export class ProgrammingExerciseService {
     private http = inject(HttpClient);
@@ -56,6 +84,11 @@ export class ProgrammingExerciseService {
 
     public resourceUrl = 'api/programming/programming-exercises';
     public localCIResourceUrl = 'api/localci/programming-exercises';
+
+    getTestRepositoryPushes(exerciseId: number, beforeId?: number): Observable<TestRepositoryPushPage> {
+        const params = beforeId ? new HttpParams().set('beforeId', beforeId) : new HttpParams();
+        return this.http.get<TestRepositoryPushPage>(`${this.resourceUrl}/${exerciseId}/test-repository-pushes`, { params });
+    }
 
     /**
      * Sets a new programming exercise up.
@@ -105,7 +138,7 @@ export class ProgrammingExerciseService {
      */
     checkPlagiarism(exerciseId: number, options?: PlagiarismOptions): Observable<PlagiarismResultDTO> {
         return this.http
-            .get<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, {
+            .post<PlagiarismResultDTO>(`${this.resourceUrl}/${exerciseId}/check-plagiarism`, undefined, {
                 observe: 'response',
                 params: deepClone(options?.toParams()),
             })
@@ -203,7 +236,7 @@ export class ProgrammingExerciseService {
 
     previewAutomaticAfterDueDateDate(requestData: AutomaticAfterDueDatePreviewRequest): Observable<dayjs.Dayjs | undefined> {
         return this.http
-            .post<string | undefined>(`${this.localCIResourceUrl}/timeline/automatic-after-due-date-preview`, requestData, { observe: 'response' })
+            .request<string | undefined>('QUERY', `${this.localCIResourceUrl}/timeline/automatic-after-due-date-preview`, { body: requestData, observe: 'response' })
             .pipe(map((res) => (res.body ? dayjs(res.body) : undefined)));
     }
 

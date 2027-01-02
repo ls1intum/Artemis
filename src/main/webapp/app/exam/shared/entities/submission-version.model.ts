@@ -11,5 +11,6 @@ export class SubmissionVersion implements BaseEntity {
     public id?: number;
     public submission!: Submission;
     public createdDate!: dayjs.Dayjs;
-    public content!: string;
+    /** Left out by the server if an empty text was saved. */
+    public content?: string;
 }

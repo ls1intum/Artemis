@@ -7,19 +7,22 @@ import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/ex
 import { ExerciseGenerationCapabilities } from 'app/openapi/model/exercise-generation-capabilities';
 import { GenerationCapabilityRequestsService } from './generation-capability-requests.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { supportsHyperionExerciseGeneration } from './hyperion-generation-support';
+import { GENERATION_LANGUAGES, HyperionGenerationBlocker, supportsHyperionExerciseGeneration } from './hyperion-generation-support';
 
 /** Cheap presentation prefilter; lifecycle and repository policy remain authoritative on the server. */
 export function hasSupportedProgrammingConfiguration(exercise: Exercise | undefined): boolean {
-    if (exercise?.type !== ExerciseType.PROGRAMMING) return false;
-    const programming = exercise as ProgrammingExercise;
-    return (
-        !programming.exerciseGroup &&
-        supportsHyperionExerciseGeneration(programming.programmingLanguage, programming.projectType) &&
-        !programming.staticCodeAnalysisEnabled &&
-        !programming.buildConfig?.sequentialTestRuns &&
-        !programming.auxiliaryRepositories?.length
-    );
+    return exercise?.type === ExerciseType.PROGRAMMING && !programmingConfigurationBlocker(exercise);
+}
+
+/** The list and the detail view use the same checks before requesting capabilities. */
+export function programmingConfigurationBlocker(programming: ProgrammingExercise): HyperionGenerationBlocker | undefined {
+    if (programming.exerciseGroup) return 'examExercise';
+    if (!programming.programmingLanguage || !GENERATION_LANGUAGES.includes(programming.programmingLanguage)) return 'unsupportedLanguage';
+    if (!supportsHyperionExerciseGeneration(programming.programmingLanguage, programming.projectType)) return 'unsupportedProjectType';
+    if (programming.staticCodeAnalysisEnabled) return 'staticCodeAnalysis';
+    if (programming.buildConfig?.sequentialTestRuns) return 'sequentialTestRuns';
+    if (programming.auxiliaryRepositories?.length) return 'auxiliaryRepositories';
+    return undefined;
 }
 
 /** Cancels stale exercise requests and fails closed. Quiz surfaces never request programming capabilities. */

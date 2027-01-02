@@ -65,13 +65,13 @@ class IrisLectureSearchApiTest {
         }
         var result = new PyrisLectureSearchResultDTO(new PyrisLectureSearchResultDTO.CourseDTO(42L, "Algorithms"), new PyrisLectureSearchResultDTO.LectureDTO(1L, "Graphs"),
                 new PyrisLectureSearchResultDTO.LectureUnitDTO(2L, "Unreleased slides", "/slides", 1, "pdf", Map.of(), null), "Shortest paths");
-        when(connector.searchLectures(eq("graphs"), eq(2), eq(List.of(42L)), isNull(), any())).thenReturn(List.of(result));
+        when(connector.searchLectures(eq("graphs"), eq(2), eq(List.of(42L)), isNull(), any(), isNull())).thenReturn(List.of(result));
         var before = ZonedDateTime.now();
 
         assertThat(api.searchLecturesForCourseMaintenance("graphs", 2, 42L)).containsExactly(new IrisLectureSnippetDTO("Graphs", "Unreleased slides", "Shortest paths"));
 
         var context = ArgumentCaptor.forClass(PyrisAccessContextDTO.class);
-        verify(connector).searchLectures(eq("graphs"), eq(2), eq(List.of(42L)), isNull(), context.capture());
+        verify(connector).searchLectures(eq("graphs"), eq(2), eq(List.of(42L)), isNull(), context.capture(), isNull());
         assertThat(context.getValue().courseIds()).containsExactly(42L);
         assertThat(context.getValue().editorCourseIds()).containsExactly(42L);
         assertThat(context.getValue().staffCourseIds()).containsExactly(42L);
@@ -94,12 +94,12 @@ class IrisLectureSearchApiTest {
         var context = new PyrisAccessContextDTO(List.of(42L, 99L), List.of(42L), List.of(), List.of(99L), List.of(42L), ZonedDateTime.now(), false);
         when(userRepository.getUserWithCourseRolesAndAuthorities()).thenReturn(user);
         when(accessContextService.resolveAccessContext(user)).thenReturn(context);
-        when(connector.searchLectures("graphs", 2, List.of(99L), null, context)).thenReturn(List.of());
+        when(connector.searchLectures("graphs", 2, List.of(99L), null, context, null)).thenReturn(List.of());
 
         assertThat(api.searchLectures("graphs", 2, List.of(99L))).isEmpty();
 
         verify(userRepository).getUserWithCourseRolesAndAuthorities();
         verify(accessContextService).resolveAccessContext(user);
-        verify(connector).searchLectures("graphs", 2, List.of(99L), null, context);
+        verify(connector).searchLectures("graphs", 2, List.of(99L), null, context, null);
     }
 }

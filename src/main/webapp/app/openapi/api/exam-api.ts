@@ -41,6 +41,7 @@ import { ExamForQuestionPool } from '../model/exam-for-question-pool';
 import { ExamInformation } from '../model/exam-information';
 import { LockedExamSubmission } from '../model/locked-exam-submission';
 import { OwnStudentExam } from '../model/own-student-exam';
+import { PracticeExamSolutionGroup } from '../model/practice-exam-solution-group';
 import { ExamSidebarData } from '../model/exam-sidebar-data';
 import { StatsForDashboard } from '../model/stats-for-dashboard';
 import { ExamImport } from '../model/exam-import';
@@ -379,7 +380,7 @@ export class ExamApi {
      */
     getExamScorePage(courseId: number, examId: number, scorePageRequest: ScorePageRequest, options?: import('./request-options').RequestOptions): Observable<ScorePageDTOStudentResultDTOExamScoreSummary> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/scores/page`;
-        return this.http.post<ScorePageDTOStudentResultDTOExamScoreSummary>(url, scorePageRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.request<ScorePageDTOStudentResultDTOExamScoreSummary>('QUERY', url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), body: scorePageRequest });
     }
 
     /**
@@ -481,9 +482,21 @@ export class ExamApi {
      * @param examId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getOwnStudentExam(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<OwnStudentExam> {
+    getOrCreateOwnStudentExam(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<OwnStudentExam> {
         const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/own-student-exam`;
-        return this.http.get<OwnStudentExam>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.put<OwnStudentExam>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param examId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPracticeExamSolutionGroups(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<Array<PracticeExamSolutionGroup>> {
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/solutions`;
+        return this.http.get<Array<PracticeExamSolutionGroup>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

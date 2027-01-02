@@ -20,18 +20,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -40,11 +45,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 
 import tools.jackson.databind.JsonNode;
@@ -54,6 +62,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.GradingCriterionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
@@ -78,6 +87,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
+import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.TeamAssignmentConfig;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -119,6 +129,7 @@ import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseForStudentResponseDT
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithQuestionsDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseWithoutQuestionsDTO;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.UpdateQuizExerciseDTO;
 import de.tum.cit.aet.artemis.quiz.dto.participation.StudentQuizParticipationDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.DragAndDropQuizQuestionWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
@@ -891,6 +902,10 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         QuizExercise updatedQuizExercise = updateQuizExerciseWithFiles(quizExercise, List.of(), HttpStatus.FORBIDDEN);
         assertThat(updatedQuizExercise).isNull();
+
+        var exercisePart = new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(UpdateQuizExerciseDTO.of(quizExercise)));
+        request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExercise.getId()).file(exercisePart))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("error.quizEndedBeforeSaving"));
     }
 
     @Test
@@ -1059,6 +1074,23 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(item.categories()).containsExactlyInAnyOrder("algebra", "geometry");
         assertThat(assertThatDb(() -> quizExerciseTestRepository.findExamListRows(examId)).hasBeenCalledTimes(1)).extracting(QuizExerciseForCourseDTO.QuizRowDTO::id)
                 .containsOnly(quizExercise.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetQuizExercisesForExam_withoutDuration() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+        // only course quizzes need a duration, exam quizzes use the working time of the exam
+        quizExercise.setDuration(null);
+        quizExerciseTestRepository.save(quizExercise);
+
+        List<QuizExerciseForCourseDTO> quizExercises = request.getList("/api/quiz/exams/" + quizExercise.getExerciseGroup().getExam().getId() + "/quiz-exercises", OK,
+                QuizExerciseForCourseDTO.class);
+
+        assertThat(quizExercises).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(quizExercise.getId());
+            assertThat(item.duration()).isNull();
+        });
     }
 
     @Test
@@ -1794,6 +1826,14 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testViewExamQuizOutsideOfTheExamForbidden() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+
+        request.get("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/for-student", FORBIDDEN, QuizExerciseForStudentResponseDTO.class);
+    }
+
     /**
      * test non-instructors can't delete an exercise
      */
@@ -1824,7 +1864,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testReEvaluateQuizAsNonInstructorForbidden() throws Exception {
-        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusDays(2), ZonedDateTime.now().plusDays(2),
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusDays(2), ZonedDateTime.now().minusDays(1),
                 QuizMode.SYNCHRONIZED);
 
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), FORBIDDEN);
@@ -2379,11 +2419,11 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         assertThat(changedQuiz.getCourseViaExerciseGroupOrCourseMember().getId()).isEqualTo(course.getId());
         assertThat(changedQuiz.getMode()).isEqualTo(ExerciseMode.INDIVIDUAL);
         assertThat(exerciseUtilService.teamAssignmentConfigOf(changedQuiz.getId()).getMaxTeamSize()).as("an individual quiz does not take over the team sizes").isEqualTo(1);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(changedQuiz, null)).isEmpty();
+        assertThat(teamRepository.findAllByExerciseId(changedQuiz.getId())).isEmpty();
 
         quizExercise = quizExerciseTestRepository.findByIdElseThrow(quizExercise.getId());
         assertThat(quizExercise.getMode()).isEqualTo(ExerciseMode.TEAM);
-        assertThat(teamRepository.findAllByExerciseIdWithEagerStudents(quizExercise, null)).hasSize(1);
+        assertThat(teamRepository.findAllByExerciseId(quizExercise.getId())).hasSize(1);
     }
 
     /**
@@ -2771,7 +2811,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     }
 
     private QuizExercise createMultipleChoiceQuizExercise() {
-        Course course = quizExerciseUtilService.createAndSaveCourse(null, ZonedDateTime.now().minusDays(1), null, Set.of());
+        Course course = quizExerciseUtilService.createAndSaveCourse(ZonedDateTime.now().minusDays(1), null, Set.of());
         userUtilService.enrollPrefixedUsersInCourse(course, TEST_PREFIX);
         QuizExercise quizExercise = QuizExerciseFactory.generateQuizExercise(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED, course);
         MultipleChoiceQuestion question = (MultipleChoiceQuestion) new MultipleChoiceQuestion().title("MC").score(4d).text("Q1");
@@ -2860,5 +2900,217 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testExportQuizExercise_asEditor_forbidden() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
         request.getFile("/api/quiz/quiz-exercises/" + quizExercise.getId() + "/export", FORBIDDEN);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateChangedTitleAndCategories_keepsResults() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        List<Long> questionIds = quizExercise.getQuizQuestions().stream().map(QuizQuestion::getId).toList();
+        Set<String> categories = Set.of("{\"category\":\"Week 2\",\"color\":\"#6ae8ac\"}", "{\"category\":\"Recap\",\"color\":\"#1b97ca\"}");
+        quizExercise.setTitle("Corrected title");
+        quizExercise.setCategories(categories);
+
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+
+        QuizExercise updatedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
+        assertThat(updatedQuizExercise.getTitle()).isEqualTo("Corrected title");
+        assertThat(updatedQuizExercise.getCategories()).containsExactlyInAnyOrderElementsOf(categories);
+        assertThat(updatedQuizExercise.getQuizQuestions()).extracting(QuizQuestion::getId).containsExactlyElementsOf(questionIds);
+        // The stored score does not match the answers, so a recalculation would replace it.
+        assertThat(resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId())).extracting(Result::getScore).containsExactly(42D);
+    }
+
+    private static Stream<Arguments> changesThatAffectResults() {
+        return Stream.of(change("inclusion in the overall score", quiz -> quiz.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_AS_BONUS)),
+                change("deleted question", quiz -> quiz.setQuizQuestions(new ArrayList<>(quiz.getQuizQuestions().subList(1, 3)))),
+                change("invalid question", quiz -> quiz.getQuizQuestions().getFirst().setInvalid(true)),
+                change("scoring type", quiz -> quiz.getQuizQuestions().getFirst().setScoringType(ScoringType.PROPORTIONAL_WITHOUT_PENALTY)),
+                change("correct answer", quiz -> firstAnswerOption(quiz).setIsCorrect(!firstAnswerOption(quiz).isIsCorrect())),
+                change("invalid answer", quiz -> firstAnswerOption(quiz).setInvalid(true)),
+                change("invalid drop location", quiz -> ((DragAndDropQuestion) quiz.getQuizQuestions().get(1)).getDropLocations().getFirst().setInvalid(true)),
+                change("solution text", quiz -> shortAnswerQuestion(quiz).getSolutions().getFirst().setText("other solution")),
+                change("similarity", quiz -> shortAnswerQuestion(quiz).setSimilarityValue(shortAnswerQuestion(quiz).getSimilarityValue() - 5)),
+                change("letter case", quiz -> shortAnswerQuestion(quiz).setMatchLetterCase(!shortAnswerQuestion(quiz).getMatchLetterCase())));
+    }
+
+    private static Arguments change(String name, Consumer<QuizExercise> change) {
+        return Arguments.of(Named.of(name, change));
+    }
+
+    private static AnswerOption firstAnswerOption(QuizExercise quizExercise) {
+        return ((MultipleChoiceQuestion) quizExercise.getQuizQuestions().getFirst()).getAnswerOptions().getFirst();
+    }
+
+    private static ShortAnswerQuestion shortAnswerQuestion(QuizExercise quizExercise) {
+        return (ShortAnswerQuestion) quizExercise.getQuizQuestions().get(2);
+    }
+
+    @ParameterizedTest
+    @MethodSource("changesThatAffectResults")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateChangeThatAffectsResults_recalculatesResults(Consumer<QuizExercise> change) throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        change.accept(quizExercise);
+
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+
+        assertThat(resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId())).hasSize(1).extracting(Result::getScore).doesNotContain(42D);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateLetterCase_usesNewSettingForResults() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        // The answers of the student now differ from the solutions only in the letter case.
+        shortAnswerQuestion(quizExercise).getSolutions().forEach(solution -> solution.setText(solution.getText().toUpperCase(Locale.ROOT)));
+
+        assertThat(scoreAfterReEvaluatingLetterCase(quizExercise, true)).isLessThan(100D);
+        assertThat(scoreAfterReEvaluatingLetterCase(quizExercise, false)).isEqualTo(100D);
+        assertThat(scoreAfterReEvaluatingLetterCase(quizExercise, true)).isLessThan(100D);
+    }
+
+    private double scoreAfterReEvaluatingLetterCase(QuizExercise quizExercise, boolean matchLetterCase) throws Exception {
+        shortAnswerQuestion(quizExercise).setMatchLetterCase(matchLetterCase);
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+        return resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).getFirst().getScore();
+    }
+
+    private static Stream<Arguments> tooLongTexts() {
+        return Stream.of(change("category", quiz -> quiz.setCategories(Set.of("a".repeat(256)))), change("quiz title", quiz -> quiz.setTitle("a".repeat(256))),
+                change("multiple choice title", quiz -> quiz.getQuizQuestions().getFirst().setTitle("a".repeat(256))),
+                change("multiple choice text", quiz -> quiz.getQuizQuestions().getFirst().setText("a".repeat(5001))),
+                change("multiple choice hint", quiz -> quiz.getQuizQuestions().getFirst().setHint("a".repeat(256))),
+                change("multiple choice explanation", quiz -> quiz.getQuizQuestions().getFirst().setExplanation("a".repeat(2001))),
+                change("drag and drop title", quiz -> quiz.getQuizQuestions().get(1).setTitle("a".repeat(256))),
+                change("drag and drop text", quiz -> quiz.getQuizQuestions().get(1).setText("a".repeat(5001))),
+                change("drag and drop hint", quiz -> quiz.getQuizQuestions().get(1).setHint("a".repeat(256))),
+                change("drag and drop explanation", quiz -> quiz.getQuizQuestions().get(1).setExplanation("a".repeat(2001))),
+                change("short answer title", quiz -> shortAnswerQuestion(quiz).setTitle("a".repeat(256))),
+                change("short answer text", quiz -> shortAnswerQuestion(quiz).setText("a".repeat(5001))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("tooLongTexts")
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateWithTooLongText_keepsAnswersAndResults(Consumer<QuizExercise> change) throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        change.accept(quizExercise);
+        // Deleting an answer option requires a recalculation, which would replace the score and the answer.
+        ((MultipleChoiceQuestion) quizExercise.getQuizQuestions().getFirst()).getAnswerOptions().removeFirst();
+
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), BAD_REQUEST);
+
+        Result result = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).getFirst();
+        assertThat(result.getScore()).isEqualTo(42D);
+        assertThat(quizSubmissionTestRepository.findWithEagerSubmittedAnswersById(result.getSubmission().getId()).getSubmittedAnswers()).hasSize(3);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateWithEmptyCategories_removesAllCategories() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        quizExercise.setCategories(Set.of("Week 1"));
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+        assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).containsExactly("Week 1");
+
+        // The DTO leaves an empty set out of its JSON, which keeps the categories. The client sends an empty array to remove them.
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"categories\":[]}", OK);
+
+        assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateOnlyCategories_keepsCorrectionsOfAnotherInstructor() throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        boolean correctedValue = !firstAnswerOption(quizExercise).isIsCorrect();
+        firstAnswerOption(quizExercise).setIsCorrect(correctedValue);
+        quizExercise.setTitle("Corrected title");
+        quizExercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_AS_BONUS);
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+        List<Double> correctedScores = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId()).stream().map(Result::getScore).toList();
+
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"categories\":[\"Week 1\"]}", OK);
+
+        QuizExercise updatedQuizExercise = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
+        assertThat(updatedQuizExercise.getCategories()).containsExactly("Week 1");
+        assertThat(updatedQuizExercise.getTitle()).isEqualTo("Corrected title");
+        assertThat(updatedQuizExercise.getIncludedInOverallScore()).isEqualTo(IncludedInOverallScore.INCLUDED_AS_BONUS);
+        assertThat(updatedQuizExercise.getQuizQuestions()).hasSize(3);
+        assertThat(firstAnswerOption(updatedQuizExercise).isIsCorrect()).isEqualTo(correctedValue);
+        assertThat(resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId())).extracting(Result::getScore).containsExactlyElementsOf(correctedScores);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"type\":\"re-evaluate\",\"title\":\" \"}", "{\"type\":\"re-evaluate\",\"quizQuestions\":[]}", "{\"categories\":[]}" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateWithBlankTitleOrWithoutQuestionsOrWithoutType_badRequest(String json) throws Exception {
+        QuizExercise quizExercise = createEndedQuizWithResult(42D);
+        reevalQuizExercise(quizExercise.getId(), json, BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateCategories_quizNotEnded_badRequest() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1),
+                QuizMode.SYNCHRONIZED);
+        quizExercise.setCategories(Set.of("Week 1"));
+
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), BAD_REQUEST);
+
+        assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).doesNotContain("Week 1");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateCategories_examQuiz_ignored() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
+        quizExercise.setCategories(Set.of("Week 1"));
+
+        reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), OK);
+
+        assertThat(quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId()).getCategories()).doesNotContain("Week 1");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateIndividualQuiz_omitsStudentBatches() throws Exception {
+        QuizExercise quiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.INDIVIDUAL);
+        QuizBatch batch = new QuizBatch();
+        batch.setStartTime(ZonedDateTime.now().minusHours(4));
+        quizExerciseUtilService.setQuizBatchExerciseAndSave(batch, quiz);
+
+        reevalQuizExercise(quiz.getId(), "{\"type\":\"re-evaluate\",\"title\":\"Corrected title\"}", OK).andExpect(jsonPath("$.quizBatches").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testReEvaluateExamQuiz_returnsEndedQuiz() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
+
+        reevalQuizExercise(quizExercise.getId(), "{\"type\":\"re-evaluate\",\"title\":\"Corrected title\"}", OK).andExpect(jsonPath("$.title").value("Corrected title"))
+                .andExpect(jsonPath("$.quizEnded").value(true));
+    }
+
+    private ResultActions reevalQuizExercise(long quizExerciseId, String json, HttpStatus expectedStatus) throws Exception {
+        var builder = MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/quiz/quiz-exercises/" + quizExerciseId)
+                .file(new MockMultipartFile("exercise", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
+        ResultActions resultActions = request.performMvcRequest(builder).andExpect(status().is(expectedStatus.value()));
+        request.restoreSecurityContext();
+        return resultActions;
+    }
+
+    private QuizExercise createEndedQuizWithResult(double score) {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
+                QuizMode.SYNCHRONIZED);
+        QuizSubmission quizSubmission = new QuizSubmission();
+        quizExercise.getQuizQuestions().forEach(question -> quizSubmission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, true)));
+        quizSubmission.submitted(true);
+        quizSubmission.submissionDate(ZonedDateTime.now().minusHours(3));
+        participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student1");
+        participationUtilService.addResultToSubmission(quizSubmission, AssessmentType.AUTOMATIC, null, score, true);
+        return quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quizExercise.getId());
     }
 }

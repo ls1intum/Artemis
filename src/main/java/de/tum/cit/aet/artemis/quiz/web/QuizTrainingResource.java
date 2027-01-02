@@ -29,15 +29,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
@@ -105,8 +104,7 @@ public class QuizTrainingResource {
      * @return a list of quiz questions for the training session depending on the pagination information
      */
     @ApiResponse(responseCode = "200", headers = { @Header(name = "X-Has-Next", schema = @Schema(type = "boolean")) })
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("courses/{courseId}/training-questions")
+    @QueryOrPostMapping("courses/{courseId}/training-questions")
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<List<QuizQuestionTrainingDTO>> getQuizQuestionsForPractice(@PathVariable long courseId, @ParameterObject Pageable pageable,
             @RequestParam boolean isNewSession, @RequestBody Set<Long> questionIds) {
@@ -168,7 +166,7 @@ public class QuizTrainingResource {
     public ResponseEntity<LeaderboardWithCurrentUserEntryDTO> getQuizTrainingLeaderboard(@PathVariable long courseId) {
         log.info("REST request to get leaderboard for course with id : {}", courseId);
         User user = userRepository.getUserWithAuthorities();
-        LeaderboardWithCurrentUserEntryDTO leaderboard = quizTrainingLeaderboardService.getLeaderboard(user.getId(), courseId);
+        LeaderboardWithCurrentUserEntryDTO leaderboard = quizTrainingLeaderboardService.getLeaderboard(user, courseId);
         return ResponseEntity.ok(leaderboard);
     }
 
@@ -200,7 +198,7 @@ public class QuizTrainingResource {
      * Initializes or updates the leaderboard entry for the current user in the specified course.
      *
      * <p>
-     * This endpoint creates a new leaderboard entry for the user in the given course.
+     * This endpoint creates a new leaderboard entry for the user in the given course. If the user has entries already, it updates their visibility.
      * The visibility is determined by the `shownInLeaderboard` property in the request body; if not provided, it defaults to false.
      * </p>
      *
@@ -215,7 +213,7 @@ public class QuizTrainingResource {
 
         User user = userRepository.getUserWithAuthorities();
         boolean shownInLeaderboard = leaderboardEntryDTO.showInLeaderboard() != null ? leaderboardEntryDTO.showInLeaderboard() : false;
-        quizTrainingLeaderboardService.setInitialLeaderboardEntry(user.getId(), courseId, shownInLeaderboard);
+        quizTrainingLeaderboardService.initializeOrUpdateLeaderboardEntry(user.getId(), courseId, shownInLeaderboard);
         return ResponseEntity.ok().build();
     }
 

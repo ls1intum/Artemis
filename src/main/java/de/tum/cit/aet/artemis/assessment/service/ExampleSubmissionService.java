@@ -95,12 +95,9 @@ public class ExampleSubmissionService {
     }
 
     private static void applyMetadata(ExampleParticipation exampleParticipation, ExampleSubmissionRequestDTO request) {
-        // null means "keep the default"; on create there is nothing to keep, so it means "not used for tutorial".
+        // A missing value keeps the current one, which is "not used for tutorial" for a new example.
         if (request.usedForTutorial() != null) {
             exampleParticipation.setUsedForTutorial(request.usedForTutorial());
-        }
-        else if (exampleParticipation.getId() == null) {
-            exampleParticipation.setUsedForTutorial(Boolean.FALSE);
         }
         exampleParticipation.setTitle(request.title());
         exampleParticipation.setAssessmentExplanation(request.assessmentExplanation());
@@ -129,7 +126,7 @@ public class ExampleSubmissionService {
     }
 
     /**
-     * Saves the example participation and its submission, which is marked as an example.
+     * Saves the example participation and its submission.
      *
      * @param exampleParticipation the example submission to save
      * @return the exampleParticipation entity
@@ -140,7 +137,6 @@ public class ExampleSubmissionService {
             // An example is the submission it shows, so one without a submission says nothing. Answering the request tells the caller what is wrong.
             throw new BadRequestAlertException("An example submission must reference a submission", "exampleSubmission", "submissionMissing");
         }
-        submission.setExampleSubmission(true);
         // Result.exerciseId is a non-null FK column the cascade merge writes back. Clients echo results they loaded from
         // DTO-shaped endpoints that do not carry it, so derive it from the example submission's (already checked) exercise
         // instead of trusting the payload.

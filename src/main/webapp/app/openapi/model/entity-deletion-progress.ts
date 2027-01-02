@@ -12,16 +12,16 @@ import type { EntityDeletionStatus } from './entity-deletion-status';
 import type { EntityDeletionType } from './entity-deletion-type';
 
 export interface EntityDeletionProgress {
-    entityType?: EntityDeletionType;
-    entityId?: number;
-    status?: EntityDeletionStatus;
+    entityType: EntityDeletionType;
+    entityId: number;
+    status: EntityDeletionStatus;
     currentStep?: string;
-    stepsCompleted?: number;
-    totalSteps?: number;
-    itemsProcessed?: number;
-    totalItems?: number;
+    stepsCompleted: number;
+    totalSteps: number;
+    itemsProcessed: number;
+    totalItems: number;
     currentItemTitle?: string;
-    weightedProgressPercent?: number;
+    weightedProgressPercent: number;
     startedAt?: string;
     updatedAt?: string;
     errorMessage?: string;

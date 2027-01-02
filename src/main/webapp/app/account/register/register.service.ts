@@ -35,7 +35,7 @@ export class RegisterService {
      * @returns Observable of whether the address is allowed. It is {@code true} if the server cannot answer in time (for example because of a limit on requests), so that the form is not blocked.
      */
     isEmailAllowed(email: string): Observable<boolean> {
-        return this.http.post<EmailAllowedResponse>(EMAIL_ALLOWED_URL, { email }, { context: emailAllowedRequestContext() }).pipe(
+        return this.http.request<EmailAllowedResponse>('QUERY', EMAIL_ALLOWED_URL, { body: { email }, context: emailAllowedRequestContext() }).pipe(
             timeout(EMAIL_ALLOWED_TIMEOUT_MS),
             map((response) => response.allowed),
             catchError(() => of(true)),

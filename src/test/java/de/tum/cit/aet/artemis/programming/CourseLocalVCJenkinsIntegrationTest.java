@@ -72,7 +72,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.dto.UserNameAndLoginDTO;
-import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.ComplaintTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.ComplaintUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyProgressUtilService;
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
@@ -235,7 +235,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
     private SubmissionTestRepository submissionTestRepository;
 
     @Autowired
-    private ComplaintRepository complaintRepository;
+    private ComplaintTestRepository complaintRepository;
 
     @Autowired
     private CourseExamExportService courseExamExportService;
@@ -1470,6 +1470,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         StudentParticipation practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise,
                 student);
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
         participationTestRepository.save(practiceParticipation);
         Submission practiceSubmission = participationUtilService.addSubmission(practiceParticipation, new ProgrammingSubmission());
         Result practiceResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(1), practiceSubmission);
@@ -1746,7 +1747,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
 
         int[] ratings = { 3, 4, 5 };
         for (int i = 0; i < ratings.length; i++) {
-            var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i + 1)), "text");
+            var submission = textExerciseUtilService.createSubmissionForTextExercise(exercise, userUtilService.getUserByLogin(TEST_PREFIX + "student" + (i + 2)), "text");
             var assessment = participationUtilService.addResultToSubmission(submission, AssessmentType.MANUAL, null, 0.0, true).getLatestResult();
             participationUtilService.addRatingToResult(assessment, ratings[i]);
         }
@@ -2453,6 +2454,7 @@ class CourseLocalVCJenkinsIntegrationTest extends AbstractProgrammingIntegration
         lockedSubmissions = request.getList("/api/course/courses/" + course.getId() + "/locked-submissions", HttpStatus.OK, LockedCourseSubmissionDTO.class);
         assertThat(lockedSubmissions).as("Locked Submissions is not null").isNotNull();
         assertThat(lockedSubmissions).as("Locked Submissions length is 3").hasSize(3);
+        assertThat(lockedSubmissions).extracting(locked -> locked.participation().submissionCount()).as("each student handed in one submission").containsOnly(1);
     }
 
     @Test

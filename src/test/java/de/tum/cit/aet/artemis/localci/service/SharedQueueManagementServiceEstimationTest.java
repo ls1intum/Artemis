@@ -46,7 +46,6 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueue;
-import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.FinishedJobRow;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -268,14 +267,9 @@ class SharedQueueManagementServiceEstimationTest {
     }
 
     private static FinishedJobRow buildJobWithId(long id) {
-        BuildJob buildJob = new BuildJob();
-        buildJob.setId(id);
-        buildJob.setBuildJobId(Long.toString(id));
-        buildJob.setParticipationId(1L);
-        buildJob.setExerciseId(1L);
-        buildJob.setCourseId(1L);
         var row = mock(FinishedJobRow.class);
-        when(row.job()).thenReturn(buildJob);
+        when(row.jobId()).thenReturn(id);
+        when(row.jobBuildJobId()).thenReturn(Long.toString(id));
         return row;
     }
 

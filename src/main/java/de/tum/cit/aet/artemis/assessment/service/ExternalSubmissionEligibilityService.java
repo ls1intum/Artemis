@@ -17,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.dto.UserContactDTO;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.ExternalSubmissionExerciseRejection;
 import de.tum.cit.aet.artemis.assessment.domain.ExternalSubmissionIneligibility;
@@ -121,10 +122,10 @@ public class ExternalSubmissionEligibilityService {
     public Page<ExternalSubmissionCandidateDTO> searchCandidates(Exercise exercise, String searchTerm, int page, int pageSize) {
         Course course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
         var search = new PagedSearchDTO(page, pageSize, SortingOrder.ASCENDING, "name", searchTerm, null);
-        Page<User> students = userRepository.searchUsersInCourseRole(PageRequest.of(page, pageSize), search, course.getId(), CourseRole.STUDENT);
-        List<Long> studentIds = students.getContent().stream().map(User::getId).toList();
+        Page<UserContactDTO> students = userRepository.searchUsersInCourseRole(PageRequest.of(page, pageSize), search, course.getId(), CourseRole.STUDENT);
+        List<Long> studentIds = students.getContent().stream().map(UserContactDTO::id).toList();
         Map<Long, ExternalSubmissionIneligibility> ineligibilities = studentIds.isEmpty() ? Map.of() : findIneligibilities(exercise, studentIds);
-        return students.map(student -> new ExternalSubmissionCandidateDTO(student.getLogin(), student.getName(), ineligibilities.get(student.getId())));
+        return students.map(student -> new ExternalSubmissionCandidateDTO(student.login(), student.name(), ineligibilities.get(student.id())));
     }
 
     /**

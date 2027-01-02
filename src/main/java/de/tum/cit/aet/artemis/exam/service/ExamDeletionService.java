@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
+import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
@@ -85,6 +86,8 @@ public class ExamDeletionService {
 
     private final GradingScaleRepository gradingScaleRepository;
 
+    private final BonusRepository bonusRepository;
+
     private final StudentParticipationRepository studentParticipationRepository;
 
     private final ChannelRepository channelRepository;
@@ -111,10 +114,11 @@ public class ExamDeletionService {
 
     public ExamDeletionService(ExerciseDeletionService exerciseDeletionService, ParticipationDeletionService participationDeletionService, CacheManager cacheManager,
             UserRepository userRepository, ExamRepository examRepository, AuditEventRepository auditEventRepository, StudentExamRepository studentExamRepository,
-            GradingScaleRepository gradingScaleRepository, StudentParticipationRepository studentParticipationRepository, ChannelRepository channelRepository,
-            ChannelService channelService, ExamLiveEventRepository examLiveEventRepository, ExamSessionRepository examSessionRepository, ExamUserRepository examUserRepository,
-            ExamUserService examUserService, final StudentExamService studentExamService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            ParticipationRepository participationRepository, EntityDeletionProgressService entityDeletionProgressService, ExerciseGroupRepository exerciseGroupRepository) {
+            GradingScaleRepository gradingScaleRepository, BonusRepository bonusRepository, StudentParticipationRepository studentParticipationRepository,
+            ChannelRepository channelRepository, ChannelService channelService, ExamLiveEventRepository examLiveEventRepository, ExamSessionRepository examSessionRepository,
+            ExamUserRepository examUserRepository, ExamUserService examUserService, final StudentExamService studentExamService,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, ParticipationRepository participationRepository,
+            EntityDeletionProgressService entityDeletionProgressService, ExerciseGroupRepository exerciseGroupRepository) {
         this.exerciseDeletionService = exerciseDeletionService;
         this.participationDeletionService = participationDeletionService;
         this.cacheManager = cacheManager;
@@ -123,6 +127,7 @@ public class ExamDeletionService {
         this.auditEventRepository = auditEventRepository;
         this.studentExamRepository = studentExamRepository;
         this.gradingScaleRepository = gradingScaleRepository;
+        this.bonusRepository = bonusRepository;
         this.studentParticipationRepository = studentParticipationRepository;
         this.channelRepository = channelRepository;
         this.channelService = channelService;
@@ -348,6 +353,8 @@ public class ExamDeletionService {
     }
 
     private void deleteGradingScaleOfExam(Exam exam) {
+        // other exams can use the grades as their bonus, and the instructor was told that they lose it
+        bonusRepository.deleteAllFromExam(exam.getId());
         // delete exam grading scale if it exists
         Optional<GradingScale> gradingScale = gradingScaleRepository.findByExamId(exam.getId());
         gradingScale.ifPresent(gradingScaleRepository::delete);
@@ -461,7 +468,7 @@ public class ExamDeletionService {
         var testRun = studentExamRepository.findByIdWithExercisesElseThrow(testRunId);
         User instructor = testRun.getUser();
         var participations = studentParticipationRepository.findTestRunParticipationsByStudentIdAndIndividualExercisesWithEagerSubmissionsResult(instructor.getId(),
-                testRun.getExercises());
+                testRun.getExercises().stream().map(Exercise::getId).toList());
         testRun.getExercises().forEach(exercise -> {
             var relevantParticipation = exercise.findParticipation(participations);
             if (relevantParticipation != null) {

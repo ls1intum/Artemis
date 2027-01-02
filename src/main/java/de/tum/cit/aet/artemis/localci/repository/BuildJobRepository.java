@@ -31,12 +31,12 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobResultCountDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob;
-import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 @Profile(PROFILE_CORE)
@@ -52,12 +52,18 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
      */
     boolean existsByParticipationIdAndCommitHashAndBuildStatusNotIn(long participationId, String commitHash, Collection<BuildStatus> buildStatuses);
 
-    /** The job itself has no eager associations. Project only the fields displayed for its optional result. */
-    record FinishedJobRow(BuildJob job, Long resultId, ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType,
-            Integer testCaseCount, Integer passedTestCaseCount, Integer codeIssueCount, Long submissionId, Boolean submitted, SubmissionType submissionType,
-            Boolean exampleSubmission, ZonedDateTime submissionDate, String commitHash, Boolean buildFailed, Long participationId, Boolean testRun, String participationType,
-            InitializationState state, Long exerciseId, AssessmentType exerciseAssessmentType, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints,
-            Long courseId, Integer accuracyOfScores) {
+    /** The id of a finished job, for the query that filters, sorts and pages. */
+    record FinishedJobId(Long id) {
+    }
+
+    /** The fields displayed for a finished job and for its optional result. The fields of the job itself start with {@code job}. */
+    record FinishedJobRow(Long jobId, String jobBuildJobId, String jobName, String jobBuildAgentAddress, String jobBuildAgentDisplayName, Long jobParticipationId, Long jobCourseId,
+            Long jobExerciseId, BuildStatus jobBuildStatus, RepositoryType jobRepositoryType, String jobRepositoryName, RepositoryType jobTriggeredByPushTo,
+            ZonedDateTime jobBuildSubmissionDate, ZonedDateTime jobBuildStartDate, ZonedDateTime jobBuildCompletionDate, String jobCommitHash, Long resultId,
+            ZonedDateTime completionDate, Boolean successful, Double score, Boolean rated, AssessmentType assessmentType, Integer testCaseCount, Integer passedTestCaseCount,
+            Integer codeIssueCount, Long submissionId, Boolean submitted, SubmissionType submissionType, ZonedDateTime submissionDate, String commitHash, Boolean buildFailed,
+            Long participationId, Boolean testRun, String participationType, InitializationState state, Long exerciseId, AssessmentType exerciseAssessmentType,
+            ZonedDateTime dueDate, ZonedDateTime assessmentDueDate, Double maxPoints, Long courseId, Integer accuracyOfScores) {
     }
 
     /**
@@ -67,8 +73,10 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
      * @return the jobs with their result summaries in database order
      */
     @Query("""
-            SELECT job, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
-                s.id, s.submitted, s.type, s.exampleSubmission, s.submissionDate, s.commitHash, s.buildFailed,
+            SELECT job.id, job.buildJobId, job.name, job.buildAgentAddress, job.buildAgentDisplayName, job.participationId, job.courseId,
+                job.exerciseId, job.buildStatus, job.repositoryType, job.repositoryName, job.triggeredByPushTo,
+                job.buildSubmissionDate, job.buildStartDate, job.buildCompletionDate, job.commitHash, r.id, r.completionDate, r.successful, r.score, r.rated, r.assessmentType, r.testCaseCount, r.passedTestCaseCount, r.codeIssueCount,
+                s.id, s.submitted, s.type, s.submissionDate, s.commitHash, s.buildFailed,
                 p.id, p.testRun, CASE TYPE(p) WHEN TemplateProgrammingExerciseParticipation THEN 'template'
                     WHEN SolutionProgrammingExerciseParticipation THEN 'solution' ELSE 'programming' END, p.initializationState,
                 e.id, e.assessmentType, e.dueDate, e.assessmentDueDate, e.maxPoints, c.id, c.accuracyOfScores
@@ -277,6 +285,15 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     Optional<BuildJob> findFirstByParticipationIdAndBuildSubmissionDateAfterOrderByBuildSubmissionDateAscIdAsc(long participationId, ZonedDateTime submittedAfter);
 
     /**
+     * Finds the three jobs of a participation that were submitted last, newest first.
+     *
+     * @param participationId the id of the participation
+     * @param buildStatuses   the statuses to leave out
+     * @return up to three jobs
+     */
+    List<BuildJob> findTop3ByParticipationIdAndBuildStatusNotInOrderByBuildSubmissionDateDescIdDesc(long participationId, Collection<BuildStatus> buildStatuses);
+
+    /**
      * Finds the jobs of a build group, one per container of a multi-container build.
      *
      * @param buildGroupId the id of the build group
@@ -353,7 +370,7 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
                         BuildJobSpecs.submittedFrom(startDate), BuildJobSpecs.submittedUntil(endDate), BuildJobSpecs.inCourse(courseId),
                         BuildJobSpecs.matchesSearchTerm(searchTerm), BuildJobSpecs.durationAtLeast(durationLower), BuildJobSpecs.durationAtMost(durationUpper))
                 .filter(Objects::nonNull).toList();
-        return findBy(Specification.allOf(specifications), query -> query.project(DomainObject_.ID).slice(pageable)).map(BuildJob::getId);
+        return findBy(Specification.allOf(specifications), query -> query.as(FinishedJobId.class).slice(pageable)).map(FinishedJobId::id);
     }
 
     @Query("""

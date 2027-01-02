@@ -1,19 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { take } from 'rxjs/operators';
-import { Post } from 'app/communication/shared/entities/post.model';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import dayjs from 'dayjs/esm';
+import { PostContextFilter } from 'app/communication/communication.util';
 import { PostService } from 'app/communication/service/post.service';
-import { DisplayPriority, PostSortCriterion, SortDirection } from 'app/communication/communication.util';
-import { communicationCourse, communicationCoursePosts, communicationPostExerciseUser1, communicationPostToCreateUser1 } from 'test/helpers/sample/communication-sample-data';
-import { provideHttpClient } from '@angular/common/http';
+import { Post } from 'app/communication/shared/entities/post.model';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { DisplayPriority } from 'app/openapi/model/display-priority';
+import { PostResponse } from 'app/openapi/model/post-response';
+import { PostSortCriterion } from 'app/openapi/model/post-sort-criterion';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
 
 describe('Post Service', () => {
+    const response: PostResponse = {
+        id: 21,
+        content: 'from the server',
+        creationDate: '2026-12-29T10:00:00Z',
+        resolved: false,
+        isSaved: false,
+        hasForwardedMessages: false,
+    };
+
     let service: PostService;
     let httpMock: HttpTestingController;
 
     beforeEach(() => {
-        vi.useFakeTimers();
         TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting()],
         });
@@ -21,234 +33,164 @@ describe('Post Service', () => {
         httpMock = TestBed.inject(HttpTestingController);
     });
 
-    afterEach(() => {
-        vi.useRealTimers();
-        httpMock.verify();
-        vi.restoreAllMocks();
+    afterEach(() => httpMock.verify());
+
+    describe('messages', () => {
+        const message: Post = { id: 21, content: 'hello', title: 'greeting', creationDate: dayjs(), displayPriority: DisplayPriority.Pinned, conversation: { id: 31 } };
+
+        it('creates a message in its conversation', () => {
+            let created: Post | undefined;
+            service.create(11, { content: 'hello', hasForwardedMessages: true, conversation: { id: 31 } }).subscribe((post) => (created = post));
+
+            const req = httpMock.expectOne({ method: 'POST', url: '/api/communication/courses/11/messages' });
+            expect(req.request.body).toEqual({ content: 'hello', hasForwardedMessages: true, conversation: { id: 31 } });
+            req.flush(response);
+            expect(created?.creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
+        });
+
+        it('reports a message without a conversation as an error, so that the editor stops loading', () => {
+            const onError = vi.fn();
+            service.create(11, { content: 'hello' }).subscribe({ error: onError });
+            expect(onError).toHaveBeenCalledOnce();
+        });
+
+        it('completes without a request or a list when the filter names neither a conversation nor a plagiarism case', () => {
+            const onNext = vi.fn();
+            const onComplete = vi.fn();
+            service.getPosts(11, { searchText: 'hello' }).subscribe({ next: onNext, complete: onComplete });
+            httpMock.expectNone(() => true);
+            expect(onNext).not.toHaveBeenCalled();
+            expect(onComplete).toHaveBeenCalledOnce();
+        });
+
+        it('updates only the text and the title of a message', () => {
+            let updated: Post | undefined;
+            service.update(11, message).subscribe((post) => (updated = post));
+
+            const req = httpMock.expectOne({ method: 'PUT', url: '/api/communication/courses/11/messages/21' });
+            expect(req.request.body).toEqual({ id: 21, content: 'hello', title: 'greeting' });
+            req.flush(response);
+            expect(updated?.content).toBe('from the server');
+        });
+
+        it('changes the display priority of a message', () => {
+            let updated: Post | undefined;
+            service.updatePostDisplayPriority(11, 21, DisplayPriority.Archived).subscribe((post) => (updated = post));
+
+            httpMock
+                .expectOne({ method: 'PUT', url: '/api/communication/courses/11/messages/21/display-priority?displayPriority=ARCHIVED' })
+                .flush({ ...response, displayPriority: DisplayPriority.Archived });
+            expect(updated?.displayPriority).toBe(DisplayPriority.Archived);
+        });
+
+        it('deletes a message', () => {
+            service.delete(11, message).subscribe();
+            httpMock.expectOne({ method: 'DELETE', url: '/api/communication/courses/11/messages/21' }).flush(null);
+        });
+
+        it('requests the originals of forwarded messages and leaves a failure to the chat', () => {
+            let sources: Post[] | undefined;
+            service.getSourcePostsByIds(11, [22, 21]).subscribe((posts) => (sources = posts));
+
+            const req = httpMock.expectOne({ method: 'GET', url: '/api/communication/courses/11/messages-source-posts?postIds=22%2C21' });
+            expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+            req.flush([response]);
+            expect(sources?.map((post) => post.id)).toEqual([21]);
+        });
     });
 
-    describe('Service methods', () => {
-        it('should create a Post', () => {
-            const returnedFromService = { ...communicationPostToCreateUser1 };
-            const expected = { ...returnedFromService };
-            service
-                .create(1, new Post())
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp.body).toEqual(expected));
-            const req = httpMock.expectOne({ method: 'POST' });
-            req.flush(returnedFromService);
-            vi.advanceTimersByTime(0);
-        });
+    describe('message list', () => {
+        const messagesUrl = '/api/communication/courses/11/messages';
 
-        it('should update a Post', () => {
-            const returnedFromService = { ...communicationPostExerciseUser1, content: 'This is another test post' };
-            const expected = { ...returnedFromService };
-            service
-                .update(1, expected)
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp.body).toEqual(expected));
-            const req = httpMock.expectOne({ method: 'PUT' });
-            req.flush(returnedFromService);
-            vi.advanceTimersByTime(0);
-        });
+        const requestedUrl = (filter: PostContextFilter) => {
+            service.getPosts(11, filter).subscribe();
+            const req = httpMock.expectOne((request) => request.method === 'GET');
+            req.flush([]);
+            return req.request.urlWithParams;
+        };
 
-        it('should pin a Post', () => {
-            const newDisplayPriority = DisplayPriority.PINNED;
-            const returnedFromService = { ...communicationPostExerciseUser1, displayPriority: newDisplayPriority };
-            const expected = { ...returnedFromService };
-            service
-                .updatePostDisplayPriority(1, communicationPostExerciseUser1.id!, newDisplayPriority)
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp.body).toEqual(expected));
-            const req = httpMock.expectOne({ method: 'PUT' });
-            req.flush(returnedFromService);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should archive a Post', () => {
-            const newDisplayPriority = DisplayPriority.ARCHIVED;
-            const returnedFromService = { ...communicationPostExerciseUser1, displayPriority: newDisplayPriority };
-            const expected = { ...returnedFromService };
-            service
-                .updatePostDisplayPriority(1, communicationPostExerciseUser1.id!, newDisplayPriority)
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp.body).toEqual(expected));
-            const req = httpMock.expectOne({ method: 'PUT' });
-            req.flush(returnedFromService);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should delete a Post', () => {
-            service.delete(1, communicationPostExerciseUser1).subscribe((resp) => expect(resp.ok).toBeTruthy());
-            const req = httpMock.expectOne({ method: 'DELETE' });
-            req.flush({ status: 200 });
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should return all student posts for a course', () => {
-            const returnedFromService = communicationCoursePosts;
-            const expected = communicationCoursePosts;
-            service
-                .getPosts(communicationCourse.id!, {})
-                .pipe(take(2))
-                .subscribe((resp) => expect(resp.body).toEqual(expected));
-            const req = httpMock.expectOne({ method: 'GET' });
-            req.flush(returnedFromService);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should use /posts endpoints if plagiarismCaseId is provided in the postContextFilter', () => {
-            const plagiarismCaseId = 123;
-            const expectedUrl = `api/plagiarism/courses/${communicationCourse.id}/posts?plagiarismCaseId=${plagiarismCaseId}`;
-            const mockResponse: Post[] = [];
-
-            service
-                .getPosts(communicationCourse.id!, { plagiarismCaseId })
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp.body).toEqual(mockResponse));
-            const req = httpMock.expectOne({ method: 'GET', url: expectedUrl });
-
-            req.flush(mockResponse);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should use /messages endpoints if conversation ids are provided', () => {
-            const conversationIds = [123];
-            const expectedUrl = `api/communication/courses/${communicationCourse.id}/messages?conversationIds=${conversationIds}`;
-            const mockResponse: Post[] = [];
-
-            service
-                .getPosts(communicationCourse.id!, { conversationIds })
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp.body).toEqual(mockResponse));
-            const req = httpMock.expectOne({ method: 'GET', url: expectedUrl });
-
-            req.flush(mockResponse);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should get source posts by IDs', () => {
-            const postIds = [1, 2, 3];
-            const returnedFromService = communicationCoursePosts.slice(0, 3);
-            const expected = returnedFromService;
-
-            service
-                .getSourcePostsByIds(communicationCourse.id!, postIds)
-                .pipe(take(1))
-                .subscribe((resp) => expect(resp).toEqual(expected));
-
-            const req = httpMock.expectOne({
-                method: 'GET',
-                url: `api/communication/courses/${communicationCourse.id}/messages-source-posts?postIds=${postIds.join(',')}`,
+        it('sends every value of the filter under its own name', () => {
+            const url = requestedUrl({
+                courseId: 11,
+                conversationIds: [32, 31],
+                authorIds: [42, 41],
+                searchText: 'a b&c',
+                postSortCriterion: PostSortCriterion.CreationDate,
+                sortingOrder: SortingOrder.Descending,
+                pagingEnabled: true,
+                page: 3,
+                pageSize: 50,
             });
-            req.flush(returnedFromService);
-            vi.advanceTimersByTime(0);
+            expect(url).toBe(
+                `${messagesUrl}?conversationIds=32%2C31&authorIds=42%2C41&searchText=a+b%26c&postSortCriterion=CREATION_DATE&sortingOrder=DESCENDING&markAsRead=false&page=3&size=50`,
+            );
         });
 
-        it('should include postSortCriterion in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { postSortCriterion: PostSortCriterion.CREATION_DATE }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('postSortCriterion') === PostSortCriterion.CREATION_DATE);
-            req.flush([]);
-            vi.advanceTimersByTime(0);
+        it.each(['filterToCourseWide', 'filterToUnresolved', 'filterToAnsweredOrReacted', 'pinnedOnly', 'filterToUnverifiedIris'] as const)(
+            'sends %s only when it is on',
+            (name) => {
+                expect(requestedUrl({ conversationIds: [31], [name]: true })).toBe(`${messagesUrl}?conversationIds=31&${name}=true&markAsRead=false`);
+                expect(requestedUrl({ conversationIds: [31], [name]: false })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false`);
+            },
+        );
+
+        it('leaves out an empty search and the page when paging is off', () => {
+            expect(requestedUrl({ conversationIds: [31], searchText: '', pagingEnabled: false, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false`);
         });
 
-        it('should include sortingOrder in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { sortingOrder: SortDirection.DESCENDING }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('sortingOrder') === SortDirection.DESCENDING);
-            req.flush([]);
-            vi.advanceTimersByTime(0);
+        it('leaves out an empty list of authors, which a search without chosen authors has', () => {
+            expect(requestedUrl({ conversationIds: [31], authorIds: [] })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false`);
         });
 
-        it('should include searchText in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { searchText: 'hello world' }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('searchText') === 'hello world');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
+        it('keeps a missing body missing, so that it does not count as an empty list', () => {
+            let body: Post[] | null | undefined;
+            service.getPosts(11, { conversationIds: [31] }).subscribe((posts) => (body = posts.body));
+            httpMock.expectOne(`${messagesUrl}?conversationIds=31&markAsRead=false`).flush(null);
+            expect(body).toBeNull();
         });
 
-        it('should include authorIds in query params when provided', () => {
-            service
-                .getPosts(communicationCourse.id!, { authorIds: [1, 2] })
-                .pipe(take(1))
-                .subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('authorIds') === '1,2');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
+        it('leaves out an empty list of conversations, which the server refuses either way', () => {
+            expect(requestedUrl({ conversationIds: [] })).toBe(`${messagesUrl}?markAsRead=false`);
         });
 
-        it('should include filterToCourseWide in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { filterToCourseWide: true }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('filterToCourseWide') === 'true');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
+        it('asks for the first page', () => {
+            expect(requestedUrl({ conversationIds: [31], pagingEnabled: true, page: 0, pageSize: 50 })).toBe(`${messagesUrl}?conversationIds=31&markAsRead=false&page=0&size=50`);
         });
 
-        it('should include filterToUnresolved in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { filterToUnresolved: true }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('filterToUnresolved') === 'true');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
+        it('keeps the total number of messages next to the converted page', () => {
+            let page: HttpResponse<Post[]> | undefined;
+            service.getPosts(11, { conversationIds: [31] }).subscribe((res) => (page = res));
+            httpMock.expectOne(`${messagesUrl}?conversationIds=31&markAsRead=false`).flush([response], { headers: { 'X-Total-Count': '120' } });
+
+            expect(page?.headers.get('X-Total-Count')).toBe('120');
+            expect(page?.body?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
+        });
+    });
+
+    describe('posts of a plagiarism case', () => {
+        const postsUrl = '/api/plagiarism/courses/11/posts';
+        const post: Post = { id: 21, content: 'please explain', title: 'case', creationDate: dayjs('2026-12-29T09:00:00Z'), plagiarismCase: { id: 51 } };
+
+        it('lists the posts of the case with their total number', () => {
+            let page: HttpResponse<Post[]> | undefined;
+            service.getPosts(11, { plagiarismCaseId: 51 }).subscribe((res) => (page = res));
+            httpMock
+                .expectOne({ method: 'GET', url: `${postsUrl}?plagiarismCaseId=51` })
+                .flush([{ ...response, plagiarismCase: { id: 51 } }], { headers: { 'X-Total-Count': '1' } });
+
+            expect(page?.headers.get('X-Total-Count')).toBe('1');
+            expect(page?.body?.[0].plagiarismCase?.id).toBe(51);
+            expect(page?.body?.[0].creationDate?.toISOString()).toBe('2026-12-29T10:00:00.000Z');
         });
 
-        it('should include filterToAnsweredOrReacted in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { filterToAnsweredOrReacted: true }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('filterToAnsweredOrReacted') === 'true');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
-        });
+        it('updates and deletes a post without a conversation in the plagiarism module', () => {
+            service.update(11, post).subscribe();
+            const update = httpMock.expectOne({ method: 'PUT', url: `${postsUrl}/21` });
+            expect(update.request.body).toEqual({ content: 'please explain', title: 'case' });
+            update.flush(response);
 
-        it('should include filterToUnverifiedIris in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { filterToUnverifiedIris: true }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('filterToUnverifiedIris') === 'true');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should include pinnedOnly in query params when provided', () => {
-            service.getPosts(communicationCourse.id!, { pinnedOnly: true }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('pinnedOnly') === 'true');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should include paging params when pagingEnabled is set', () => {
-            service.getPosts(communicationCourse.id!, { pagingEnabled: true, page: 2, pageSize: 20 }).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'GET' && r.params.get('pagingEnabled') === 'true' && r.params.get('page') === '2' && r.params.get('size') === '20');
-            req.flush([]);
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should route create to /messages endpoint when post has a conversation', () => {
-            const postWithConversation = Object.assign(new Post(), { conversation: { id: 5 } });
-            service.create(communicationCourse.id!, postWithConversation).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'POST' && r.url === `api/communication/courses/${communicationCourse.id}/messages`);
-            req.flush({});
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should route create to /posts endpoint when post has no conversation', () => {
-            const postWithoutConversation = new Post();
-            service.create(communicationCourse.id!, postWithoutConversation).pipe(take(1)).subscribe();
-            const req = httpMock.expectOne((r) => r.method === 'POST' && r.url === `api/plagiarism/courses/${communicationCourse.id}/posts`);
-            req.flush({});
-            vi.advanceTimersByTime(0);
-        });
-
-        it('should handle null body in convertPostResponseArrayDatesFromServer gracefully', () => {
-            const { HttpResponse } = require('@angular/common/http');
-            const res = new HttpResponse({ body: null });
-            const result = service.convertPostResponseArrayDatesFromServer(res);
-            expect(result.body).toBeNull();
-        });
-
-        it('should convert creation dates for posts and answers in convertPostResponseArrayDatesFromServer', () => {
-            const { HttpResponse } = require('@angular/common/http');
-            const rawDate = '2024-06-01T10:00:00Z';
-            const postWithAnswer = { creationDate: rawDate, answers: [{ creationDate: rawDate }] };
-            const res = new HttpResponse({ body: [postWithAnswer] });
-            const result = service.convertPostResponseArrayDatesFromServer(res);
-            expect(result.body![0].creationDate).toBeDefined();
-            expect(result.body![0].answers![0].creationDate).toBeDefined();
+            service.delete(11, post).subscribe();
+            httpMock.expectOne({ method: 'DELETE', url: `${postsUrl}/21` }).flush(null);
         });
     });
 });

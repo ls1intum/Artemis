@@ -37,14 +37,14 @@ export class LectureUnitApi {
      * @param competencyId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    completeLectureUnit(lectureUnitId: number, lectureId: number, completed: boolean, competencyId?: number, options?: import('./request-options').RequestOptions): Observable<CompetencyProgress> {
+    completeLectureUnit(lectureUnitId: number, lectureId: number, completed: boolean, competencyId?: number, options?: import('./request-options').RequestOptions): Observable<(CompetencyProgress) | null> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'completed', completed);
         appendQueryParam(queryParams, 'competencyId', competencyId);
         const queryString = queryParams.toString();
         const query = queryString ? '?' + queryString : '';
         const url = `${this.basePath}/api/lecture/lectures/${lectureId}/lecture-units/${lectureUnitId}/completion${query}`;
-        return this.http.post<CompetencyProgress>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.post<(CompetencyProgress) | null>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

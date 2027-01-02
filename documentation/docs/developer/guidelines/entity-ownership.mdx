@@ -335,6 +335,8 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `StaffGitToken` | Exercise `exercise_id` and User `user_id` | Required | No |  |
 | `StaticCodeAnalysisCategory` | ProgrammingExercise `exercise_id` | Required | No |  |
 | `SubmissionPolicy` and 2 subclasses | ProgrammingExercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no association to it. |
+| `TestRepositoryPush` | ProgrammingExercise `exercise_id` | Required | No | Cascades on exercise deletion. Deleting the account clears the actor. |
+| `TestRepositoryPushBuild` | TestRepositoryPush `push_id` | Required | No | Cascades on push deletion. The request survives job and submission cleanup. |
 | `UserIdeMapping` | Ide `ide_id` and User `user_id` | Required (all) | No |  |
 | `UserSshPublicKey` | User `user_id` | Required | No |  |
 | `UserVCSAccessToken` | User `user_id` | Required | No | Cascades on user deletion. |
@@ -526,7 +528,7 @@ name.
 
 ## Where orphans are still possible
 
-Of the 174 tables behind the 214 entities, 118 have a required parent, 27 are roots by design, 23 are
+Of the 176 tables behind the 216 entities, 120 have a required parent, 27 are roots by design, 23 are
 join entities whose parents are all required and five carry a check constraint over alternative
 parents. That leaves **one table where the schema permits an orphan**: `BuildPlan`.
 

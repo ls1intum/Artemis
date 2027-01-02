@@ -6,16 +6,7 @@
                 <span class="text-sm font-semibold">{{ prefix + 'assigned' | artemisTranslate: { count: assignedClassCount() } }}</span>
                 <jhi-sandbox-help [text]="prefix + 'assignedHelp' | artemisTranslate" />
             </span>
-            <button
-                type="button"
-                tumAetUiButton
-                severity="secondary"
-                variant="outlined"
-                size="small"
-                [disabled]="disabled()"
-                (click)="openAssign()"
-                data-testid="sandbox-test-cases-add"
-            >
+            <button type="button" tumAetUiButton severity="secondary" variant="outlined" [disabled]="disabled()" (click)="openAssign()" data-testid="sandbox-test-cases-add">
                 <fa-icon [icon]="faPlus" />
                 <span [jhiTranslate]="prefix + 'addTestCases'"></span>
             </button>
@@ -30,7 +21,6 @@
                             tumAetUiButton
                             severity="secondary"
                             variant="outlined"
-                            size="small"
                             (click)="structureRequested.emit()"
                             data-testid="sandbox-test-cases-structure-retry"
                             jhiTranslate="artemisApp.sandbox.editor.retry"
@@ -43,7 +33,7 @@
         }
         @if (!assignedPackages().length) {
             <p
-                class="m-0 rounded-md border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color"
+                class="m-0 rounded-lg border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color"
                 [jhiTranslate]="prefix + 'noTests'"
                 data-testid="sandbox-test-cases-empty"
             ></p>
@@ -108,7 +98,7 @@
             </span>
         </div>
         @if (!declaredClasses().length) {
-            <p class="m-0 rounded-md border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color" [jhiTranslate]="prefix + 'noClasses'"></p>
+            <p class="m-0 rounded-lg border border-dashed border-(--tumaet-ui-border-color) p-4 text-center text-sm text-muted-color" [jhiTranslate]="prefix + 'noClasses'"></p>
         } @else {
             <ul class="sp-l1" [attr.aria-label]="prefix + 'declaredIn' | artemisTranslate: { policy: policy().name }">
                 @for (group of declaredPackages(); track group.packageName) {
@@ -132,7 +122,6 @@
                                                 tumAetUiButton
                                                 severity="primary"
                                                 variant="text"
-                                                size="small"
                                                 [disabled]="disabled()"
                                                 [attr.aria-label]="(prefix + 'undoLabel' | artemisTranslate) + ' ' + declared.simpleName"
                                                 (click)="undoClass(declared.qualifiedName)"
@@ -151,7 +140,6 @@
                                                 tumAetUiButton
                                                 severity="secondary"
                                                 variant="text"
-                                                size="small"
                                                 [disabled]="disabled()"
                                                 [attr.aria-label]="(prefix + 'removeLabel' | artemisTranslate) + ' ' + declared.simpleName"
                                                 [tumAetUiTooltip]="prefix + 'removeLabel' | artemisTranslate"
@@ -182,7 +170,6 @@
             tumAetUiButton
             severity="primary"
             variant="text"
-            size="small"
             [disabled]="disabled() || undoOwners().has(entry) || (testCase && testCasesWaitForStructure())"
             [attr.aria-label]="(prefix + 'undoLabel' | artemisTranslate) + ' ' + label"
             [attr.aria-describedby]="undoOwners().has(entry) ? 'sandbox-undo-owner-' + entry : null"
@@ -208,7 +195,6 @@
             tumAetUiButton
             severity="secondary"
             variant="text"
-            size="small"
             [disabled]="disabled() || (testCase && testCasesWaitForStructure())"
             [attr.aria-label]="(prefix + 'removeLabel' | artemisTranslate) + ' ' + label"
             [tumAetUiTooltip]="prefix + 'removeLabel' | artemisTranslate"

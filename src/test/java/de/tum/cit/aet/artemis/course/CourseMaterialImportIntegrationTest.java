@@ -25,6 +25,9 @@ import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.dto.TeamAssignmentConfigDTO;
+import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
 import de.tum.cit.aet.artemis.exercise.util.ImportedExerciseAssertions;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;
@@ -51,6 +54,9 @@ class CourseMaterialImportIntegrationTest extends AbstractSpringIntegrationIndep
 
     @Autowired
     private TextExerciseRepository textExerciseRepository;
+
+    @Autowired
+    private TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
     @Autowired
     private ModelingExerciseTestRepository modelingExerciseRepository;
@@ -367,6 +373,29 @@ class CourseMaterialImportIntegrationTest extends AbstractSpringIntegrationIndep
         ImportedExerciseAssertions.assertContentPreserved(reloadFileUpload(sourceFileUpload.getId()),
                 reloadFileUpload(findByType(importedExercises, FileUploadExercise.class).getId()));
         ImportedExerciseAssertions.assertContentPreserved(reloadQuiz(sourceQuiz.getId()), reloadQuiz(findByType(importedExercises, QuizExercise.class).getId()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importMaterial_teamExercises_shouldKeepTheModeAndTheTeamSize() throws Exception {
+        ZonedDateTime past = ZonedDateTime.now().minusDays(2);
+        ZonedDateTime future = ZonedDateTime.now().plusDays(2);
+        ZonedDateTime farFuture = ZonedDateTime.now().plusDays(4);
+        for (Exercise source : List.of(TextExerciseFactory.generateTextExercise(past, future, farFuture, sourceCourse),
+                ModelingExerciseFactory.generateModelingExercise(past, future, farFuture, DiagramType.ClassDiagram, sourceCourse),
+                FileUploadExerciseFactory.generateFileUploadExercise(past, future, farFuture, "pdf", sourceCourse))) {
+            source.setMode(ExerciseMode.TEAM);
+            teamAssignmentConfigRepository.applyTo(exerciseRepository.save(source).getId(), new TeamAssignmentConfigDTO(null, 2, 3));
+        }
+
+        var options = new CourseMaterialImportOptionsDTO(sourceCourse.getId(), true, false, false, false, false, false);
+        var result = request.postWithResponseBody("/api/course/courses/" + targetCourse.getId() + "/import-material", options, CourseMaterialImportResultDTO.class, HttpStatus.OK);
+
+        assertThat(result.exercisesImported()).isEqualTo(3);
+        assertThat(exerciseRepository.findByCourseIdWithCategories(targetCourse.getId())).hasSize(3).allSatisfy(imported -> {
+            assertThat(imported.isTeamMode()).isTrue();
+            assertThat(teamAssignmentConfigRepository.loadFor(imported).withoutId()).isEqualTo(new TeamAssignmentConfigDTO(null, 2, 3));
+        });
     }
 
     private static <T extends Exercise> T findByType(Set<Exercise> exercises, Class<T> type) {

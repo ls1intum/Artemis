@@ -13,8 +13,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Rich exam projection nested inside {@link StudentExamForConductionDTO}, returned by the own-student-exam fetch
- * ({@code GET courses/{courseId}/exams/{examId}/own-student-exam},
- * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getOwnStudentExam}) that starts exam conduction.
+ * ({@code PUT courses/{courseId}/exams/{examId}/own-student-exam},
+ * {@link de.tum.cit.aet.artemis.exam.web.ExamResource#getOrCreateOwnStudentExam}) that starts exam conduction.
  * <p>
  * This is deliberately richer than the management-side {@link ExamForStudentExamDTO} (id/title/examMode/workingTime/course):
  * the exam-conduction entry screen (exam-participation-cover + exam-start-information components) and the exam navbar read

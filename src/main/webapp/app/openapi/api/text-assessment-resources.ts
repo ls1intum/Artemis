@@ -28,8 +28,8 @@ const BASE_PATH = '';
  * @param exerciseId
  * @param submissionId
  */
-export function getExampleResultForEditorResource(exerciseId: Signal<number | undefined> | number, submissionId: Signal<number | undefined> | number): HttpResourceRef<TextExampleResult | undefined> {
-    return httpResource<TextExampleResult>(() => {
+export function getExampleResultForEditorResource(exerciseId: Signal<number | undefined> | number, submissionId: Signal<number | undefined> | number): HttpResourceRef<(TextExampleResult) | null | undefined> {
+    return httpResource<(TextExampleResult) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;
@@ -49,8 +49,8 @@ export function getExampleResultForEditorResource(exerciseId: Signal<number | un
  * @param exerciseId
  * @param submissionId
  */
-export function getExampleResultForTutorResource(exerciseId: Signal<number | undefined> | number, submissionId: Signal<number | undefined> | number): HttpResourceRef<TextExampleResult | undefined> {
-    return httpResource<TextExampleResult>(() => {
+export function getExampleResultForTutorResource(exerciseId: Signal<number | undefined> | number, submissionId: Signal<number | undefined> | number): HttpResourceRef<(TextExampleResult) | null | undefined> {
+    return httpResource<(TextExampleResult) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;
@@ -67,8 +67,7 @@ export function getExampleResultForTutorResource(exerciseId: Signal<number | und
  * Query parameters for retrieveParticipationForSubmission
  */
 export interface RetrieveParticipationForSubmissionParams {
-    correctionRound?: number;
-    resultId?: number;
+    resultId: number;
 }
 
 /**
@@ -78,15 +77,14 @@ export interface RetrieveParticipationForSubmissionParams {
  * @param submissionId
  * @param params Optional signal containing query parameters
  */
-export function retrieveParticipationForSubmissionResource(submissionId: Signal<number | undefined> | number, params?: Signal<RetrieveParticipationForSubmissionParams>): HttpResourceRef<TextParticipation | undefined> {
+export function retrieveParticipationForSubmissionResource(submissionId: Signal<number | undefined> | number, params: Signal<RetrieveParticipationForSubmissionParams>): HttpResourceRef<TextParticipation | undefined> {
     return httpResource<TextParticipation>(() => {
         const submissionIdValue = typeof submissionId === 'function' ? submissionId() : submissionId;
         if (submissionIdValue === undefined) {
             return undefined;
         }
-        const queryParams = params?.() ?? {};
+        const queryParams = params();
         const searchParams = new URLSearchParams();
-        appendQueryParam(searchParams, 'correction-round', queryParams.correctionRound);
         appendQueryParam(searchParams, 'resultId', queryParams.resultId);
         const queryString = searchParams.toString();
         const query = queryString ? '?' + queryString : '';

@@ -39,7 +39,7 @@ import { CourseConversationsService } from 'app/communication/service/course-con
 import { LinkPreviewService } from 'app/communication/link-preview/services/link-preview.service';
 import { LinkifyService } from 'app/communication/link-preview/services/linkify.service';
 import { PlagiarismPostService } from 'app/plagiarism/shared/services/plagiarism-post.service';
-import { PlagiarismPostCreationDtoModel } from 'app/plagiarism/shared/entities/plagiarism-post-creation-dto.model';
+import { PlagiarismPostCreation } from 'app/openapi/model/plagiarism-post-creation';
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -311,7 +311,7 @@ export class PlagiarismCaseInstructorDetailViewComponent implements OnInit, OnDe
     }
 
     createPlagiarismPost = (post: Post): Observable<Post> => {
-        const dto: PlagiarismPostCreationDtoModel = {
+        const dto: PlagiarismPostCreation = {
             title: post.title ?? '',
             content: post.content ?? '',
             visibleForStudents: post.visibleForStudents ?? true,

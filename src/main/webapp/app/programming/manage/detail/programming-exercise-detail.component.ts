@@ -10,6 +10,7 @@ import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
 import { faEllipsisVertical } from '@fortawesome/free-solid-svg-icons/faEllipsisVertical';
 import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
 import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
 import { faFlask } from '@fortawesome/free-solid-svg-icons/faFlask';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { faHistory } from '@fortawesome/free-solid-svg-icons/faHistory';
@@ -25,7 +26,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateService } from '@ngx-translate/core';
-import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, PROFILE_JENKINS, PROFILE_LOCALCI } from 'app/app.constants';
+import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX, PROFILE_JENKINS, PROFILE_LOCALCI } from 'app/app.constants';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -33,7 +34,8 @@ import { ExerciseMode, ExerciseType, IncludedInOverallScore, getExerciseCompeten
 import { ExerciseDetailStatisticsComponent } from 'app/exercise/statistics/exercise-detail-statistic/exercise-detail-statistics.component';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
+import { supportsSandbox } from 'app/sandbox/shared/util/sandbox-support.util';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ProgrammingExerciseResetButtonDirective } from 'app/programming/manage/reset/button/programming-exercise-reset-button.directive';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
@@ -130,7 +132,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private statisticsService = inject(StatisticsService);
     private router = inject(Router);
     private programmingLanguageFeatureService = inject(ProgrammingLanguageFeatureService);
-    private consistencyCheckService = inject(ConsistencyCheckService);
+    private readonly consistencyCheckApi = inject(ConsistencyCheckApi);
     private readonly externalExport = inject(PROGRAMMING_EXERCISE_EXPORT_ACTION, { optional: true });
     private buildPhasesTemplateService = inject(BuildPhasesTemplateService);
     private featureToggleService = inject(FeatureToggleService);
@@ -160,6 +162,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     protected readonly faWrench = faWrench;
     protected readonly faPencilAlt = faPencilAlt;
     protected readonly faFileSignature = faFileSignature;
+    protected readonly faShieldHalved = faShieldHalved;
     protected readonly faListAlt = faListAlt;
     protected readonly faChartBar = faChartBar;
     protected readonly faGraduationCap = faGraduationCap;
@@ -214,6 +217,9 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     readonly isBuildPlanEditable = signal(false);
 
     readonly plagiarismCheckSupported = signal(false); // default value
+
+    private readonly sandboxModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX);
+    protected readonly hasSecurityPolicies = computed(() => this.sandboxModuleEnabled && supportsSandbox(this.programmingExercise()));
 
     protected readonly supportsMetis = computed(() => {
         const exercise = this.programmingExercise();
@@ -403,10 +409,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
             .getTemplate(this.isExamExercise(), exercise.programmingLanguage, exercise.projectType, exercise.staticCodeAnalysisEnabled, exercise.buildConfig?.sequentialTestRuns)
             .subscribe({
                 next: (template) => {
-                    if (!template.dockerImage) {
-                        return;
-                    }
-                    this.defaultDockerImage.set(template.dockerImage);
+                    this.defaultDockerImage.set(template.fallbackDockerImage ?? template.dockerImage);
                 },
                 // the section then falls back to naming the default without the image; not worth an alert
                 error: () => {},
@@ -927,7 +930,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
      */
     checkAndAlertInconsistencies() {
         if (this.programmingExercise().isAtLeastEditor) {
-            this.consistencyCheckService.checkConsistencyForProgrammingExercise(this.programmingExercise().id!).subscribe((inconsistencies) => {
+            this.consistencyCheckApi.checkConsistencyOfProgrammingExercise(this.programmingExercise().id!).subscribe((inconsistencies) => {
                 if (inconsistencies.length) {
                     this.alertService.warning('artemisApp.consistencyCheck.inconsistenciesFoundAlert');
                 }

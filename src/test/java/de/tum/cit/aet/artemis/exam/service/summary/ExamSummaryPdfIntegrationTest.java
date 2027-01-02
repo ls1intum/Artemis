@@ -119,7 +119,7 @@ class ExamSummaryPdfIntegrationTest extends AbstractSpringIntegrationIndependent
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, student);
         studentExam.setSubmitted(submitted);
         studentExam.addExercise(textExercise);
-        studentExam = studentExamRepository.save(studentExam);
+        studentExam = studentExamRepository.saveWithStartAndHandIn(studentExam);
         if (submitted) {
             StudentParticipation participation = studentParticipationRepository
                     .save(ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, textExercise, student));

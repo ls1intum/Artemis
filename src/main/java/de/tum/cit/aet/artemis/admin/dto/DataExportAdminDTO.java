@@ -1,10 +1,12 @@
 package de.tum.cit.aet.artemis.admin.dto;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import de.tum.cit.aet.artemis.admin.domain.DataExport;
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.domain.DataExportState;
 
 /**
@@ -24,16 +26,11 @@ public record DataExportAdminDTO(long id, Long userId, String userLogin, String 
         ZonedDateTime creationFinishedDate, boolean downloadable) {
 
     /**
-     * Creates a DataExportAdminDTO from a DataExport entity.
-     *
-     * @param dataExport the data export entity
-     * @return the DTO
+     * Used by the query of the admin overview. An export can be downloaded when its file exists and its state allows it.
      */
-    public static DataExportAdminDTO of(DataExport dataExport) {
-        var user = dataExport.getUser();
-        boolean downloadable = dataExport.getFilePath() != null && dataExport.getDataExportState().isDownloadable();
-        return new DataExportAdminDTO(dataExport.getId(), user != null ? user.getId() : null, user != null ? user.getLogin() : null, user != null ? user.getName() : null,
-                dataExport.getDataExportState(), dataExport.getCreatedDate() != null ? dataExport.getCreatedDate().atZone(java.time.ZoneId.systemDefault()) : null,
-                dataExport.getCreationFinishedDate(), downloadable);
+    public DataExportAdminDTO(long id, Long userId, String userLogin, String userFirstName, String userLastName, DataExportState dataExportState, Instant createdDate,
+            ZonedDateTime creationFinishedDate, String filePath) {
+        this(id, userId, userLogin, User.displayName(userFirstName, userLastName, userLogin), dataExportState,
+                createdDate != null ? createdDate.atZone(ZoneId.systemDefault()) : null, creationFinishedDate, filePath != null && dataExportState.isDownloadable());
     }
 }

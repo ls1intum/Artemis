@@ -520,7 +520,6 @@
             "submitSuccessfulAlert": "Deine Abgabe war erfolgreich! Du kannst deine Abgabe nun ändern oder auf Feedback warten.",
             "submitDueDateMissedAlert": "Deine Abgabe war erfolgreich! Du kannst deine Abgabe nun ändern oder auf Feedback warten. Da du die Einreichungsfrist verpasst hast, wird deine Abgabe nicht gewertet.",
             "retry": "Erneut versuchen",
-            "re-evaluate": "Überarbeiten",
             "close": "Schließen",
             "dismiss": "Ausblenden",
             "done": "Fertig",
@@ -568,7 +567,8 @@
         "delete": {
             "title": "Löschen bestätigen",
             "summary": {
-                "largeCountWarning": "Es werden sehr viele Daten gelöscht. Bitte prüfe die folgenden Zahlen sorgfältig, bevor du bestätigst."
+                "largeCountWarning": "Es werden sehr viele Daten gelöscht. Bitte prüfe die folgenden Zahlen sorgfältig, bevor du bestätigst.",
+                "lostBonusWarning": "Diese Klausuren verwenden die Noten als Bonus. Wenn du fortfährst, verlieren sie den Bonus, und die Noten ihrer Studierenden können sich ändern. Exportiere vorher die Ergebnisse dieser Klausuren, wenn du die aktuellen Noten brauchst."
             }
         },
         "unlink": {
@@ -648,6 +648,7 @@
         "archive": "Kursarchiv",
         "faq": "FAQ",
         "plagiarismCases": "Plagiatsfälle",
+        "presentations": "Präsentationen",
         "settings": "Einstellungen",
         "calendar": "Kalender"
     },

@@ -5,6 +5,7 @@ import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphTyp
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
@@ -25,6 +26,8 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentP
 @Repository
 @Primary
 public interface ProgrammingExerciseStudentParticipationTestRepository extends ProgrammingExerciseStudentParticipationRepository {
+
+    Set<ProgrammingExerciseStudentParticipation> findByExerciseId(long exerciseId);
 
     /**
      * Only tests look a participation up by the student's login: the server always has the student's id by the time it

@@ -18,13 +18,11 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
@@ -33,8 +31,9 @@ import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastStudentInExercise;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastTutorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryOrPostMapping;
 import de.tum.cit.aet.artemis.exercise.dto.ProblemStatementRenderRequestDTO;
 import de.tum.cit.aet.artemis.exercise.dto.RenderedProblemStatementDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ResultSummaryInputDTO;
@@ -42,6 +41,11 @@ import de.tum.cit.aet.artemis.exercise.dto.TestFeedbackInputDTO;
 import de.tum.cit.aet.artemis.exercise.service.CourseProblemStatementService;
 import de.tum.cit.aet.artemis.exercise.service.ProblemStatementRenderingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -73,6 +77,12 @@ public class ProblemStatementRenderingResource {
      * @param includeCss      include the standalone stylesheet for embedded readers
      * @return the statement with no executable scripts or shared HTTP cache entry
      */
+    @Operation(summary = "Render the saved problem statement of a course exercise", description = "The HTML has no scripts, and the answer must not be cached.")
+    @ApiResponse(responseCode = "200", description = "The rendered problem statement")
+    @ApiResponse(responseCode = "400", description = "A parameter is malformed.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller may not see the exercise or the participation yet, the exercise belongs to an exam, or the participation belongs to another exercise.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The exercise or the participation does not exist.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "The caller sent too many requests. The Retry-After header names the seconds to wait.", content = @Content)
     @GetMapping("exercises/{exerciseId}/problem-statement")
     @EnforceAtLeastStudentInExercise
     @AllowedTools(ToolTokenType.SCORPIO)
@@ -90,7 +100,14 @@ public class ProblemStatementRenderingResource {
      * @param renderRequest draft and preview options
      * @return the rendered preview
      */
-    @PostMapping("exercises/{exerciseId}/problem-statement/preview")
+    @Operation(summary = "Render a draft of a problem statement for an exercise", description = "Tests that the draft names are looked up in the exercise. Nothing is saved.")
+    @ApiResponse(responseCode = "200", description = "The rendered draft", headers = {
+            @Header(name = "ETag", description = "The content hash in quotation marks. Left out if a formula could not be rendered for the moment.", schema = @Schema(type = "string")) }, content = @Content(schema = @Schema(implementation = RenderedProblemStatementDTO.class)))
+    @ApiResponse(responseCode = "400", description = "The request is invalid, for example because the text is too long.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not at least a tutor in the course of the exercise.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "A test ID appears more than once in the test results.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "The caller sent too many requests. The Retry-After header names the seconds to wait.", content = @Content)
+    @QueryMapping("exercises/{exerciseId}/problem-statement/preview")
     @EnforceAtLeastTutorInExercise
     @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING, perUser = true)
     public ResponseEntity<?> previewProblemStatement(@PathVariable Long exerciseId, @Valid @RequestBody ProblemStatementRenderRequestDTO renderRequest) {
@@ -98,7 +115,7 @@ public class ProblemStatementRenderingResource {
     }
 
     /**
-     * POST problem-statement/render : Stateless rendering of a problem statement.
+     * QUERY problem-statement/render : Stateless rendering of a problem statement.
      * <p>
      * The client sends markdown + optional test data, the server returns a self-contained HTML document.
      * The {@code inlineImages} field controls how embedded images are delivered:
@@ -108,8 +125,13 @@ public class ProblemStatementRenderingResource {
      * @param renderRequest the render request containing markdown, test results, and configuration
      * @return the rendered problem statement DTO
      */
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping(value = "problem-statement/render", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Render a problem statement", description = "Renders the text of the request without an exercise.")
+    @ApiResponse(responseCode = "200", description = "The rendered problem statement", headers = {
+            @Header(name = "ETag", description = "The content hash in quotation marks. Left out if a formula could not be rendered for the moment.", schema = @Schema(type = "string")) }, content = @Content(schema = @Schema(implementation = RenderedProblemStatementDTO.class)))
+    @ApiResponse(responseCode = "400", description = "The request is invalid, for example because the text is too long.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "A test ID appears more than once in the test results.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "The caller sent too many requests. The Retry-After header names the seconds to wait.", content = @Content)
+    @QueryOrPostMapping(value = "problem-statement/render", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     @LimitRequestsPerMinute(type = RateLimitType.PROBLEM_STATEMENT_RENDERING, perUser = true)

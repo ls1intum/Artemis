@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
-import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettingsEntity;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 
@@ -40,7 +39,7 @@ public class HyperionCourseSettingsService {
      * @return the settings
      */
     public HyperionCourseSettings getSettings(long courseId) {
-        return settingsRepository.findByCourseId(courseId).map(HyperionCourseSettingsEntity::getSettings).orElseGet(HyperionCourseSettings::defaultSettings);
+        return settingsRepository.findManagementSettings(courseId).map(row -> row.settings()).orElseGet(HyperionCourseSettings::defaultSettings);
     }
 
     /**
@@ -50,8 +49,8 @@ public class HyperionCourseSettingsService {
      * @return the settings including the student access decision
      */
     public HyperionCourseSettingsDTO getManagementSettings(long courseId) {
-        return settingsRepository.findByCourseId(courseId).map(entity -> HyperionCourseSettingsDTO.of(entity.getSettings(), entity.isOnlyReviewedQuestions(),
-                entity.isStudentPracticeEnabled(), entity.isOpenStudentPracticeWhenComplete()))
+        return settingsRepository.findManagementSettings(courseId)
+                .map(row -> HyperionCourseSettingsDTO.of(row.settings(), row.onlyReviewedQuestions(), row.studentPracticeEnabled(), row.openStudentPracticeWhenComplete()))
                 .orElseGet(() -> HyperionCourseSettingsDTO.of(HyperionCourseSettings.defaultSettings(), false, false, false));
     }
 

@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseDetailDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseOverviewDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismComparisonDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismDetectionConfigDTO;
+import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionDTO;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismSubmissionElementDTO;
 
 /**
@@ -92,7 +93,7 @@ class PlagiarismDtoMappingTest {
         submission.setElements(List.of(first, second));
         var comparison = new PlagiarismComparison();
 
-        var dto = PlagiarismComparisonDTO.fromComparison(comparison, submission, null);
+        var dto = PlagiarismComparisonDTO.fromComparison(comparison, PlagiarismSubmissionDTO.fromSubmission(submission), null);
 
         assertThat(dto.submissionA().elements()).extracting(PlagiarismSubmissionElementDTO::line).containsExactly(1, 5);
         assertThat(dto.submissionA().elements().getFirst()).satisfies(element -> {

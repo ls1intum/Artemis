@@ -1,4 +1,5 @@
 import { HyperionStatusState } from 'app/hyperion/shared/status/hyperion-status.component';
+import { HyperionRefinementPreviewComponent } from './hyperion-refinement-preview.component';
 import { HyperionRunInputComponent } from './hyperion-run-input.component';
 import { EMPTY, catchError, filter, merge, of, switchMap } from 'rxjs';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
@@ -14,13 +15,14 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { getCourseId } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { HyperionArtifactsComponent } from 'app/hyperion/exercise-generation/run/hyperion-artifacts.component';
+import { TeachingReviewContext } from 'app/hyperion/exercise-generation/model/hyperion-teaching-review';
 import { artifactFiles } from 'app/hyperion/exercise-generation/artifacts/hyperion-artifact-file';
 import { HyperionRunHeaderComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-header.component';
 import { HyperionRunOutcomeCheck, HyperionRunOutcomeComponent, HyperionRunOutcomeView } from 'app/hyperion/exercise-generation/run/hyperion-run-outcome.component';
 import { HyperionRunProgressComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-progress.component';
 import { HyperionRunUsageComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-usage.component';
 import { HYPERION_STAGE_COUNT, HyperionRunOutcome, runOutcome, stageLabelKey, stagePosition, stageStates } from 'app/hyperion/exercise-generation/model/hyperion-generation-stages';
-import { activityView, formatClockTime, formatElapsed, isStalled } from 'app/hyperion/exercise-generation/model/hyperion-generation-activity';
+import { activityView, awaitingApproval, formatClockTime, formatElapsed, isStalled } from 'app/hyperion/exercise-generation/model/hyperion-generation-activity';
 import { serverTimeSignal } from 'app/hyperion/exercise-generation/hyperion-server-time.util';
 import { HyperionRunAnnouncerService } from 'app/hyperion/exercise-generation/run/hyperion-run-announcer.service';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
@@ -85,6 +87,7 @@ const OUTCOME_COPY: Record<HyperionRunOutcome, string> = {
         TranslateDirective,
         HyperionArtifactsComponent,
         HyperionRunInputComponent,
+        HyperionRefinementPreviewComponent,
         HyperionRunHeaderComponent,
         HyperionRunOutcomeComponent,
         HyperionRunProgressComponent,
@@ -140,6 +143,12 @@ export class HyperionRunInspectorComponent {
 
     protected readonly outcome = computed(() => runOutcome(this.events()));
     protected readonly terminal = computed(() => this.outcome() !== undefined || (!!this.facade.run() && !this.running()));
+    // A design alone also counts as retained material. Review starts only after the worker publishes a mechanically verified snapshot.
+    protected readonly previewExerciseId = computed(() =>
+        this.running() && !this.terminal() && this.ownedByCaller() && this.facade.artifactsRetained() && this.events().some((event) => event.phase === 'REVIEWING')
+            ? this.exerciseId()
+            : undefined,
+    );
     protected readonly stages = computed(() => stageStates(this.events(), this.outcome()));
     /** `Step 2 of 5`, from position in the fixed five stages rather than from completion, so it never walks backwards. */
     protected readonly stepPosition = computed(() => stagePosition(this.stages()));
@@ -208,6 +217,7 @@ export class HyperionRunInspectorComponent {
     protected readonly idleTitleKey = computed(() => `artemisApp.hyperion.generation.run.${this.historyExpired() ? 'historyExpiredTitle' : 'notStartedTitle'}`);
     protected readonly idleHintKey = computed(() => `artemisApp.hyperion.generation.run.${this.historyExpired() ? 'historyExpiredHint' : 'notStartedHint'}`);
 
+    protected readonly awaitingApproval = computed(() => this.cancelAvailable() && !this.cancelRequested() && awaitingApproval(this.events()));
     protected readonly cancelAvailable = computed(() => !this.terminal() && this.running() && this.ownedByCaller() && this.facade.cancellable());
     /** How long a finished run took, for the folded stage strip. Static: a terminal run has no clock left to tick. */
     protected readonly runDuration = computed(() => {
@@ -251,6 +261,31 @@ export class HyperionRunInspectorComponent {
 
     /** Whether the run completed a save, rather than only producing working files. */
     protected readonly savedToExercise = computed(() => this.terminalEvent()?.liveExerciseChanged === true);
+
+    protected readonly teachingContext = computed<TeachingReviewContext | undefined>(() => {
+        const jobId = this.jobId();
+        const brief = this.runInput()?.prompt?.trim();
+        const event = this.terminalEvent();
+        if (!this.ownedByCaller() || !this.exercise()?.isAtLeastEditor || this.facade.mode() !== 'GENERATE' || this.variant() || !jobId || !brief) return undefined;
+        if (
+            this.running() ||
+            this.reverted() ||
+            this.revertPartialRepositories() ||
+            !this.savedToExercise() ||
+            event?.type !== 'DONE' ||
+            (event.completionStatus !== 'SUCCESS' && event.completionStatus !== 'NEEDS_REVIEW')
+        )
+            return undefined;
+
+        const exerciseLink = this.exerciseLink();
+        return {
+            jobId,
+            brief,
+            exerciseId: this.exerciseId(),
+            versionId: event.verdict?.mechanicallyVerified && this.facade.artifactsRetained() ? event.savedExerciseVersionId : undefined,
+            editLink: exerciseLink && !this.exercise()?.exerciseGroup ? [...exerciseLink, 'edit'] : undefined,
+        };
+    });
 
     protected readonly outcomeView = computed<HyperionRunOutcomeView | undefined>(() => {
         const outcome = this.outcome();

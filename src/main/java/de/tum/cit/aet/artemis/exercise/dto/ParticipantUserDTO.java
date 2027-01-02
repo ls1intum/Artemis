@@ -8,6 +8,8 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * A user as the participation and result payloads of the exercise details and the participation submissions put it on
@@ -35,9 +37,12 @@ import de.tum.cit.aet.artemis.account.domain.User;
  * @param deleted               whether the account is a legacy tombstone
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ParticipantUserDTO(Long id, @Nullable Instant createdDate, String login, String participantIdentifier, @Nullable String firstName, @Nullable String lastName,
-        @Nullable String name, @Nullable String email, @Nullable String imageUrl, boolean activated, @Nullable String langKey, boolean internal, boolean testUser, boolean bot,
-        boolean deleted) {
+public record ParticipantUserDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable Instant createdDate,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String login, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String participantIdentifier,
+        @Nullable String firstName, @Nullable String lastName, @Nullable String name, @Nullable String email, @Nullable String imageUrl,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean activated, @Nullable String langKey, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean internal,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testUser, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean bot,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean deleted) {
 
     /**
      * Maps a user, or nothing when it was not loaded.
@@ -51,5 +56,14 @@ public record ParticipantUserDTO(Long id, @Nullable Instant createdDate, String 
         }
         return new ParticipantUserDTO(user.getId(), user.getCreatedDate(), user.getLogin(), user.getParticipantIdentifier(), user.getFirstName(), user.getLastName(),
                 user.getName(), user.getEmail(), user.getImageUrl(), user.getActivated(), user.getLangKey(), user.isInternal(), user.isTestUser(), user.isBot(), user.isDeleted());
+    }
+
+    /** Used by the queries, which select the stored columns of a user. All columns are null if the query joins a user that does not exist. */
+    public ParticipantUserDTO(@Nullable Long id, @Nullable Instant createdDate, @Nullable String login, @Nullable String firstName, @Nullable String lastName,
+            @Nullable String email, @Nullable String imageUrl, @Nullable Boolean activated, @Nullable String langKey, @Nullable Boolean internal, @Nullable Boolean testUser,
+            @Nullable Boolean deleted) {
+        this(id, createdDate, login, login, firstName, lastName, User.displayName(firstName, lastName, login), email, ServedFileUrl.profilePicture(id, imageUrl),
+                Boolean.TRUE.equals(activated), langKey, Boolean.TRUE.equals(internal), Boolean.TRUE.equals(testUser), User.IRIS_BOT_LOGIN.equals(login),
+                Boolean.TRUE.equals(deleted));
     }
 }

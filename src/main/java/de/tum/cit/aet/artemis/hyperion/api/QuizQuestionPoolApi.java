@@ -12,8 +12,8 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.core.api.AbstractApi;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPracticeDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 
@@ -48,7 +48,7 @@ public class QuizQuestionPoolApi implements AbstractApi {
      * @return whether its instructors show students the explanations of the pool's questions; hidden while the course has no settings
      */
     public boolean isExplanationsEnabled(long courseId) {
-        return settingsRepository.findByCourseId(courseId).map(entity -> entity.getSettings().explanationsEnabled()).orElse(false);
+        return settingsRepository.findManagementSettings(courseId).map(row -> row.settings().explanationsEnabled()).orElse(false);
     }
 
     /**
@@ -82,7 +82,7 @@ public class QuizQuestionPoolApi implements AbstractApi {
      * @param completed whether the questions have already been graded
      * @return the visible items for a completed session, or the currently eligible items for an open one
      */
-    public List<QuizQuestionPoolItem> findPracticeSessionItems(long courseId, Collection<Long> itemIds, boolean completed) {
+    public List<QuizQuestionPoolPracticeDTO> findPracticeSessionItems(long courseId, Collection<Long> itemIds, boolean completed) {
         if (completed) {
             return itemRepository.findVisiblePracticeItemsById(courseId, itemIds);
         }

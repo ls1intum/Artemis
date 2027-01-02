@@ -53,7 +53,9 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
+import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationProgress.RepairRound;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
@@ -67,6 +69,7 @@ import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.Repos
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.AgentSystemPrompt;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.AgentTranscriptWriter;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.GenerationStage;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.agent.SandboxAgentTools;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.BriefLearningGoals;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.ContractWitness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.SemanticMutant;
@@ -562,6 +565,35 @@ class GenerationOrchestratorTest {
         assertThat(prompt.getValue()).contains("PRIMARY SOURCE REQUIREMENTS", sourceBrief).doesNotContain("CURRENT AI-GENERATED DRAFT", draft);
         assertThat(rawBrief.getValue()).isEqualTo(sourceBrief);
         verify(workspace).seedWorkspace(any(), anyString(), eq(exercise), eq(Mode.GENERATE), any(), eq(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "Write a public class Converter with a public static int doubleValue(int value) method. Return -1 for a negative input and twice the input otherwise.",
+            "Erstelle public class Wert mit public static int pruefen(int x). Die Methode liefert 1 für positive Werte und sonst 0.",
+            "public class Range { public static boolean contains(long lower, long upper, long value); } Return whether the value is inside the range." })
+    void fixedMethodStillRequiresAReviewedSpecification(String brief) {
+        GenerationOrchestrator stagedService = newService(true);
+        when(stagedGenerationRunner.run(any(), any(), any(), anyString(), anyString(), any(), any(), anyString(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(),
+                any())).thenReturn(new StagedGenerationRunner.StagedRunOutcome(completed(), null));
+        when(verifier.verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class))).thenReturn(accepted());
+
+        GenerationOutcome outcome = stagedService.generate(exercise, SEED, brief, JOB_ID, Mode.GENERATE, () -> false, null, null, null, null, null, _ -> {
+        }, _ -> {
+        });
+
+        assertThat(outcome.isMechanicallyVerified()).isTrue();
+        verify(stagedGenerationRunner).run(any(), any(), any(), anyString(), eq(brief), any(), any(), anyString(), any(), any(), any(), any(), eq(true), eq(false), any(), any());
+        verify(workspace).seedWorkspace(any(), anyString(), eq(exercise), eq(Mode.GENERATE), any(), eq(false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "Create a puzzle about strings.", "public class Converter with a public static int convert(int input)",
+            "Design a puzzle using public class Puzzle with public static int solve(int x). Choose what to return.",
+            "Use the supplied public class Speed and public class Time. Write public static int convert(int value). Return 0 for an empty range.",
+            "public class Timer with public static int start(int a) and public static int stop(int b). Return 0 if the timer is stopped.",
+            "public class Converter with public static Result convert(int input). Return 0 for invalid input." })
+    void openDesignStillExploresConcepts(String brief) {
+        assertThat(GenerationOrchestrator.specifiesSingleOperation(brief)).isFalse();
     }
 
     @Test
@@ -1208,7 +1240,50 @@ class GenerationOrchestratorTest {
     }
 
     @Test
-    void largeRootArtifactsSurviveCandidateCaptureAndPristineRestoration() {
+    void gradleClearsSandboxStateOnceAfterShellAccessAndReusesTheDaemonAcrossSubsequentChecks() {
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
+        when(sandbox.exec(eq(SESSION_ID), any(), eq("sh"), eq("-c"), anyString())).thenReturn(new SandboxExecResultDTO(0, "__HYP_META__ rc=0 bytes=0 lines=0\n", "", false));
+        when(agentLoopRunner.runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any())).thenAnswer(invocation -> {
+            invocation.getArgument(3, SandboxAgentTools.class).bash("pwd");
+            return loopSession(completed());
+        });
+        when(verifier.verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class))).thenAnswer(invocation -> {
+            Runnable restore = invocation.getArgument(4);
+            restore.run();
+            restore.run();
+            return accepted();
+        });
+
+        assertThat(generate(() -> false).isMechanicallyVerified()).isTrue();
+        verify(sandbox).resetSession(SESSION_ID);
+        verify(workspace, times(2)).materializeRepositoryFiles(eq(sandbox), eq(SESSION_ID), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void restartsFeedbackAfterGradingAndKeepsItAcrossReviewRestores(boolean withStructuralTests) {
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
+        acceptedCandidateWithSpecAndTests();
+        if (withStructuralTests) {
+            when(structuralOracleSeeder.seedIfStructuralDiff(any(), anyString(), any())).thenReturn(structuralTests("testMethods"));
+        }
+        when(verifier.finishFeedback()).thenReturn(true);
+        assertThat(generate(() -> false).isMechanicallyVerified()).isTrue();
+
+        InOrder lifecycle = inOrder(verifier, sandbox);
+        lifecycle.verify(sandbox).createSession();
+        lifecycle.verify(verifier).finishFeedback();
+        lifecycle.verify(sandbox).resetSession(SESSION_ID);
+        lifecycle.verify(verifier).verify(eq(sandbox), eq(SESSION_ID), eq(exercise), any(), any());
+        lifecycle.verify(verifier).prepareFeedback(eq(sandbox), eq(SESSION_ID), eq(exercise), any());
+        verify(sandbox).resetSession(SESSION_ID);
+        verify(sandbox).createSession();
+        verify(sandbox).destroySession(SESSION_ID);
+    }
+
+    @Test
+    void largeRootArtifactsSurviveWarmGradleWorkspaceRestoration() {
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.GRADLE);
         acceptedCandidateWithSpecAndTests();
         String spec = "## Rules\n| R1 | preserve the opening contract |\n" + "specification detail\n".repeat(4_000);
         String plan = "{\"tests\":[{\"name\":\"testFoo\",\"seamWeightTier\":3,\"visibility\":\"ALWAYS\"}]}" + " ".repeat(60_000);
@@ -1225,7 +1300,7 @@ class GenerationOrchestratorTest {
 
         assertThat(outcome.isMechanicallyVerified()).isTrue();
         assertThat(outcome.specDocument()).isEqualTo(spec);
-        verify(sandbox).resetSession(SESSION_ID);
+        verify(sandbox, never()).resetSession(SESSION_ID);
         verify(workspace).materializeRepositoryFiles(eq(sandbox), eq(SESSION_ID), eq(exercise), eq(Mode.GENERATE), any(), any(), any(), anyString(), eq(spec), eq(plan));
     }
 
@@ -1439,7 +1514,12 @@ class GenerationOrchestratorTest {
     }
 
     @Test
-    void acceptedOutcome_reusesVerificationExtractions_soPersistDoesNotReReadTheSandbox() {
+    void acceptedMavenOutcomeResetsTheSessionAndReusesExtractedFilesForPersistence() throws IOException {
+        testsHarness.clear();
+        for (String path : List.of("pom.xml", "SecurityPolicy.yaml")) {
+            testsHarness.put(path, new ClassPathResource("templates/java/test/maven/projectTemplate/" + path).getContentAsString(StandardCharsets.UTF_8));
+        }
+        when(exercise.buildTool()).thenReturn(GenerationBuildTool.MAVEN);
         when(agentLoopRunner.runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any())).thenReturn(loopSession(completed()));
         when(verifier.verify(any(), anyString(), any(), any(VerificationRequest.class), any(Runnable.class))).thenReturn(accepted());
         when(workspace.extractRepository(sandbox, SESSION_ID, RepositoryRole.TESTS, GenerationWorkspace.RepositorySeedMetadata.EMPTY))
@@ -1590,12 +1670,14 @@ class GenerationOrchestratorTest {
     @Test
     void validatedContractWitness_reachesTheReportWithoutFlippingTheVerdict() {
         acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(WITNESS, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
         when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(WITNESS));
 
         GenerationOutcome outcome = generate(() -> false);
+        assertThat(outcome.terminationReason()).isEqualTo(TerminationReason.CONVERGED);
+        verify(agentLoopRunner).runSession(anyString(), any(), anyString(), any(), anyInt(), any(), any(), any());
         assertThat(outcome.isMechanicallyVerified()).as("an advisory witness never unseats an accepted candidate").isTrue();
         assertThat(outcome.specFidelityReport().findings()).anySatisfy(finding -> {
             assertThat(finding.kind()).isEqualTo(SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
@@ -1607,7 +1689,7 @@ class GenerationOrchestratorTest {
     @Test
     void contractWitnessThatTheReferenceSolutionDoesNotSatisfy_neverReachesTheReport() {
         acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any())).thenReturn(List.of());
 
         GenerationOutcome outcome = generate(() -> false);
@@ -1622,23 +1704,7 @@ class GenerationOrchestratorTest {
                 List.of(new SpecFidelityReport.Finding(SpecFidelityReport.Kind.EXECUTABLE_WEAK_TEST_ORACLE, "rollback", "a plausible wrong implementation survives"))));
 
         generate(() -> false);
-        verify(specFidelityCritic, atLeastOnce()).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
-    }
-
-    @Test
-    void theWitnessAdoptionPromptOffersTheTestsInsteadOfReportingBlockers() {
-        // The times(2) pins the budget: without a round the agent never reads the witness, and more than one would let witnesses drive repeated rewrites of a finished exercise.
-        acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
-        when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(new ContractWitnessOutcome(WITNESS, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
-        when(specFidelityCritic.adjudicateReferenceWitnesses(anyString(), anyString(), any(), any(), any())).thenReturn(approvedForAdoption(WITNESS));
-
-        generate(() -> false);
-        ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
-        verify(agentLoopRunner, times(2)).runSession(anyString(), any(), prompts.capture(), any(), anyInt(), any(), any(), any());
-        assertThat(prompts.getAllValues().getLast()).contains("fully verified and accepted", "unless an existing assertion already distinguishes")
-                .doesNotContain("review blockers");
+        verify(specFidelityCritic, atLeastOnce()).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -1648,7 +1714,7 @@ class GenerationOrchestratorTest {
         SpecFidelityReport blocking = new SpecFidelityReport(
                 List.of(new SpecFidelityReport.Finding(SpecFidelityReport.Kind.EXECUTABLE_WEAK_TEST_ORACLE, "rollback", "a plausible wrong implementation survives")));
         when(specFidelityCritic.critique(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(blocking);
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of(new ContractWitnessOutcome(WITNESS, ContractWitnessOutcome.Disposition.REFERENCE_PASSED_STARTER_FAILED, "")));
 
@@ -1842,7 +1908,7 @@ class GenerationOrchestratorTest {
         // Unavailable probes preserve the verified exercise, but must not claim that executable quality review completed.
         acceptedCandidateWithSpecAndTests();
         AtomicBoolean cancelled = new AtomicBoolean();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
             cancelled.set(operatorCancelled);
             throw new IllegalStateException("provider down");
         });
@@ -1852,13 +1918,13 @@ class GenerationOrchestratorTest {
         assertThat(outcome.specFidelityReport().findings()).anyMatch(finding -> finding.kind() == SpecFidelityReport.Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE);
         assertThat(outcome.specFidelityReport().findings()).noneMatch(finding -> finding.kind() == SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
         assertThat(outcome.terminationReason()).isEqualTo(operatorCancelled ? TerminationReason.CANCELLED : TerminationReason.REVIEW_UNAVAILABLE);
-        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), any(), any());
+        verify(specFidelityCritic).authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any());
     }
 
     @Test
     void aContractWitnessProbeInfrastructureFailurePreservesTheVerifiedPreReviewCheckpoint() {
         acceptedCandidateWithSpecAndTests();
-        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
+        when(specFidelityCritic.authorContractWitnesses(anyString(), anyString(), anyString(), anyString(), any(), any())).thenReturn(List.of(WITNESS));
         when(verifier.evaluateContractWitnesses(any(), anyString(), any(), any(), any(), any(), any()))
                 .thenThrow(new DifferentialVerifier.VerificationInfrastructureException("restore failed", new IllegalStateException("session lost")));
 

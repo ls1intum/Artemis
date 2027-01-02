@@ -7,7 +7,7 @@
     <!-- Why the run cannot start, at the top so it is read before anything is typed; the dialog still opens so a draft is never lost. -->
     @if (blockedReason() || submissionError()) {
         <div
-            class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-4 py-2"
+            class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-4 py-2"
             [class]="submissionError() ? 'border-state-danger/40 bg-state-danger/10' : 'border-state-warning/40 bg-state-warning/10'"
             data-testid="adapt-run-notice"
         >
@@ -130,7 +130,7 @@
                     <ul class="m-0 flex list-none flex-col gap-1.5 ps-0">
                         @for (row of group.rows; track row.key) {
                             @let finding = row.finding;
-                            <li class="flex min-w-0 items-start gap-4 rounded-md border border-(--border-color) px-4 py-2" [class.bg-highlight]="row.selected">
+                            <li class="flex min-w-0 items-start gap-4 rounded-lg border border-(--border-color) px-4 py-2" [class.bg-highlight]="row.selected">
                                 @if (finding.threadId !== undefined) {
                                     <tumaet-ui-checkbox
                                         [inputId]="'adapt-feedback-' + finding.threadId"
@@ -205,13 +205,48 @@
         </div>
     } @else {
         <p
-            class="m-0 rounded-md border border-(--border-color) px-4 py-2 text-sm text-muted-color"
+            class="m-0 rounded-lg border border-(--border-color) px-4 py-2 text-sm text-muted-color"
             id="adaptExerciseFreeHelp"
             data-testid="adapt-no-comments"
             jhiTranslate="artemisApp.review.adaptExercise.freeHelp"
         ></p>
     }
 
+    <div class="flex flex-col gap-2">
+        <span class="text-sm font-semibold" jhiTranslate="artemisApp.review.adaptExercise.scopeLabel"></span>
+        <tumaet-ui-select-button
+            size="small"
+            data-testid="adapt-scope"
+            [options]="scopeOptions"
+            optionValue="value"
+            [allowEmpty]="false"
+            [itemTemplate]="scopeLabel"
+            [ngModel]="scope()"
+            (ngModelChange)="scope.set($event)"
+            [disabled]="submitting()"
+            [attr.aria-label]="'artemisApp.review.adaptExercise.scopeLabel' | artemisTranslate"
+        />
+        <ng-template #scopeLabel let-option>
+            <span [jhiTranslate]="'artemisApp.review.adaptExercise.scope.' + option.value"></span>
+        </ng-template>
+        <span class="text-sm text-muted-color" [jhiTranslate]="'artemisApp.review.adaptExercise.scopeHelp.' + scope()"></span>
+        @if (!instructions().trim()) {
+            <div class="flex flex-wrap gap-2" data-testid="adapt-suggestions">
+                @for (choice of suggestions[scope()]; track choice) {
+                    <tumaet-ui-button
+                        size="small"
+                        severity="secondary"
+                        variant="outlined"
+                        [disabled]="submitting()"
+                        [attr.data-testid]="'adapt-suggest-' + choice"
+                        (clicked)="useSuggestion(choice)"
+                    >
+                        {{ 'artemisApp.review.adaptExercise.suggestions.' + choice + '.label' | artemisTranslate }}
+                    </tumaet-ui-button>
+                }
+            </div>
+        }
+    </div>
     <label class="-mb-1 text-sm font-semibold" for="adaptExerciseInstructions">{{ 'artemisApp.review.adaptExercise.instructionsLabel' | artemisTranslate }}</label>
     <textarea
         tumAetUiTextarea
@@ -233,7 +268,7 @@
 
     <p class="m-0 text-sm text-muted-color" data-testid="adapt-persistence-notice" jhiTranslate="artemisApp.review.adaptExercise.persistenceNotice"></p>
     <div class="mt-2 flex justify-end gap-2 border-t border-surface pt-4">
-        <tumaet-ui-button size="small" severity="secondary" variant="outlined" [disabled]="submitting()" (clicked)="cancelled.emit()">
+        <tumaet-ui-button data-testid="adapt-cancel" size="small" severity="secondary" variant="outlined" [disabled]="submitting()" (clicked)="cancelled.emit()">
             {{ 'artemisApp.review.adaptExercise.cancel' | artemisTranslate }}
         </tumaet-ui-button>
         <tumaet-ui-button size="small" [icon]="facArtemisIntelligence" [loading]="submitting()" [disabled]="confirmDisabled()" data-testid="adapt-confirm" (clicked)="confirm()">

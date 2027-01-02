@@ -29,19 +29,20 @@ import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
+import de.tum.cit.aet.artemis.core.exception.ApiConditionNotPresentException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
+import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
@@ -54,13 +55,16 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditSourceDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewStatusDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
@@ -73,10 +77,9 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
-import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
-import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
-import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitSlideSourceDTO;
 
 /**
  * Starts pool builds and answers what the pool page shows: progress with the last build and the course's place in the overnight run, the
@@ -254,8 +257,7 @@ public class HyperionQuizQuestionPoolService {
         int toJudge = counts.getOrDefault(QuizQuestionPoolItemState.GENERATED, 0) + counts.getOrDefault(QuizQuestionPoolItemState.FILTERING, 0);
         int judged = counts.getOrDefault(QuizQuestionPoolItemState.FILTERED, 0);
         int failed = counts.getOrDefault(QuizQuestionPoolItemState.FAILED_GENERATION, 0) + counts.getOrDefault(QuizQuestionPoolItemState.FAILED_FILTER, 0);
-        QuizQuestionPoolBuildDTO lastBuild = buildRepository.findAllByCourseIdNewestFirst(courseId, PageRequest.of(0, 1)).stream().findFirst().map(QuizQuestionPoolBuildDTO::of)
-                .orElse(null);
+        QuizQuestionPoolBuildDTO lastBuild = buildRepository.findAllByCourseIdNewestFirst(courseId, PageRequest.of(0, 1)).stream().findFirst().orElse(null);
         // Every planned item that is not accepted is worked on by the next build: generated, judged, or retried after a failure or a rejection.
         int toRetry = total - accepted;
         return new QuizQuestionPoolProgressDTO(buildService.isRunning(courseId), total, toGenerate, toJudge, judged, accepted, rejected, failed, toRetry, givenUp, lastBuild,
@@ -287,9 +289,9 @@ public class HyperionQuizQuestionPoolService {
         }
         Map<Long, String> titles = new HashMap<>();
         List<Long> competencyIds = new ArrayList<>();
-        courseCompetencyApi.get().findAllForCourse(courseId).stream().sorted((first, second) -> Long.compare(first.getId(), second.getId())).forEach(competency -> {
-            competencyIds.add(competency.getId());
-            titles.put(competency.getId(), competency.getTitle());
+        courseCompetencyApi.get().findTitlesByCourseId(courseId).forEach(competency -> {
+            competencyIds.add(competency.id());
+            titles.put(competency.id(), competency.title());
         });
         Map<Long, QuizQuestionPoolLectureUnitSummaryDTO> summaries = lectureUnitRepository.findSummariesByCourseId(courseId).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnitSummaryDTO::lectureUnitId, summary -> summary, (first, second) -> first));
@@ -322,26 +324,14 @@ public class HyperionQuizQuestionPoolService {
      * @return the competencies and the units with material, the unlinked ones in the order of the course
      */
     public QuizQuestionPoolSetupMaterialDTO getSetupMaterial(long courseId) {
-        List<Long> competencyIds = courseCompetencyApi.map(api -> api.findAllForCourse(courseId).stream().map(CourseCompetency::getId).toList()).orElse(List.of());
-        List<LectureUnit> units = materialService.findGroundableUnitsOfCourse(courseId);
-        Set<Long> linkedUnitIds = materialService.findLinkedUnitIds(competencyIds).values().stream().flatMap(Set::stream).collect(Collectors.toSet());
-        List<QuizQuestionPoolUnlinkedUnitDTO> unlinked = units.stream().filter(unit -> !linkedUnitIds.contains(unit.getId())).map(
-                unit -> new QuizQuestionPoolUnlinkedUnitDTO(unit.getId(), unit.getName(), unit.getLecture() == null ? null : unit.getLecture().getTitle(), isReadableByAtlas(unit)))
+        List<Long> competencyIds = courseCompetencyApi.map(api -> api.findTitlesByCourseId(courseId).stream().map(CompetencyTitleDTO::id).toList()).orElse(List.of());
+        List<LectureUnitMaterialDTO> units = lectureUnitApi.orElseThrow(() -> new ApiConditionNotPresentException(LectureUnitApi.class, "artemis.lecture.enabled"))
+                .findMaterialByCourseId(courseId).stream().filter(unit -> unit.hasText() || unit.hasTranscript() || Attachment.isStoredPdf(unit.attachmentType(), unit.filename()))
                 .toList();
+        Set<Long> linkedUnitIds = materialService.findLinkedUnitIds(competencyIds).values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        List<QuizQuestionPoolUnlinkedUnitDTO> unlinked = units.stream().filter(unit -> !linkedUnitIds.contains(unit.id()))
+                .map(unit -> new QuizQuestionPoolUnlinkedUnitDTO(unit.id(), unit.name(), unit.lectureTitle(), unit.hasText() || unit.hasDescription())).toList();
         return new QuizQuestionPoolSetupMaterialDTO(competencyIds.size(), units.size(), unlinked);
-    }
-
-    /**
-     * Whether the Atlas orchestrator can link the unit to competencies, as Atlas decides for its manual runs: it reads the content of a text unit and
-     * the description of an attachment video unit, but neither its PDF nor its transcript.
-     */
-    private static boolean isReadableByAtlas(LectureUnit unit) {
-        String text = switch (unit) {
-            case TextUnit textUnit -> textUnit.getContent();
-            case AttachmentVideoUnit videoUnit -> videoUnit.getDescription();
-            default -> null;
-        };
-        return text != null && !text.isBlank();
     }
 
     /**
@@ -393,10 +383,13 @@ public class HyperionQuizQuestionPoolService {
      * @throws EntityNotFoundException if a unit does not exist in the course
      */
     private void requireLectureUnitsOfCourse(long courseId, Collection<Long> lectureUnitIds) {
-        Map<Long, LectureUnit> units = materialService.findUnits(List.copyOf(lectureUnitIds));
+        if (lectureUnitIds.isEmpty()) {
+            return;
+        }
+        Set<Long> units = lectureUnitApi.orElseThrow(() -> new ApiConditionNotPresentException(LectureUnitApi.class, "artemis.lecture.enabled")).findIdsInCourse(courseId,
+                lectureUnitIds);
         for (long lectureUnitId : lectureUnitIds) {
-            LectureUnit unit = units.get(lectureUnitId);
-            if (unit == null || unit.getLecture() == null || unit.getLecture().getCourse() == null || !Objects.equals(unit.getLecture().getCourse().getId(), courseId)) {
+            if (!units.contains(lectureUnitId)) {
                 throw new EntityNotFoundException("LectureUnit", lectureUnitId);
             }
         }
@@ -416,7 +409,7 @@ public class HyperionQuizQuestionPoolService {
         }
         if (lectureUnitRepository.updateExcluded(courseId, lectureUnitId, excluded, now) == 0 && excluded) {
             QuizQuestionPoolLectureUnit created = new QuizQuestionPoolLectureUnit();
-            created.setCourse(courseRepository.findByIdElseThrow(courseId));
+            created.setCourse(courseRepository.getReferenceById(courseId));
             created.setLectureUnitId(lectureUnitId);
             created.setExcluded(true);
             created.setUpdatedAt(now);
@@ -443,9 +436,9 @@ public class HyperionQuizQuestionPoolService {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestAlertException("The page must be at least 0 and the size between 1 and " + MAX_PAGE_SIZE, "QuizQuestionPool", "pageOutOfRange");
         }
-        Page<QuizQuestionPoolItem> items = itemRepository.findPoolPageForCourse(courseId, competencyIds, lectureUnitIds, PageRequest.of(page, size));
+        Page<QuizQuestionPoolItemRowDTO> items = itemRepository.findPoolPageForCourse(courseId, competencyIds, lectureUnitIds, PageRequest.of(page, size));
         Map<Long, String> titles = competencyTitles(courseId);
-        List<QuizQuestionPoolItemDTO> dtos = toDTOs(items.getContent(), QuizQuestionPoolItem::getQuestion, titles);
+        List<QuizQuestionPoolItemDTO> dtos = toDTOs(items.getContent(), true, titles);
         List<QuizQuestionPoolCompetencyDTO> competencies = itemRepository.findPoolCompetencyIdsForCourse(courseId).stream()
                 .map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList();
         return new QuizQuestionPoolPageDTO(dtos, items.getTotalElements(), competencies);
@@ -462,8 +455,10 @@ public class HyperionQuizQuestionPoolService {
     public QuizQuestionPoolSelectionDTO selectQuestions(long courseId, QuizQuestionPoolSelectionRequestDTO request) {
         HyperionQuizQuestionPoolSelectionService.Selection selection = selectionService.select(courseId, request);
         boolean explanationsShown = settingsService.getSettings(courseId).explanationsEnabled();
-        List<QuizQuestionPoolItemDTO> questions = toDTOs(selection.items(), item -> explanationsShown ? item.getQuestion() : withoutExplanations(item.getQuestion()),
-                competencyTitles(courseId));
+        Map<Long, QuizQuestionPoolItemRowDTO> byId = selection.itemIds().isEmpty() ? Map.of()
+                : itemRepository.findDrawnItems(courseId, selection.itemIds()).stream().collect(Collectors.toMap(QuizQuestionPoolItemRowDTO::id, Function.identity()));
+        List<QuizQuestionPoolItemRowDTO> drawn = selection.itemIds().stream().map(byId::get).filter(Objects::nonNull).toList();
+        List<QuizQuestionPoolItemDTO> questions = toDTOs(drawn, explanationsShown, competencyTitles(courseId));
         return new QuizQuestionPoolSelectionDTO(questions, request.count(), selection.competencyIdsWithoutQuestions());
     }
 
@@ -490,19 +485,15 @@ public class HyperionQuizQuestionPoolService {
     private record UnitInfo(@Nullable String name, @Nullable Long lectureId, @Nullable String lectureTitle, @Nullable String slidesLink, @Nullable Integer slidesVersion) {
     }
 
-    private Map<Long, UnitInfo> unitInfosOf(List<QuizQuestionPoolItem> items) {
-        Set<Long> unitIds = items.stream().map(QuizQuestionPoolItem::getLectureUnitId).collect(Collectors.toSet());
+    private Map<Long, UnitInfo> unitInfosOf(List<QuizQuestionPoolItemRowDTO> items) {
+        Set<Long> unitIds = items.stream().map(QuizQuestionPoolItemRowDTO::lectureUnitId).collect(Collectors.toSet());
         if (unitIds.isEmpty() || lectureUnitApi.isEmpty()) {
             return Map.of();
         }
         Map<Long, UnitInfo> infos = new HashMap<>();
-        for (LectureUnit unit : lectureUnitApi.get().findAllByIds(unitIds)) {
-            Attachment slides = unit instanceof AttachmentVideoUnit videoUnit && videoUnit.getAttachment() != null && videoUnit.getAttachment().isStoredPdf()
-                    ? videoUnit.getAttachment()
-                    : null;
-            Lecture lecture = unit.getLecture();
-            infos.put(unit.getId(), new UnitInfo(unit.getName(), lecture == null ? null : lecture.getId(), lecture == null ? null : lecture.getTitle(),
-                    slides == null ? null : slides.getLink(), slides == null ? null : slides.getVersion()));
+        for (LectureUnitSlideSourceDTO unit : lectureUnitApi.get().findSlideSources(unitIds)) {
+            String slides = Attachment.isStoredPdf(unit.attachmentType(), unit.filename()) ? ServedFileUrl.attachmentVideoUnitFile(unit.id(), unit.filename()) : null;
+            infos.put(unit.id(), new UnitInfo(unit.name(), unit.lectureId(), unit.lectureTitle(), slides, unit.version()));
         }
         return infos;
     }
@@ -598,23 +589,19 @@ public class HyperionQuizQuestionPoolService {
      * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it
      */
     public QuizQuestionPoolItemDTO updateReviewState(long courseId, long questionId, QuizQuestionReviewState reviewState) {
-        QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be excluded");
+        findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be excluded");
         ZonedDateTime now = ZonedDateTime.now();
         if (reviewState == QuizQuestionReviewState.EXCLUDED) {
             itemRepository.exclude(questionId, now);
-            item.setReviewerId(null);
-            item.setReviewedAt(null);
         }
         else {
             itemRepository.includeAgain(questionId, now);
         }
-        item.setReviewState(reviewState);
-        item.setUpdatedAt(now);
         if (log.isInfoEnabled()) {
             log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewState == QuizQuestionReviewState.EXCLUDED ? "excluded" : "included",
                     questionId);
         }
-        return toDTO(courseId, item);
+        return updatedItem(courseId, questionId);
     }
 
     /**
@@ -637,37 +624,26 @@ public class HyperionQuizQuestionPoolService {
      * @throws ConflictException        if the question changed since that version, also while the mark was stored
      */
     public QuizQuestionPoolItemDTO updateReviewed(long courseId, long questionId, boolean reviewed, long version, long reviewerId) {
-        QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be marked as reviewed");
+        QuizQuestionPoolReviewStatusDTO item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be marked as reviewed");
         ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
         if (reviewed) {
-            if (item.getReviewState() == QuizQuestionReviewState.EXCLUDED) {
+            if (item.reviewState() == QuizQuestionReviewState.EXCLUDED) {
                 throw new BadRequestAlertException("An excluded question cannot be marked as reviewed", "QuizQuestionPool", "excluded");
             }
             // The version also covers the tag: only a change of the material sets it, which increments the version.
-            boolean forCurrentMaterial = item.isMaterialChanged();
-            if (!Long.valueOf(version).equals(item.getVersion()) || (forCurrentMaterial ? itemRepository.markReviewedForCurrentMaterial(questionId, version, reviewerId, now)
+            boolean forCurrentMaterial = item.materialChanged();
+            if (!Long.valueOf(version).equals(item.version()) || (forCurrentMaterial ? itemRepository.markReviewedForCurrentMaterial(questionId, version, reviewerId, now)
                     : itemRepository.markReviewed(questionId, version, reviewerId, now)) == 0) {
                 throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
-            }
-            if (forCurrentMaterial) {
-                // the review also cleared the marks of the earlier material and its tested lines, which only the repository's queries write
-                item = itemRepository.findByIdElseThrow(questionId);
-            }
-            else {
-                item.setReviewerId(reviewerId);
-                item.setReviewedAt(now);
             }
         }
         else {
             itemRepository.clearReview(questionId, now);
-            item.setReviewerId(null);
-            item.setReviewedAt(null);
         }
-        item.setUpdatedAt(now);
         if (log.isInfoEnabled()) {
             log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewed ? "marked as reviewed" : "removed the review mark of", questionId);
         }
-        return toDTO(courseId, item);
+        return updatedItem(courseId, questionId);
     }
 
     /**
@@ -692,12 +668,12 @@ public class HyperionQuizQuestionPoolService {
      * @throws ConflictException        if the item changed since the version the edit was made on, also while the edit was checked
      */
     public QuizQuestionPoolItemDTO editQuestion(long courseId, long questionId, QuizQuestionPoolEditDTO edit, long editorId) {
-        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
-        if (!item.getVersion().equals(edit.version())) {
+        QuizQuestionPoolEditSourceDTO item = itemRepository.findEditSource(courseId, questionId).orElseThrow(() -> new EntityNotFoundException("QuizQuestionPoolItem", questionId));
+        if (!item.version().equals(edit.version())) {
             throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
         }
-        GeneratedQuizQuestionDTO current = item.getQuestion();
-        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted()) || current == null) {
+        GeneratedQuizQuestionDTO current = item.question();
+        if (item.state() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.accepted()) || current == null) {
             throw new BadRequestAlertException("Only questions the filter accepted can be edited", "QuizQuestionPool", "notAccepted");
         }
         GeneratedQuizQuestionDTO edited = editedQuestion(current.type(), edit);
@@ -710,18 +686,18 @@ public class HyperionQuizQuestionPoolService {
                     Map.of("defect", defect.get().name(), "minCorrectOptions", minCorrect, "maxCorrectOptions", maxCorrect));
         }
         if (edited.equals(current)) {
-            return toDTO(courseId, item);
+            return updatedItem(courseId, questionId);
         }
-        GeneratedQuizQuestionDTO original = item.getOriginalQuestion() != null ? item.getOriginalQuestion() : current;
+        GeneratedQuizQuestionDTO original = item.originalQuestion() != null ? item.originalQuestion() : current;
         // the edit clears the mark of earlier material, so the lines a question of earlier material named, which number that material, go with it
-        List<String> testedLines = item.isMaterialChanged() ? null : item.getTestedLines();
+        List<String> testedLines = item.materialChanged() ? null : item.testedLines();
         if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, editorId, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
             throw new ConflictException("The question changed while it was edited", "QuizQuestionPool", "questionChanged");
         }
         if (log.isInfoEnabled()) {
             log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
         }
-        return toDTO(courseId, itemRepository.findByIdElseThrow(questionId));
+        return updatedItem(courseId, questionId);
     }
 
     /**
@@ -739,12 +715,12 @@ public class HyperionQuizQuestionPoolService {
      * @throws ConflictException        if the item changed since that version
      */
     public QuizQuestionPoolItemDTO revertQuestion(long courseId, long questionId, long version) {
-        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
-        if (!Long.valueOf(version).equals(item.getVersion())) {
+        QuizQuestionPoolEditSourceDTO item = itemRepository.findEditSource(courseId, questionId).orElseThrow(() -> new EntityNotFoundException("QuizQuestionPoolItem", questionId));
+        if (!Long.valueOf(version).equals(item.version())) {
             throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
         }
-        GeneratedQuizQuestionDTO original = item.getOriginalQuestion();
-        if (item.getEditedAt() == null || original == null) {
+        GeneratedQuizQuestionDTO original = item.originalQuestion();
+        if (item.editedAt() == null || original == null) {
             throw new BadRequestAlertException("The question is not edited", "QuizQuestionPool", "notEdited");
         }
         if (itemRepository.revertEditedQuestion(questionId, version, original, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
@@ -753,7 +729,7 @@ public class HyperionQuizQuestionPoolService {
         if (log.isInfoEnabled()) {
             log.info("Quiz question pool of course [{}]: {} reverted question [{}] to the generated one", courseId, currentUser(), questionId);
         }
-        return toDTO(courseId, itemRepository.findByIdElseThrow(questionId));
+        return updatedItem(courseId, questionId);
     }
 
     /** The question of an instructor's edit, of the type of the question it replaces, with explanations left blank dropped. */
@@ -773,23 +749,11 @@ public class HyperionQuizQuestionPoolService {
      * @throws EntityNotFoundException  if no such item exists in the course
      * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it, with the given message
      */
-    private QuizQuestionPoolItem findAcceptedItemOfCourse(long courseId, long questionId, String refusal) {
-        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
-        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted())) {
+    private QuizQuestionPoolReviewStatusDTO findAcceptedItemOfCourse(long courseId, long questionId, String refusal) {
+        QuizQuestionPoolReviewStatusDTO item = itemRepository.findReviewStatus(courseId, questionId)
+                .orElseThrow(() -> new EntityNotFoundException("QuizQuestionPoolItem", questionId));
+        if (item.state() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.accepted())) {
             throw new BadRequestAlertException(refusal, "QuizQuestionPool", "notAccepted");
-        }
-        return item;
-    }
-
-    /**
-     * Loads one item of the course's pool.
-     *
-     * @throws EntityNotFoundException if no such item exists in the course
-     */
-    private QuizQuestionPoolItem findItemOfCourse(long courseId, long questionId) {
-        QuizQuestionPoolItem item = itemRepository.findByIdElseThrow(questionId);
-        if (!Objects.equals(item.getCourse().getId(), courseId)) {
-            throw new EntityNotFoundException("QuizQuestionPoolItem", questionId);
         }
         return item;
     }
@@ -804,8 +768,10 @@ public class HyperionQuizQuestionPoolService {
      *                                     while it runs
      */
     public void deleteItem(long courseId, long questionId) {
-        findItemOfCourse(courseId, questionId);
-        whileHoldingTheBuildLease(courseId, () -> itemRepository.deleteById(questionId));
+        if (!itemRepository.existsByCourseIdAndId(courseId, questionId)) {
+            throw new EntityNotFoundException("QuizQuestionPoolItem", questionId);
+        }
+        whileHoldingTheBuildLease(courseId, () -> itemRepository.deleteAllByIdIn(List.of(questionId)));
         log.info("Quiz question pool of course [{}]: {} deleted question [{}]", courseId, currentUser(), questionId);
     }
 
@@ -906,63 +872,61 @@ public class HyperionQuizQuestionPoolService {
 
     /** The titles of the course's competencies, by id. */
     private Map<Long, String> competencyTitles(long courseId) {
-        return courseCompetencyApi.map(api -> api.findAllForCourse(courseId)).orElse(Set.of()).stream()
-                .collect(Collectors.toMap(CourseCompetency::getId, CourseCompetency::getTitle, (first, second) -> first));
+        return courseCompetencyApi.map(api -> api.findTitlesByCourseId(courseId)).orElse(List.of()).stream()
+                .collect(Collectors.toMap(CompetencyTitleDTO::id, CompetencyTitleDTO::title, (first, second) -> first));
     }
 
-    /** Maps one item to its DTO with the question it holds. */
-    private QuizQuestionPoolItemDTO toDTO(long courseId, QuizQuestionPoolItem item) {
-        return toDTOs(List.of(item), QuizQuestionPoolItem::getQuestion, competencyTitles(courseId)).getFirst();
+    private QuizQuestionPoolItemDTO updatedItem(long courseId, long questionId) {
+        QuizQuestionPoolItemRowDTO item = itemRepository.findItemRow(courseId, questionId).orElseThrow(() -> new EntityNotFoundException("QuizQuestionPoolItem", questionId));
+        return toDTOs(List.of(item), true, competencyTitles(courseId)).getFirst();
     }
 
     /**
      * Maps items to their DTOs with the competencies each assesses, the name of its lecture unit, the name of the instructor who reviewed it and
      * that of the editor or instructor who saved its last edit. These DTOs go only to editors and instructors.
      *
-     * @param items      the items
-     * @param questionOf the question to show of an item
-     * @param titles     the titles of the course's competencies, by id
+     * @param items            the items
+     * @param showExplanations whether to retain question and option explanations
+     * @param titles           the titles of the course's competencies, by id
      * @return the DTOs in the order of the items
      */
-    private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItem> items, Function<QuizQuestionPoolItem, @Nullable GeneratedQuizQuestionDTO> questionOf,
-            Map<Long, String> titles) {
-        Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItem::getId).toList());
+    private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItemRowDTO> items, boolean showExplanations, Map<Long, String> titles) {
+        Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItemRowDTO::id).toList());
         Map<Long, String> reviewerNames = itemRepository
-                .findReviewerNamesPerItem(items.stream().filter(item -> item.getReviewedAt() != null && item.getReviewerId() != null).map(QuizQuestionPoolItem::getId).toList());
-        Map<Long, String> editorNames = itemRepository
-                .findEditorNamesPerItem(items.stream().filter(item -> item.getEditedAt() != null && item.getEditorId() != null).map(QuizQuestionPoolItem::getId).toList());
+                .findReviewerNamesPerItem(items.stream().filter(item -> item.reviewedAt() != null).map(QuizQuestionPoolItemRowDTO::id).toList());
+        Map<Long, String> editorNames = itemRepository.findEditorNamesPerItem(items.stream().filter(item -> item.editedAt() != null).map(QuizQuestionPoolItemRowDTO::id).toList());
         Map<Long, UnitInfo> units = unitInfosOf(items);
         UnitInfo unknown = new UnitInfo(null, null, null, null, null);
         return items.stream()
-                .map(item -> toDTO(item, questionOf.apply(item),
-                        competencyIds.getOrDefault(item.getId(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
-                        units.getOrDefault(item.getLectureUnitId(), unknown), reviewerNames.get(item.getId()), editorNames.get(item.getId())))
+                .map(item -> toDTO(item, showExplanations ? item.question() : withoutExplanations(item.question()),
+                        competencyIds.getOrDefault(item.id(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
+                        units.getOrDefault(item.lectureUnitId(), unknown), reviewerNames.get(item.id()), editorNames.get(item.id())))
                 .toList();
     }
 
-    private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, @Nullable GeneratedQuizQuestionDTO question, List<QuizQuestionPoolCompetencyDTO> competencies,
+    private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItemRowDTO item, @Nullable GeneratedQuizQuestionDTO question, List<QuizQuestionPoolCompetencyDTO> competencies,
             UnitInfo unit, @Nullable String reviewerName, @Nullable String editorName) {
         // the pages a question of earlier material names number that material, not the stored PDF
-        List<Integer> testedPages = unit.slidesLink() == null || item.isMaterialChanged() ? List.of() : testedPagesOf(item);
-        return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), unit.name(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
-                item.getReviewState(), item.getReviewedAt(), reviewerName, isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(),
-                item.getUpdatedAt(), item.getEditedAt(), editorName, item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages,
-                testedPages.isEmpty() ? null : unit.slidesLink(), testedPages.isEmpty() ? null : unit.slidesVersion(), item.getVersion());
+        List<Integer> testedPages = unit.slidesLink() == null || item.materialChanged() ? List.of() : testedPagesOf(item);
+        return new QuizQuestionPoolItemDTO(item.id(), competencies, item.lectureUnitId(), unit.name(), item.language(), item.questionType(), item.difficulty(), item.reviewState(),
+                item.reviewedAt(), reviewerName, isOnFigureDescription(item), question, item.generatorModel(), item.judgeModel(), item.updatedAt(), item.editedAt(), editorName,
+                item.materialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages, testedPages.isEmpty() ? null : unit.slidesLink(),
+                testedPages.isEmpty() ? null : unit.slidesVersion(), item.version());
     }
 
     /**
      * The pages of the unit's PDF the question tests, ascending and each once: the page of every line it names, such as 14 for {@code p14.3},
      * the figure description {@code p14.i1} or the speech {@code p14.t2}.
      */
-    private static List<Integer> testedPagesOf(QuizQuestionPoolItem item) {
-        if (item.getTestedLines() == null) {
+    private static List<Integer> testedPagesOf(QuizQuestionPoolItemRowDTO item) {
+        if (item.testedLines() == null) {
             return List.of();
         }
-        return item.getTestedLines().stream().map(HyperionQuizQuestionPoolMaterial::slidePageOf).filter(Objects::nonNull).distinct().sorted().toList();
+        return item.testedLines().stream().map(HyperionQuizQuestionPoolMaterial::slidePageOf).filter(Objects::nonNull).distinct().sorted().toList();
     }
 
     /** Whether the question tests a sentence of the description of a figure, such as {@code p11.i1}, which reviewers should check against the slide. */
-    private static boolean isOnFigureDescription(QuizQuestionPoolItem item) {
-        return item.getTestedLines() != null && item.getTestedLines().stream().anyMatch(HyperionQuizQuestionPoolMaterial::isFigureLine);
+    private static boolean isOnFigureDescription(QuizQuestionPoolItemRowDTO item) {
+        return item.testedLines() != null && item.testedLines().stream().anyMatch(HyperionQuizQuestionPoolMaterial::isFigureLine);
     }
 }

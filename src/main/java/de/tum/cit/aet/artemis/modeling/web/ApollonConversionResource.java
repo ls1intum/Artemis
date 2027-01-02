@@ -12,18 +12,16 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.modeling.config.ApollonEnabled;
 import de.tum.cit.aet.artemis.modeling.dto.ApollonModelDTO;
 import de.tum.cit.aet.artemis.modeling.service.apollon.ApollonConversionService;
@@ -52,8 +50,7 @@ public class ApollonConversionResource {
      * @param request the model for conversion, which must not be blank and is limited in size
      * @return input stream for conversion, or 429 (Too Many Requests) if the user converts models too often
      */
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("apollon/convert-to-pdf")
+    @QueryMapping("apollon/convert-to-pdf")
     @EnforceAtLeastStudent
     @LimitRequestsPerMinute(type = RateLimitType.APOLLON_CONVERSION, perUser = true)
     public ResponseEntity<InputStreamResource> convertApollonModel(@Valid @RequestBody ApollonModelDTO request) throws IOException {

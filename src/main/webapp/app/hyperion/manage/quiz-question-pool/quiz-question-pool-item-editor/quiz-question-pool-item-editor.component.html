@@ -1,6 +1,6 @@
 @let prefix = idPrefix();
 @let id = question().id;
-<div class="flex flex-col gap-4 rounded-md border border-(--border-color) p-3 sm:p-4" [attr.data-testid]="'pool-editor-' + id">
+<div class="flex flex-col gap-4 rounded-lg border border-border p-3 sm:p-4" [attr.data-testid]="'pool-editor-' + id">
     <tumaet-ui-form-field [controlId]="prefix + '-title'">
         <span id="{{ prefix }}-title-label" tumAetUiFormFieldLabel jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.title"></span>
         <input
@@ -49,7 +49,7 @@
             [jhiTranslate]="multipleChoice() ? 'artemisApp.hyperion.quizQuestionPool.edit.optionsHintMultiple' : 'artemisApp.hyperion.quizQuestionPool.edit.optionsHintSingle'"
         ></small>
         @for (option of options(); track $index; let index = $index) {
-            <div class="flex flex-col gap-2 rounded-md border border-(--border-color) p-2 sm:p-3" [attr.data-testid]="'pool-editor-option-' + id + '-' + index">
+            <div class="flex flex-col gap-2 rounded-lg border border-border p-2 sm:p-3" [attr.data-testid]="'pool-editor-option-' + id + '-' + index">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <label id="{{ prefix }}-option-{{ index }}-label" class="m-0 font-semibold" [for]="prefix + '-option-' + index">{{
                         'artemisApp.hyperion.quizQuestionPool.edit.option' | artemisTranslate: { number: index + 1 }
@@ -139,19 +139,10 @@
         <tumaet-ui-message severity="error" [text]="message.key | artemisTranslate: message.values" [attr.data-testid]="'pool-editor-error-' + id" />
     }
     <div class="flex flex-wrap items-center gap-2">
-        <button tumAetUiButton type="button" size="small" severity="primary" [disabled]="!canSave()" [attr.data-testid]="'pool-editor-save-' + id" (click)="save()">
+        <button tumAetUiButton type="button" severity="primary" [disabled]="!canSave()" [attr.data-testid]="'pool-editor-save-' + id" (click)="save()">
             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.save"></span>
         </button>
-        <button
-            tumAetUiButton
-            type="button"
-            size="small"
-            severity="secondary"
-            variant="outlined"
-            [disabled]="saving()"
-            [attr.data-testid]="'pool-editor-cancel-' + id"
-            (click)="cancel()"
-        >
+        <button tumAetUiButton type="button" severity="secondary" variant="outlined" [disabled]="saving()" [attr.data-testid]="'pool-editor-cancel-' + id" (click)="cancel()">
             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.cancel"></span>
         </button>
     </div>

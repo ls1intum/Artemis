@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.localci.service.LocalVCLocalCITestService;
@@ -31,11 +32,16 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.TestRepositoryPushPageDTO;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
+import de.tum.cit.aet.artemis.programming.repository.TestRepositoryPushRepository;
 import de.tum.cit.aet.artemis.programming.repository.VcsStaffRepositoryAccessLogRepository;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.service.VcsAccessLogOperations;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
@@ -46,6 +52,79 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
 
     private static final String TEST_PREFIX = "vcsstaffaccess";
+
+    @Autowired
+    private TestRepositoryPushService testPushService;
+
+    @Autowired
+    private TestRepositoryPushRepository testPushRepository;
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void retentionDetachesOnlyExpiredActorsAndKeepsTheirPushes() {
+        var old = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.HISTORICAL, null, null, "a".repeat(40));
+        var cutoff = ZonedDateTime.now().minusDays(30);
+        ReflectionTestUtils.setField(old, "acceptedAt", cutoff.minusDays(1));
+        testPushService.recordPush(old);
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", null, "b".repeat(40)));
+
+        testPushRepository.clearActorsBefore(cutoff);
+
+        var changes = testPushService.history(programmingExercise.getId(), null, 20).entries();
+        assertThat(changes).extracting(change -> change.actorLogin()).containsExactly(instructor1Login, null);
+        assertThat(changes.getLast().id()).isEqualTo(old.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void historyHidesExpiredLoginsEvenBeforeScheduledCleanup() throws Exception {
+        var expired = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", null, "a".repeat(40));
+        ReflectionTestUtils.setField(expired, "acceptedAt", ZonedDateTime.now().minusDays(366));
+        testPushService.recordPush(expired);
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.EDITOR, "main", null, "b".repeat(40)));
+
+        var page = request.get(historyUrl(), HttpStatus.OK, TestRepositoryPushPageDTO.class);
+        assertThat(page.entries()).extracting(entry -> entry.actorLogin()).containsExactly(instructor1Login, null);
+        assertThat(page.entries().getLast().id()).isEqualTo(expired.getId());
+    }
+
+    private String historyUrl() {
+        return "/api/programming/programming-exercises/" + programmingExercise.getId() + "/test-repository-pushes";
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void distinguishesRepeatedRevisionsAndPagesByExercise() throws Exception {
+        String a = "a".repeat(40);
+        String b = "b".repeat(40);
+        var first = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.EDITOR, "main", null, a);
+        testPushService.recordPush(first);
+        testPushService.recordPush(first);
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.GIT, "main", a, b));
+        testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.REVERT, "main", b, a));
+
+        var page = request.get(historyUrl() + "?size=2", HttpStatus.OK, TestRepositoryPushPageDTO.class);
+        assertThat(page.entries()).extracting(entry -> entry.newSha()).containsExactly(a, b);
+        assertThat(page.entries().getFirst().previousSha()).isEqualTo(b);
+        assertThat(page.entries().getFirst().actorLogin()).isEqualTo(instructor1Login);
+        assertThat(page.nextBeforeId()).isNotNull();
+        var last = request.get(historyUrl() + "?size=2&beforeId=" + page.nextBeforeId(), HttpStatus.OK, TestRepositoryPushPageDTO.class);
+        assertThat(last.entries()).singleElement().satisfies(entry -> assertThat(entry.id()).isEqualTo(first.getId()));
+        assertThat(last.nextBeforeId()).isNull();
+        var sandbox = new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.SANDBOX, "main", null, b);
+        var sandboxId = testPushService.recordPush(sandbox);
+        assertThat(sandboxId).isNotNull();
+        assertThat(testPushService.recordPush(new TestRepositoryPush(programmingExercise, instructor1, TestRepositoryPush.Origin.SANDBOX, "main", null, b))).isEqualTo(sandboxId);
+        assertThat(testPushService.history(programmingExercise.getId(), null, 20).entries()).hasSize(4);
+        request.get(historyUrl() + "?size=51", HttpStatus.BAD_REQUEST, TestRepositoryPushPageDTO.class);
+        request.get(historyUrl() + "?beforeId=0", HttpStatus.BAD_REQUEST, TestRepositoryPushPageDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void studentsCannotReadTestPushes() throws Exception {
+        request.get(historyUrl(), HttpStatus.FORBIDDEN, TestRepositoryPushPageDTO.class);
+    }
 
     private static final String AUXILIARY_NAME = "extras";
 
@@ -109,24 +188,24 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
     }
 
     /** What the log shows for the tests repository: one entry per operation. */
-    private List<VcsStaffRepositoryAccessLog> testsEntries() {
+    private List<VcsAccessLogEntryDTO> testsEntries() {
         return VcsAccessLogOperations
                 .oneEntryPerOperation(staffRepositoryAccessLogRepository.findAllByExerciseIdAndRepositoryType(programmingExercise.getId(), RepositoryType.TESTS));
     }
 
-    private List<VcsStaffRepositoryAccessLog> awaitTestsEntries(int count) {
+    private List<VcsAccessLogEntryDTO> awaitTestsEntries(int count) {
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> testsEntries().size() >= count && testsEntries().stream().noneMatch(VcsStaffRepositoryAccessLogIntegrationTest::isAdvertisement));
         return testsEntries();
     }
 
-    private static boolean isAdvertisement(VcsStaffRepositoryAccessLog entry) {
-        return entry.getRepositoryActionType() == RepositoryActionType.READ || entry.getRepositoryActionType() == RepositoryActionType.WRITE;
+    private static boolean isAdvertisement(VcsAccessLogEntryDTO entry) {
+        return entry.repositoryActionType() == RepositoryActionType.READ || entry.repositoryActionType() == RepositoryActionType.WRITE;
     }
 
     /** The build agents that clone the repositories for the build of a push write entries of their own, which have no user, so the entries of people are looked at. */
     private void assertTheSolutionLogIsEmpty() {
-        assertThat(vcsAccessLogRepository.findAllByParticipationId(solutionParticipation.getId())).filteredOn(entry -> entry.getUser() != null).isEmpty();
+        assertThat(vcsAccessLogRepository.findAllByParticipationId(solutionParticipation.getId())).filteredOn(entry -> entry.userId() != null).isEmpty();
     }
 
     @Test
@@ -136,13 +215,14 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
 
         try (Git _ = clone(instructor1Login, testsRepositorySlug)) {
             assertThat(awaitTestsEntries(1)).singleElement().satisfies(entry -> {
-                assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
-                assertThat(entry.getRepositoryType()).isEqualTo(RepositoryType.TESTS);
-                assertThat(entry.getAuxiliaryRepository()).isNull();
-                assertThat(entry.getUser().getLogin()).isEqualTo(instructor1Login);
-                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
-                assertThat(entry.getCommitHash()).isEqualTo(head);
-                assertThat(entry.getExercise().getId()).isEqualTo(programmingExercise.getId());
+                assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
+                var stored = staffRepositoryAccessLogRepository.findByIdElseThrow(entry.id());
+                assertThat(stored.getRepositoryType()).isEqualTo(RepositoryType.TESTS);
+                assertThat(stored.getAuxiliaryRepository()).isNull();
+                assertThat(entry.userId()).isEqualTo(instructor1.getId());
+                assertThat(entry.authenticationMechanism()).isEqualTo(AuthenticationMechanism.USER_VCS_ACCESS_TOKEN);
+                assertThat(entry.commitHash()).isEqualTo(head);
+                assertThat(stored.getExercise().getId()).isEqualTo(programmingExercise.getId());
             });
         }
         assertTheSolutionLogIsEmpty();
@@ -151,13 +231,22 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void aPushToTheTestsRepositoryIsLoggedWithTheCommitThatWasPushed() throws Exception {
+        String previous = testsRepository.workingCopy().getRepository().resolve("HEAD").name();
+        localVCLocalCITestService.commitFile(testsRepository.workingCopyPath(), testsRepository.workingCopy(), "first-file.txt");
         String commit = localVCLocalCITestService.commitFile(testsRepository.workingCopyPath(), testsRepository.workingCopy(), "tests-file.txt");
         localVCLocalCITestService.testPushSuccessful(testsRepository.workingCopy(), instructor1Login, projectKey1, testsRepositorySlug);
 
         assertThat(awaitTestsEntries(1)).singleElement().satisfies(entry -> {
-            assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.PUSH);
-            assertThat(entry.getUser().getLogin()).isEqualTo(instructor1Login);
-            assertThat(entry.getCommitHash()).isEqualTo(commit);
+            assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.PUSH);
+            assertThat(entry.userId()).isEqualTo(instructor1.getId());
+            assertThat(entry.commitHash()).isEqualTo(commit);
+        });
+        var history = request.get(historyUrl(), HttpStatus.OK, TestRepositoryPushPageDTO.class);
+        assertThat(history.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.newSha()).isEqualTo(commit);
+            assertThat(entry.previousSha()).isEqualTo(previous);
+            assertThat(entry.origin()).isEqualTo(TestRepositoryPush.Origin.GIT);
+            assertThat(entry.actorLogin()).isEqualTo(instructor1Login);
         });
         assertTheSolutionLogIsEmpty();
     }
@@ -168,8 +257,8 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         assertThatThrownBy(() -> clone(student1Login, testsRepositorySlug).close()).isInstanceOf(GitAPIException.class);
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(testsEntries()).singleElement().satisfies(entry -> {
-            assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE_FAIL);
-            assertThat(entry.getUser().getLogin()).isEqualTo(student1Login);
+            assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE_FAIL);
+            assertThat(entry.userId()).isEqualTo(student1.getId());
         }));
         assertTheSolutionLogIsEmpty();
     }
@@ -181,17 +270,18 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
 
         try (Git _ = clone(instructor1Login, projectKey1.toLowerCase(Locale.ROOT) + "-" + AUXILIARY_NAME)) {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(auxiliaryEntries(auxiliaryRepository)).singleElement().satisfies(entry -> {
-                assertThat(entry.getRepositoryType()).isEqualTo(RepositoryType.AUXILIARY);
-                assertThat(entry.getRepositoryName()).isEqualTo(AUXILIARY_NAME);
-                assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
-                assertThat(entry.getUser().getLogin()).isEqualTo(instructor1Login);
+                var stored = staffRepositoryAccessLogRepository.findByIdElseThrow(entry.id());
+                assertThat(stored.getRepositoryType()).isEqualTo(RepositoryType.AUXILIARY);
+                assertThat(stored.getRepositoryName()).isEqualTo(AUXILIARY_NAME);
+                assertThat(entry.repositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
+                assertThat(entry.userId()).isEqualTo(instructor1.getId());
             }));
         }
         assertThat(testsEntries()).isEmpty();
         assertTheSolutionLogIsEmpty();
     }
 
-    private List<VcsStaffRepositoryAccessLog> auxiliaryEntries(AuxiliaryRepository auxiliaryRepository) {
+    private List<VcsAccessLogEntryDTO> auxiliaryEntries(AuxiliaryRepository auxiliaryRepository) {
         return VcsAccessLogOperations.oneEntryPerOperation(staffRepositoryAccessLogRepository.findAllByAuxiliaryRepositoryId(auxiliaryRepository.getId()));
     }
 
@@ -263,7 +353,7 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
                 assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.SSH);
             });
             assertThat(staffRepositoryAccessLogRepository.findAllByExerciseIdAndRepositoryType(programmingExercise.getId(), RepositoryType.TESTS).stream()
-                    .filter(entry -> entry.getUser() == null)).as("not logged for the tests repository").isEmpty();
+                    .filter(entry -> entry.userId() == null)).as("not logged for the tests repository").isEmpty();
         }
         finally {
             solutionRepository.deleteWorkingCopy();
@@ -298,6 +388,7 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void aTutorCannotReadTheLog() throws Exception {
+        request.get(historyUrl(), HttpStatus.FORBIDDEN, TestRepositoryPushPageDTO.class);
         request.get("/api/programming/programming-exercises/" + programmingExercise.getId() + "/vcs-access-log/TESTS", HttpStatus.FORBIDDEN, List.class);
     }
 

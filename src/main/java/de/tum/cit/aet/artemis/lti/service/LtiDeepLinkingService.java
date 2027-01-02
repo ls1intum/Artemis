@@ -291,8 +291,7 @@ public class LtiDeepLinkingService {
      */
     private void validateLecturesBelongToCourse(long courseId, Set<Long> lectureIds) {
         LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));
-        Set<Long> lectureIdsOfCourse = api.findAllByCourseId(courseId).stream().map(Lecture::getId).collect(Collectors.toSet());
-        if (!lectureIdsOfCourse.containsAll(lectureIds)) {
+        if (!api.findLectureIdsByCourseId(courseId).containsAll(lectureIds)) {
             throw new BadRequestAlertException("Lecture not found.", "LTI", "lectureNotFound");
         }
     }

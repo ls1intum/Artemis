@@ -49,7 +49,6 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -71,6 +70,7 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -83,9 +83,9 @@ import de.tum.cit.aet.artemis.lecture.domain.Slide;
 import de.tum.cit.aet.artemis.lecture.dto.AttachmentDTO;
 import de.tum.cit.aet.artemis.lecture.dto.AttachmentVideoUnitDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
-import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.LectureUnitCompletionTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureFactory;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
@@ -115,7 +115,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     private AttachmentVideoUnitTestRepository attachmentVideoUnitRepo;
 
     @Autowired
-    private LectureUnitCompletionRepository lectureUnitCompletionRepository;
+    private LectureUnitCompletionTestRepository lectureUnitCompletionRepository;
 
     @Autowired
     private LectureTestRepository lectureRepo;
@@ -131,6 +131,9 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private ExamUserRepository examUserRepository;
 
     @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
@@ -206,6 +209,17 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         userUtilService.changeUser(TEST_PREFIX + "student1");
         request.get("%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.signingImagePath()), HttpStatus.FORBIDDEN, byte[].class);
         request.get("/api/core/files/exam-users/" + examUser.id() + "/image.png", HttpStatus.FORBIDDEN, byte[].class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamUserFilesNotFoundWithoutSignatureAndImage() throws Exception {
+        var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        var exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course, 1);
+        long examUserId = examUserRepository.findAllByExamId(exam.getId()).getFirst().getId();
+
+        request.get("/api/core/files/exam-users/" + examUserId + "/signatures/signature.png", HttpStatus.NOT_FOUND, byte[].class);
+        request.get("/api/core/files/exam-users/" + examUserId + "/image.png", HttpStatus.NOT_FOUND, byte[].class);
     }
 
     @Test
@@ -651,6 +665,36 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testGetLecturePdfAttachmentsMerged_InvalidLectureId() throws Exception {
         request.get("/api/core/files/attachments/lectures/" + 999999999 + "/merge-pdf", HttpStatus.NOT_FOUND, byte[].class);
+        request.put("/api/core/files/attachments/lectures/" + 999999999 + "/merge-pdf/completion", null, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCompleteMergedLecturePdfUnits() throws Exception {
+        Lecture lecture = createLectureWithLectureUnits();
+        var externalUnit = (AttachmentVideoUnit) lecture.getLectureUnits().get(2);
+        externalUnit.getAttachment().setLink("https://example.com/external.pdf");
+        attachmentRepo.save(externalUnit.getAttachment());
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+
+        request.get("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf?markAsCompleted=false", HttpStatus.OK, byte[].class);
+        assertLectureUnitsNotCompleted(lecture);
+
+        request.put("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf/completion", null, HttpStatus.OK);
+
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        assertThat(lecture.getLectureUnits()).filteredOn(unit -> lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit.getId(), student.getId()).isPresent())
+                .extracting(LectureUnit::getId).containsExactly(lecture.getLectureUnits().getFirst().getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCompleteMergedLecturePdfUnits_NotInCourse_forbidden() throws Exception {
+        Lecture lecture = createLectureWithLectureUnits();
+        userUtilService.createAndSaveUser(TEST_PREFIX + "outsider");
+        userUtilService.changeUser(TEST_PREFIX + "outsider");
+
+        request.put("/api/core/files/attachments/lectures/" + lecture.getId() + "/merge-pdf/completion", null, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -1021,8 +1065,8 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 .andExpect(status().isCreated()).andReturn().getResponse();
         String publicPath = objectMapper.readTree(upload.getContentAsString()).get("path").asString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
         var tracked = fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath)).orElseThrow();
-        assertThat(tracked.getFilename()).isEqualTo("notes.pdf");
-        assertThat(tracked.getEntityId()).isEqualTo(conversation.getId());
+        assertThat(tracked.filename()).isEqualTo("notes.pdf");
+        assertThat(tracked.entityId()).isEqualTo(conversation.getId());
         Path storedFile = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId()).resolve(Path.of(publicPath).getFileName());
         assertThat(storedFile).hasBinaryContent(file.getBytes());
 
@@ -1748,18 +1792,6 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         examTestRepository.save(exam);
         assertThat(request.get(examBackgroundUrl(dndQuestion), HttpStatus.OK, byte[].class)).isNotEmpty();
         assertThat(studentExamTestRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now())).contains(dndQuestion.getExercise().getId());
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetDragAndDropPicturesOfExamQuizWithUnsetTestRunFlag() throws Exception {
-        var dndQuestion = createExamDragAndDropQuestion(ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(2));
-        var studentExam = examUtilService.addStudentExamWithUser(dndQuestion.getExercise().getExerciseGroup().getExam(), TEST_PREFIX + "student1");
-        // the flag is nullable and a null counts as a regular attempt
-        ReflectionTestUtils.setField(studentExam, "testRun", null);
-        examUtilService.addExerciseToStudentExam(studentExam, dndQuestion.getExercise());
-
-        assertThat(request.get(examBackgroundUrl(dndQuestion), HttpStatus.OK, byte[].class)).isNotEmpty();
     }
 
     private StudentExam addStudentExamWithExercise(DragAndDropQuestion question) {

@@ -17,7 +17,7 @@
     color: var(--text-on-dark);
     flex-direction: column;
     justify-content: center;
-    border-radius: 0.25rem 0.25rem 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .course-info-bar .text-muted-color {
@@ -72,7 +72,6 @@
     width: 5px;
     height: 12px;
     border-inline: 2px solid var(--body-color);
-    border-radius: 1px;
 }
 
 .panel-divider-x:hover::after,
@@ -136,10 +135,10 @@
 }
 
 /*
- * A form with sections: `form-page` holds the section navigation (`jhi-form-section-navigation`) and, beside it, the content, which
- * still is what scrolls. The navigation and every section are panels of their own on the background of the page, one divider apart.
- * Where the page is narrow, the navigation is a button above the content. The query is on the page, not the viewport, so it follows
- * the room beside the sidebar of the shell. A container cannot style itself, so only `form-page` and the elements in it can use it.
+ * A form with sections: `form-page` holds the bar with the sections (`jhi-form-section-navigation`) and, below it, the content, which
+ * still is what scrolls. The bar and every section are panels of their own on the background of the page, one divider apart.
+ * The container queries are on the page, not the viewport, so they follow the room beside the sidebar of the shell. A container cannot
+ * style itself, so only `form-page` and the elements in it can use it.
  */
 .page-scroll-layout:has(.form-page) {
     gap: var(--spacing-divider);
@@ -150,6 +149,7 @@
 .form-page {
     display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     gap: var(--spacing-divider);
     min-height: 0;
 }
@@ -157,7 +157,6 @@
 /* A grid, because the items of a flexbox column would shrink instead of making the content scroll. */
 .form-page .page-scroll-layout__content {
     display: grid;
-    flex: 1 1 0;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--spacing-divider);
@@ -165,14 +164,14 @@
     padding: 0;
 
     /* The sections that are cut off where the content scrolls have the same corners there. */
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 /* A panel between the sections that has no title of its own, such as a message. It looks like a section (`jhi-form-section`). */
 .form-page-panel {
     padding: 20px;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 /* Folds that follow each other are as far apart as the sections. The view encapsulation does not match two hosts side by side. */
@@ -209,10 +208,6 @@ jhi-form-fold + jhi-form-fold {
     font-weight: 400;
 }
 
-.form-page jhi-competency-selection .rounded {
-    border-radius: var(--tumaet-ui-radius-md);
-}
-
 /* The label of a field, always as far above it, so that fields side by side are in line. What stands beside a checkbox or around it is an option and keeps the style of the text, as do the labels inside the editors. */
 .form-page
     :is(label, legend, .form-field-label):not(
@@ -241,7 +236,7 @@ jhi-form-fold + jhi-form-fold {
 /*
  * Related fields of a form side by side. Every child is a field, or takes `display: contents` or `col-span-full`. A row has two fields, with
  * `form-fields-3` up to three where the page has the room. The fields of the General section are three to a row when
- * the name of a channel is one of them. The queries are on the page, as for the section navigation, and a narrow page has one field per row.
+ * the name of a channel is one of them. The queries are on the page, and a narrow page has one field per row.
  */
 .form-fields {
     display: grid;
@@ -283,17 +278,6 @@ jhi-form-fold + jhi-form-fold {
 @container form-page (max-width: 40rem) {
     .form-page-panel {
         padding-inline: 14px;
-    }
-}
-
-@container form-page (max-width: 56rem) {
-    .form-page {
-        flex-direction: column;
-    }
-
-    /* Its height, not its width, is what the column distributes, and outside of a card it is the height of the sections. */
-    .form-page .page-scroll-layout__content {
-        flex-basis: auto;
     }
 }
 
@@ -353,7 +337,7 @@ jhi-form-fold + jhi-form-fold {
 
 /* Below a form with sections the bar is a panel of its own, one divider apart, so it needs no line on top. */
 .page-scroll-layout:has(.form-page) .page-bottom-bar {
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
     box-shadow: none;
 }
 
@@ -517,7 +501,7 @@ jhi-form-fold + jhi-form-fold {
     margin-bottom: var(--spacing-divider);
     padding: var(--title-bar-padding-block) 1rem;
     background: var(--module-bg);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius);
 }
 
 .standalone-page__title {

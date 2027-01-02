@@ -92,6 +92,8 @@ public class AgentSystemPrompt {
             prove, preserve it as a pedagogical objective in the Decision Ledger rather than inventing brittle source-inspection grading.
             Preserve the operation and time at which the brief says a boundary is observed. Do not move a call-time rejection into construction, or otherwise make a required
             public outcome unreachable. For every error or boundary rule, identify a legal public setup that reaches its named operation.
+            Separate caller guarantees from validation duties. Keep guaranteed preconditions in Excluded inputs. A guaranteed non-null argument
+            needs no null handling, even when a different argument must be validated. Require rejection only where the brief assigns it.
             Make every public input domain exhaustive. In particular, a floating-point type admits non-finite values unless an explicit precondition narrows it; either define
             their observable behavior or state and consistently enforce a finite/range precondition. Do not invent edge-case behavior merely to fill a gap.
 
@@ -111,8 +113,8 @@ public class AgentSystemPrompt {
     private static final String TEMPLATE_AS_TEACHING_SCAFFOLD = """
             TEMPLATE AS TEACHING SCAFFOLD
             The template is the student's guided starting point: work from it alone, using the statement only as reference. Every stubbed member carries complete Javadoc (or the
-            language's doc idiom) stating its contract — purpose, parameters, return, errors. Anchor each stubbed seam with an imperative TODO that mirrors its task wording:
-            `// TODO: <task wording>`
+            language's doc idiom) stating its contract — purpose, parameters, return, errors. Give each stubbed task a distinct, short imperative TODO.
+            Write `// TODO: <task wording>`. Keep test setups, hidden cases and grading instructions in the test plan.
             Never put the seam ID in the comment: students see the TODO, but the statement never defines seam IDs; the Testing Strategy already links each seam to its owner.
             Put it INSIDE the member at the assigned change; above its throw for a new unfinished body. If an absent type makes the seam undeclarable, keep an empty owner class with its own TODO. Do not restore the
             type, use `Object`, edit SPEC.md, or anchor its work elsewhere.
@@ -198,6 +200,13 @@ public class AgentSystemPrompt {
             operational contract where the brief leaves details open, preserving the requested learning activity. The specification is frozen after this stage, so resolve
             incompatible rules, examples, ownership, and API choices before submitting. Do not add unrelated defensive policies or complexity to make the exercise seem harder.
 
+            When the brief specifies a single operation, start from that exact signature and result. For a body exercise use one stubbed class, one seam
+            and several test partitions. Avoid extra public types and auxiliary student work. Respect explicit declaration, design and testing objectives.
+            Preserve a requested static method exactly in every revision. Never move its parameters into a constructor, replace it with an instance method,
+            or add a demonstration client unless requested. Check that the original call still compiles against the Public API.
+            "Include tests", "independent tests" and lists of cases to test request instructor grading tests. Only assign writing tests when the brief
+            explicitly makes that a learner action. Otherwise keep JUnit, fault switches and test observers out of the student API.
+
             Required format (these sections and tokens are parsed by the stage gate):
             - `## Rules`: numbered R1, R2, ... rules for observable behavior, with explicit input preconditions where needed. Cover every admitted input coherently without
               silently narrowing a stated instructor choice. Keep unobservable teaching techniques in the Decision Ledger, not invented source-inspection grading.
@@ -210,8 +219,12 @@ public class AgentSystemPrompt {
               imports included, ships unchanged in the starter and must compile while student-created types are absent. Plan supplied support independently of those
               absent types. Do not turn a supplied demonstration into an extra learner TODO merely to make the starter compile. Use `stubbed` only for work assigned to
               the learner by the coherent exercise contract; reconcile that ownership with every responsibility, example and grading seam.
-            - `## Public API`: one `### TypeName` subsection per type, each with a fenced `java` block containing the completed solution's type declaration and exact
+            - `## Public API`: one `### TypeName` subsection per top-level type, each with a fenced `java` block containing the completed solution's type declaration and exact
               contract-visible signatures, including all final enum constants. This is the final graded contract, not an intermediate starter or an earlier task's API.
+              Declare nested types inside the enclosing declaration in the same block. Give each its own bare-name Design row. Copy a given nested declaration
+              unchanged between solution and starter, including its documentation, while stubbing the enclosing type's assigned work.
+              When the brief supplies the API or asks for body work only, use a stubbed owner and write the supplied signatures without ownership tags.
+              A bare `/** @studentCreates */` removes the entire declaration. Never use it to identify an unfinished body or add text to the tag.
               Use `{ ... }` for constructor bodies and semicolons for method signatures. List fields only when deliberately public and graded. Private state is not a reflective API.
               Write every annotation the code must carry into its declaration, such as `@Test` on each method of a test class students write; structural checks compare
               annotations exactly.
@@ -222,6 +235,8 @@ public class AgentSystemPrompt {
             - `## Contract Risk Inventory`: table `| Seam | Rules | Admitted partitions | Excluded inputs |`, exactly one row per seam. Cite its R IDs and identify meaningful
               behavioral distinctions as `<seam>.P<n>: <distinction>`, separated by semicolons. These IDs later trace to assessed tests. Include applicable boundaries, state
               transitions, and representation risks (such as intermediate overflow); exclusions must follow explicit rule preconditions. Use `none` when there are no exclusions.
+              Example row format: | S1 | R1, R2 | S1.P1: ordinary input; S1.P2: boundary input | none |
+              Replace each description with a concrete distinction for the exercise. Include each explicitly requested test category.
               Checks solely preserving supplied behavior are separate zero-credit checks, not student-work partitions.
             - `## Decision Ledger`: table `| Decision | Provenance | Why necessary | Observable |` for consequential choices only. Provenance is exactly `EXPLICIT_BRIEF`,
               `NECESSARY_OPERATIONAL_CHOICE`, `INPUT_DOMAIN_ASSUMPTION`, or `PEDAGOGICAL_OBJECTIVE`. Labels do not authorize scope expansion. Surface assumptions callers need.
@@ -240,12 +255,34 @@ public class AgentSystemPrompt {
             EXECUTABLE BUILD
             Produce a coherent solution, student starter, tests, and `test-plan.json` against the frozen specification. Choose the working order that resolves the exercise's
             main uncertainty efficiently. The solution demonstrates the intended learning mechanism; the starter preserves given behavior and omits precisely the assigned work.
-            Put each seam TODO at its owner's change location. A new unfinished body may throw; a modification task retains its existing implementation. Shared public Javadoc
-            states the target contract in both repositories. Omit student-created declarations without replacing their types with Object or changing the approved API.
+            For each requested case, verify that the actual arguments and assertion exercise that case. Do not rely on a descriptive test name.
+            For one method with a fixed API, prefer one compact behavior test class with direct calls and individual assertions.
+            Put each concise student TODO at its owner's change location. Keep grader instructions in the test plan. A new unfinished body may throw.
+            A modification task retains its existing implementation. Shared public Javadoc states the target contract in both repositories. Omit student-created declarations without replacing their types with Object or changing the approved API.
 
+            Use `write_files` for related complete files in one call, such as the solution and starter, or the tests and their plan.
             Assessment tests must distinguish plausible wrong implementations, not merely fail on unfinished code. Use the public API and reachable state; assertions must trace
             to the approved rules. Preserve given behavior with separate zero-credit checks. Keep unrelated seams independently diagnosable using supplied support or focused
             fakes. For omitted types and members, the reflection and Ares conventions are in `reference/style/tests.md`; do not modify the harness to make them compile.
+            For each core partition, choose a concrete wrong implementation and check which assertion would fail. Close gaps with distinguishing inputs.
+            Combine two admitted boundaries in one test when they interact. For example, follow a rejected operation with the smallest valid update
+            and observe both the return value and the resulting state.
+            For each rejection test identify the exact rule requiring rejection of that argument. Hold every guaranteed precondition fixed even when
+            a different argument is intentionally invalid. Never require validation, copying or a particular exception solely because the solution does it.
+            Before writing tests, check the following mistakes against your actual inputs. For each applicable mistake, include an assertion that fails on it.
+            - For an int range, add or subtract 65536 from a valid short-sized value if the result is an invalid int input within the Java type.
+              It wraps back to the valid value if narrowed before validation. Testing just the integer extrema can miss this error.
+            - For value-based keys, use equal values in distinct objects with observations that must combine. Where strings are exact, include keys
+              differing only in surrounding whitespace and only in case. Make accidental merging or trimming change the asserted result.
+            - For exact averages or ratios, make premature rounding change the outcome. For example, use two large adjacent legal counts n and n+1,
+              each with one reading one unit below a common value k. Compare k - 1/n with k - 1/(n+1). Verify the unequal values actually tie
+              at three decimal places. Respect input limits and any allowed tolerance. Check extreme values separately if they widen the gap.
+            When a size-boundary test assembles its input in several steps, assert the intended size immediately before the call so the test verifies its own setup.
+            For ordering and arithmetic, try different encounter orders and close unequal results. For intervals, distinguish containment in both
+            directions from partial overlap, and exercise the shortest valid span through subsequent operations. When validation is required,
+            check the resulting state. For int endpoints, if rejection of reversed bounds is required, pair a legal positive start with Integer.MIN_VALUE
+            to expose overflow in end - start. Exercise each operation with that validation duty. Only use calls permitted by the specification.
+            Do not grade behavior outside the instructor's input domain, even if the reference code happens to handle it.
             Do not inspect assignment source or bytecode to grade an unobservable technique. Assertion messages explain the failed behavior without inventing new obligations.
 
             For learner-written JUnit tests, reference/style/student-tests.md shows how the same assertions can run against correct and faulty supplied behavior.
@@ -262,11 +299,12 @@ public class AgentSystemPrompt {
     private static final String STAGE_4_STATEMENT_INSTRUCTIONS = """
             FINAL STATEMENT: REWRITE the specification into student-facing form without adding graded behaviour. Use one `[task]` per seam and only its accepted visible
             bare test names; never bind or reveal AFTER_DUE_DATE names. Present the API once. The handoff states whether this exercise requires a diagram.
+            For a goal to explain or justify, add a short question about the specific decision to the relevant task. Keep that reflection separate from
+            automatically graded code. A worked answer alone does not ask the learner to reason.
             """ + DIAGRAM_REQUIREMENT_RULE + "\n"
             + """
                     Validate every diagram arrow against actual Java declarations and collaboration. Preserve every boundary, example, and seam responsibility exactly; never repeat headings.
-                    Create the artifact with `write_file("problem-statement.md", ...)`—chat Markdown creates no file. Replay the examples, run `verify`, and submit only after
-                    `MECHANICAL PRECHECK: PASS`; final verification decides save eligibility.
+                    Create the artifact with `write_file("problem-statement.md", ...)`—chat Markdown creates no file. Replay the examples. In staged generation submit directly. Final verification decides save eligibility.
                     """;
 
     private static final String GENERATE_GROUNDED_WORKFLOW = STAGED_WORKFLOW_INTRO + STAGE_3_TESTS_INSTRUCTIONS + STAGE_4_STATEMENT_INSTRUCTIONS;
@@ -303,7 +341,7 @@ public class AgentSystemPrompt {
 
     private static final String STAGE_TOOLS_NOTE = """
             TOOLS
-            Your tools are bash, read_file, write_file, edit_file, delete_file, verify, and submit. Use `verify` for builds; it handles the CI scaffold and its operator-configured network policy. Never run
+            Your tools are bash, read_file, write_file, write_files, edit_file, delete_file, verify, and submit. Use `verify` for builds; it handles the CI scaffold and its operator-configured network policy. Never run
             repository Gradle directly: its dependency cache is deliberately read-only, and an in-place build contaminates the repositories with generated output. Use
             write_file/edit_file to change files — there is no apply_patch tool; never call it directly or through bash. %s Never fabricate build or test results.
 
@@ -312,8 +350,8 @@ public class AgentSystemPrompt {
 
     private static final String STAGE_VERIFICATION_CADENCE = """
             COMPLETION
-            `verify` runs the current stage's mechanical check; `submit` reruns it before accepting the stage. Use failure evidence to resolve defects rather than repeatedly
-            verifying unchanged files. Complete the stage's artifacts within its write boundary; a prose report alone does not submit them.
+            Call `submit` by itself as soon as the artifact is ready. It runs the mechanical check and returns the failure evidence if rejected.
+            Use `verify` only for intermediate diagnostics. Do not call both on unchanged files. Complete the stage's artifacts within its write boundary; a prose report alone does not submit them.
             """;
 
     private static final String STAGE_CLOSE_LINE = "In this stage, calling `submit` means THIS STAGE's goal is met — the orchestrator checks the stage gate and starts the next "
@@ -419,7 +457,7 @@ public class AgentSystemPrompt {
     private static String stylePointer(GenerationStage stage) {
         if (stage == GenerationStage.SPEC) {
             return "FORM GUIDANCE: the complete SPEC.md section and table contract is included above. Do not spend this bounded stage re-reading the worked reference or a duplicate "
-                    + "guide; derive the concept only from the instructor brief, then write and verify SPEC.md.\n";
+                    + "guide; derive the concept only from the instructor brief, then write SPEC.md and submit it for checking.\n";
         }
         String styleFile = switch (stage) {
             case SPEC -> throw new IllegalStateException("SPEC uses inline guidance");
@@ -520,7 +558,7 @@ public class AgentSystemPrompt {
     private static String safeToolUseSection(GenerationInput exercise) {
         return """
                 SAFE TOOL USE
-                Your only tools are bash, read_file, write_file, edit_file, delete_file, verify, and submit. Use `verify` for the acceptance verdict. Use bash only for workspace
+                Your only tools are bash, read_file, write_file, write_files, edit_file, delete_file, verify, and submit. Use `verify` for the acceptance verdict. Use bash only for workspace
                 inspection. Never invoke internal verifier scripts through the shell: their source isolation requires server-managed restoration and can otherwise delete your work.
                 Never run repository Gradle directly or change build infrastructure
                 to work around offline dependency resolution. Do not edit file contents through bash; use write_file or edit_file (there is no apply_patch tool). Never fabricate build or test results.%s

@@ -36,6 +36,9 @@ Keep observation instrumentation inside supplied API constructors and methods, s
 Unless instrumentation is an explicit learning objective, learner code must not call recorders, registries, grading callbacks or reset functions to earn credit.
 A conforming learner implementation that follows the statement without those extra calls must pass. Hidden tests cannot make an undeclared recording call mandatory.
 The supplied observer records what the learner actually did; it must neither perform those actions nor trust a learner's claim that an unobserved action happened.
+Distinguish a request for grading tests from a learning objective to write tests. When the instructor requests a solution, starter and independent tests,
+those tests belong to the grader. Reject additional learner-owned JUnit methods, fault switches or observer work unless the brief assigns that work.
+A requested static call must remain callable with the original arguments. Moving them into a constructor changes the API even if the answer is the same.
 For each credited learner-test criterion, require the learner tests to accept correct behavior and reject the relevant faulty behavior in the same check. A separate positive check does not protect other criteria from always-failing learner tests, and a standalone positive check can reward empty tests.
 For test-writing exercises, distinguish checking the supplied implementation from checking the learner-written tests. A teacher test that only calls supplied code is a zero-credit preservation check, even if the Testing Strategy labels its owner as the learner test class. Reject a positive-weight learner seam whose observations do not depend on learner work. Hidden variants require a declared observation path through that work; direct tests of the supplied API do not establish it.
 
@@ -94,6 +97,10 @@ both a required addition and a frozen API that forbids that addition. Do not inv
 Do not demand duplicate prose, a preferred theme, exact error messages, or a particular implementation when the contract is already coherent.
 For each boundary or error OUTCOME the brief requires, return a boundaryChecks item with a legal public setup and the operation where that outcome is observed.
 A caller precondition excludes inputs; it does not require an outcome for excluded inputs. Do not turn a scope exclusion into an unreachable-outcome finding.
+Check the converse for each rejection rule and each graded partition. Which input does the instructor require the learner to reject?
+If the brief guarantees an input property, report a rule grading violations of that guarantee in unsupportedConstraints with its E evidence ID.
+Apply this per argument. A requirement to reject invalid bounds does not assign error handling for a different argument guaranteed non-null.
+An explicit duty to validate a property is different from a caller guarantee and must survive the review.
 Reachability and timingPreserved are separate verdicts; moving a required call-time error into construction does not preserve it. Return [] when no outcome is required.
 
 CONCEPT AND REVIEW CONTINUITY

@@ -59,8 +59,7 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { DeimosBatchTriggerResponse, DeimosService } from 'app/programming/shared/services/deimos.service';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
-import { ErrorType } from 'app/programming/shared/entities/consistency-check-result.model';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
 import { MockProgrammingExerciseGradingService } from 'test/helpers/mocks/service/mock-programming-exercise-grading.service';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -72,7 +71,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM } from 'app/app.constants';
+import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX } from 'app/app.constants';
 import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -377,7 +376,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
     });
 
     it('checks the displayed exercise for inconsistencies when an editor opens its details', () => {
-        const check = vi.spyOn(TestBed.inject(ConsistencyCheckService), 'checkConsistencyForProgrammingExercise').mockReturnValue(of([{ type: ErrorType.TEMPLATE_REPO_MISSING }]));
+        const check = vi
+            .spyOn(TestBed.inject(ConsistencyCheckApi), 'checkConsistencyOfProgrammingExercise')
+            .mockReturnValue(of([{ programmingExercise: { id: 1, title: 'Exercise' }, type: 'TEMPLATE_REPO_MISSING' }]));
         const warning = vi.spyOn(alertService, 'warning');
         comp.programmingExercise.set({ ...mockProgrammingExercise, isAtLeastEditor: false });
         comp.checkAndAlertInconsistencies();
@@ -468,7 +469,7 @@ describe('ProgrammingExerciseDetailComponent', () => {
             programmingExercise.id = 123;
             programmingExercise.isAtLeastEditor = isEditor;
             TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise };
-            const check = vi.spyOn(TestBed.inject(ConsistencyCheckService), 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check = vi.spyOn(TestBed.inject(ConsistencyCheckApi), 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
 
             comp.ngOnInit();
 
@@ -649,7 +650,9 @@ describe('ProgrammingExerciseDetailComponent', () => {
             data: { defaultDockerImage: Signal<string | undefined> };
         };
         expect(containersDetail.data.defaultDockerImage()).toBeUndefined();
-        const getTemplateStub = vi.spyOn(TestBed.inject(BuildPhasesTemplateService), 'getTemplate').mockReturnValue(of({ dockerImage: 'language-default:1', phases: [] }));
+        const getTemplateStub = vi
+            .spyOn(TestBed.inject(BuildPhasesTemplateService), 'getTemplate')
+            .mockReturnValue(of({ dockerImage: 'prepared:1', fallbackDockerImage: 'language-default:1', phases: [] }));
 
         comp.loadDefaultDockerImage(programmingExercise);
 
@@ -848,6 +851,23 @@ describe('ProgrammingExerciseDetailComponent', () => {
             message: 'error',
             disableTranslation: true,
         });
+    });
+
+    it.each([
+        ['a Java exercise', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.JAVA, true, true],
+        ['a Java exercise without the sandbox module', [], ProgrammingLanguage.JAVA, true, false],
+        ['a Python exercise', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.PYTHON, true, false],
+        ['a Java exercise of a tutor', [MODULE_FEATURE_SANDBOX], ProgrammingLanguage.JAVA, false, false],
+    ])('links the security policies only for editors of an exercise with a sandbox: %s', (_, activeModuleFeatures, programmingLanguage, isAtLeastEditor, isLinked) => {
+        profileInfo.activeModuleFeatures = activeModuleFeatures;
+        const detail = TestBed.createComponent(ProgrammingExerciseDetailComponent);
+        profileInfo.activeModuleFeatures = [MODULE_FEATURE_PLAGIARISM];
+        const exercise = Object.assign(new ProgrammingExercise(new Course(), undefined), { id: 21715, isAtLeastEditor, programmingLanguage });
+        detail.componentInstance.programmingExercise.set(exercise);
+        detail.componentInstance.baseResource.set('/course-management/1/programming-exercises/21715/');
+        detail.detectChanges();
+
+        expect(!!detail.nativeElement.querySelector('[data-testid="security-policies-action"]')).toBe(isLinked);
     });
 
     describe('comprehension check entry point', () => {

@@ -1,7 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CourseLearnerProfileComponent } from 'app/account/user/settings/learning/course-learner-profile/course-learner-profile.component';
 import { FeedbackLearnerProfileComponent } from 'app/account/user/settings/learning/feedback-learner-profile/feedback-learner-profile.component';
-import { LearnerProfileApiService } from 'app/account/user/settings/learning/learner-profile-api.service';
+import { LearnerProfileApi } from 'app/openapi/api/learner-profile-api';
+import { firstValueFrom } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -14,7 +15,7 @@ import { isAtlasModuleActive } from 'app/account/user/settings/learning/learner-
     imports: [CourseLearnerProfileComponent, FeedbackLearnerProfileComponent],
 })
 export class LearnerProfileComponent implements OnInit {
-    private readonly learnerProfileAPIService = inject(LearnerProfileApiService);
+    private readonly learnerProfileApi = inject(LearnerProfileApi);
     private readonly alertService = inject(AlertService);
     private readonly profileService = inject(ProfileService);
 
@@ -36,7 +37,7 @@ export class LearnerProfileComponent implements OnInit {
             return;
         }
         try {
-            await this.learnerProfileAPIService.getLearnerProfileForCurrentUser();
+            await firstValueFrom(this.learnerProfileApi.getLearnerProfile());
         } catch (error) {
             captureException(error);
             this.alertService.info('artemisApp.learnerProfile.loadFailed');

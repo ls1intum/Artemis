@@ -25,8 +25,8 @@ const BASE_PATH = '';
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param courseId
  */
-export function getOneOfCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<TutorialGroupConfiguration | undefined> {
-    return httpResource<TutorialGroupConfiguration>(() => {
+export function getOneOfCourseResource(courseId: Signal<number | undefined> | number): HttpResourceRef<(TutorialGroupConfiguration) | null | undefined> {
+    return httpResource<(TutorialGroupConfiguration) | null>(() => {
         const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
         if (courseIdValue === undefined) {
             return undefined;

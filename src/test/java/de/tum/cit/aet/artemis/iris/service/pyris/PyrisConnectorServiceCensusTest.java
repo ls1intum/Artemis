@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.service.pyris;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -14,13 +15,14 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import de.tum.cit.aet.artemis.communication.dto.FaqCensusDTO;
 import de.tum.cit.aet.artemis.communication.dto.FaqCensusEntryDTO;
@@ -47,10 +49,7 @@ class PyrisConnectorServiceCensusTest {
     }
 
     private static PyrisConnectorService connectorFor(RestClient censusClient, String pyrisUrl) {
-        PyrisConnectorService service = new PyrisConnectorService(RestClient.create(), censusClient, JsonObjectMapper.get(), mock(PyrisCallbackTokenService.class));
-        ReflectionTestUtils.setField(service, "pyrisUrl", pyrisUrl);
-        ReflectionTestUtils.setField(service, "artemisBaseUrl", "https://artemis.test");
-        return service;
+        return new PyrisConnectorService(RestClient.create(), censusClient, JsonObjectMapper.get(), mock(PyrisCallbackTokenService.class), pyrisUrl, "https://artemis.test");
     }
 
     /** The base URL is encoded exactly once, so Pyris reads back the URL Artemis announces in its health check. */
@@ -62,6 +61,25 @@ class PyrisConnectorServiceCensusTest {
 
         assertThat(connector.getIngestionCensus(7)).isNotNull();
         server.verify();
+    }
+
+    @Test
+    void generatedClientPreservesProxyPrefixAuthorizationAndEncodedInstallationIdentity() {
+        var builder = RestClient.builder().uriBuilderFactory(new DefaultUriBuilderFactory()).requestInterceptor((request, body, execution) -> {
+            request.getHeaders().set(HttpHeaders.AUTHORIZATION, "installation-key");
+            return execution.execute(request, body);
+        });
+        var transport = MockRestServiceServer.bindTo(builder).build();
+        var client = PyrisConnectorService.httpClient(builder.build(), PYRIS_URL + "/proxy/");
+        String installation = "https://artemis.test/campus%2Fwest+staff";
+        transport.expect(requestTo(PYRIS_URL + "/proxy/api/v1/health/")).andExpect(header(HttpHeaders.AUTHORIZATION, "installation-key"))
+                .andExpect(header("X-Artemis-Base-Url", installation)).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        transport.expect(requestTo(PYRIS_URL + "/proxy/api/v1/faq-census?base_url=https%3A%2F%2Fartemis.test%2Fcampus%252Fwest%2Bstaff"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "installation-key")).andRespond(withSuccess("{\"faqs\":[]}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.health(installation).getBody()).isEqualTo("{}");
+        assertThat(client.faqCensus(installation).getBody().faqs()).isEmpty();
+        transport.verify();
     }
 
     @Test

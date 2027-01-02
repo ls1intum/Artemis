@@ -105,6 +105,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitRelevanceDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
@@ -1060,11 +1061,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount).isEqualTo(1);
         assertThat(deck.getSlideCount()).isBetween(101, SLIDE_DECK_PAGES);
 
-        // the plan counts the slides of a recorded unit that has none and stores them
+        // the plan counts the slides of a recorded unit that has none, without storing them
         lectureUnitRepository.updateBuildState(courseId, slideDeckUnit.getId(), deck.getFingerprint(), null, ZonedDateTime.now());
         assertThat(request.get(pool + "/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class)).isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS, 0));
-        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount)
-                .isEqualTo(deck.getSlideCount());
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount).isNull();
 
         // at 3 questions per 10 slides the deck gets its slides times 3 divided by 10, rounded up to whole calls of ten; a text unit's one slide
         // still fills one call
@@ -1529,8 +1529,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolProgressDTO complete = poolService.getProgress(courseId);
         assertThat(complete.toGenerate() + complete.toJudge()).isZero();
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class).studentPracticeEnabled()).isFalse();
-        QuizQuestionPoolItem accepted = itemRepository.findPoolPageForCourse(courseId, List.of(), List.of(), PageRequest.of(0, 1)).getContent().getFirst();
-        itemRepository.markReviewed(accepted.getId(), accepted.getVersion(), userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId(), ZonedDateTime.now());
+        QuizQuestionPoolItemRowDTO accepted = itemRepository.findPoolPageForCourse(courseId, List.of(), List.of(), PageRequest.of(0, 1)).getContent().getFirst();
+        itemRepository.markReviewed(accepted.id(), accepted.version(), userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId(), ZonedDateTime.now());
         assertThat(itemRepository.hasPracticeEligibleQuestions(courseId)).isTrue();
         build();
         HyperionCourseSettingsDTO stillClosed = request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
@@ -2460,15 +2460,17 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem failedOfOtherCompetency = withoutCompetencies(savePendingItemOfUnit(secondCompetency.getId(), secondTextUnit.getId(), 8));
         failedOfOtherCompetency.setState(QuizQuestionPoolItemState.FAILED_GENERATION);
         itemRepository.save(failedOfOtherCompetency);
+        // A deleted competency can leave a listed question with no link. The filter did not select it.
+        QuizQuestionPoolItem unlinked = withoutCompetencies(inPool(savePendingItem(courseId, firstId, 9)));
 
         QuizQuestionPoolDeletionDTO deleted = deleteQuestions(params("competencyIds", firstId));
 
         assertThat(deleted.deleted()).as("the questions the list shows, the excluded one included, but not the items that went with them").isEqualTo(2);
         assertThat(itemRepository.findAllById(List.of(question.getId(), excluded.getId(), rejected.getId(), failedFilter.getId(), failedGeneration.getId(), givenUp.getId())))
                 .isEmpty();
-        assertThat(itemRepository.findAllById(List.of(ofOtherCompetency.getId(), failedOfOtherCompetency.getId()))).hasSize(2);
+        assertThat(itemRepository.findAllById(List.of(ofOtherCompetency.getId(), failedOfOtherCompetency.getId(), unlinked.getId()))).hasSize(3);
 
-        assertThat(deleteQuestions(params()).deleted()).isEqualTo(1);
+        assertThat(deleteQuestions(params()).deleted()).isEqualTo(2);
         assertThat(itemRepository.findAll()).noneMatch(item -> item.getCourse().getId() == courseId);
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).totalCount()).isZero();
     }

@@ -271,7 +271,7 @@
             "route": "/course-management/{courseId}/text-exercises/new",
             "viewport": {
                 "width": 1250,
-                "height": 1180
+                "height": 1230
             },
             "waitFor": "[data-testid=editor-mode-switch] button",
             "steps": [
@@ -832,6 +832,19 @@
                 "src/main/webapp/app/shared-ui/detail-overview-navigation-bar",
                 "src/main/webapp/i18n/en/exercise-detail.json"
             ]
+        },
+        {
+            "id": "quiz-exercise-edit-ended",
+            "image": "instructor/exercises/assets/quiz/edit-ended-quiz.png",
+            "pages": ["instructor/exercises/quiz-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/quiz-exercises/{exercise:Quiz: Sorting and Searching}/edit",
+            "viewport": {
+                "width": 1440,
+                "height": 900
+            },
+            "waitFor": "jhi-quiz-re-evaluate jhi-multiple-choice",
+            "source": ["src/main/webapp/app/quiz/manage/re-evaluate", "src/main/webapp/i18n/en/quizExercise.json"]
         },
         {
             "id": "quiz-exercise-details",

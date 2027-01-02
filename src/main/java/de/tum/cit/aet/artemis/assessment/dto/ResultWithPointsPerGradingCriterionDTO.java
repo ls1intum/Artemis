@@ -5,17 +5,13 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 
-import org.hibernate.Hibernate;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
-import de.tum.cit.aet.artemis.assessment.domain.Result;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.exercise.dto.ParticipationRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamDTO;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 
 /**
  * One row of the exercise scores export: a result, its total points and the points per grading criterion.
@@ -34,26 +30,24 @@ public record ResultWithPointsPerGradingCriterionDTO(ResultForExportDTO result, 
      * @param id             the result id
      * @param score          the score in percent
      * @param completionDate the completion date
-     * @param submission     the submission the result belongs to, absent when the caller did not request submissions
+     * @param submission     the submission the result belongs to
      * @param feedbacks      the feedback of the result
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ResultForExportDTO(Long id, Double score, ZonedDateTime completionDate, SubmissionForExportDTO submission, List<FeedbackDTO> feedbacks) implements Serializable {
 
         /**
-         * Converts a result into its export projection. Lazy associations are guarded with {@link Hibernate#isInitialized}
-         * so an uninitialized proxy maps to null instead of failing outside the session.
-         *
-         * @param result        to convert
+         * @param row           the result with its participation
+         * @param team          the team with its members, null for a student
          * @param feedbackItems all feedback items of the result
-         * @return the converted DTO
+         * @return the result as the export reports it
          */
-        public static ResultForExportDTO of(Result result, List<FeedbackItemDTO> feedbackItems) {
-            SubmissionForExportDTO submission = null;
-            if (result.getSubmission() != null && Hibernate.isInitialized(result.getSubmission())) {
-                submission = SubmissionForExportDTO.of(result.getSubmission());
-            }
-            return new ResultForExportDTO(result.getId(), result.getScore(), result.getCompletionDate(), submission, feedbackItems.stream().map(FeedbackDTO::of).toList());
+        public static ResultForExportDTO of(ExportedResultRowDTO row, @Nullable TeamDTO team, List<FeedbackItemDTO> feedbackItems) {
+            ParticipationRowDTO participation = row.participation();
+            var participationDTO = new ParticipationForExportDTO(participation.id(), participation.participantName(), participation.participantIdentifier(),
+                    participation.repositoryUri(), team);
+            return new ResultForExportDTO(row.resultId(), row.score(), row.completionDate(), new SubmissionForExportDTO(row.submissionId(), participationDTO),
+                    feedbackItems.stream().map(FeedbackDTO::of).toList());
         }
     }
 
@@ -63,14 +57,6 @@ public record ResultWithPointsPerGradingCriterionDTO(ResultForExportDTO result, 
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record SubmissionForExportDTO(Long id, ParticipationForExportDTO participation) implements Serializable {
-
-        private static SubmissionForExportDTO of(Submission submission) {
-            ParticipationForExportDTO participation = null;
-            if (submission.getParticipation() != null && Hibernate.isInitialized(submission.getParticipation())) {
-                participation = ParticipationForExportDTO.of(submission.getParticipation());
-            }
-            return new SubmissionForExportDTO(submission.getId(), participation);
-        }
     }
 
     /**
@@ -85,18 +71,5 @@ public record ResultWithPointsPerGradingCriterionDTO(ResultForExportDTO result, 
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ParticipationForExportDTO(Long id, String participantName, String participantIdentifier, String repositoryUri, TeamDTO team) implements Serializable {
-
-        private static ParticipationForExportDTO of(Participation participation) {
-            String participantName = null;
-            String participantIdentifier = null;
-            TeamDTO team = null;
-            if (participation instanceof StudentParticipation studentParticipation) {
-                participantName = studentParticipation.getParticipantName();
-                participantIdentifier = studentParticipation.getParticipantIdentifier();
-                team = studentParticipation.getTeam().map(TeamDTO::of).orElse(null);
-            }
-            String repositoryUri = participation instanceof ProgrammingExerciseStudentParticipation programmingParticipation ? programmingParticipation.getRepositoryUri() : null;
-            return new ParticipationForExportDTO(participation.getId(), participantName, participantIdentifier, repositoryUri, team);
-        }
     }
 }

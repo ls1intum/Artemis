@@ -34,6 +34,22 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
             """)
     Set<TutorialGroupSession> findAllByTutorialGroupId(@Param("tutorialGroupId") Long tutorialGroupId);
 
+    /**
+     * Reads the sessions of all tutorial groups in a course for the overview.
+     *
+     * @param courseId the ID of the course
+     * @return the sessions of the course with the free period that cancelled them, if any
+     */
+    @Query("""
+            SELECT session.tutorialGroup.id, session.id, session.start, session.end, session.status, session.statusExplanation, session.location, session.attendanceCount,
+                freePeriod.id, freePeriod.start, freePeriod.end, freePeriod.reason
+            FROM TutorialGroupSession session
+                LEFT JOIN session.tutorialGroupFreePeriod freePeriod
+            WHERE session.tutorialGroup.course.id = :courseId
+            ORDER BY session.id
+            """)
+    List<TutorialGroupOverviewSession> findAllForCourseOverview(@Param("courseId") long courseId);
+
     @Query("""
             SELECT new de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO(
                     CONCAT('tutorialStartAndEndEvent-', CAST(session.id AS string)),
@@ -108,6 +124,14 @@ public interface TutorialGroupSessionRepository extends ArtemisJpaRepository<Tut
                 AND session.tutorialGroup.course = :course
             """)
     Set<TutorialGroupSession> findAllBetween(@Param("course") Course course, @Param("start") ZonedDateTime start, @Param("end") ZonedDateTime end);
+
+    /**
+     * Finds the sessions that are cancelled because of the given free period.
+     *
+     * @param freePeriodId the id of the free period
+     * @return the sessions that reference the free period
+     */
+    Set<TutorialGroupSession> findAllByTutorialGroupFreePeriodId(long freePeriodId);
 
     /**
      * Returns the start of every session of a course that begins in the given span, ordered.

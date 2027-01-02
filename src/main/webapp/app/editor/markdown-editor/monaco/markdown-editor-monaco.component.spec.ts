@@ -23,9 +23,9 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { FileUploaderService } from 'app/foundation/service/file-uploader.service';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
+import { CommentThread } from 'app/openapi/model/comment-thread';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { CommentThread } from 'app/exercise/shared/entities/review/comment-thread.model';
 import { EditorRange } from 'app/editor/monaco-editor/model/actions/monaco-editor.util';
 import { TumAetUiPopoverComponent } from '@tumaet/ui-angular/popover';
 
@@ -293,15 +293,15 @@ describe('MarkdownEditorMonacoComponent', () => {
         expect(config.canSubmit()).toBe(true);
         expect(config.getDraftFileName()).toBe('problem_statement.md');
         expect(config.getDraftContext({ lineNumber: 3, fileName: 'ignored.md' })).toEqual({
-            targetType: CommentThreadLocationType.PROBLEM_STATEMENT,
+            targetType: CommentThreadLocationType.ProblemStatement,
         });
 
-        const thread = { id: 1, targetType: CommentThreadLocationType.PROBLEM_STATEMENT, initialLineNumber: 2, lineNumber: 6 } as any;
+        const thread = { id: 1, targetType: CommentThreadLocationType.ProblemStatement, initialLineNumber: 2, lineNumber: 6 } as any;
         (comp as any).exerciseReviewCommentService.threads.set([thread]);
 
         expect(config.getThreads()).toEqual([thread]);
         expect(config.filterThread(thread)).toBe(true);
-        expect(config.filterThread({ ...thread, targetType: CommentThreadLocationType.TEMPLATE_REPO })).toBe(false);
+        expect(config.filterThread({ ...thread, targetType: CommentThreadLocationType.TemplateRepo })).toBe(false);
         expect(config.getThreadLine(thread)).toBe(5);
 
         const onAddSpy = vi.spyOn(comp.onAddReviewComment, 'emit');
@@ -1321,7 +1321,7 @@ describe('MarkdownEditorMonacoComponent', () => {
             const config = enableReviewComments();
             const inlineFixSpy = vi.spyOn(comp.onApplyInlineFix, 'emit');
             const navigateSpy = vi.spyOn(comp.onNavigateToReviewCommentLocation, 'emit');
-            const location = { targetType: CommentThreadLocationType.TEMPLATE_REPO, filePath: 'src/Main.java', lineNumber: 4 } as any;
+            const location = { targetType: CommentThreadLocationType.TemplateRepo, filePath: 'src/Main.java', lineNumber: 4 } as any;
 
             config.onApplyInlineFix({ thread: { id: 9 } as CommentThread });
             config.onNavigateToLocation(location);

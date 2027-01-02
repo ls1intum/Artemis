@@ -42,22 +42,22 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO.Phase;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO.TerminationReason;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedArtifactsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationVerdictDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.agent.GenerationFileUpdate;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.history.GenerationRunJournalService;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationGrading;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationIncompleteException;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationPersistenceService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationReviewService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
-import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.variant.GenerationVariantService;
 import de.tum.cit.aet.artemis.hyperion.service.websocket.HyperionWebsocketService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import io.micrometer.common.KeyValue;
 import io.micrometer.observation.Observation;
@@ -76,7 +76,7 @@ public class GenerationTaskService {
 
     private final GenerationRunJournalService journal;
 
-    private final ProgrammingExerciseBuildConfigRepository buildConfigRepository;
+    private final GenerationRequestService requests;
 
     private static final Logger log = LoggerFactory.getLogger(GenerationTaskService.class);
 
@@ -115,57 +115,54 @@ public class GenerationTaskService {
 
     // Required: with the package-private test constructor also present, Spring cannot pick an injection constructor without it.
     @Autowired
-    public GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, @Qualifier("taskScheduler") TaskScheduler taskScheduler,
-            ObservationRegistry observationRegistry, HyperionAgentProperties agentProperties,
+    public GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            @Qualifier("taskScheduler") TaskScheduler taskScheduler, ObservationRegistry observationRegistry, HyperionAgentProperties agentProperties,
             @Value("${artemis.hyperion.agent.owner-heartbeat-interval:PT15S}") Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard,
             GenerationVariantService variants) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, agentProperties.getMaxJobDuration(), agentProperties.getMaxTokensPerJob(),
                 ownerHeartbeatInterval, shutdownGuard, agentProperties.getCachedInputTokenWeight(), variants);
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval) {
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, new GenerationShutdownGuard());
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
+            GenerationShutdownGuard shutdownGuard) {
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, shutdownGuard,
                 HyperionAgentProperties.DEFAULT_CACHED_INPUT_TOKEN_WEIGHT);
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight) {
-        this(buildConfigRepository, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
+            GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight) {
+        this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, shutdownGuard,
                 cachedInputTokenWeight, null);
     }
 
-    GenerationTaskService(ProgrammingExerciseBuildConfigRepository buildConfigRepository, GenerationOrchestrationService orchestrator,
-            GenerationPersistenceService persistenceService, GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService,
-            ProgrammingExerciseRepository programmingExerciseRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
-            HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal, TaskScheduler taskScheduler, ObservationRegistry observationRegistry,
-            Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight,
-            @Nullable GenerationVariantService variants) {
+    GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
+            GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
+            AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
+            TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
+            GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight, @Nullable GenerationVariantService variants) {
         this.journal = journal;
         this.variants = variants;
         this.cachedInputTokenWeight = cachedInputTokenWeight;
-        this.buildConfigRepository = buildConfigRepository;
+        this.requests = requests;
         HyperionGenerationTimeouts.validateMaxJobDuration(maxJobDuration);
         if (maxTokensPerJob <= 0) {
             throw new IllegalArgumentException("artemis.hyperion.agent.max-tokens-per-job must be positive");
@@ -288,8 +285,7 @@ public class GenerationTaskService {
                         .withTerminationReason(TerminationReason.NOT_STARTED));
                 return;
             }
-            if (!LanguageGenerationProfile.isSupported(exercise, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId),
-                    !auxiliaryRepositoryRepository.findByExerciseId(exerciseId).isEmpty())) {
+            if (!requests.isGenerationSupported(exercise) || !auxiliaryRepositoryRepository.findByExerciseId(exerciseId).isEmpty()) {
                 emitter.milestone(
                         ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation stopped because the exercise configuration is no longer supported.")
                                 .withTerminationReason(TerminationReason.NOT_STARTED));
@@ -323,7 +319,7 @@ public class GenerationTaskService {
                             .withTerminationReason(TerminationReason.RUN_FAILED));
                     return;
                 }
-                if (tokenAccountingFailed.get()) {
+                if (tokenAccountingFailed.get() && event.refinementScope() == null) {
                     emitter.progress("Provider token usage could not be accounted for; keeping and saving the already-verified exercise instead of discarding it.");
                 }
                 if (tokenBudgetExceeded.get()) {
@@ -333,7 +329,9 @@ public class GenerationTaskService {
                                 .withTerminationReason(terminationReason));
                         return;
                     }
-                    emitter.progress("The token budget was reached; keeping and saving the already-verified exercise instead of discarding it.");
+                    if (event.refinementScope() == null) {
+                        emitter.progress("The token budget was reached; keeping and saving the already-verified exercise instead of discarding it.");
+                    }
                 }
                 if (deadlineExceeded.get()) {
                     // Same rule as the token budget above: the deadline stops further model work but does not invalidate a candidate that already passed verification.
@@ -342,7 +340,9 @@ public class GenerationTaskService {
                                 .withTerminationReason(terminationReason));
                         return;
                     }
-                    emitter.progress("The time budget was reached; keeping and saving the already-verified exercise for review instead of discarding it.");
+                    if (event.refinementScope() == null) {
+                        emitter.progress("The time budget was reached; keeping and saving the already-verified exercise for review instead of discarding it.");
+                    }
                 }
                 switch (outcome.loopResult().status()) {
                     case CANCELLED -> emitter.milestone(ExerciseGenerationEventDTO
@@ -362,6 +362,9 @@ public class GenerationTaskService {
                                     .of(ExerciseGenerationEventDTO.Type.ERROR, "Generation did not pass mechanical verification. Nothing was saved. " + conciseReason(report))
                                     .withTerminationReason(terminationReason));
                             break;
+                        }
+                        if (!refinementApproved(event, outcome, emitter, heartbeatLost)) {
+                            return;
                         }
                         // Register before claiming the non-cancellable slot so shutdown cannot interrupt an admitted save.
                         shutdownGuard.enterPointOfNoReturn();
@@ -409,6 +412,10 @@ public class GenerationTaskService {
                                     e.savedRepositoryCommits().entrySet().stream()
                                             .collect(Collectors.toUnmodifiableMap(entry -> entry.getKey().name().toLowerCase(Locale.ROOT), Map.Entry::getValue)))
                                     .withTerminationReason(terminationReason));
+                            return;
+                        }
+                        catch (GenerationGrading.GradingConflictException conflict) {
+                            emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, conflict.getMessage()).withTerminationReason(terminationReason));
                             return;
                         }
                         catch (RuntimeException e) {
@@ -525,6 +532,15 @@ public class GenerationTaskService {
                         if (outcome.specFidelityReport().hasBlockingFindings()) {
                             savedMessage += " Automated quality review found issues that require instructor review.";
                         }
+                        if (savedVersionId != null && event.mode() == GenerationMode.GENERATE && event.variantPreparation() == null && event.sourceBrief() != null) {
+                            try {
+                                jobService.retainArtifacts(exerciseId, jobId, user.getLogin(), RetainedArtifacts.saved(jobId, savedVersionId, outcome, persistResult));
+                            }
+                            catch (RuntimeException e) {
+                                // Advisory evidence must never turn a completed save into a failed run.
+                                log.warn("Teaching review unavailable for generation job {} ({})", jobId, e.getClass().getSimpleName());
+                            }
+                        }
                         emitter.milestone(ExerciseGenerationEventDTO
                                 .done(savedMessage + reviewNotes,
                                         instructorReviewRequired ? ExerciseGenerationEventDTO.CompletionStatus.NEEDS_REVIEW : ExerciseGenerationEventDTO.CompletionStatus.SUCCESS,
@@ -565,6 +581,29 @@ public class GenerationTaskService {
         }
     }
 
+    /** A scoped adaptation must have a complete, approved comparison before the normal save checks. */
+    private boolean refinementApproved(GenerationStartedEvent event, GenerationOutcome outcome, GenerationProgressEmitter emitter, AtomicBoolean heartbeatLost) {
+        if (event.refinementScope() == null) {
+            return true;
+        }
+        var deadline = effectiveDeadlineAt(event.deadlineAt());
+        if (deadline != null && Instant.now().isBefore(deadline)) {
+            ExerciseRefinementPreviewDTO proposal;
+            try {
+                proposal = outcome.preview(event.jobId(), event.refinementScope(), deadline);
+            }
+            catch (IllegalArgumentException rejected) {
+                emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, rejected.getMessage() + " Nothing was saved."));
+                return false;
+            }
+            if (jobService.awaitApproval(event, proposal, emitter::awaitingApproval, () -> heartbeatLost.get() || jobService.isCancelled(event.jobId()))) {
+                return true;
+            }
+        }
+        emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, "The revision was not approved before the run ended. Nothing was saved."));
+        return false;
+    }
+
     /** Retains unsaved output as bounded, owner-only evidence; does not modify the exercise. */
     private void retainUnsavedCandidate(long exerciseId, String jobId, User user, GenerationOutcome outcome) {
         // Check emptiness after retention bounds and screening have been applied.
@@ -572,7 +611,7 @@ public class GenerationTaskService {
         if (candidate.isEmpty()) {
             return;
         }
-        jobService.retainUnsavedArtifacts(exerciseId, jobId, user.getLogin(), candidate);
+        jobService.retainArtifacts(exerciseId, jobId, user.getLogin(), candidate);
     }
 
     private void clearJobAndReleaseBudget(long exerciseId, String jobId, GenerationStartedEvent event, boolean tokenAccountingFailed, boolean recoveryRequired) {

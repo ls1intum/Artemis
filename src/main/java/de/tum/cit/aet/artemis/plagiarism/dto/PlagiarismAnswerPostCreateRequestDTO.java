@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Request payload for creating an answer post on a plagiarism case.
@@ -27,5 +28,6 @@ import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
  * @param resolvesPost reserved; ignored on create
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismAnswerPostCreateRequestDTO(@NotNull @Valid ParentPostDTO post, @Nullable String content, boolean resolvesPost) {
+public record PlagiarismAnswerPostCreateRequestDTO(@NotNull @Valid ParentPostDTO post, @Schema(maxLength = 5000) @Nullable String content,
+        @Schema(hidden = true) boolean resolvesPost) {
 }

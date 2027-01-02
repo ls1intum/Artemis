@@ -31,7 +31,7 @@ import { LoginService } from 'app/core/login/login.service';
 import { ActivatedRoute, Event, NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { IS_AT_LEAST_ADMIN, IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { TranslateService } from '@ngx-translate/core';
@@ -45,7 +45,7 @@ import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faSignOutAlt } from '@fortawesome/free-solid-svg-icons/faSignOutAlt';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faUserShield } from '@fortawesome/free-solid-svg-icons/faUserShield';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { onError } from 'app/foundation/util/global.utils';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Title } from '@angular/platform-browser';
@@ -355,7 +355,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         scores: 'entity.action.scores',
         assessment: 'artemisApp.assessment.assessment',
         export: 'artemisApp.quizExercise.export.export',
-        re_evaluate: 'entity.action.re-evaluate',
+        re_evaluate: 'entity.action.edit',
         solution: 'artemisApp.quizExercise.solution',
         preview: 'artemisApp.quizExercise.preview',
         quiz_statistic: 'artemisApp.quizExercise.statistics',
@@ -374,6 +374,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         unit_management: 'artemisApp.lectureUnit.home.title',
         exams: 'artemisApp.examManagement.title',
         exercise_groups: 'artemisApp.examManagement.exerciseGroups',
+        solutions: 'artemisApp.examManagement.solutions',
         quiz_pool: 'artemisApp.examManagement.quizPool',
         students: 'artemisApp.course.students',
         tutors: 'artemisApp.course.tutors',
@@ -406,6 +407,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         imprint: 'global.menu.admin.sidebar.imprint',
         edit_build_plan: 'artemisApp.programmingExercise.buildPlanEditor',
         version_history: 'artemisApp.exercise.versionHistory.title',
+        security_policies: 'artemisApp.sandbox.page.title',
         comprehension_check: 'artemisApp.metis.dashboard.title',
         review: 'artemisApp.metis.review.title',
         suspicious_behavior: 'artemisApp.examManagement.suspiciousBehavior.title',
@@ -729,13 +731,13 @@ export class NavbarComponent implements OnInit, OnDestroy {
                 : this.exerciseService.findForStaff(exerciseId)
             : this.exerciseService.find(exerciseId);
         exerciseSource.subscribe({
-            next: (response: HttpResponse<Exercise>) => {
+            next: (exercise) => {
                 // If the response doesn't contain the needed data, remove the breadcrumb as we can not successfully link to it
-                if (!response?.body?.title || !response?.body?.type) {
+                if (!exercise.title || !exercise.type) {
                     this.removeBreadcrumb(crumb);
                 } else {
                     // If all data is there, overwrite the breadcrumb with the correct link
-                    this.setBreadcrumb(currentPath.replace('/exercises/', `/${response.body.type}-exercises/`), response.body.title, false, this.breadcrumbs().indexOf(crumb));
+                    this.setBreadcrumb(currentPath.replace('/exercises/', `/${exercise.type}-exercises/`), exercise.title, false, this.breadcrumbs().indexOf(crumb));
                 }
             },
             // Same as if data isn't available

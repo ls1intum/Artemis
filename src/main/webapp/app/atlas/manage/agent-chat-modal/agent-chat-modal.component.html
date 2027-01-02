@@ -35,8 +35,8 @@
                 [class.text-start]="!message.isUser"
             >
                 <div
-                    class="relative inline-block max-w-[80%] rounded-t-2xl px-4 py-3 text-left break-words text-color max-md:me-[5%] max-md:ms-[5%] max-md:max-w-[90%]"
-                    [class]="message.isUser ? 'agent-chat-user-bubble ms-[20%] rounded-bl-2xl rounded-br-sm' : 'agent-chat-agent-bubble me-[20%] rounded-br-2xl rounded-bl-sm'"
+                    class="relative inline-block max-w-[80%] rounded-lg px-4 py-3 text-left break-words text-color max-md:me-[5%] max-md:ms-[5%] max-md:max-w-[90%]"
+                    [class]="message.isUser ? 'agent-chat-user-bubble ms-[20%] rounded-br-none' : 'agent-chat-agent-bubble me-[20%] rounded-bl-none'"
                 >
                     <div class="mb-1 flex items-center text-sm opacity-80">
                         <fa-icon [icon]="message.isUser ? userIcon : robotIcon" [class.text-primary]="message.isUser" [class.text-state-success]="!message.isUser" class="me-2" />
@@ -55,7 +55,7 @@
                         </div>
                     }
                     @if (message.competencyPreviews && message.competencyPreviews.length > 0) {
-                        <div class="mt-2 rounded-md border border-(--border-color) p-2">
+                        <div class="mt-2 rounded-lg border border-(--border-color) p-2">
                             @if (message.competencyPreviews.length > 1) {
                                 <div class="mb-2">
                                     <small class="text-muted-color">{{ 'artemisApp.agent.chat.preview' | artemisTranslate: { count: message.competencyPreviews.length } }}</small>
@@ -106,7 +106,7 @@
                         </div>
                     }
                     @if (message.relationGraphPreview) {
-                        <div class="mt-2 rounded-md border border-(--border-color)">
+                        <div class="mt-2 rounded-lg border border-(--border-color)">
                             <div class="h-[25rem]">
                                 @if (message.graphCompetencies && message.graphRelations) {
                                     <jhi-course-competencies-relation-graph
@@ -145,7 +145,7 @@
                         </div>
                     }
                     @if (message.exerciseMappingPreview) {
-                        <div class="mt-2 flex flex-col gap-4 rounded-md border border-(--border-color) p-4">
+                        <div class="mt-2 flex flex-col gap-4 rounded-lg border border-(--border-color) p-4">
                             <div>
                                 <strong>{{ message.exerciseMappingPreview.exerciseTitle }}</strong>
                                 @if (!message.exerciseMappingPreview.viewOnly) {
@@ -157,7 +157,7 @@
 
                             <div>
                                 @for (competency of message.exerciseMappingPreview.competencies; track competency.competencyId) {
-                                    <div class="mb-2 flex grow items-center gap-2 rounded-md border border-(--border-color) p-2">
+                                    <div class="mb-2 flex grow items-center gap-2 rounded-lg border border-(--border-color) p-2">
                                         @if (!message.exerciseMappingPreview.viewOnly) {
                                             <tumaet-ui-checkbox
                                                 [inputId]="'competency-' + message.id + '-' + competency.competencyId"
@@ -218,7 +218,7 @@
         <!-- Typing Indicator -->
         @if (isAgentTyping()) {
             <div class="mb-6 text-left" data-testid="agent-chat-typing-indicator">
-                <div class="agent-chat-agent-bubble relative me-[20%] inline-block rounded-t-2xl rounded-br-2xl rounded-bl-sm px-4 py-3 text-color">
+                <div class="agent-chat-agent-bubble relative me-[20%] inline-block rounded-lg rounded-bl-none px-4 py-3 text-color">
                     <div class="mb-1 flex items-center text-sm opacity-80">
                         <fa-icon [icon]="robotIcon" class="me-2 text-state-success" />
                         <span class="me-auto font-semibold" jhiTranslate="artemisApp.agent.chat.aiAssistant"></span>

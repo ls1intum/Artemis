@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 
 /**
  * Spring Data JPA repository for the User entity.<br>
@@ -29,19 +30,19 @@ import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 public interface VcsAccessLogRepository extends ArtemisJpaRepository<VcsAccessLog, Long> {
 
     /**
-     * Retrieves a list of {@link VcsAccessLog} entities associated with the specified participation ID.
-     * The results are ordered by the log ID in ascending order.
+     * Retrieves the access log entries of the specified participation, ordered by their id in ascending order.
      *
      * @param participationId the ID of the participation to filter the access logs by.
-     * @return a list of {@link VcsAccessLog} entities for the given participation ID, sorted by log ID in ascending order.
+     * @return the entries for the given participation ID, sorted by log ID in ascending order.
      */
     @Query("""
-            SELECT vcsAccessLog
+            SELECT new de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO(vcsAccessLog.id, vcsAccessLog.user.id, vcsAccessLog.name, vcsAccessLog.email, vcsAccessLog.repositoryActionType,
+                vcsAccessLog.authenticationMechanism, vcsAccessLog.commitHash, vcsAccessLog.ipAddress, vcsAccessLog.timestamp)
             FROM VcsAccessLog vcsAccessLog
             WHERE vcsAccessLog.participation.id = :participationId
             ORDER BY vcsAccessLog.id ASC
             """)
-    List<VcsAccessLog> findAllByParticipationId(@Param("participationId") long participationId);
+    List<VcsAccessLogEntryDTO> findAllByParticipationId(@Param("participationId") long participationId);
 
     /**
      * Retrieves a list of {@link VcsAccessLog} entities associated with the specified participation ID.

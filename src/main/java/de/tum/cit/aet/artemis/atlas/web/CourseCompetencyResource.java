@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyRelationService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyValidationService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyWithTailRelation;
+import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyReadService;
 import de.tum.cit.aet.artemis.atlas.service.competency.CourseCompetencyService;
 import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
@@ -102,6 +104,8 @@ public class CourseCompetencyResource {
 
     private final CourseCompetencyService courseCompetencyService;
 
+    private final CourseCompetencyReadService courseCompetencyReadService;
+
     private final CourseRepository courseRepository;
 
     private final CompetencyProgressService competencyProgressService;
@@ -118,12 +122,13 @@ public class CourseCompetencyResource {
 
     private final AuthorizationCheckService authorizationCheckService;
 
-    public CourseCompetencyResource(UserRepository userRepository, CourseCompetencyService courseCompetencyService, CourseCompetencyRepository courseCompetencyRepository,
-            CourseRepository courseRepository, CompetencyProgressService competencyProgressService, CompetencyProgressRepository competencyProgressRepository,
-            CompetencyRelationRepository competencyRelationRepository, CompetencyRelationService competencyRelationService, Optional<IrisCompetencyApi> irisCompetencyApi,
-            AuthorizationCheckService authorizationCheckService) {
+    public CourseCompetencyResource(UserRepository userRepository, CourseCompetencyService courseCompetencyService, CourseCompetencyReadService courseCompetencyReadService,
+            CourseCompetencyRepository courseCompetencyRepository, CourseRepository courseRepository, CompetencyProgressService competencyProgressService,
+            CompetencyProgressRepository competencyProgressRepository, CompetencyRelationRepository competencyRelationRepository,
+            CompetencyRelationService competencyRelationService, Optional<IrisCompetencyApi> irisCompetencyApi, AuthorizationCheckService authorizationCheckService) {
         this.userRepository = userRepository;
         this.courseCompetencyService = courseCompetencyService;
+        this.courseCompetencyReadService = courseCompetencyReadService;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.courseRepository = courseRepository;
         this.competencyProgressService = competencyProgressService;
@@ -196,12 +201,11 @@ public class CourseCompetencyResource {
     public ResponseEntity<CourseCompetencyResponseDTO> getCourseCompetency(@PathVariable long competencyId, @PathVariable long courseId) {
         log.info("REST request to get Competency : {}", competencyId);
         var currentUser = userRepository.getUserWithCourseRolesAndAuthorities();
-        var competency = courseCompetencyService.findCompetencyWithExercisesAndLectureUnitsAndProgressForUser(competencyId, currentUser.getId());
-        checkCourseForCompetency(courseId, competency);
+        var competency = courseCompetencyRepository.getArbitraryValueElseThrow(courseCompetencyReadService.findOverviewWithProgress(competencyId, currentUser.getId()),
+                Long.toString(competencyId));
+        checkCourseForCompetency(courseId, competency.courseId());
 
-        var learningObjectStates = courseCompetencyService.filterOutLearningObjectsThatUserShouldNotSee(competency, currentUser);
-
-        return ResponseEntity.ok(CourseCompetencyResponseDTO.ofWithLearningObjects(competency, learningObjectStates));
+        return ResponseEntity.ok(courseCompetencyReadService.addVisibleLearningObjects(competency, currentUser));
     }
 
     /**
@@ -224,8 +228,7 @@ public class CourseCompetencyResource {
     public ResponseEntity<List<CourseCompetencyResponseDTO>> getCourseCompetenciesWithProgress(@PathVariable long courseId, @RequestParam(defaultValue = "false") boolean filter) {
         log.debug("REST request to get competencies for course with id: {}", courseId);
         User user = userRepository.getUserWithAuthorities();
-        final var competencies = courseCompetencyService.findCourseCompetenciesWithProgressForUserByCourseId(courseId, user.getId(), filter);
-        return ResponseEntity.ok(competencies.stream().map(CourseCompetencyResponseDTO::of).toList());
+        return ResponseEntity.ok(courseCompetencyReadService.findCourseCompetenciesWithProgress(courseId, user.getId(), filter));
     }
 
     /**
@@ -233,28 +236,46 @@ public class CourseCompetencyResource {
      *
      * @param courseId     the id of the course to which the competency belongs
      * @param competencyId the id of the course competency for which to get the progress
-     * @param refresh      whether to update the student progress or fetch it from the database (default)
      * @return the ResponseEntity with status 200 (OK) and with the competency course performance in the body
      */
     @FeatureUsage(UserFeature.COMPETENCY_PROGRESS)
     @GetMapping("courses/{courseId}/course-competencies/{competencyId}/student-progress")
     @EnforceAtLeastStudentInCourse
     @NullableSuccessBody
-    @Operation(summary = "Get your progress in a course competency", description = "Returns the stored progress of the caller. Set refresh=true to calculate it again first.")
+    @Operation(summary = "Get your progress in a course competency", description = "Returns the stored progress of the caller.")
     @ApiResponse(responseCode = "200", description = "The progress. The response has no body if there is none.")
-    @ApiResponse(responseCode = "400", description = "The competency does not belong to the course, or refresh is not a boolean.", content = @Content)
+    @ApiResponse(responseCode = "400", description = WRONG_COURSE, content = @Content)
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     @ApiResponse(responseCode = "404", description = COMPETENCY_NOT_FOUND, content = @Content)
-    public ResponseEntity<CompetencyProgressDTO> getCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId,
-            @RequestParam(defaultValue = "false") boolean refresh) {
+    public ResponseEntity<CompetencyProgressDTO> getCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId) {
         log.debug("REST request to get student progress for competency: {}", competencyId);
         var competency = courseCompetencyRepository.findByIdElseThrow(competencyId);
         checkCourseForCompetency(courseId, competency);
-        if (refresh) {
-            var progress = competencyProgressService.updateCompetencyProgress(competency, userRepository.getUserWithAuthorities());
-            return ResponseEntity.ok(CompetencyProgressDTO.of(progress));
-        }
         return ResponseEntity.ok(competencyProgressRepository.findStudentProgress(competencyId, userRepository.getUserIdElseThrow()).orElse(null));
+    }
+
+    /**
+     * PUT courses/:courseId/course-competencies/:competencyId/student-progress recalculates and stores the course competency progress for a user
+     *
+     * @param courseId     the id of the course to which the competency belongs
+     * @param competencyId the id of the course competency for which to recalculate the progress
+     * @return the ResponseEntity with status 200 (OK) and with the competency course performance in the body
+     */
+    @FeatureUsage(UserFeature.COMPETENCY_PROGRESS)
+    @PutMapping("courses/{courseId}/course-competencies/{competencyId}/student-progress")
+    @EnforceAtLeastStudentInCourse
+    @NullableSuccessBody
+    @Operation(summary = "Recalculate your progress in a course competency", description = "Calculates the progress of the caller again, stores it and returns it.")
+    @ApiResponse(responseCode = "200", description = "The progress. The response has no body if there is none.")
+    @ApiResponse(responseCode = "400", description = WRONG_COURSE, content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = COMPETENCY_NOT_FOUND, content = @Content)
+    public ResponseEntity<CompetencyProgressDTO> recalculateCompetencyStudentProgress(@PathVariable long courseId, @PathVariable long competencyId) {
+        log.debug("REST request to recalculate student progress for competency: {}", competencyId);
+        var competency = courseCompetencyRepository.findByIdElseThrow(competencyId);
+        checkCourseForCompetency(courseId, competency);
+        var progress = competencyProgressService.updateCompetencyProgress(competency, userRepository.getUserWithAuthorities());
+        return ResponseEntity.ok(CompetencyProgressDTO.of(progress));
     }
 
     /**
@@ -274,12 +295,13 @@ public class CourseCompetencyResource {
     public ResponseEntity<CourseCompetencyProgressDTO> getCompetencyCourseProgress(@PathVariable long courseId, @PathVariable long competencyId) {
         log.debug("REST request to get course progress for competency: {}", competencyId);
         var course = courseRepository.findByIdElseThrow(courseId);
-        var competency = courseCompetencyRepository.findByIdWithExercisesElseThrow(competencyId);
+        int masteryThreshold = courseCompetencyRepository.getArbitraryValueElseThrow(courseCompetencyRepository.findMasteryThresholdById(competencyId),
+                Long.toString(competencyId));
         if (!courseCompetencyRepository.existsByIdAndCourseId(competencyId, courseId)) {
             throw new BadRequestAlertException("The competency does not belong to the course", "courseCompetency", "competencyCourseMismatch");
         }
 
-        var progress = competencyProgressService.getCompetencyCourseProgress(competency, course);
+        var progress = competencyProgressService.getCompetencyCourseProgress(competencyId, masteryThreshold, course);
 
         return ResponseEntity.ok(progress);
     }
@@ -329,9 +351,7 @@ public class CourseCompetencyResource {
     @ApiResponse(responseCode = "403", description = "The caller lacks the student role.", content = @Content)
     public ResponseEntity<SearchResultPageDTO<CourseCompetencyResponseDTO>> getCompetenciesForImport(@Parameter(hidden = true) CompetencyPageableSearchDTO search) {
         final var user = userRepository.getUserWithAuthorities();
-        var result = courseCompetencyService.getOnPageWithSizeForImport(search, user);
-        var resultDto = new SearchResultPageDTO<>(result.getResultsOnPage().stream().map(CourseCompetencyResponseDTO::ofWithCourse).toList(), result.getNumberOfPages());
-        return ResponseEntity.ok(resultDto);
+        return ResponseEntity.ok(courseCompetencyReadService.getOnPageWithSizeForImport(search, user));
     }
 
     /**
@@ -554,7 +574,11 @@ public class CourseCompetencyResource {
         if (competency.getCourse() == null) {
             throw new BadRequestAlertException("A course competency must belong to a course", ENTITY_NAME, "courseCompetencyNoCourse");
         }
-        if (!competency.getCourse().getId().equals(courseId)) {
+        checkCourseForCompetency(courseId, competency.getCourse().getId());
+    }
+
+    private void checkCourseForCompetency(long courseId, long courseIdOfCompetency) {
+        if (courseIdOfCompetency != courseId) {
             throw new BadRequestAlertException("The course competency does not belong to the correct course", ENTITY_NAME, "courseCompetencyWrongCourse");
         }
     }

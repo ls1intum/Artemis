@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -213,6 +214,16 @@ class ProgrammingTriggerServiceTest {
     }
 
     @Test
+    void trackedPushDoesNotStartATemplateBuildAfterTheTestsHaveAdvanced() {
+        when(programmingSubmissionRepository.isSupersededTestCommit(EXERCISE_ID, "tests-a")).thenReturn(true);
+
+        programmingTriggerService.triggerTemplateBuildAndNotifyUser(EXERCISE_ID, "tests-a", SubmissionType.TEST, RepositoryType.TESTS, 42L);
+
+        verify(programmingSubmissionRepository, never()).saveAndFlush(any(ProgrammingSubmission.class));
+        verifyNoInteractions(programmingExerciseParticipationService, continuousIntegrationTriggerService, programmingSubmissionMessagingService);
+    }
+
+    @Test
     void triggerTemplateBuildAndNotifyUser_defaultsToAPushToTheTestRepository() {
         TemplateProgrammingExerciseParticipation templateParticipation = new TemplateProgrammingExerciseParticipation();
         templateParticipation.setId(200L);
@@ -360,7 +371,7 @@ class ProgrammingTriggerServiceTest {
     private static ParticipationBuildTriggerDTO triggerData(long participationId, boolean needsResume) {
         return new ParticipationBuildTriggerDTO(participationId, "https://artemis.example.com/git/ABC/abc-student.git", needsResume ? null : "plan-" + participationId, "main",
                 needsResume ? InitializationState.INACTIVE : InitializationState.INITIALIZED, null, false, 1L, "ge12abc", null, participationId * 10, SubmissionType.MANUAL, null,
-                "abc123", true, false, false);
+                "abc123", true, false);
     }
 
     @Test

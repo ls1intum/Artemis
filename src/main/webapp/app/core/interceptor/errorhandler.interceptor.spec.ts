@@ -119,9 +119,9 @@ describe('Forwarded-source HTTP error handling', () => {
         let receivedError: HttpErrorResponse | undefined;
         request.subscribe({ error: (error: HttpErrorResponse) => (receivedError = error) });
 
-        const endpoint = sourceType === 'post' ? 'messages-source-posts' : 'answer-messages-source-posts';
+        const endpoint = sourceType === 'post' ? 'messages-source-posts?postIds' : 'answer-messages-source-posts?answerPostIds';
         httpMock
-            .expectOne((req) => req.url === `api/communication/courses/589/${endpoint}`)
+            .expectOne(`/api/communication/courses/589/${endpoint}=54700%2C54706`)
             .flush({ title: 'Forbidden', message: `error.http.${status}` }, { status, statusText: 'Request failed' });
 
         expect(receivedError?.status).toBe(status);
@@ -139,6 +139,7 @@ describe('Forwarded-source HTTP error handling', () => {
 
     it.each([
         { method: 'GET', expected: 'You do not have permission to view the requested content. Contact your course team if you need access.' },
+        { method: 'QUERY', expected: 'You do not have permission to view the requested content. Contact your course team if you need access.' },
         { method: 'POST', expected: 'You do not have permission to perform this action. Contact your course team if you need access.' },
     ])('still explains a forbidden ordinary $method request', ({ method, expected }) => {
         TestBed.inject(HttpClient)

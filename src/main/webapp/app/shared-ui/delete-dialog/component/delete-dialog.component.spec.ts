@@ -125,6 +125,18 @@ describe('DeleteDialogComponent', () => {
         fixture.destroy();
     });
 
+    it('should show a warning above the counts and not as one of them', () => {
+        fixture.detectChanges();
+        comp.categorizedEntitySummary.set([
+            { titleKey: 'warning.key', items: [], warningLines: ['Final Exam (Databases)'] },
+            { titleKey: 'category.work', items: [{ labelKey: 'summary.participations', value: 5 }] },
+        ]);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="delete-dialog-warning"]').textContent).toContain('Final Exam (Databases)');
+        expect(fixture.nativeElement.querySelectorAll('.category-header-row')).toHaveLength(1);
+    });
+
     it('getItemPairs should correctly group items', () => {
         fixture.detectChanges();
         const items = [

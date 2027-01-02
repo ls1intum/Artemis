@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
 import de.tum.cit.aet.artemis.programming.repository.BuildLogEntryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository.SubmissionOfResult;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -226,8 +227,22 @@ public class BuildLogEntryService {
      * @return the build log lines
      */
     public List<BuildLogLine> getBuildLogs(ProgrammingSubmission programmingSubmission, long resultId) {
-        long exerciseId = exerciseIdOf(programmingSubmission);
-        Optional<List<BuildLogLine>> storedForResult = failedBuildLogService.getBuildLogs(exerciseId, programmingSubmission.getId(), resultId);
+        return getBuildLogs(exerciseIdOf(programmingSubmission), programmingSubmission.getId(), programmingSubmission.isBuildFailed(), resultId);
+    }
+
+    /**
+     * Retrieves the failed build logs of one result.
+     *
+     * @param submission submission the result belongs to
+     * @param resultId   result whose logs to retrieve
+     * @return the build log lines
+     */
+    public List<BuildLogLine> getBuildLogs(SubmissionOfResult submission, long resultId) {
+        return getBuildLogs(submission.exerciseId(), submission.id(), submission.buildFailed(), resultId);
+    }
+
+    private List<BuildLogLine> getBuildLogs(long exerciseId, long submissionId, boolean buildFailed, long resultId) {
+        Optional<List<BuildLogLine>> storedForResult = failedBuildLogService.getBuildLogs(exerciseId, submissionId, resultId);
         if (storedForResult.isPresent()) {
             return storedForResult.get();
         }
@@ -235,25 +250,26 @@ public class BuildLogEntryService {
         // The rows that predate the file store are not attributed to a result, so they may only answer for the one build they can have come from: the submission's newest, and
         // only while it is still the failed one. Without that gate a submission that failed before this release and has since been rebuilt successfully would answer a request
         // for the successful result with the earlier failure's logs. Removed together with the table once it has drained.
-        if (!legacyRowsBelongToResult(programmingSubmission, resultId)) {
+        if (!legacyRowsBelongToResult(submissionId, buildFailed, resultId)) {
             return List.of();
         }
-        return readRows(programmingSubmission.getId());
+        return readRows(submissionId);
     }
 
     /**
      * Decides whether the legacy rows of a submission can be the logs of the requested result. They carry no result of their own, so they are only attributable while the
      * submission's newest result is the requested one and that build is still failed.
      *
-     * @param programmingSubmission submission the result belongs to
-     * @param resultId              result whose logs were requested
+     * @param submissionId submission the result belongs to
+     * @param buildFailed  whether the current build of the submission is failed
+     * @param resultId     result whose logs were requested
      * @return true if the rows can only have come from the requested result
      */
-    private boolean legacyRowsBelongToResult(ProgrammingSubmission programmingSubmission, long resultId) {
-        if (!programmingSubmission.isBuildFailed()) {
+    private boolean legacyRowsBelongToResult(long submissionId, boolean buildFailed, long resultId) {
+        if (!buildFailed) {
             return false;
         }
-        return programmingSubmissionRepository.findLatestResultIdBySubmissionId(programmingSubmission.getId()).filter(latestResultId -> latestResultId == resultId).isPresent();
+        return programmingSubmissionRepository.findLatestResultIdBySubmissionId(submissionId).filter(latestResultId -> latestResultId == resultId).isPresent();
     }
 
     /**

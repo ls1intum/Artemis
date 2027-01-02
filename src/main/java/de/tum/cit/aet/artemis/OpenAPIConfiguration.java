@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Profile;
 import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
 import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBody;
 import de.tum.cit.aet.artemis.core.config.openapi.NullableSuccessBodyCustomizer;
+import de.tum.cit.aet.artemis.core.config.openapi.QueryMethodCustomizer;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import de.tum.cit.aet.artemis.notification.config.CourseNotificationOpenApiSchema;
 import io.swagger.v3.oas.models.Components;
@@ -209,6 +210,16 @@ public class OpenAPIConfiguration {
     @Bean
     public OperationCustomizer nullableSuccessBodyCustomizer() {
         return new NullableSuccessBodyCustomizer();
+    }
+
+    /**
+     * Documents the handlers of the HTTP method {@code QUERY}, which springdoc leaves out.
+     *
+     * @return the customizer that documents them as {@code post} with an extension
+     */
+    @Bean
+    public QueryMethodCustomizer queryMethodCustomizer() {
+        return new QueryMethodCustomizer();
     }
 
     /**

@@ -65,6 +65,24 @@ public interface ProgrammingDataCleanupRepository extends ArtemisJpaRepository<U
             """)
     List<UserReferenceCount> countVcsAccessLogs(@Param("userIds") Collection<Long> userIds);
 
+    @Query("""
+            SELECT p.actor.id AS userId, COUNT(p) AS count
+            FROM TestRepositoryPush p
+            WHERE p.actor.id IN :userIds
+            GROUP BY p.actor.id
+            """)
+    List<UserReferenceCount> countTestRepositoryPushes(@Param("userIds") Collection<Long> userIds);
+
+    // Keep the exercise's history and its build links when the author's account is deleted.
+    @Modifying
+    @Transactional // ok because of update
+    @Query("""
+            UPDATE TestRepositoryPush p
+            SET p.actor = NULL
+            WHERE p.actor.id = :userId
+            """)
+    int detachTestRepositoryPushes(@Param("userId") long userId);
+
     /**
      * The access log of the tests and auxiliary repositories records what happened to a repository like the access log of a participation, so its entries are detached rather
      * than deleted as well.

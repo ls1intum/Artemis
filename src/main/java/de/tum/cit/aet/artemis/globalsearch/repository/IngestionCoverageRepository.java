@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.globalsearch.domain.IngestionCoverageEntry;
 import de.tum.cit.aet.artemis.globalsearch.domain.IngestionCoverageStatus;
+import de.tum.cit.aet.artemis.globalsearch.dto.IngestionCoverageDTO;
 
 /**
  * Read/write access to the {@link IngestionCoverageEntry} projection. The dashboard reads it here: cross-course sorts
@@ -74,11 +75,12 @@ public interface IngestionCoverageRepository extends ArtemisJpaRepository<Ingest
      * @return the matching page of coverage rows
      */
     @Query("""
-            SELECT e
+            SELECT NEW de.tum.cit.aet.artemis.globalsearch.dto.IngestionCoverageDTO(e.courseId, e.courseTitle, e.releaseDate, e.active, e.semester, e.status, e.coverageGapScore,
+                e.computedAt, e.lastIngestedAt, e.typeCounts)
             FROM IngestionCoverageEntry e
             WHERE (:status IS NULL OR e.status = :status)
                 AND (:active IS NULL OR e.active = :active)
                 AND (:search = '' OR LOWER(e.courseTitle) LIKE LOWER(CONCAT('%', REPLACE(REPLACE(REPLACE(:search, '\\', '\\\\'), '%', '\\%'), '_', '\\_'), '%')) ESCAPE '\\')
             """)
-    Page<IngestionCoverageEntry> findFiltered(@Param("status") IngestionCoverageStatus status, @Param("active") Boolean active, @Param("search") String search, Pageable pageable);
+    Page<IngestionCoverageDTO> findFiltered(@Param("status") IngestionCoverageStatus status, @Param("active") Boolean active, @Param("search") String search, Pageable pageable);
 }

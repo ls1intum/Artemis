@@ -2,16 +2,23 @@
     "artemisApp": {
         "sandbox": {
             "title": "Sicherheit",
-            "description": "Ares 2 führt den Code der Studierenden während der Tests in einer Sandbox aus. Java-Aufgaben starten mit aktivierter Sandbox; beim Deaktivieren werden die Sandbox und alles, was die Sicherheitsrichtlinie für die Tests festlegt, abgeschaltet.",
-            "activateLabel": "Security Framework aktivieren",
-            "subtitle": "Sicherheitsframework für Programmieraufgaben",
-            "frameworkVersion": "Framework-Version",
+            "page": {
+                "title": "Sicherheitsrichtlinien",
+                "back": "Zurück zur Aufgabe"
+            },
+            "summary": {
+                "policy": "{{ count }} Richtlinie schützt die Tests.",
+                "policies": "{{ count }} Richtlinien schützen die Tests.",
+                "manage": "Sicherheitsrichtlinien verwalten"
+            },
+            "activate": "Sicherheit aktivieren",
+            "frameworkVersion": "Ares-Version",
             "frameworkVersionHelp": "Das Ares-Release, mit dem die Tests laufen, festgelegt in der Build-Datei des Test-Repositorys. Neuere Releases unterstützen mehr Richtlinien-Einstellungen und beheben Probleme der Sandbox. Eine neue Aufgabe beginnt mit dem Release, das ihre Vorlage festlegt; es kann älter sein als das neueste hier angebotene. Wähle ein älteres Release nur, wenn sich die Aufgabe genau wie damit verhalten muss.",
             "status": {
                 "loading": "Wird geladen",
                 "inactive": "Inaktiv",
                 "generating": "Wird erstellt",
-                "configured": "Konfiguriert",
+                "configured": "Aktiv",
                 "deleting": "Wird entfernt",
                 "error": "Fehler",
                 "misconfigured": "Fehlkonfiguriert",
@@ -21,7 +28,7 @@
                 "loading": "Der Zustand des Security Frameworks im Test-Repository wird gelesen.",
                 "inactive": "Alle Testklassen laufen ohne Sandbox.",
                 "generating": "Die Sicherheitsrichtlinie wird im Test-Repository gespeichert.",
-                "configured": "Das Test-Repository ist für die Sandbox eingerichtet. Artemis hat die Dateien geprüft; die Builds der Vorlage und der Lösung zeigen, ob Ares die Richtlinie akzeptiert.",
+                "configured": "Ares führt den Code der Studierenden während der Tests in einer Sandbox aus. Die Builds der Vorlage und der Lösung zeigen, ob Ares die Richtlinien akzeptiert.",
                 "deleting": "Das Security Framework wird aus dieser Aufgabe entfernt.",
                 "error": "Der letzte Vorgang des Security Frameworks ist fehlgeschlagen. Wiederhole ihn, um die Sicherheitsrichtlinie zu synchronisieren.",
                 "missingTestClasses": "Diese Testklassen fehlen in der Richtlinie und werden wie Code der Studierenden behandelt: {{ classes }}. Beim Hinzufügen wird kein Eintrag entfernt.",
@@ -29,7 +36,8 @@
                 "fixTestClassListFirst": "Beim Hinzufügen der Testklassen werden alle Richtliniendateien auf einmal geändert. Korrigiere deshalb zuerst die Liste der Testklassen in den hier genannten Dateien und füge sie dann hinzu.",
                 "notRepairable": "Artemis kann eine ungültige, zu große oder unlesbare Richtliniendatei nicht automatisch reparieren. Korrigiere die Datei im Test-Repository oder deaktiviere das Security Framework.",
                 "repairable": "Artemis kann eine fehlende Richtliniendatei automatisch reparieren. Klicke auf Reparieren, um sie aus dem Verlauf des Repositorys wiederherzustellen oder, falls der Verlauf keine enthält, eine Standardrichtlinie zu erzeugen.",
-                "unsupported": "Artemis kann die Sandbox dieses Test-Aufbaus nicht automatisch verwalten:"
+                "unsupported": "Artemis kann die Sandbox dieses Test-Aufbaus nicht automatisch verwalten:",
+                "inactiveHint": "Beim Aktivieren wird die vorherige Sicherheitsrichtlinie wiederhergestellt oder eine Standardrichtlinie erzeugt."
             },
             "misconfigured": {
                 "MISSING": "Fehlkonfiguriert: Die Richtliniendatei {{ path }} fehlt, daher schlagen die Tests von {{ classes }} fehl.",
@@ -55,16 +63,6 @@
                 "SOURCE_TOO_LARGE": "{{ location }}: Die Java-Datei ist größer als 1 MiB, daher kann Artemis nicht lesen, welche Tests und Richtlinien sie enthält.",
                 "UNICODE_ESCAPE": "{{ location }}: Die Java-Datei schreibt Code oder einen Kommentar mit einem Unicode-Escape wie \\u0054 oder mit einem unsichtbaren Zeichen, das Java in Namen ignoriert, sodass Java ihn anders liest, als er dasteht. Schreibe die Zeichen selbst und entferne unsichtbare.",
                 "NESTED_SUPERCLASS": "{{ location }}: Die Klasse erweitert eine verschachtelte Klasse des Test-Repositorys, sodass Artemis nicht erkennen kann, welche Tests sie über diese erbt. Verschiebe die verschachtelte Klasse in eine eigene Datei."
-            },
-            "sync": {
-                "loading": "Der Zustand des Test-Repositorys wird geladen…",
-                "inactive": "Beim Aktivieren wird die vorherige Richtlinie wiederhergestellt oder eine Standardrichtlinie erzeugt.",
-                "generating": "Richtlinie wird im Test-Repository gespeichert …",
-                "configured": "Richtlinie ist im Test-Repository gespeichert · die Builds der Vorlage und der Lösung zeigen, ob Ares sie akzeptiert.",
-                "deleting": "Die Sicherheitsrichtlinie wird aus dem Test-Repository entfernt …",
-                "error": "Synchronisierung fehlgeschlagen · versuche es erneut.",
-                "misconfigured": "Ares lässt die betroffenen Tests fehlschlagen, bis die Richtlinie repariert oder deaktiviert wird.",
-                "unsupported": "Artemis lässt die Sandbox des Test-Repositorys unverändert."
             },
             "addTestClasses": "Fehlende Testklassen hinzufügen",
             "repair": "Reparieren",
@@ -104,7 +102,6 @@
             "unverifiedSuffix": "(Kompatibilität nicht geprüft)",
             "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}",
             "versionsUnchecked": "Die Kompatibilität der Versionen lässt sich erst prüfen, wenn die Richtliniendatei vorhanden und lesbar ist.",
-            "versionLockedByPolicyDraft": "Speichere oder verwirf die ungespeicherten Änderungen der Richtlinien, bevor du die Ares-Version änderst oder das Security Framework ausschaltest.",
             "lockedByPolicyDraft": "Speichere oder verwirf zuerst die ungespeicherten Änderungen der Richtlinien.",
             "editor": {
                 "loading": "Wird geladen…",
@@ -117,8 +114,15 @@
                     "other": "{{ count }} ungespeicherte Änderungen"
                 },
                 "section": {
-                    "title": "Sicherheitsrichtlinien verwalten",
-                    "description": "Lege Sicherheitsrichtlinien fest, die bestimmen, auf welche Ressourcen der Code der Studierenden zugreifen darf und für welche Testfälle sie gelten.",
+                    "title": "Sicherheitsrichtlinien",
+                    "testClasses": {
+                        "one": "{{ count }} Testklasse",
+                        "other": "{{ count }} Testklassen"
+                    },
+                    "accesses": {
+                        "one": "{{ count }} Zugriff",
+                        "other": "{{ count }} Zugriffe"
+                    },
                     "emptyTitle": "Noch keine Sicherheitsrichtlinie",
                     "emptyDescription": "Alle Testfälle laufen unter der restriktiven Standardrichtlinie von Ares2. Füge eine Sicherheitsrichtlinie hinzu, um festzulegen, auf welche Ressourcen der Code der Studierenden in einigen von ihnen zugreifen darf.",
                     "addPolicy": "Sicherheitsrichtlinie hinzufügen"
@@ -149,8 +153,6 @@
                         "other": "{{ count }} umbenannte Sicherheitsrichtlinien"
                     },
                     "notEnforced": "Nichts wird durchgesetzt, bevor du speicherst.",
-                    "nothing": "Alles ist gespeichert.",
-                    "editorsOnly": "Nur Editor:innen und Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
                     "discard": "Verwerfen",
                     "review": "Prüfen und speichern"
                 },
@@ -159,32 +161,13 @@
                     "unnamed": "Unbenannte Richtlinie",
                     "new": "Neu · nicht gespeichert",
                     "newHelp": "Diese Richtlinie wurde noch nicht gespeichert. Sie wirkt, sobald du speicherst.",
-                    "changesHelp": {
-                        "one": "Diese Richtlinie hat 1 ungespeicherte Änderung. Sie wirkt, sobald du speicherst.",
-                        "other": "Diese Richtlinie hat {{ count }} ungespeicherte Änderungen. Sie wirken, sobald du speicherst."
-                    },
                     "readOnly": "Schreibgeschützt",
-                    "delete": "Richtlinie löschen",
-                    "deleteLabel": "{{ policy }} löschen",
-                    "expand": "{{ policy }} aufklappen",
-                    "collapse": "{{ policy }} zuklappen",
                     "name": "Name",
                     "nameHelp": "Bestimmt den Dateinamen im Test-Repository. Eine Umbenennung benennt die Datei beim Speichern um.",
                     "namePlaceholder": "z. B. Stresstests",
                     "supervised": "Überwachter Code",
                     "supervisedHelp": "Aus dem Vorlagen-Repository ermittelt. Ares2 überwacht den gesamten Code in diesem Paket. Die Richtlinienversion ist die Formatversion der Richtliniendatei.",
-                    "package": "Paket",
                     "mainClass": "Hauptklasse",
-                    "none": "keine",
-                    "policyVersion": "Richtlinienversion",
-                    "box": {
-                        "resources": "Ressourcenzugriff erlauben",
-                        "tests": "Testfälle zuordnen"
-                    },
-                    "boxChangesHelp": {
-                        "one": "1 ungespeicherte Änderung in diesem Bereich. Sie wirkt, sobald du speicherst.",
-                        "other": "{{ count }} ungespeicherte Änderungen in diesem Bereich. Sie wirken, sobald du speicherst."
-                    },
                     "readOnlyReason": {
                         "MISSING": "{{ path }} existiert nicht und kann daher hier nicht bearbeitet werden.",
                         "TOO_LARGE": "{{ path }} ist zu groß, um hier bearbeitet zu werden.",
@@ -193,12 +176,17 @@
                         "UNSUPPORTED_CONTENT": "{{ path }} verwendet Felder oder Werte, die der Editor nicht anzeigen kann, und kann daher hier nicht bearbeitet werden, ohne sie zu ändern.",
                         "DUPLICATE_RESOURCE": "{{ path }} führt eine Ressource mehrfach auf, z. B. einen Pfad oder ein Paket, und kann daher hier nicht bearbeitet werden, ohne diese Einträge zusammenzuführen."
                     },
-                    "viewYaml": "YAML anzeigen"
+                    "tab": {
+                        "access": "Erlaubte Zugriffe",
+                        "tests": "Zugeordnete Tests",
+                        "yaml": "YAML"
+                    },
+                    "rename": "Umbenennen"
                 },
                 "resources": {
                     "tabsLabel": "Ressourcenkategorie",
                     "tab": {
-                        "files": "Dateisystem",
+                        "files": "Dateien",
                         "network": "Netzwerk",
                         "commands": "Befehle",
                         "threads": "Threads",
@@ -228,7 +216,6 @@
                         "threadClass": "Dieser Klasse",
                         "package": "Darf importieren",
                         "granted": "Erlaubt",
-                        "source": "Herkunft",
                         "actions": "Aktionen"
                     },
                     "noArguments": "keine",
@@ -264,13 +251,11 @@
                         "packages": "Der Code der Studierenden darf Klassen aus diesem Paket verwenden."
                     },
                     "source": {
-                        "COMMITTED": "Gespeichert",
                         "NEW": "Nicht gespeichert",
                         "CHANGED": "Geändert",
                         "REMOVED": "Entfernt · nicht gespeichert"
                     },
                     "sourceHelp": {
-                        "COMMITTED": "Gespeichert und durchgesetzt.",
                         "NEW": "Seit dem letzten Speichern hinzugefügt. Wird durchgesetzt, sobald du speicherst.",
                         "CHANGED": "Seit dem letzten Speichern bearbeitet. Bis zum Speichern wird die gespeicherte Fassung durchgesetzt.",
                         "REMOVED": "Seit dem letzten Speichern gelöscht. Wird bis zum Speichern weiter durchgesetzt."
@@ -281,7 +266,7 @@
                     "undoLabel": "Entfernen rückgängig machen für",
                     "delete": {
                         "title": "{{ noun }} löschen",
-                        "question": "Möchtest du diesen Eintrag ({{ noun }}) wirklich aus {{ tab }} löschen?",
+                        "question": "Möchtest du diesen Eintrag ({{ noun }}) wirklich löschen?",
                         "warning": {
                             "files": "Ares2 erlaubt dem Code der Studierenden nicht mehr, auf {{ target }} zuzugreifen. Tests, die darauf angewiesen sind, schlagen mit einer Sicherheitsverletzung fehl.",
                             "network": "Ares2 erlaubt dem Code der Studierenden nicht mehr, sich mit {{ target }} zu verbinden. Tests, die darauf angewiesen sind, schlagen mit einer Sicherheitsverletzung fehl.",
@@ -553,7 +538,7 @@
                         }
                     },
                     "basedOn": "basierend auf Commit {{ commit }}",
-                    "explanation": "Ares2 liest deine Einstellungen aus Richtliniendateien (YAML) im Test-Repository, daher bearbeitest du diese Dateien nicht selbst. Der Vergleich unten zeigt genau, was das Speichern darin ändert; YAML anzeigen erklärt die Feldnamen.",
+                    "explanation": "Ares2 liest deine Einstellungen aus Richtliniendateien (YAML) im Test-Repository, daher bearbeitest du diese Dateien nicht selbst. Der Vergleich unten zeigt genau, was das Speichern darin ändert; der Tab YAML einer Richtlinie erklärt die Feldnamen.",
                     "rendering": "Die geänderten Dateien werden erzeugt…",
                     "newFile": "neue Datei",
                     "renamedFrom": "umbenannt von {{ file }}",
@@ -585,17 +570,52 @@
                     "save": "Änderungen speichern"
                 },
                 "yaml": {
-                    "readOnly": "schreibgeschützt",
-                    "keysExplained": "Diese Datei liest Ares2. Ihre Abschnitte enthalten dieselben Einstellungen wie diese Bereiche des Editors:",
-                    "keyResources": "Ressourcenzugriff erlauben",
-                    "keyClasses": "Testfälle zuordnen (deklarierte Testklassen)",
+                    "keysExplained": "Diese Datei liest Ares2. Ihre Abschnitte enthalten dieselben Einstellungen wie diese Tabs:",
+                    "keyResources": "Erlaubte Zugriffe",
+                    "keyClasses": "Zugeordnete Tests",
                     "viewLabel": "Version",
                     "committed": "Gespeichert",
                     "unsaved": "Mit ungespeicherten Änderungen",
                     "notCommitted": "Diese Richtlinie wurde noch nicht gespeichert.",
-                    "renderFailed": "Die Richtlinie mit deinen ungespeicherten Änderungen kann noch nicht erzeugt werden. Behebe die unter den Richtlinien genannten Probleme und öffne das YAML dann erneut.",
+                    "renderFailed": "Die Richtlinie mit deinen ungespeicherten Änderungen kann noch nicht erzeugt werden. Behebe die über den Richtlinien genannten Probleme und öffne das YAML dann erneut.",
                     "rendering": "Die Richtlinie wird erzeugt…",
                     "source": "YAML-Quelltext"
+                },
+                "scan": {
+                    "label": "Von Studierenden genutzte Bibliotheken prüfen",
+                    "help": "Ares2 prüft dann auch die Bibliotheken, die der Code der Studierenden aufruft, z. B. eine JSON- oder HTTP-Bibliothek, sodass auch ein verbotener Zugriff über eine Bibliothek erkannt wird. Testfälle laufen deutlich langsamer.",
+                    "unavailable": "Der Build dieser Aufgabe bindet den Ares2-Agenten nicht ein, den die Prüfung der Bibliotheken braucht.",
+                    "readOnly": "Eine Richtlinie wird schreibgeschützt angezeigt, und das Aktivieren oder Deaktivieren der Prüfung betrifft jede Richtlinie: Behebe sie zuerst im Test-Repository.",
+                    "partial": "Nur einige Richtlinien prüfen die Bibliotheken. Ausschalten beendet die Prüfung für alle.",
+                    "all": "Mit jeder Richtlinie prüfen"
+                },
+                "scanOn": {
+                    "title": "Prüfung der Bibliotheken aktivieren",
+                    "description": "Ares2 prüft auch die Bibliotheken, die der Code der Studierenden verwendet. Mit der Bestätigung wird nur diese Änderung sofort in einem Commit gespeichert; deine ungespeicherten Änderungen bleiben ungespeichert.",
+                    "beforeTitle": "Bevor die Tests laufen,",
+                    "before": "analysiert Ares2 auch die Bibliotheken des Codes der Studierenden.",
+                    "whileTitle": "Während die Tests laufen,",
+                    "while": "prüft Ares2 auch jeden Aufruf in eine Bibliothek.",
+                    "warningTitle": "Jeder Testfall läuft erheblich langsamer.",
+                    "warning": "Aktiviere die Prüfung nur, wenn die Aufgabe sie braucht, und prüfe, ob die strikten Timeouts deiner Tests noch lang genug sind.",
+                    "confirm": "Prüfung aktivieren",
+                    "commitMessage": "Scan the libraries that student code uses",
+                    "savedTitle": "Prüfung der Bibliotheken aktiviert",
+                    "savedText": "Als Commit {{ hash }} gespeichert: Ares2 prüft jetzt auch die Bibliotheken des Codes der Studierenden. Der gestartete Build zeigt, ob Ares2 die Richtlinien akzeptiert."
+                },
+                "scanOff": {
+                    "title": "Prüfung der Bibliotheken deaktivieren",
+                    "description": "Ares2 prüft nur noch den Code der Studierenden selbst. Mit der Bestätigung wird nur diese Änderung sofort in einem Commit gespeichert; deine ungespeicherten Änderungen bleiben ungespeichert.",
+                    "beforeTitle": "Bevor die Tests laufen,",
+                    "before": "analysiert Ares2 nur den Code der Studierenden selbst.",
+                    "whileTitle": "Während die Tests laufen,",
+                    "while": "werden Aufrufe in Bibliotheken nicht mehr geprüft.",
+                    "warningTitle": "Verbotene Zugriffe über eine Bibliothek werden nicht mehr erkannt.",
+                    "warning": "Zum Beispiel kann der Code der Studierenden unbemerkt über eine Hilfsbibliothek eine Datei lesen.",
+                    "confirm": "Prüfung deaktivieren",
+                    "commitMessage": "Stop scanning the libraries that student code uses",
+                    "savedTitle": "Prüfung der Bibliotheken deaktiviert",
+                    "savedText": "Als Commit {{ hash }} gespeichert: Ares2 prüft jetzt nur noch den Code der Studierenden selbst. Der gestartete Build zeigt, ob Ares2 die Richtlinien akzeptiert."
                 }
             }
         }

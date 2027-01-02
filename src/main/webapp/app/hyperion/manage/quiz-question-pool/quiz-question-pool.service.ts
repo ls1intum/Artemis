@@ -1,5 +1,6 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { CompetencyOrchestrationApi } from 'app/openapi/api/competency-orchestration-api';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { HyperionQuizQuestionPoolApi } from 'app/openapi/api/hyperion-quiz-question-pool-api';
@@ -10,7 +11,7 @@ import { QuizQuestionPoolLectureUnit } from 'app/openapi/model/quiz-question-poo
 import { QuizQuestionPoolSelection } from 'app/openapi/model/quiz-question-pool-selection';
 import { HyperionCourseSettings } from 'app/openapi/model/hyperion-course-settings';
 import { QuizQuestionPoolSetupMaterial } from 'app/openapi/model/quiz-question-pool-setup-material';
-import { CompetencyOrchestrationResultDTO } from 'app/atlas/shared/dto/competency-orchestration-dto';
+import { CompetencyOrchestrationResult } from 'app/openapi/model/competency-orchestration-result';
 import { GeneratedQuestion } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import {
@@ -35,7 +36,7 @@ import {
 @Service()
 export class QuizQuestionPoolService {
     private readonly api = inject(HyperionQuizQuestionPoolApi);
-    private readonly http = inject(HttpClient);
+    private readonly orchestrationApi = inject(CompetencyOrchestrationApi);
 
     /**
      * Loads how far the course's pool has come.
@@ -136,8 +137,8 @@ export class QuizQuestionPoolService {
      * @param lectureUnitId the lecture unit
      * @returns the outcome Atlas reports, also for a run it finished only in part (`207 Multi-Status` with the status `PARTIAL`), which is no error
      */
-    linkWithAtlas(lectureUnitId: number): Observable<CompetencyOrchestrationResultDTO> {
-        return this.http.post<CompetencyOrchestrationResultDTO>(`api/atlas/orchestrator/lecture-units/${lectureUnitId}/run`, null, { context: this.withoutErrorAlert() });
+    linkWithAtlas(lectureUnitId: number): Observable<CompetencyOrchestrationResult> {
+        return this.orchestrationApi.runForLectureUnit(lectureUnitId, { context: this.withoutErrorAlert() });
     }
 
     /**

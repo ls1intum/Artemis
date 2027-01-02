@@ -1,7 +1,11 @@
 package de.tum.cit.aet.artemis.exercise.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -132,6 +136,13 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
     void testImportTeamsFromExerciseIntoEmptyExercise(TeamImportStrategyType importStrategyType) throws Exception {
         List<Team> sourceTeams = teamUtilService.addTeamsForExercise(sourceExercise, 3, tutor);
         testImportTeamsIntoExercise(ImportType.FROM_EXERCISE, importStrategyType, null, sourceTeams);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportTeamsFromExerciseWithoutRequestBody() throws Exception {
+        teamUtilService.addTeamsForExercise(sourceExercise, 2, tutor);
+        request.performMvcRequest(put(new URI(importFromSourceExerciseUrl()))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
     }
 
     @ParameterizedTest(name = "{displayName} [{index}] {argumentsWithNames}")

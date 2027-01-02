@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     // Core nodes pass their existing client. The version follows redisson_version in the server build.
-    api 'org.redisson:redisson:4.8.0'
+    api 'org.redisson:redisson:4.9.0'
 
     constraints {
         // Match the server until Redisson brings in Reactor Core 3.9.1 or newer.

@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
 import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseRefDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Cycle-free projection of {@link Post} for REST and websocket responses.
@@ -54,10 +55,11 @@ import de.tum.cit.aet.artemis.plagiarism.dto.PlagiarismCaseRefDTO;
  * @param answers              answers on the post, ordered by creation date ascending
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PostResponseDTO(Long id, @Nullable UserSummaryDTO author, @Nullable UserRole authorRole, @Nullable ZonedDateTime creationDate, @Nullable ZonedDateTime updatedDate,
-        @Nullable String content, @Nullable String title, @Nullable Boolean visibleForStudents, @Nullable DisplayPriority displayPriority,
-        @Nullable ConversationRefDTO conversation, @Nullable PlagiarismCaseRefDTO plagiarismCase, boolean resolved, @JsonProperty("isSaved") boolean isSaved,
-        boolean hasForwardedMessages, Set<ReactionResponseDTO> reactions, List<AnswerPostResponseDTO> answers) {
+public record PostResponseDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, @Nullable UserSummaryDTO author, @Nullable UserRole authorRole,
+        @Nullable ZonedDateTime creationDate, @Nullable ZonedDateTime updatedDate, @Nullable String content, @Nullable String title, @Nullable Boolean visibleForStudents,
+        @Nullable DisplayPriority displayPriority, @Nullable ConversationRefDTO conversation, @Nullable PlagiarismCaseRefDTO plagiarismCase,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean resolved, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @JsonProperty("isSaved") boolean isSaved,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean hasForwardedMessages, Set<ReactionResponseDTO> reactions, List<AnswerPostResponseDTO> answers) {
 
     /**
      * Build a {@link PostResponseDTO} from a {@link Post} entity.
@@ -93,9 +95,24 @@ public record PostResponseDTO(Long id, @Nullable UserSummaryDTO author, @Nullabl
                 answers);
     }
 
+    /**
+     * @param post         the projected post
+     * @param conversation the conversation of the post, or null for a post of a plagiarism case
+     * @param authorRole   the role of the author in the course, or null if it was not determined
+     * @param reactions    the reactions on the post
+     * @param answers      the answers in the order to show
+     * @return the response without a bookmark
+     */
+    public static PostResponseDTO of(PostRowDTO post, @Nullable ConversationRefDTO conversation, @Nullable UserRole authorRole, Set<ReactionResponseDTO> reactions,
+            List<AnswerPostResponseDTO> answers) {
+        var plagiarismCase = post.plagiarismCaseId() == null ? null : new PlagiarismCaseRefDTO(post.plagiarismCaseId());
+        return new PostResponseDTO(post.id(), post.author().toSummary(), authorRole, post.creationDate(), post.updatedDate(), post.content(), post.title(),
+                post.visibleForStudents(), post.displayPriority(), conversation, plagiarismCase, post.resolved(), false, post.hasForwardedMessages(), reactions, answers);
+    }
+
     /** Returns the intentionally shared message without private conversation metadata, reactions, or thread contents. */
-    public static PostResponseDTO fromForwardedSource(Post post) {
-        return new PostResponseDTO(post.getId(), UserSummaryDTO.from(post.getAuthor()), null, post.getCreationDate(), post.getUpdatedDate(), post.getContent(), post.getTitle(),
-                null, null, null, null, false, false, false, Set.of(), List.of());
+    public static PostResponseDTO fromForwardedSource(PostRowDTO post) {
+        return new PostResponseDTO(post.id(), post.author().toSummary(), null, post.creationDate(), post.updatedDate(), post.content(), post.title(), null, null, null, null, false,
+                false, false, Set.of(), List.of());
     }
 }

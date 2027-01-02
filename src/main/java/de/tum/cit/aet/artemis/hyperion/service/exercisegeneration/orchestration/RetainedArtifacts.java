@@ -14,15 +14,18 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationArtifactCompleteness;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedArtifactsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedFileDTO;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
+import de.tum.cit.aet.artemis.hyperion.runtime.verification.GeneratedTestPlan;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationPersistenceService;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
 /**
- * Turns the candidate a terminal run produced into the bounded, read-only snapshot that is retained for inspection when the run was not saved.
+ * Turns the candidate a run produced into a bounded, read-only snapshot for the owner.
  * <p>
  * The snapshot is held in cluster memory and handed back over the API, so every rule here fails toward retaining less: the caps apply in a deterministic order, a file that trips
  * the persistence secret-material policy is dropped rather than blocking the rest, and any drop downgrades the snapshot to {@link ExerciseGenerationArtifactCompleteness#PARTIAL}.
@@ -46,6 +49,37 @@ final class RetainedArtifacts {
     private static final HyperionSecretMaterialPolicy SECRET_MATERIAL_POLICY = new HyperionSecretMaterialPolicy();
 
     private RetainedArtifacts() {
+    }
+
+    /**
+     * The last preview may predate a repair. Only a snapshot rebuilt from the final verified output carries a saved version.
+     * Keep names already visible in the statement, never failure diagnostics, hidden checks or zero-credit preservation checks.
+     */
+    static ExerciseGenerationRetainedArtifactsDTO saved(String jobId, long versionId, GenerationOutcome outcome, GenerationPersistenceService.PersistResult saved) {
+        if (!outcome.isMechanicallyVerified()) {
+            throw new IllegalArgumentException("The draft has not passed verification.");
+        }
+        // Persistence resolves task bindings to IDs. The verified statement retains the test names from the build.
+        String statement = outcome.producedProblemStatement();
+        var snapshot = of(jobId, outcome.capturedProducedFiles(), statement, outcome.specDocument());
+        Map<String, String> assessed = new HashMap<>();
+        if (snapshot.completeness() == ExerciseGenerationArtifactCompleteness.COMPLETE) {
+            Map<String, String> seams = new HashMap<>();
+            String plan = outcome.testPlanJson();
+            if (plan != null && !plan.isBlank()) {
+                GeneratedTestPlan.parse(plan).visibleEntries().forEach(test -> seams.put(test.name(), test.seam()));
+            }
+            for (var failure : outcome.verification().templateFailureEvidence()) {
+                String name = failure.testName();
+                var grading = saved.savedGrading().tests().get(name);
+                if (grading != null && grading.visibility() == Visibility.ALWAYS && grading.weight() != null && grading.weight() > 0 && statement.contains(name)
+                        && (plan == null || plan.isBlank() || seams.containsKey(name))) {
+                    assessed.put(name, seams.getOrDefault(name, ""));
+                }
+            }
+        }
+        return new ExerciseGenerationRetainedArtifactsDTO(jobId, snapshot.completeness(), snapshot.problemStatement(), snapshot.specDocument(), snapshot.files(), versionId,
+                assessed);
     }
 
     /**
@@ -152,7 +186,7 @@ final class RetainedArtifacts {
     }
 
     /** A screen that cannot run is not a screen that passed, so an assessment failure counts as unsafe. */
-    private static boolean isSafe(String logicalPath, String content) {
+    static boolean isSafe(String logicalPath, String content) {
         try {
             HyperionSecretMaterialPolicy.Assessment assessment = SECRET_MATERIAL_POLICY.assess(logicalPath, content.getBytes(StandardCharsets.UTF_8));
             if (!assessment.isSafe()) {

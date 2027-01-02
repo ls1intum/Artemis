@@ -76,7 +76,7 @@ import {
     PoolSetupGap,
     PoolSetupMaterial,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
-import { CompetencyOrchestrationStatus } from 'app/atlas/shared/dto/competency-orchestration-dto';
+import { CompetencyOrchestrationStatus } from 'app/openapi/model/competency-orchestration-status';
 
 /** What the delete button deletes: every question of the course, or the questions of some competencies, of some lecture units or of both. */
 interface DeleteScope {
@@ -1179,6 +1179,12 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         const courseId = this.courseId();
         if (courseId) {
             this.setupDetailsFailed.set(false);
+            if (this.setupMaterial() && !this.atlasLinking()) {
+                this.setupMaterial.set(undefined);
+                this.setupMaterialRead?.unsubscribe();
+                this.setupMaterialRead = undefined;
+                this.atlasLinkResult.set(undefined);
+            }
             this.loadPool(courseId);
             if (this.isInstructor()) {
                 this.loadSettings(courseId);
@@ -1657,8 +1663,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     this.loadPlan(courseId);
                     // the slide coverage of the question's lecture unit may have counted a slide only this question tested
                     this.loadLectureUnits(courseId);
-                    // the list of a filter change requested before the deletion is no longer taken, so it is requested again
-                    if (this.pendingFilterChange() !== undefined) {
+                    // The deleted question may have been the last one offering a selected competency.
+                    if (this.pendingFilterChange() !== undefined || (this.selectedCompetencyIds().length && !this.totalQuestionCount())) {
                         this.reloadForFilters();
                     }
                 },

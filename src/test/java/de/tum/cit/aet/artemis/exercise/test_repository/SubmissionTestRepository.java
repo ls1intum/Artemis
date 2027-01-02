@@ -5,6 +5,7 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -41,4 +42,8 @@ public interface SubmissionTestRepository extends SubmissionRepository {
     Set<Submission> findByParticipation_ExerciseIdAndSubmittedIsTrue(long exerciseId);
 
     List<Submission> findByParticipation_Exercise_ExerciseGroup_Exam_Id(long examId);
+
+    /** Gets all submissions of a participation with their results and assessors. */
+    @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = { "results", "results.assessor" })
+    List<Submission> findAllWithResultsAndAssessorByParticipationId(Long participationId);
 }

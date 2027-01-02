@@ -737,6 +737,9 @@
                 }
             },
             "exerciseGroups": "Exercise Groups",
+            "solutions": "Example Solutions",
+            "solutionsLoadFailed": "Could not load the example solutions.",
+            "noExampleSolutions": "This exam has no exercises with example solutions. Quiz answers appear in the feedback for each submitted attempt.",
             "exerciseGroup": {
                 "create": "Create Exercise Group",
                 "import": "Import Exercise Group",
@@ -1039,6 +1042,9 @@
             "title": "Exam timeline of {{ username }}",
             "breadcrumb": "Exam timeline",
             "disabledTooltip": "You cannot view the exam timeline if the student exam has not been submitted."
+        },
+        "timeline": {
+            "fileUploadNotSubmitted": "No file was uploaded."
         },
         "examStatus": {
             "columnTitle": "Exam status",

@@ -12,7 +12,7 @@
     justify-content: center;
     padding: 1rem 1.5rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: var(--tumaet-ui-radius-md);
+    border-radius: var(--radius-lg);
     background: var(--tumaet-ui-content-background);
     color: var(--tumaet-ui-muted-color);
 }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.exception.MissingRepositoryException;
 
 /**
@@ -11,6 +12,17 @@ import de.tum.cit.aet.artemis.programming.exception.MissingRepositoryException;
 final class RepositoryStorage {
 
     private RepositoryStorage() {
+    }
+
+    /** Resolves the repository and its sibling archive inside the configured project directory before cloning or deleting. */
+    static Path repositoryPath(LocalVCRepositoryUri repositoryUri, Path localVCBasePath) {
+        Path base = localVCBasePath.toAbsolutePath().normalize();
+        Path project = base.resolve(repositoryUri.getProjectKey()).normalize();
+        Path repository = repositoryUri.getLocalRepositoryPath(base).normalize();
+        if (!repository.startsWith(base) || !base.equals(project.getParent()) || !project.equals(repository.getParent())) {
+            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
+        }
+        return repository;
     }
 
     /**
@@ -28,7 +40,8 @@ final class RepositoryStorage {
     }
 
     /**
-     * Whether the storage of the repositories exists but the repository does not. False when the storage itself is unavailable.
+     * Whether the storage of the repositories exists but the repository does not. False when the storage itself is unavailable. An archived repository exists, as its
+     * ZIP file is what remains of the directory.
      *
      * @param repositoryUri   the repository
      * @param localVCBasePath the storage of the repositories, as configured
@@ -41,6 +54,6 @@ final class RepositoryStorage {
         if (!bareRepositoryPath.toAbsolutePath().normalize().startsWith(localVCBasePath.toAbsolutePath().normalize())) {
             return false;
         }
-        return Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath);
+        return Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath) && !RepositoryArchive.isArchived(bareRepositoryPath);
     }
 }

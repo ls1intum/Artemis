@@ -19,10 +19,12 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -38,6 +40,8 @@ import de.tum.cit.aet.artemis.assessment.domain.TutorParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.TutorParticipationTestRepository;
+import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyExerciseLinkTestRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
@@ -67,6 +71,7 @@ import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTitleDTO;
 import de.tum.cit.aet.artemis.exercise.dto.UpcomingExerciseDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.ExerciseDataRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
@@ -90,6 +95,9 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "exerciseintegration";
+
+    @Autowired
+    private ExerciseDataRepository exerciseDataRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -123,6 +131,12 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     @Autowired
     private ModelingExerciseUtilService modelingExerciseUtilService;
+
+    @Autowired
+    private CompetencyUtilService competencyUtilService;
+
+    @Autowired
+    private CompetencyExerciseLinkTestRepository competencyExerciseLinkRepository;
 
     @Autowired
     private UserCourseRoleTestRepository userCourseRoleTestRepository;
@@ -159,6 +173,28 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         // Outsider users (student11, tutor6, instructor2) are created inside the individual
         // test methods that need them to avoid accidental enrollment when other tests create
         // a prefix-enrolled course in their own bodies.
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AssessmentType.class, names = { "AUTOMATIC", "SEMI_AUTOMATIC" })
+    void shouldReadProgrammingExercisesWithoutStoredAssessmentTypeAsAutomatic(@Nullable AssessmentType storedType) {
+        Course course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        ProgrammingExercise exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
+        exercise.setAssessmentType(storedType);
+        exerciseRepository.save(exercise);
+        var competency = competencyUtilService.createCompetency(course);
+        competencyUtilService.linkExerciseToCompetency(competency, exercise);
+        AssessmentType expectedType = storedType == null ? AssessmentType.AUTOMATIC : storedType;
+
+        assertThat(exerciseRepository.findCourseExerciseScoreInformationByCourseId(course.getId())).singleElement()
+                .satisfies(row -> assertThat(row.assessmentType()).isEqualTo(expectedType));
+        assertThat(exerciseRepository.findForCourseOverview(course.getId(), ZonedDateTime.now(), true, false, "")).singleElement().satisfies(row -> {
+            assertThat(row.assessmentType()).isEqualTo(expectedType);
+            assertThat(row.toCourseScoreDTO(course.getId()).assessmentType()).isEqualTo(expectedType);
+        });
+        assertThat(competencyExerciseLinkRepository.findLinkedExercises(competency.getId())).singleElement()
+                .satisfies(row -> assertThat(row.assessmentType()).isEqualTo(expectedType));
     }
 
     @Test
@@ -252,7 +288,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testFilterOutExercisesThatUserShouldNotSee() throws Exception {
-        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> exerciseService.findOneWithDetailsForStudents(Long.MAX_VALUE));
+        assertThatExceptionOfType(EntityNotFoundException.class).isThrownBy(() -> exerciseDataRepository.findByIdElseThrow(Long.MAX_VALUE));
         var course = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, false, NUMBER_OF_TUTORS).getFirst(); // the course with exercises
         var exercises = exerciseRepository.findByCourseIdWithCategories(course.getId());
         var student = userTestRepository.getUserWithAuthorities(TEST_PREFIX + "student1");
@@ -574,7 +610,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         exam.setExaminer("Prof. Krusche");
         exam.setModuleNumber("IN0001");
         exam.setCourseName("Introduction to Software Engineering");
-        exam.setExamArchivePath("Exam_archive.zip");
+        examRepository.updateExamArchivePath(exam.getId(), "Exam_archive.zip");
         // Fixed and distinct, in the order the exam expects them, so a swapped or off-by-one mapping shows up.
         exam.setPublishResultsDate(ZonedDateTime.parse("2023-10-01T11:18:00Z"));
         exam.setExamStudentReviewStart(ZonedDateTime.parse("2023-10-02T12:19:00Z"));
@@ -1143,7 +1179,7 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         var validModel = TestResourceUtils.loadFileFromResources("test-data/model-submission/model.54727.json");
         var course = modelingExerciseUtilService.addEnrolledCourseWithOneModelingExercise("ClassDiagram", TEST_PREFIX);
         var exercise = ExerciseUtilService.getFirstExerciseWithType(course, ModelingExercise.class);
-        var exampleSubmission = participationUtilService.generateExampleSubmission(validModel, exercise, true);
+        var exampleSubmission = participationUtilService.generateExampleSubmission(validModel, exercise);
         participationUtilService.addExampleSubmission(exampleSubmission);
         ExerciseResponseDTO receivedExercise = request.get("/api/exercise/exercises/" + exercise.getId() + "/for-assessment-dashboard", HttpStatus.OK, ExerciseResponseDTO.class);
         assertThat(receivedExercise.exampleSubmissions()).as("Example submission without assessment is removed from exercise").isNullOrEmpty();
@@ -1185,9 +1221,9 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     @SuppressWarnings("unchecked")
     void testGetExerciseForAssessmentDashboard_carriesExampleSubmissionsAndTrainedExampleSubmissions() throws Exception {
         var exercise = textExerciseUtilService.addEnrolledCourseWithOneReleasedTextExercise("Text", TEST_PREFIX).getExercises().iterator().next();
-        var toAssess = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assess this.", exercise, true, true));
+        var toAssess = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Assess this.", exercise, true));
         participationUtilService.addResultToSubmission(toAssess.getSubmission(), AssessmentType.MANUAL, exercise.getId());
-        var toRead = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Read this.", exercise, true, false));
+        var toRead = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission("Read this.", exercise, false));
         participationUtilService.addResultToSubmission(toRead.getSubmission(), AssessmentType.MANUAL, exercise.getId());
         var tutorParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1")).assessedExercise(exercise)
                 .status(TutorParticipationStatus.TRAINED);

@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
 import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionFiguresDTO;
 
 /**
@@ -55,7 +56,23 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
      * @param checkIds the checks the questions belong to
      * @return the questions, in no particular order
      */
-    List<MetisQuestion> findAllByCheckIdIn(Collection<Long> checkIds);
+    List<MetisQuestionDTO> findAllByCheckIdIn(Collection<Long> checkIds);
+
+    /**
+     * The main questions of several checks for the review page, which is about the questions alone: the answers and their ratings are left out.
+     *
+     * @param checkIds the checks the questions belong to
+     * @return the main questions, those of one check in their order
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO(q.id, q.checkId, q.questionOrder, q.parentQuestionId, q.focusFilePath, q.focusFileChangedLines,
+                q.questionText, q.timeLimitSeconds, q.regenerationCount, q.approvedAt, q.shownAt)
+            FROM MetisQuestion q
+            WHERE q.checkId IN :checkIds
+                AND q.parentQuestionId IS NULL
+            ORDER BY q.questionOrder ASC
+            """)
+    List<MetisQuestionDTO> findMainQuestionsForReviewByCheckIdIn(@Param("checkIds") Collection<Long> checkIds);
 
     /**
      * The figures of all questions of all checks of an exercise in one statement, for the dashboard, which shows no text before a check is opened.

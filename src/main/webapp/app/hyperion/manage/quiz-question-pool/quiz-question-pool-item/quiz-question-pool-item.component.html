@@ -62,7 +62,7 @@
         <!-- One button folds and unfolds the question, so keyboard focus stays on it; while folded, it is the arrow and the title. -->
         <button
             type="button"
-            class="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-2 focus-visible:outline-offset-2"
             [class]="view.collapsed ? '-ms-6' : ''"
             [attr.aria-expanded]="!view.collapsed"
             [attr.aria-controls]="view.collapsed ? null : bodyId"
@@ -175,9 +175,8 @@
                         <button
                             tumAetUiButton
                             type="button"
-                            severity="secondary"
+                            severity="success"
                             variant="text"
-                            size="small"
                             class="ms-auto"
                             [attr.data-testid]="'pool-show-slide-' + question.id"
                             (click)="slideDialogVisible.set(true)"
@@ -192,7 +191,6 @@
                             <button
                                 tumAetUiButton
                                 type="button"
-                                size="small"
                                 severity="warn"
                                 variant="outlined"
                                 [disabled]="view.busy"
@@ -205,7 +203,6 @@
                                 <button
                                     tumAetUiButton
                                     type="button"
-                                    size="small"
                                     severity="danger"
                                     variant="outlined"
                                     [disabled]="view.busy"
@@ -221,8 +218,7 @@
                                 <button
                                     tumAetUiButton
                                     type="button"
-                                    size="small"
-                                    severity="secondary"
+                                    severity="success"
                                     variant="outlined"
                                     [disabled]="view.busy"
                                     [attr.data-testid]="'pool-include-' + question.id"
@@ -234,8 +230,7 @@
                                 <button
                                     tumAetUiButton
                                     type="button"
-                                    size="small"
-                                    severity="secondary"
+                                    severity="danger"
                                     variant="outlined"
                                     [disabled]="view.busy"
                                     [attr.data-testid]="'pool-exclude-' + question.id"
@@ -268,7 +263,6 @@
                                 <button
                                     tumAetUiButton
                                     type="button"
-                                    size="small"
                                     severity="danger"
                                     variant="outlined"
                                     [disabled]="view.busy || deletionBlocked()"

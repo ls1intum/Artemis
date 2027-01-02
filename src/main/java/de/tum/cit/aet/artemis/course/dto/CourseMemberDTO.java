@@ -25,15 +25,9 @@ import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 public record CourseMemberDTO(long id, @Nullable String login, @Nullable String name, @Nullable String firstName, @Nullable String lastName, @Nullable String email,
         @Nullable String visibleRegistrationNumber, @Nullable String imageUrl, boolean activated, boolean internal) {
 
-    /**
-     * Maps a user to the reduced response for member search: identity and display data only, without e-mail address and registration number.
-     *
-     * @param user the sanitized user
-     * @return the course member response without contact and registration data
-     */
-    public static CourseMemberDTO ofNameAndLogin(User user) {
-        return new CourseMemberDTO(user.getId(), user.getLogin(), user.getName(), user.getFirstName(), user.getLastName(), null, null, user.getImageUrl(), user.getActivated(),
-                user.isInternal());
+    /** Builds the reduced response for the member search: identity and display data only, without e-mail address and registration number. */
+    public CourseMemberDTO(long id, String login, @Nullable String firstName, @Nullable String lastName, @Nullable String imageUrl, boolean activated, boolean internal) {
+        this(id, login, firstName, lastName, null, null, imageUrl, activated, internal);
     }
 
     /** Builds a member list entry from the authorized role query, including the registration number. */

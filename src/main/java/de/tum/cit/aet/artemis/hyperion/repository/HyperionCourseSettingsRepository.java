@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettingsEntity;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsRowDTO;
 
 /**
  * Spring Data repository for the Hyperion course settings.
@@ -28,7 +29,11 @@ import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 @Conditional(HyperionEnabled.class)
 public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<HyperionCourseSettingsEntity, Long> {
 
-    Optional<HyperionCourseSettingsEntity> findByCourseId(Long courseId);
+    @Query("""
+            SELECT s.settings, s.onlyReviewedQuestions, s.studentPracticeEnabled, s.openStudentPracticeWhenComplete
+            FROM HyperionCourseSettingsEntity s WHERE s.courseId = :courseId
+            """)
+    Optional<HyperionCourseSettingsRowDTO> findManagementSettings(long courseId);
 
     boolean existsByCourseIdAndStudentPracticeEnabledTrue(long courseId);
 

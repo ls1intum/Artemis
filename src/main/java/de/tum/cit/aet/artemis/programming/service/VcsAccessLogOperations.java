@@ -14,8 +14,8 @@ import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
-import de.tum.cit.aet.artemis.programming.domain.AbstractVcsAccessLogEntry;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
+import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
@@ -62,21 +62,20 @@ public final class VcsAccessLogOperations {
      * Removes the advertisements that belong to an operation that moved data. The entries are read once: the advertisements that no transfer has taken yet are kept per key, the
      * newest of them on top, so the time that this takes grows with the number of entries and not with the number of pairs among them.
      *
-     * @param <T>     the kind of entry, from the access log of a participation or of the tests or an auxiliary repository
      * @param entries the stored entries of one repository, in the order in which they were stored
      * @return the entries that are operations or accesses of their own, in the same order
      */
-    public static <T extends AbstractVcsAccessLogEntry> List<T> oneEntryPerOperation(List<T> entries) {
-        Map<AdvertisementKey, Deque<T>> untaken = new HashMap<>();
-        Set<T> advertisementsOfTransfers = Collections.newSetFromMap(new IdentityHashMap<>());
+    public static List<VcsAccessLogEntryDTO> oneEntryPerOperation(List<VcsAccessLogEntryDTO> entries) {
+        Map<AdvertisementKey, Deque<VcsAccessLogEntryDTO>> untaken = new HashMap<>();
+        Set<VcsAccessLogEntryDTO> advertisementsOfTransfers = Collections.newSetFromMap(new IdentityHashMap<>());
         // An advertisement can be stored after the transfer that follows it, so the entries are read in the order of their times. Entries of the same time keep their order.
-        List<T> byTime = new ArrayList<>(entries);
-        byTime.sort(Comparator.comparing(AbstractVcsAccessLogEntry::getTimestamp, Comparator.nullsFirst(Comparator.naturalOrder())));
-        for (T entry : byTime) {
-            if (entry.getUser() == null || !HTTPS_MECHANISMS.contains(entry.getAuthenticationMechanism())) {
+        List<VcsAccessLogEntryDTO> byTime = new ArrayList<>(entries);
+        byTime.sort(Comparator.comparing(VcsAccessLogEntryDTO::timestamp, Comparator.nullsFirst(Comparator.naturalOrder())));
+        for (VcsAccessLogEntryDTO entry : byTime) {
+            if (entry.userId() == null || !HTTPS_MECHANISMS.contains(entry.authenticationMechanism())) {
                 continue;
             }
-            RepositoryActionType type = entry.getRepositoryActionType();
+            RepositoryActionType type = entry.repositoryActionType();
             if (type == RepositoryActionType.READ || type == RepositoryActionType.WRITE) {
                 untaken.computeIfAbsent(keyOf(entry, type), key -> new ArrayDeque<>()).push(entry);
                 continue;
@@ -86,32 +85,32 @@ public final class VcsAccessLogOperations {
                 continue;
             }
             // The newest advertisement before the transfer that no transfer has taken yet. If it is too old, so are all before it.
-            Deque<T> candidates = untaken.get(keyOf(entry, advertisement));
+            Deque<VcsAccessLogEntryDTO> candidates = untaken.get(keyOf(entry, advertisement));
             if (candidates != null && !candidates.isEmpty() && isCloseEnough(candidates.peek(), entry)) {
                 advertisementsOfTransfers.add(candidates.pop());
             }
         }
-        List<T> result = new ArrayList<>(entries);
+        List<VcsAccessLogEntryDTO> result = new ArrayList<>(entries);
         result.removeIf(advertisementsOfTransfers::contains);
         return result;
     }
 
     /** Which stored kind advertises a transfer of this kind, null if the entry is not a transfer that was preceded by an advertisement. */
-    private static RepositoryActionType advertisementOf(AbstractVcsAccessLogEntry entry) {
-        return switch (entry.getRepositoryActionType()) {
+    private static RepositoryActionType advertisementOf(VcsAccessLogEntryDTO entry) {
+        return switch (entry.repositoryActionType()) {
             case CLONE, PULL -> RepositoryActionType.READ;
             case PUSH -> RepositoryActionType.WRITE;
             // A failed push that names no commit was refused before the references were advertised, so there is no advertisement that belongs to it
-            case PUSH_FAIL -> StringUtils.isEmpty(entry.getCommitHash()) ? null : RepositoryActionType.WRITE;
+            case PUSH_FAIL -> StringUtils.isEmpty(entry.commitHash()) ? null : RepositoryActionType.WRITE;
             default -> null;
         };
     }
 
-    private static AdvertisementKey keyOf(AbstractVcsAccessLogEntry entry, RepositoryActionType advertisement) {
-        return new AdvertisementKey(entry.getUser().getId(), entry.getAuthenticationMechanism(), entry.getIpAddress(), advertisement);
+    private static AdvertisementKey keyOf(VcsAccessLogEntryDTO entry, RepositoryActionType advertisement) {
+        return new AdvertisementKey(entry.userId(), entry.authenticationMechanism(), entry.ipAddress(), advertisement);
     }
 
-    private static boolean isCloseEnough(AbstractVcsAccessLogEntry advertisement, AbstractVcsAccessLogEntry transfer) {
-        return Duration.between(advertisement.getTimestamp(), transfer.getTimestamp()).compareTo(MAX_TIME_BETWEEN_ADVERTISEMENT_AND_TRANSFER) <= 0;
+    private static boolean isCloseEnough(VcsAccessLogEntryDTO advertisement, VcsAccessLogEntryDTO transfer) {
+        return Duration.between(advertisement.timestamp(), transfer.timestamp()).compareTo(MAX_TIME_BETWEEN_ADVERTISEMENT_AND_TRANSFER) <= 0;
     }
 }

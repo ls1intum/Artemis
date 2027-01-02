@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Prerequisite;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.course.dto.CoursePrerequisiteDTO;
 
 /**
  * Spring Data JPA repository for the {@link Prerequisite} entity.
@@ -55,47 +56,22 @@ public interface PrerequisiteRepository extends ArtemisJpaRepository<Prerequisit
             FROM Prerequisite p
                 LEFT JOIN FETCH p.lectureUnitLinks lul
                 LEFT JOIN FETCH lul.lectureUnit
-                LEFT JOIN FETCH p.exerciseLinks el
-                LEFT JOIN FETCH el.exercise
-            WHERE p.id = :competencyId
-            """)
-    Optional<Prerequisite> findByIdWithLectureUnitsAndExercises(@Param("competencyId") long competencyId);
-
-    @Query("""
-            SELECT p
-            FROM Prerequisite p
-                LEFT JOIN FETCH p.lectureUnitLinks lul
-                LEFT JOIN FETCH lul.lectureUnit
             WHERE p.id = :competencyId
             """)
     Optional<Prerequisite> findByIdWithLectureUnits(@Param("competencyId") long competencyId);
 
     @Query("""
-            SELECT p
+            SELECT p.id, p.title, p.description, p.taxonomy, p.softDueDate, p.masteryThreshold, p.optional, 'prerequisite'
             FROM Prerequisite p
             WHERE p.course.id = :courseId
             """)
-    Set<Prerequisite> findAllByCourseId(@Param("courseId") long courseId);
-
-    default Prerequisite findByIdWithLectureUnitsAndExercisesElseThrow(long competencyId) {
-        return getValueElseThrow(findByIdWithLectureUnitsAndExercises(competencyId), competencyId);
-    }
+    Set<CoursePrerequisiteDTO> findSummariesByCourseId(@Param("courseId") long courseId);
 
     default Prerequisite findByIdWithLectureUnitsElseThrow(long competencyId) {
         return getValueElseThrow(findByIdWithLectureUnits(competencyId), competencyId);
     }
 
     long countByCourseId(long courseId);
-
-    List<Prerequisite> findByCourseIdOrderById(long courseId);
-
-    @Query("""
-            SELECT p
-            FROM LearningPath lp
-                JOIN lp.course.prerequisites p
-            WHERE lp.id = :learningPathId
-            """)
-    Set<Prerequisite> findByLearningPathId(@Param("learningPathId") long learningPathId);
 
     @Transactional // ok because of delete
     @Modifying

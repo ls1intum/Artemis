@@ -33,7 +33,7 @@
                     "starting": "Setting up…",
                     "editor": "An instructor can start generating questions. Once questions are available, you can review them here and use them to create a quiz.",
                     "enableFailed": "Could not finish setup. Check overnight generation, then try again.",
-                    "buildFailedOvernightEnabled": "Overnight generation is on and Smart Quizzes opens for students once the first question pool is complete, but the first build could not start. Try setup again to start generating questions."
+                    "buildFailedOvernightEnabled": "Overnight generation is on, but the first build could not start. Try setup again to start generating questions."
                 },
                 "access": {
                     "title": "Student practice",
@@ -112,8 +112,8 @@
                     "cancel": "Cancel",
                     "countInvalid": "Enter a whole number between {{ min }} and {{ max }}.",
                     "nextBuildHeader": "A build is running",
-                    "nextBuildMessage": "The running build keeps the settings it was started with. The saved settings apply from the next build on.",
-                    "nextBuildAccept": "Save for the next build"
+                    "nextBuildMessage": "Generation settings apply to the next build. Changes to explanations and reviewed questions take effect immediately.",
+                    "nextBuildAccept": "Save settings"
                 },
                 "filter": {
                     "competency": "Competencies",

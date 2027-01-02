@@ -40,21 +40,11 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
     @Modifying
     void deleteAllByUserId(long userId);
 
-    @Query("""
-            SELECT DISTINCT p
-            FROM StudentGitToken p
-                LEFT JOIN FETCH p.participation
-                LEFT JOIN FETCH p.user
-            WHERE p.user.id = :userId AND p.participation.id = :participationId
-            """)
-    Optional<StudentGitToken> findByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
-
     /**
      * Reads only the secret of a Student Git Token.
      * <p>
-     * The entity variant above fetches the participation and the user alongside, each of which drags its own eager
-     * associations, in order to compare a single string. Git authentication does exactly that comparison and needs
-     * nothing else, on every request.
+     * The entity would drag its participation and user alongside, each with its own eager associations. Git authentication
+     * only compares the string, on every request.
      *
      * @param userId          the id of the user the token belongs to
      * @param participationId the id of the participation the token is scoped to
@@ -67,10 +57,6 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
                 AND token.participation.id = :participationId
             """)
     Optional<String> findTokenByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
-
-    default StudentGitToken findByUserIdAndParticipationIdOrElseThrow(long userId, long participationId) {
-        return getValueElseThrow(findByUserIdAndParticipationId(userId, participationId));
-    }
 
     /**
      * Checks whether the given user already owns a token for the given participation. Used to reject a second creation request without loading the token itself.

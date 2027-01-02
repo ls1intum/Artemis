@@ -194,15 +194,17 @@ export class CourseTrainingComponent {
     }
 
     async onSaveDialog(): Promise<void> {
+        const courseId = this.courseId();
+        if (courseId === undefined) {
+            return;
+        }
         this.isLoading.set(true);
         try {
-            await firstValueFrom(this.quizTrainingApi.updateLeaderboardSettings({ showInLeaderboard: this.showInLeaderboard }));
+            // The first choice creates the entry of the user in this course; later changes update the existing entries
+            await firstValueFrom(this.quizTrainingApi.initializeLeaderboardEntry(courseId, { showInLeaderboard: this.showInLeaderboard }));
             this.isFirstVisit.set(false);
             this.isLoading.set(false);
-            const courseId = this.courseId();
-            if (courseId !== undefined) {
-                void this.loadLeaderboard(courseId);
-            }
+            void this.loadLeaderboard(courseId);
         } catch (error) {
             onError(this.alertService, error);
             this.isLoading.set(false);

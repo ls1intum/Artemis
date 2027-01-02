@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * One manual result of a submission together with the correction round it belongs to.
@@ -24,6 +25,7 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
  * @param score           the score of the result in percent, null while the assessment is still a draft
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CorrectionRoundResultDTO(long submissionId, long resultId, @Nullable Integer correctionRound, @Nullable AssessmentType assessmentType,
-        @Nullable ZonedDateTime completionDate, @Nullable Boolean hasComplaint, @Nullable Double score) {
+public record CorrectionRoundResultDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long submissionId, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long resultId,
+        @Nullable Integer correctionRound, @Nullable AssessmentType assessmentType, @Nullable ZonedDateTime completionDate, @Nullable Boolean hasComplaint,
+        @Nullable Double score) {
 }

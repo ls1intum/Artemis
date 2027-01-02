@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -30,6 +31,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeoutException;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -271,6 +273,69 @@ class SharedQueueLifecycleTest {
         assertThat(service.isPaused()).isFalse();
     }
 
+    @Test
+    void timeoutsOfOneParticipationCountOnceUntilABuildSucceeds() {
+        when(configuration.getPauseAfterConsecutiveFailedJobs()).thenReturn(2);
+        service.init();
+        finishBuild(1, new TimeoutException());
+        finishBuild(1, new TimeoutException());
+        finishBuild(1, new TimeoutException());
+        assertThat(service.isPaused()).isFalse();
+
+        finishBuild(1, null);
+        finishBuild(1, new TimeoutException());
+        assertThat(service.isPaused()).isFalse();
+
+        finishBuild(2, new TimeoutException());
+        assertThat(service.isPaused()).isTrue();
+    }
+
+    private void finishBuild(long participationId, @Nullable Exception failure) {
+        CompletableFuture<BuildResult> future = new CompletableFuture<>();
+        when(management.executeBuildJob(any())).thenReturn(future);
+        submit(buildJob(0, participationId));
+        if (failure == null) {
+            future.complete(new BuildResult("main", "assignment", "tests", List.of(), true));
+        }
+        else {
+            future.completeExceptionally(new RuntimeException("wrapped", failure));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void agentTakesNextJobAfterResultCouldNotBeStored(boolean buildSucceeds) {
+        CompletableFuture<BuildResult> future = new CompletableFuture<>();
+        when(management.executeBuildJob(any())).thenReturn(future, new CompletableFuture<>());
+        when(distributed.getDistributedBuildResultQueue()).thenThrow(new IllegalStateException("store refuses writes"));
+        service.init();
+        submit(buildJob(0));
+        if (buildSucceeds) {
+            future.complete(new BuildResult("main", "assignment", "tests", List.of(), true));
+        }
+        else {
+            future.completeExceptionally(new IllegalStateException("build failed"));
+        }
+        verify(management).releaseBuildJob(future);
+
+        submit(buildJob(0));
+
+        verify(management, times(2)).executeBuildJob(any());
+        assertThat(queuedJobs).isEmpty();
+    }
+
+    @Test
+    void agentTakesNextJobAfterRejectedJobCouldNotBeReturned() {
+        when(management.executeBuildJob(any())).thenThrow(new RejectedExecutionException("closed")).thenReturn(new CompletableFuture<>());
+        doThrow(new IllegalStateException("store refuses writes")).when(distributed).removeProcessingAttempt(any());
+        service.init();
+        assertThatThrownBy(() -> submit(buildJob(0))).hasMessage("store refuses writes");
+
+        submit(buildJob(0));
+
+        verify(management, times(2)).executeBuildJob(any());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 0, 5 })
     void executorRejectionRequeuesWithinRetryLimit(int retries) {
@@ -476,10 +541,15 @@ class SharedQueueLifecycleTest {
     }
 
     private BuildJobQueueItem buildJob(int retryCount) {
+        return buildJob(retryCount, 1);
+    }
+
+    private BuildJobQueueItem buildJob(int retryCount, long participationId) {
         var repositories = new RepositoryInfo("repository", RepositoryType.USER, RepositoryType.USER, "assignment", "tests", null, new String[0], new String[0]);
         var timing = new JobTimingInfo(ZonedDateTime.now(), null, null, null, -1);
         var config = new BuildConfig("script", "image", "commit", "assignment", "tests", "main", ProgrammingLanguage.JAVA, null, false, false, List.of(), 60, "assignment", "tests",
                 "solution", new DockerRunConfig(List.of(), null, 0, 0, 0));
-        return new BuildJobQueueItem("job", "job", new BuildAgentDTO("", "", ""), 1, 2, 3, retryCount, 1, null, repositories, timing, config, null, null, "clone-token");
+        return new BuildJobQueueItem("job", "job", new BuildAgentDTO("", "", ""), participationId, 2, 3, retryCount, 1, null, repositories, timing, config, null, null,
+                "clone-token");
     }
 }

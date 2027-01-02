@@ -33,6 +33,13 @@ public interface PostTestRepository extends PostRepository {
             """)
     List<Post> findPostsByAuthorIdAndCourseId(@Param("authorId") long authorId, @Param("courseId") long courseId);
 
+    @Query("""
+            SELECT DISTINCT post
+            FROM Post post
+            WHERE post.plagiarismCase.id = :plagiarismCaseId
+            """)
+    List<Post> findPostsByPlagiarismCaseId(@Param("plagiarismCaseId") long plagiarismCaseId);
+
     /** Reads replies from the posts of any course for bot verification and cleanup. */
     @Query("""
             SELECT reply

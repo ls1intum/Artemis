@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * DTO for updating a Posting with only the necessary fields.
  * <p>
@@ -13,6 +15,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record UpdatePostingDTO(long id, @Size(max = 5000) String content, String title, boolean resolvesPost) {
+public record UpdatePostingDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Same ID as in the path") long id, @Size(max = 5000) String content,
+        @Schema(maxLength = 200) String title, @Schema(description = "Applies to answers only. Missing means false.") boolean resolvesPost) {
 
 }

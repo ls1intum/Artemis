@@ -4,7 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.repository.NoRepositoryBean;
 
 /**
- * A repository that provides methods for fetching entities dynamically using {@link FetchOptions}.
+ * The base of all repositories.
  * <p>
  * Custom methods (e.g., {@code getValueElseThrow}, {@code findByIdElseThrow}) are declared
  * on the {@link ArtemisJpaRepositoryCustom} fragment interface and implemented by the

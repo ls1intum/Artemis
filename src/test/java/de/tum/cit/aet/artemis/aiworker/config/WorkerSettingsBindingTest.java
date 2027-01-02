@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.InspectImageCmd;
@@ -32,7 +33,7 @@ class WorkerSettingsBindingTest {
     void bindsDefaultCapacity() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(WorkerSettings.class).maxConcurrentExecutions()).isEqualTo(1);
+            assertThat(context.getBean(WorkerSettings.class).maxConcurrentExecutions()).isEqualTo(4);
         });
     }
 
@@ -49,12 +50,23 @@ class WorkerSettingsBindingTest {
         runner.withPropertyValues("artemis.aiworker.profile=../escape").run(context -> assertThat(context).hasFailed());
     }
 
-    @Test
-    void bindsFourSlots() {
-        runner.withPropertyValues("artemis.aiworker.max-concurrent-executions=4").run(context -> {
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2, 8, 16 })
+    void bindsExplicitCapacity(int slots) {
+        runner.withPropertyValues("artemis.aiworker.max-concurrent-executions=" + slots).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(WorkerSettings.class).maxConcurrentExecutions()).isEqualTo(4);
+            assertThat(context.getBean(WorkerSettings.class).maxConcurrentExecutions()).isEqualTo(slots);
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "python", "c" })
+    void standaloneWorkerUsesTheLocalCiImage(String language) throws IOException {
+        var loader = new YamlPropertySourceLoader();
+        var key = "artemis.continuous-integration.build.images." + language + ".default";
+        var core = loader.load("core", new FileSystemResource("src/main/resources/config/application.yml")).getFirst();
+        var worker = loader.load("worker", new FileSystemResource("src/aiworker/resources/config/application.yml")).getFirst();
+        assertThat(worker.getProperty(key)).isNotNull().isEqualTo(core.getProperty(key));
     }
 
     @Test

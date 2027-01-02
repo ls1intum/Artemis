@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupListRowDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExerciseOfGroupDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseDeletionInfoDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseTypeCountDTO;
 
@@ -33,26 +35,37 @@ public interface ExerciseGroupRepository extends ArtemisJpaRepository<ExerciseGr
     Optional<ExerciseGroup> findWithExercisesById(Long exerciseGroupId);
 
     /**
-     * Finds the exercise groups of an exam, in their stored order, with their exercises.
-     * <p>
-     * The course is fetch-joined even though no caller reads it: {@code Exam.course} is a {@code @ManyToOne} without an
-     * explicit fetch type, so it is EAGER, and hydrating the fetched exam would otherwise cost a second round trip for a
-     * course that is immediately discarded (the list DTO sets the exam to null).
+     * Reads the exercise groups of an exam, in their stored order.
      *
      * @param examId the exam whose exercise groups are returned
-     * @return the exercise groups of the exam, ordered as stored, or an empty list if it has none
+     * @return the exercise groups without their exercises
      */
     @Query("""
-            SELECT eg
-            FROM Exam exam
-                JOIN exam.exerciseGroups eg
-                LEFT JOIN FETCH eg.exercises
-                LEFT JOIN FETCH eg.exam eagerExam
-                LEFT JOIN FETCH eagerExam.course
-            WHERE exam.id = :examId
+            SELECT eg.id, eg.title, eg.isMandatory
+            FROM ExerciseGroup eg
+            WHERE eg.exam.id = :examId
             ORDER BY eg.sortOrder, eg.id
             """)
-    List<ExerciseGroup> findWithExamAndExercisesByExamId(@Param("examId") Long examId);
+    List<ExerciseGroupListRowDTO> findListRowsByExamId(@Param("examId") long examId);
+
+    /**
+     * Reads the values of the exercises of an exam that the exam management shows.
+     *
+     * @param examId the exam whose exercises are returned
+     * @return the exercises, ordered by id
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.ExerciseOfGroupDTO(e.exerciseGroup.id, e.id, TYPE(e), e.title, e.maxPoints, e.bonusPoints, e.includedInOverallScore,
+                e.assessmentType, e.mode, e.shortName, programming.projectKey, programming.allowOfflineIde, programming.allowOnlineEditor, programming.allowOnlineIde,
+                modeling.diagramType, fileUpload.filePattern)
+            FROM Exercise e
+                LEFT JOIN ProgrammingExercise programming ON programming.id = e.id
+                LEFT JOIN ModelingExercise modeling ON modeling.id = e.id
+                LEFT JOIN FileUploadExercise fileUpload ON fileUpload.id = e.id
+            WHERE e.exerciseGroup.exam.id = :examId
+            ORDER BY e.id
+            """)
+    List<ExerciseOfGroupDTO> findExercisesOfGroupsByExamId(@Param("examId") long examId);
 
     /**
      * Count the exercise groups of an exam.

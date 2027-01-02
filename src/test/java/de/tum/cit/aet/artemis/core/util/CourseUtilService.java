@@ -505,7 +505,7 @@ public class CourseUtilService {
         }
 
         for (int i = 1; i <= numberOfTutorParticipations; i++) {
-            var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise, true));
+            var exampleSubmission = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(exampleModel, exercise));
             exampleSubmission.assessmentExplanation("exp");
             exampleSubmissionRepo.save(exampleSubmission);
             tutorParticipations.forEach(tutorParticipation -> tutorParticipation.addTrainedExampleParticipation(exampleSubmission));
@@ -522,6 +522,7 @@ public class CourseUtilService {
 
         var practiceParticipation = ParticipationFactory.generateProgrammingExerciseStudentParticipation(InitializationState.INITIALIZED, programmingExercise, student1);
         practiceParticipation.setPracticeMode(true);
+        practiceParticipation.setAttempt(1);
 
         storeWithResult(ParticipationFactory.generateStudentParticipation(InitializationState.INITIALIZED, modelingExercise, student1),
                 ParticipationFactory.generateModelingSubmission("model1", true), generateResult(true, 10D));

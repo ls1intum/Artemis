@@ -45,11 +45,11 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.api.QuizQuestionPoolApi;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPracticeDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.EntityIdRefDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.MultipleChoiceSubmittedAnswerFromLiveClientDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveClientDTO;
@@ -74,7 +74,7 @@ class PracticeQuizServiceTest {
 
     private Course course;
 
-    private List<QuizQuestionPoolItem> poolItems;
+    private List<QuizQuestionPoolPracticeDTO> poolItems;
 
     @BeforeEach
     void setUp() {
@@ -91,23 +91,17 @@ class PracticeQuizServiceTest {
 
         poolItems = new ArrayList<>();
         for (long i = 1; i <= 10; i++) {
-            QuizQuestionPoolItem item = new QuizQuestionPoolItem();
-            item.setId(i);
-            item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
-
             GeneratedQuizAnswerOptionDTO opt1 = new GeneratedQuizAnswerOptionDTO("Option 1", true, "Hint 1", "Explanation 1");
             GeneratedQuizAnswerOptionDTO opt2 = new GeneratedQuizAnswerOptionDTO("Option 2", false, "Hint 2", "Explanation 2");
             GeneratedQuizQuestionDTO question = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "Question " + i, "Text " + i, List.of(opt1, opt2), "Hint",
                     "Explanation");
-            item.setQuestion(question);
-
-            poolItems.add(item);
+            poolItems.add(new QuizQuestionPoolPracticeDTO(i, question));
         }
     }
 
     @Test
     void testStartPracticeSessionAllocatesQuestionsFromPool() {
-        List<QuizQuestionPoolCandidateDTO> candidates = poolItems.stream().map(item -> new QuizQuestionPoolCandidateDTO(item.getId(), 100L, item.getDifficulty())).toList();
+        List<QuizQuestionPoolCandidateDTO> candidates = poolItems.stream().map(item -> new QuizQuestionPoolCandidateDTO(item.id(), 100L, QuizQuestionDifficulty.MEDIUM)).toList();
 
         when(quizQuestionPoolApi.getPracticeEligibleQuestionCandidates(course.getId())).thenReturn(candidates);
         when(quizQuestionPoolApi.findPracticeSessionItems(eq(course.getId()), anyCollection(), eq(false))).thenReturn(poolItems);
@@ -200,13 +194,13 @@ class PracticeQuizServiceTest {
         PracticeLog log1 = new PracticeLog();
         log1.setId(1L);
         log1.setPracticeSession(session);
-        log1.setPoolItemId(poolItems.get(0).getId());
+        log1.setPoolItemId(poolItems.get(0).id());
         log1.setAdaptive(true);
 
         PracticeLog log2 = new PracticeLog();
         log2.setId(2L);
         log2.setPracticeSession(session);
-        log2.setPoolItemId(poolItems.get(1).getId());
+        log2.setPoolItemId(poolItems.get(1).id());
         log2.setAdaptive(false);
 
         List<PracticeLog> logs = List.of(log1, log2);
@@ -217,9 +211,9 @@ class PracticeQuizServiceTest {
         when(practiceLogRepository.completeSessionWithLogs(eq(100L), eq(1.0), eq(2.0), any(ZonedDateTime.class), eq(logs))).thenReturn(true);
 
         // Answer 1: selected option 0 (correct) -> score 1.0
-        SubmittedAnswerFromLiveClientDTO answer1 = new MultipleChoiceSubmittedAnswerFromLiveClientDTO(new EntityIdRefDTO(poolItems.get(0).getId()), Set.of(new EntityIdRefDTO(0L)));
+        SubmittedAnswerFromLiveClientDTO answer1 = new MultipleChoiceSubmittedAnswerFromLiveClientDTO(new EntityIdRefDTO(poolItems.get(0).id()), Set.of(new EntityIdRefDTO(0L)));
         // Answer 2: selected option 1 (incorrect) -> score 0.0
-        SubmittedAnswerFromLiveClientDTO answer2 = new MultipleChoiceSubmittedAnswerFromLiveClientDTO(new EntityIdRefDTO(poolItems.get(1).getId()), Set.of(new EntityIdRefDTO(1L)));
+        SubmittedAnswerFromLiveClientDTO answer2 = new MultipleChoiceSubmittedAnswerFromLiveClientDTO(new EntityIdRefDTO(poolItems.get(1).id()), Set.of(new EntityIdRefDTO(1L)));
         PracticeSubmissionDTO submission = new PracticeSubmissionDTO(List.of(answer1, answer2));
 
         PracticeSessionReviewDTO review = practiceQuizService.submitPracticeSession(course.getId(), 100L, student, submission);
@@ -241,7 +235,7 @@ class PracticeQuizServiceTest {
     @Test
     void testSubmitRejectsWhenConcurrentSubmissionCompletedSessionFirst() {
         PracticeSession session = createUnfinishedSession();
-        List<PracticeLog> logs = List.of(createLog(session, 1L, poolItems.getFirst().getId()));
+        List<PracticeLog> logs = List.of(createLog(session, 1L, poolItems.getFirst().id()));
 
         when(practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(100L, course.getId(), student.getId())).thenReturn(session);
         when(practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(100L)).thenReturn(logs);
@@ -255,7 +249,7 @@ class PracticeQuizServiceTest {
     @Test
     void testSubmitAndReviewSkipQuestionsWhosePoolItemWasDeleted() {
         PracticeSession session = createUnfinishedSession();
-        PracticeLog kept = createLog(session, 1L, poolItems.getFirst().getId());
+        PracticeLog kept = createLog(session, 1L, poolItems.getFirst().id());
         PracticeLog deleted = createLog(session, 2L, 999L);
         List<PracticeLog> logs = List.of(kept, deleted);
 
@@ -273,13 +267,13 @@ class PracticeQuizServiceTest {
         when(quizQuestionPoolApi.findPracticeSessionItems(eq(course.getId()), anyCollection(), eq(true))).thenReturn(poolItems.subList(0, 1));
         PracticeSessionReviewDTO laterReview = practiceQuizService.getPracticeSessionForReview(course.getId(), 100L, student);
         assertThat(laterReview.questions()).hasSize(1);
-        assertThat(laterReview.questions().getFirst().question().id()).isEqualTo(poolItems.getFirst().getId());
+        assertThat(laterReview.questions().getFirst().question().id()).isEqualTo(poolItems.getFirst().id());
     }
 
     @Test
     void testGetUnfinishedSessionReturnsSelectedSessionWithoutSolutions() {
         PracticeSession session = createUnfinishedSession();
-        List<PracticeLog> logs = List.of(createLog(session, 1L, poolItems.getFirst().getId()));
+        List<PracticeLog> logs = List.of(createLog(session, 1L, poolItems.getFirst().id()));
 
         when(practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(100L, course.getId(), student.getId())).thenReturn(session);
         when(practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(100L)).thenReturn(logs);
@@ -361,16 +355,8 @@ class PracticeQuizServiceTest {
 
     @Test
     void testGetPracticeSessionsForStudent() {
-        PracticeSession session = new PracticeSession();
-        session.setId(100L);
-        session.setUser(student);
-        session.setCourse(course);
-        session.setStartTime(ZonedDateTime.now());
-        session.setCompletedAt(ZonedDateTime.now());
-        session.setScore(8.0);
-        session.setMaxPoints(10.0);
-
-        when(practiceSessionRepository.findAllByUserIdAndCourseIdOrderByStartTimeDesc(student.getId(), course.getId())).thenReturn(List.of(session));
+        var session = new PracticeSessionSummaryDTO(100L, course.getId(), ZonedDateTime.now(), ZonedDateTime.now(), 8.0, 10.0, true);
+        when(practiceSessionRepository.findSummariesLatestFirst(student.getId(), course.getId())).thenReturn(List.of(session));
 
         List<PracticeSessionSummaryDTO> summaries = practiceQuizService.getPracticeSessionsForStudent(course.getId(), student);
 

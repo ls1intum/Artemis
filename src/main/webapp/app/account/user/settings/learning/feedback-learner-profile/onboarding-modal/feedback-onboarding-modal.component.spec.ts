@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FeedbackOnboardingModalComponent } from './feedback-onboarding-modal.component';
-import { LearnerProfileApiService } from '../../learner-profile-api.service';
+import { LearnerProfileApi } from 'app/openapi/api/learner-profile-api';
+import { of, throwError } from 'rxjs';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
-import { LearnerProfileDTO } from '../../dto/learner-profile-dto.model';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockProvider } from 'ng-mocks';
@@ -17,14 +17,14 @@ class MockAlertService {
 describe('FeedbackOnboardingModalComponent', () => {
     let component: FeedbackOnboardingModalComponent;
     let fixture: ComponentFixture<FeedbackOnboardingModalComponent>;
-    let learnerProfileApiService: LearnerProfileApiService;
+    let learnerProfileApi: LearnerProfileApi;
     let alertService: AlertService;
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [FeedbackOnboardingModalComponent],
             providers: [
-                MockProvider(LearnerProfileApiService),
+                MockProvider(LearnerProfileApi),
                 { provide: AlertService, useClass: MockAlertService },
                 provideHttpClient(),
                 provideHttpClientTesting(),
@@ -34,7 +34,7 @@ describe('FeedbackOnboardingModalComponent', () => {
 
         fixture = TestBed.createComponent(FeedbackOnboardingModalComponent);
         component = fixture.componentInstance;
-        learnerProfileApiService = TestBed.inject(LearnerProfileApiService);
+        learnerProfileApi = TestBed.inject(LearnerProfileApi);
         alertService = TestBed.inject(AlertService);
         fixture.detectChanges();
     });
@@ -83,19 +83,14 @@ describe('FeedbackOnboardingModalComponent', () => {
             component.selected.set([1, 0]);
             const completedSpy = vi.fn();
             component.completed.subscribe(completedSpy);
-            const getSpy = vi.spyOn(learnerProfileApiService, 'getLearnerProfileForCurrentUser').mockResolvedValue(new LearnerProfileDTO({ id: 42 }));
-            const putSpy = vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockResolvedValue(new LearnerProfileDTO({}));
+            const getSpy = vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of({ id: 42, feedbackDetail: 2, feedbackFormality: 2 }));
+            const putSpy = vi
+                .spyOn(learnerProfileApi, 'updateLearnerProfile')
+                .mockReturnValue(of({ id: 42, feedbackDetail: 3, feedbackFormality: 1, hasSetupFeedbackPreferences: true }));
             component.visible.set(true);
             await component.finish();
             expect(getSpy).toHaveBeenCalled();
-            expect(putSpy).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    id: 42,
-                    feedbackDetail: 3,
-                    feedbackFormality: 1,
-                    hasSetupFeedbackPreferences: true,
-                }),
-            );
+            expect(putSpy).toHaveBeenCalledWith({ id: 42, feedbackDetail: 3, feedbackFormality: 1, hasSetupFeedbackPreferences: true });
             expect(alertService.closeAll).toHaveBeenCalled();
             expect(alertService.addAlert).toHaveBeenCalledWith({
                 type: AlertType.SUCCESS,
@@ -107,7 +102,8 @@ describe('FeedbackOnboardingModalComponent', () => {
 
         it('should handle non-HTTP error and close modal', async () => {
             component.selected.set([undefined, undefined]);
-            vi.spyOn(learnerProfileApiService, 'putUpdatedLearnerProfile').mockRejectedValue(new Error('fail'));
+            vi.spyOn(learnerProfileApi, 'getLearnerProfile').mockReturnValue(of({ id: 42, feedbackDetail: 2, feedbackFormality: 2 }));
+            vi.spyOn(learnerProfileApi, 'updateLearnerProfile').mockReturnValue(throwError(() => new Error('fail')));
             component.visible.set(true);
             await component.finish();
             expect(alertService.addAlert).toHaveBeenCalledWith({

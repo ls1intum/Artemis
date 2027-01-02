@@ -33,6 +33,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing on-demand adaptive practice quiz sessions in Atlas.
@@ -44,6 +47,10 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 @Lazy
 @RequestMapping("api/atlas/")
 public class PracticeQuizResource {
+
+    private static final String FORBIDDEN = "The caller is not at least a student in the course, practice is disabled for the course, or the SmartQuizzes feature toggle is disabled.";
+
+    private static final String SESSION_NOT_FOUND = "The caller has no such session in the course.";
 
     private static final Logger log = LoggerFactory.getLogger(PracticeQuizResource.class);
 
@@ -68,6 +75,9 @@ public class PracticeQuizResource {
     @GetMapping("courses/{courseId}/smart-quizzes/ready")
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "Check whether a new practice quiz can start")
+    @ApiResponse(responseCode = "200", description = "Whether the course has questions that are released for practice")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<Boolean> isPracticeReady(@PathVariable long courseId) {
         return ResponseEntity.ok(practiceQuizService.hasPracticeQuestions(courseId));
     }
@@ -81,6 +91,11 @@ public class PracticeQuizResource {
      */
     @PostMapping("courses/{courseId}/smart-quizzes/start")
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "Start a practice quiz")
+    @ApiResponse(responseCode = "200", description = "The new session with its questions, without solutions")
+    @ApiResponse(responseCode = "400", description = "The course has no questions that are released for practice.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = "The course does not exist.", content = @Content)
     public ResponseEntity<PracticeSessionDTO> startPracticeQuiz(@PathVariable long courseId) {
         log.debug("REST request to start adaptive practice quiz in course: {}", courseId);
         User user = userRepository.getUser();
@@ -99,6 +114,11 @@ public class PracticeQuizResource {
      */
     @PostMapping("courses/{courseId}/smart-quizzes/sessions/{sessionId}/submit")
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "Submit the answers of a practice quiz", description = "Completes the session. A question without an answer scores 0 points.")
+    @ApiResponse(responseCode = "200", description = "The score and the questions with their solutions")
+    @ApiResponse(responseCode = "400", description = "The session is already completed, or a selected option has no id.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = SESSION_NOT_FOUND, content = @Content)
     public ResponseEntity<PracticeSessionReviewDTO> submitPracticeQuiz(@PathVariable long courseId, @PathVariable long sessionId,
             @Valid @RequestBody PracticeSubmissionDTO submissionDTO) {
         log.debug("REST request to submit practice quiz session {} in course: {}", sessionId, courseId);
@@ -115,6 +135,9 @@ public class PracticeQuizResource {
      */
     @GetMapping("courses/{courseId}/smart-quizzes/sessions")
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "List your practice sessions in a course")
+    @ApiResponse(responseCode = "200", description = "The completed and unfinished sessions, latest first")
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<List<PracticeSessionSummaryDTO>> getPracticeSessions(@PathVariable long courseId) {
         log.debug("REST request to get past practice quiz sessions for course: {}", courseId);
         User user = userRepository.getUser();
@@ -131,6 +154,11 @@ public class PracticeQuizResource {
      */
     @GetMapping("courses/{courseId}/smart-quizzes/sessions/{sessionId}")
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "Get a completed practice session for review")
+    @ApiResponse(responseCode = "200", description = "The score and the questions with their solutions")
+    @ApiResponse(responseCode = "400", description = "The session is not completed yet.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = SESSION_NOT_FOUND, content = @Content)
     public ResponseEntity<PracticeSessionReviewDTO> getPracticeSessionForReview(@PathVariable long courseId, @PathVariable long sessionId) {
         log.debug("REST request to review practice quiz session {} in course: {}", sessionId, courseId);
         User user = userRepository.getUser();
@@ -147,6 +175,11 @@ public class PracticeQuizResource {
      */
     @GetMapping("courses/{courseId}/smart-quizzes/sessions/{sessionId}/resume")
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "Get an unfinished practice session to resume it")
+    @ApiResponse(responseCode = "200", description = "The session with its questions, without solutions")
+    @ApiResponse(responseCode = "400", description = "The session is already completed.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
+    @ApiResponse(responseCode = "404", description = SESSION_NOT_FOUND, content = @Content)
     public ResponseEntity<PracticeSessionDTO> resumePracticeSession(@PathVariable long courseId, @PathVariable long sessionId) {
         log.debug("REST request to resume practice quiz session {} in course: {}", sessionId, courseId);
         User user = userRepository.getUser();
@@ -161,6 +194,10 @@ public class PracticeQuizResource {
      */
     @GetMapping("courses/{courseId}/smart-quizzes/current")
     @EnforceAtLeastStudentInCourse
+    @Operation(summary = "Get your latest unfinished practice session")
+    @ApiResponse(responseCode = "200", description = "The session with its questions, without solutions")
+    @ApiResponse(responseCode = "204", description = "The caller has no unfinished session in the course.", content = @Content)
+    @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<PracticeSessionDTO> getLatestUnfinishedSession(@PathVariable long courseId) {
         log.debug("REST request to get unfinished practice session for course: {}", courseId);
         User user = userRepository.getUser();

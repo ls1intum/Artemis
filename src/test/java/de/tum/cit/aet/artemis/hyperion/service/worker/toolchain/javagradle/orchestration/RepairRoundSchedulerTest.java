@@ -141,66 +141,12 @@ class RepairRoundSchedulerTest {
             // The ADAPT clamp and a misconfigured generation budget both reach this state; a run that starts a round anyway would exceed a limit its operator set.
             assertThat(new RepairRoundScheduler(0).budgetExhausted()).isTrue();
         }
-
-        @Test
-        void anAdoptionRoundSpendsARoundOfTheSharedBudget() {
-            // Adoption is free of fairness credit but not of budget: two adoption rounds would be two rewrites of a finished exercise.
-            RepairRoundScheduler scheduler = new RepairRoundScheduler(1);
-
-            scheduler.recordAdoptionRound();
-
-            assertThat(scheduler.roundsStarted()).isEqualTo(1);
-            assertThat(scheduler.budgetExhausted()).isTrue();
-        }
     }
 
-    @Nested
-    class WitnessAdoption {
-
-        private static SpecFidelityReport witnessOffer() {
-            return report(SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE);
-        }
-
-        @Test
-        void aValidatedWitnessIsOfferedAsAnOracleBatchEvenThoughItBlocksNothing() {
-            // The ordinary scheduler sees only blocking findings, so without this separate path a witness would never be offered at all.
-            RepairRoundScheduler scheduler = new RepairRoundScheduler(UNBOUNDED_BUDGET);
-
-            assertThat(scheduler.nextRepairBatch(witnessOffer())).as("advisory, so no ordinary repair round is due").isEmpty();
-            assertThat(scheduler.witnessAdoption(witnessOffer()).orElseThrow().surface()).isEqualTo(RepairSurface.ORACLE);
-        }
-
-        @Test
-        void theAdoptionOfferIsWithdrawnOnceTheRunHasTakenIt() {
-            // One adoption round per run: offering ready-to-adopt tests must never turn into repeated rewrites of a candidate that already passed every gate.
-            RepairRoundScheduler scheduler = new RepairRoundScheduler(UNBOUNDED_BUDGET);
-
-            scheduler.markWitnessAdoptionAttempted();
-
-            assertThat(scheduler.witnessAdoption(witnessOffer())).isEmpty();
-        }
-
-        @Test
-        void anExhaustedRepairBudgetWithdrawsTheAdoptionOffer() {
-            // Adoption spends the same budget as a repair, so offering one past the limit would grant a round the operator's budget does not cover.
-            RepairRoundScheduler scheduler = new RepairRoundScheduler(1);
-            scheduler.recordRepairRound(RepairSurface.CONTRACT);
-
-            assertThat(scheduler.witnessAdoption(witnessOffer())).isEmpty();
-        }
-
-        @Test
-        void anAdoptionRoundClaimsNoSurfaceFairnessCredit() {
-            // Recording an adoption round as an oracle repair would make a genuine weak oracle appearing next yield to the scaffold a round early.
-            RepairRoundScheduler scheduler = new RepairRoundScheduler(UNBOUNDED_BUDGET);
-            scheduler.witnessAdoption(witnessOffer()).orElseThrow();
-            scheduler.markWitnessAdoptionAttempted();
-            scheduler.recordAdoptionRound();
-
-            List<RepairSurface> scheduled = scheduleRounds(scheduler, Collections.nCopies(3, oracleAndScaffoldBlockers()));
-
-            assertThat(scheduled).containsExactly(RepairSurface.ORACLE, RepairSurface.ORACLE, RepairSurface.SCAFFOLD);
-        }
+    @Test
+    void advisoryWitnessAloneDoesNotScheduleARepair() {
+        var scheduler = new RepairRoundScheduler(UNBOUNDED_BUDGET);
+        assertThat(scheduler.nextRepairBatch(report(SpecFidelityReport.Kind.CONTRACT_WITNESS_AVAILABLE))).isEmpty();
     }
 
     @Nested

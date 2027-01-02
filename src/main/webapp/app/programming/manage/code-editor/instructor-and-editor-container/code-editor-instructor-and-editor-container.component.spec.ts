@@ -44,15 +44,13 @@ import { CourseExerciseService } from 'app/exercise/course-exercises/course-exer
 import { MockCourseExerciseService } from 'test/helpers/mocks/service/mock-course-exercise.service';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { Location } from '@angular/common';
-import { ParticipationService } from 'app/exercise/participation/participation.service';
-import { MockParticipationService } from 'test/helpers/mocks/service/mock-participation.service';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ArtemisIntelligenceService } from 'app/hyperion/editor/artemis-intelligence/artemis-intelligence.service';
-import { ConsistencyCheckService } from 'app/programming/manage/consistency-check/consistency-check.service';
+import { ConsistencyCheckApi } from 'app/openapi/api/consistency-check-api';
 import { ConsistencyCheckResponse } from 'app/openapi/model/consistency-check-response';
 import { ProblemStatementService } from 'app/hyperion/problem-statement/problem-statement.service';
-import { ConsistencyCheckError, ErrorType } from 'app/programming/shared/entities/consistency-check-result.model';
+import { ConsistencyError } from 'app/openapi/model/consistency-error';
 
 import { ConsistencyIssue } from 'app/openapi/model/consistency-issue';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -63,9 +61,10 @@ import {
     CodeEditorInstructorBaseContainerComponent,
     LOADING_STATE,
 } from 'app/programming/manage/code-editor/instructor-and-editor-container/code-editor-instructor-base-container.component';
-import { CommentThreadLocationType } from 'app/exercise/shared/entities/review/comment-thread.model';
-import { CommentType } from 'app/exercise/shared/entities/review/comment.model';
-import { CommentContentType } from 'app/exercise/shared/entities/review/comment-content.model';
+import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
+import { CommentType } from 'app/openapi/model/comment-type';
+import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
+import { UserCommentContentContentTypeEnum } from 'app/openapi/model/user-comment-content';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { HyperionExerciseGenerationService } from 'app/hyperion/exercise-generation/hyperion-exercise-generation.service';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -174,13 +173,12 @@ function getBaseProviders(additionalProviders: Provider[] = []): Provider[] {
         { provide: CourseExerciseService, useClass: MockCourseExerciseService },
         { provide: DomainService, useValue: { setDomain: vi.fn() } },
         { provide: Location, useValue: { replaceState: vi.fn() } },
-        { provide: ParticipationService, useClass: MockParticipationService },
         { provide: ActivatedRoute, useValue: { params: of({}) } },
         { provide: TumAetUiConfirmationService, useValue: { confirm: vi.fn(), close: vi.fn() } },
         { provide: CodeEditorRepositoryService, useValue: { pull: vi.fn(() => of(void 0)) } },
         { provide: CodeEditorRepositoryFileService, useValue: { getRepositoryContent: vi.fn(() => of({})) } },
         { provide: TranslateService, useClass: MockTranslateService },
-        { provide: ConsistencyCheckService, useValue: { checkConsistencyForProgrammingExercise: vi.fn() } },
+        { provide: ConsistencyCheckApi, useValue: { checkConsistencyOfProgrammingExercise: vi.fn() } },
         { provide: ArtemisIntelligenceService, useValue: { consistencyCheck: vi.fn(), isLoading: () => false } },
         { provide: ExerciseEditorSyncService, useValue: { connect: vi.fn(), disconnect: vi.fn(), subscribeToUpdates: vi.fn(() => of()) } },
         {
@@ -234,7 +232,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     let alertService: AlertService;
     let profileService: ProfileService;
     let artemisIntelligenceService: ArtemisIntelligenceService;
-    let consistencyCheckService: ConsistencyCheckService;
+    let consistencyCheckApi: ConsistencyCheckApi;
     let reviewCommentService: {
         setExercise: ReturnType<typeof vi.fn>;
         reloadThreads: ReturnType<typeof vi.fn>;
@@ -335,19 +333,19 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const targetType = (() => {
                 switch (firstLocation?.type) {
                     case 'TEMPLATE_REPOSITORY':
-                        return CommentThreadLocationType.TEMPLATE_REPO;
+                        return CommentThreadLocationType.TemplateRepo;
                     case 'SOLUTION_REPOSITORY':
-                        return CommentThreadLocationType.SOLUTION_REPO;
+                        return CommentThreadLocationType.SolutionRepo;
                     case 'TESTS_REPOSITORY':
-                        return CommentThreadLocationType.TEST_REPO;
+                        return CommentThreadLocationType.TestRepo;
                     case 'PROBLEM_STATEMENT':
                     default:
-                        return CommentThreadLocationType.PROBLEM_STATEMENT;
+                        return CommentThreadLocationType.ProblemStatement;
                 }
             })();
 
             const lineNumber = firstLocation?.endLine ?? firstLocation?.startLine ?? 1;
-            const filePath = targetType === CommentThreadLocationType.PROBLEM_STATEMENT ? undefined : firstLocation?.filePath;
+            const filePath = targetType === CommentThreadLocationType.ProblemStatement ? undefined : firstLocation?.filePath;
             const timestamp = new Date(2024, 0, index + 1).toISOString();
 
             return {
@@ -364,12 +362,12 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
                     {
                         id: index + 1_000,
                         threadId: index + 1,
-                        type: CommentType.CONSISTENCY_CHECK,
+                        type: CommentType.ConsistencyCheck,
                         authorName: 'Hyperion',
                         createdDate: timestamp,
                         lastModifiedDate: timestamp,
                         content: {
-                            contentType: CommentContentType.CONSISTENCY_CHECK,
+                            contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                             severity: issue.severity,
                             category: issue.category,
                             text: issue.description,
@@ -394,7 +392,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         alertService = TestBed.inject(AlertService);
         profileService = TestBed.inject(ProfileService);
         artemisIntelligenceService = TestBed.inject(ArtemisIntelligenceService);
-        consistencyCheckService = TestBed.inject(ConsistencyCheckService);
+        consistencyCheckApi = TestBed.inject(ConsistencyCheckApi);
 
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
 
@@ -576,12 +574,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     });
 
     describe('Consistency Checks', () => {
-        const error1 = new ConsistencyCheckError();
-        error1.programmingExercise = { id: 42 } as any;
-        error1.type = ErrorType.TEMPLATE_BUILD_PLAN_MISSING;
+        const error1: ConsistencyError = { programmingExercise: { id: 42, title: 'Exercise' }, type: 'TEMPLATE_BUILD_PLAN_MISSING' };
 
         it('does not run the consistency check for a user below the editor role', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             comp.exercise.set(createMockExercise({ isAtLeastEditor: false }));
 
             expect((comp as any).consistencyBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
@@ -591,7 +587,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('runs full consistency check and shows success when no issues', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -599,7 +595,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
             comp.checkConsistencies(comp.exercise()!);
 
-            expect(consistencyCheckService.checkConsistencyForProgrammingExercise).toHaveBeenCalledWith(42);
+            expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).toHaveBeenCalledWith(42);
             expect(artemisIntelligenceService.consistencyCheck).toHaveBeenCalledWith(42);
 
             expect(check1Spy).toHaveBeenCalledOnce();
@@ -609,7 +605,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('shows success when no new consistency threads are persisted after consistency check', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [mockIssues[0]] } as ConsistencyCheckResponse));
@@ -626,7 +622,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('shows warning and toolbar when new consistency threads are persisted after consistency check', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -648,7 +644,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
         it('shows success when no new issues are reported, even if persisted consistency threads already exist', () => {
             reviewCommentService.threads.set(createConsistencyThreads([mockIssues[0]]) as any);
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -665,14 +661,14 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('error when first consistency check fails', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([error1]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([error1]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
             const failSpy = vi.spyOn(alertService, 'error');
 
             comp.checkConsistencies(comp.exercise()!);
-            expect(consistencyCheckService.checkConsistencyForProgrammingExercise).toHaveBeenCalledWith(42);
+            expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).toHaveBeenCalledWith(42);
 
             expect(check1Spy).toHaveBeenCalledOnce();
             expect(check2Spy).not.toHaveBeenCalled();
@@ -681,7 +677,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         });
 
         it('error when exercise id undefined', () => {
-            const check1Spy = vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([error1]));
+            const check1Spy = vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([error1]));
             const check2Spy = vi
                 .spyOn(artemisIntelligenceService, 'consistencyCheck')
                 .mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
@@ -766,7 +762,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
         it('navigates to PROBLEM_STATEMENT and calls jumpToLine', () => {
             reviewCommentService.threads.set(createConsistencyThreads(mockIssues) as any);
-            const issue = comp.sortedIssues().find((sortedIssue) => sortedIssue.targetType === CommentThreadLocationType.PROBLEM_STATEMENT)!;
+            const issue = comp.sortedIssues().find((sortedIssue) => sortedIssue.targetType === CommentThreadLocationType.ProblemStatement)!;
 
             const mockEditable = { jumpToLine: vi.fn() };
             setEditableInstructions(comp, mockEditable);
@@ -869,7 +865,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
 
         it('shows error and clears jump state when repository selection fails', () => {
             const issue = {
-                targetType: CommentThreadLocationType.TEST_REPO,
+                targetType: CommentThreadLocationType.TestRepo,
                 filePath: 'src/tests/ExampleTest.java',
                 lineNumber: 70,
             };
@@ -896,7 +892,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectTemplateSpy = vi.spyOn(comp, 'selectTemplateParticipation');
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TEMPLATE_REPO, filePath: 'src/template/A.java', lineNumber: 10 });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TemplateRepo, filePath: 'src/template/A.java', lineNumber: 10 });
 
             expect(selectTemplateSpy).toHaveBeenCalledOnce();
             expect(onEditorLoadedSpy).not.toHaveBeenCalled();
@@ -907,7 +903,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectSolutionSpy = vi.spyOn(comp, 'selectSolutionParticipation');
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SOLUTION_REPO, filePath: 'src/solution/B.java', lineNumber: 11 });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SolutionRepo, filePath: 'src/solution/B.java', lineNumber: 11 });
 
             expect(selectSolutionSpy).toHaveBeenCalledOnce();
             expect(onEditorLoadedSpy).not.toHaveBeenCalled();
@@ -917,7 +913,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectedRepository = vi.fn().mockReturnValue(RepositoryType.TEMPLATE);
             getCodeEditorContainer(comp).selectedRepository = selectedRepository;
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SOLUTION_REPO, filePath: 'src/solution/B.java' });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SolutionRepo, filePath: 'src/solution/B.java' });
             comp.onEditorLoaded();
 
             expect(getCodeEditorContainer(comp).selectedFile).toBeUndefined();
@@ -937,7 +933,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const selectTestSpy = vi.spyOn(comp, 'selectTestRepository');
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
-            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TEST_REPO, filePath: 'src/test/C.java', lineNumber: 12 });
+            internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TestRepo, filePath: 'src/test/C.java', lineNumber: 12 });
 
             expect(selectTestSpy).toHaveBeenCalledOnce();
             expect(onEditorLoadedSpy).not.toHaveBeenCalled();
@@ -950,7 +946,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
             internals(comp).navigateToLocation({
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 77,
                 filePath: 'src/aux/D.java',
                 lineNumber: 13,
@@ -968,7 +964,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
             internals(comp).navigateToLocation({
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 77,
                 filePath: 'src/aux/D.java',
                 lineNumber: 13,
@@ -985,7 +981,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             const onEditorLoadedSpy = vi.spyOn(comp, 'onEditorLoaded');
 
             internals(comp).navigateToLocation({
-                targetType: CommentThreadLocationType.AUXILIARY_REPO,
+                targetType: CommentThreadLocationType.AuxiliaryRepo,
                 auxiliaryRepositoryId: 0,
                 filePath: 'src/aux/D.java',
                 lineNumber: 13,
@@ -1000,7 +996,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             internals(comp).showConsistencyIssuesToolbar.set(true);
             comp.selectedIssue.set(comp.sortedIssues()[0]);
 
-            vi.spyOn(consistencyCheckService, 'checkConsistencyForProgrammingExercise').mockReturnValue(of([]));
+            vi.spyOn(consistencyCheckApi, 'checkConsistencyOfProgrammingExercise').mockReturnValue(of([]));
             vi.spyOn(artemisIntelligenceService, 'consistencyCheck').mockReturnValue(of({ timestamp: new Date().toISOString(), issues: [] } as ConsistencyCheckResponse));
             vi.spyOn(alertService, 'success');
 
@@ -1191,7 +1187,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Problem Statement Re
     });
 
     it('blocks competing AI mutations while exercise generation is running', () => {
-        const consistencyService = TestBed.inject(ConsistencyCheckService);
+        const consistencyCheckApi = TestBed.inject(ConsistencyCheckApi);
         (comp as any).generationStartPending.set(true);
         comp.refinementPrompt.set('Improve clarity');
 
@@ -1204,11 +1200,11 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Problem Statement Re
 
         expect(problemStatementService.refineGlobally).not.toHaveBeenCalled();
         expect(problemStatementService.refineTargeted).not.toHaveBeenCalled();
-        expect(consistencyService.checkConsistencyForProgrammingExercise).not.toHaveBeenCalled();
+        expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).not.toHaveBeenCalled();
     });
 
     it('blocks refinement and the consistency check for a user below the editor role', () => {
-        const consistencyService = TestBed.inject(ConsistencyCheckService);
+        const consistencyCheckApi = TestBed.inject(ConsistencyCheckApi);
         comp.exercise.set(createMockExercise({ problemStatement: 'Original problem statement', isAtLeastEditor: false }));
         comp.refinementPrompt.set('Improve clarity');
 
@@ -1219,7 +1215,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Problem Statement Re
         comp.checkConsistencies(comp.exercise()!);
 
         expect(problemStatementService.refineGlobally).not.toHaveBeenCalled();
-        expect(consistencyService.checkConsistencyForProgrammingExercise).not.toHaveBeenCalled();
+        expect(consistencyCheckApi.checkConsistencyOfProgrammingExercise).not.toHaveBeenCalled();
     });
 
     it('reports the busy problem-statement operation as the refinement blocker', () => {
@@ -1499,7 +1495,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
 
     const consistencyThread = (id: number) => ({
         id,
-        targetType: CommentThreadLocationType.SOLUTION_REPO,
+        targetType: CommentThreadLocationType.SolutionRepo,
         filePath: 'src/Solution.java',
         lineNumber: 12,
         outdated: false,
@@ -1507,10 +1503,10 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         comments: [
             {
                 id: id * 10,
-                type: CommentType.CONSISTENCY_CHECK,
+                type: CommentType.ConsistencyCheck,
                 createdDate: new Date(2024, 0, 1).toISOString(),
                 content: {
-                    contentType: CommentContentType.CONSISTENCY_CHECK,
+                    contentType: ConsistencyIssueCommentContentContentTypeEnum.ConsistencyCheck,
                     severity: 'HIGH',
                     category: 'METHOD_PARAMETER_MISMATCH',
                     text: 'Fix method signature',
@@ -1521,13 +1517,18 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
 
     const userThread = (id: number) => ({
         id,
-        targetType: CommentThreadLocationType.SOLUTION_REPO,
+        targetType: CommentThreadLocationType.SolutionRepo,
         filePath: 'src/Solution.java',
         lineNumber: 15,
         outdated: false,
         resolved: false,
         comments: [
-            { id: id * 10, type: CommentType.USER, createdDate: new Date(2024, 0, 1).toISOString(), content: { contentType: CommentContentType.USER, text: 'please rename' } },
+            {
+                id: id * 10,
+                type: CommentType.User,
+                createdDate: new Date(2024, 0, 1).toISOString(),
+                content: { contentType: UserCommentContentContentTypeEnum.User, text: 'please rename' },
+            },
         ],
     });
 
@@ -1593,7 +1594,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
     });
 
     // The specs run with an empty template, so these stand in for what the rendered tumaet-ui-dialog emits.
-    const confirmAdaptDialog = (instructions?: string) => (comp as any).onAdaptDialogConfirmed({ instructions });
+    const confirmAdaptDialog = (instructions?: string) => (comp as any).onAdaptDialogConfirmed({ scope: 'EXERCISE', instructions });
     const dismissAdaptDialog = () => {
         comp.adaptDialogVisible.set(false);
         (comp as any).onAdaptDialogHidden();
@@ -1736,7 +1737,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect((comp as any).adaptBlockedReason()).toBeUndefined();
         expect((comp as any).aiActionsBusy()).toBe(true);
         comp.checkConsistencies(comp.exercise()!);
-        expect(TestBed.inject(ConsistencyCheckService).checkConsistencyForProgrammingExercise).not.toHaveBeenCalled();
+        expect(TestBed.inject(ConsistencyCheckApi).checkConsistencyOfProgrammingExercise).not.toHaveBeenCalled();
     });
 
     it('checks for dirty editor state before opening the adaptation dialog', () => {
@@ -1978,7 +1979,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         const onEditorLoaded = vi.spyOn(comp, 'onEditorLoaded').mockImplementation(() => undefined);
         const warning = vi.spyOn(TestBed.inject(AlertService), 'warning');
 
-        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TEMPLATE_REPO, filePath: 'Template.java', lineNumber: 10 });
+        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.TemplateRepo, filePath: 'Template.java', lineNumber: 10 });
 
         expect(comp.fileToJumpOn).toBeUndefined();
         expect(comp.lineJumpOnFileLoad).toBeUndefined();
@@ -1986,7 +1987,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect(onEditorLoaded).not.toHaveBeenCalled();
         expect(warning).toHaveBeenCalledWith('artemisApp.hyperion.generationActivity.repositorySwitchBlockedByLocalEdits');
 
-        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SOLUTION_REPO, filePath: 'Solution.java', lineNumber: 12 });
+        internals(comp).navigateToLocation({ targetType: CommentThreadLocationType.SolutionRepo, filePath: 'Solution.java', lineNumber: 12 });
 
         expect(comp.fileToJumpOn).toBe('Solution.java');
         expect(comp.lineJumpOnFileLoad).toBe(12);
@@ -2040,7 +2041,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         (comp as any).onHyperionGenerationCompleted({ jobId: 'job-1', mode: 'ADAPT', liveExerciseChanged: true });
 
         expect(reloadEditor).not.toHaveBeenCalled();
-        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: 'Improve the exercise', selectedFeedbackThreadIds: undefined });
+        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: 'Improve the exercise', selectedFeedbackThreadIds: undefined }, 'EXERCISE');
         expect((comp as any).generationRefreshPending()).toBe(false);
         expect((comp as any).generationRefreshFailed()).toBe(true);
     });
@@ -2233,17 +2234,17 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         comp['openAdaptDialog']();
         const pending = new Subject<{ jobId: string }>();
         generationService.generate.mockReturnValueOnce(pending);
-        comp['onAdaptDialogConfirmed']({ instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
         expect(comp.adaptDialogVisible()).toBe(true);
         expect(comp['generationStartPending']()).toBe(true);
-        comp['onAdaptDialogConfirmed']({ instructions: 'Duplicate', selectedFeedbackThreadIds: [] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Duplicate', selectedFeedbackThreadIds: [] });
         expect(generationService.generate).toHaveBeenCalledTimes(1);
         pending.error(new Error('Unavailable'));
         expect(comp.adaptDialogVisible()).toBe(true);
         expect(comp.adaptSubmissionError()).toBe('artemisApp.review.adaptExercise.startFailed');
         expect(selectedIds()).toEqual([7]);
-        comp['onAdaptDialogConfirmed']({ instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
-        expect(generationService.generate).toHaveBeenLastCalledWith(42, { mode: 'ADAPT', prompt: 'Clarify examples', selectedFeedbackThreadIds: [7] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
+        expect(generationService.generate).toHaveBeenLastCalledWith(42, { mode: 'ADAPT', prompt: 'Clarify examples', selectedFeedbackThreadIds: [7] }, 'EXERCISE');
         expect(comp.adaptDialogVisible()).toBe(false);
         expect(comp.adaptSubmissionError()).toBeUndefined();
     });
@@ -2272,13 +2273,18 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect(generationService.generate).not.toHaveBeenCalled();
     });
 
-    it.each(['generationCapacityUnavailable', 'exerciseGenerationRunning'])('explains %s while retaining the feedback for retry', (errorKey) => {
+    it.each([
+        ['generationCapacityUnavailable', 'generationCapacityUnavailable'],
+        ['exerciseGenerationCapacityExceeded', 'generationCapacityUnavailable'],
+        ['exerciseGenerationRunning', 'exerciseGenerationRunning'],
+        ['generationTokenBudgetExceeded', 'generationTokenBudgetExceeded'],
+    ])('explains %s while retaining the feedback for retry', (errorKey, message) => {
         generationService.generate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { errorKey } })));
         reviewCommentService.threads.set([userThread(7)]);
         comp['openAdaptDialog']();
-        comp['onAdaptDialogConfirmed']({ instructions: 'Keep my request', selectedFeedbackThreadIds: [7] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Keep my request', selectedFeedbackThreadIds: [7] });
         expect(comp.adaptDialogVisible()).toBe(true);
-        expect(comp.adaptSubmissionError()).toBe('error.' + errorKey);
+        expect(comp.adaptSubmissionError()).toBe('error.' + message);
         expect(selectedIds()).toEqual([7]);
     });
 
@@ -2288,8 +2294,8 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         comp['openAdaptDialog']();
         expect(comp.adaptDialogFindings().map((finding) => finding.threadId)).toEqual([7, 8]);
         expect(comp.adaptDialogSelectedIds()).toEqual([]);
-        comp['onAdaptDialogConfirmed']({ selectedFeedbackThreadIds: [8] });
-        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: undefined, selectedFeedbackThreadIds: [8] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', selectedFeedbackThreadIds: [8] });
+        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: undefined, selectedFeedbackThreadIds: [8] }, 'EXERCISE');
     });
 
     it('includes instructor feedback but excludes resolved and outdated threads from adaptation', () => {
@@ -2306,22 +2312,30 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
 
         confirmAdaptDialog('also rename the method');
 
-        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(42, {
-            mode: 'ADAPT',
-            prompt: 'also rename the method',
-            selectedFeedbackThreadIds: [7, 11],
-        });
+        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(
+            42,
+            {
+                mode: 'ADAPT',
+                prompt: 'also rename the method',
+                selectedFeedbackThreadIds: [7, 11],
+            },
+            'EXERCISE',
+        );
     });
 
     it('openAdaptDialog with no selected threads dispatches an ADAPT run with undefined ids', () => {
         (comp as any).openAdaptDialog();
         confirmAdaptDialog('also rename the method');
 
-        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(42, {
-            mode: 'ADAPT',
-            prompt: 'also rename the method',
-            selectedFeedbackThreadIds: undefined,
-        });
+        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(
+            42,
+            {
+                mode: 'ADAPT',
+                prompt: 'also rename the method',
+                selectedFeedbackThreadIds: undefined,
+            },
+            'EXERCISE',
+        );
         expect(attachToJob).toHaveBeenCalledExactlyOnceWith('job-adapt-1', 'ADAPT');
         expect(TestBed.inject(HyperionJobRegistryService).track).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-adapt-1', exerciseId: 42, mode: 'ADAPT' }));
     });

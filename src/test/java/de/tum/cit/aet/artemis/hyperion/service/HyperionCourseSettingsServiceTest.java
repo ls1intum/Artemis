@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,6 +23,7 @@ import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettingsEntity;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsRowDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 
 class HyperionCourseSettingsServiceTest {
@@ -51,7 +51,7 @@ class HyperionCourseSettingsServiceTest {
 
     @Test
     void getSettings_returnsDefaultsWhenTheCourseHasNoRow() {
-        when(settingsRepository.findByCourseId(5L)).thenReturn(Optional.empty());
+        when(settingsRepository.findManagementSettings(5L)).thenReturn(Optional.empty());
 
         HyperionCourseSettings settings = service.getSettings(5L);
 
@@ -63,7 +63,7 @@ class HyperionCourseSettingsServiceTest {
         HyperionCourseSettingsEntity entity = new HyperionCourseSettingsEntity();
         entity.setCourseId(5L);
         entity.setSettings(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
-        when(settingsRepository.findByCourseId(5L)).thenReturn(Optional.of(entity));
+        when(settingsRepository.findManagementSettings(5L)).thenReturn(Optional.of(new HyperionCourseSettingsRowDTO(entity.getSettings(), false, false, false)));
 
         assertThat(service.getSettings(5L)).isEqualTo(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
     }
@@ -117,11 +117,8 @@ class HyperionCourseSettingsServiceTest {
 
     @Test
     void getManagementSettings_readsWhetherOnlyReviewedQuestionsAreUsedAndDefaultsToAllQuestions() {
-        HyperionCourseSettingsEntity entity = new HyperionCourseSettingsEntity();
-        entity.setCourseId(5L);
-        ReflectionTestUtils.setField(entity, "onlyReviewedQuestions", true);
-        when(settingsRepository.findByCourseId(5L)).thenReturn(Optional.of(entity));
-        when(settingsRepository.findByCourseId(6L)).thenReturn(Optional.empty());
+        when(settingsRepository.findManagementSettings(5L)).thenReturn(Optional.of(new HyperionCourseSettingsRowDTO(HyperionCourseSettings.defaultSettings(), true, false, false)));
+        when(settingsRepository.findManagementSettings(6L)).thenReturn(Optional.empty());
 
         assertThat(service.getManagementSettings(5L).onlyReviewedQuestions()).isTrue();
         assertThat(service.getManagementSettings(6L).onlyReviewedQuestions()).isFalse();

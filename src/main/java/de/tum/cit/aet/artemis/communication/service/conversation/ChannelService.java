@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRe
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.errors.ChannelNameDuplicateException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -138,7 +139,13 @@ public class ChannelService {
         }
         this.channelIsValidOrThrow(courseId, channel);
 
-        var updatedChannel = channelRepository.save(channel);
+        int updatedRows = channelRepository.updateNameDescriptionAndTopic(channelId, channelDTO.getName() == null ? null : channel.getName(),
+                channelDTO.getDescription() == null ? null : channel.getDescription(), channelDTO.getTopic() == null ? null : channel.getTopic());
+        if (updatedRows == 0) {
+            throw new EntityNotFoundException("Channel", channelId);
+        }
+        // Loaded again, so that the members and the search index get the stored state, also if another setting changed since the first read
+        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
         conversationService.notifyAllConversationMembersAboutUpdate(updatedChannel);
         syncChannelWithWeaviate(updatedChannel);
         return updatedChannel;
@@ -280,12 +287,11 @@ public class ChannelService {
      * @param channelId the id of the channel to archive
      */
     public void archiveChannel(Long channelId) {
-        var channel = channelRepository.findByIdElseThrow(channelId);
-        if (channel.getIsArchived()) {
+        boolean changed = channelRepository.updateIsArchived(channelId, true) > 0;
+        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
+        if (!changed) {
             return;
         }
-        channel.setIsArchived(true);
-        var updatedChannel = channelRepository.save(channel);
         conversationService.notifyAllConversationMembersAboutUpdate(updatedChannel);
         syncChannelWithWeaviate(updatedChannel);
     }
@@ -296,14 +302,29 @@ public class ChannelService {
      * @param channelId the id of the archived channel to unarchive
      */
     public void unarchiveChannel(Long channelId) {
-        var channel = channelRepository.findByIdElseThrow(channelId);
-        if (!channel.getIsArchived()) {
+        boolean changed = channelRepository.updateIsArchived(channelId, false) > 0;
+        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
+        if (!changed) {
             return;
         }
-        channel.setIsArchived(false);
-        var updatedChannel = channelRepository.save(channel);
         conversationService.notifyAllConversationMembersAboutUpdate(updatedChannel);
         syncChannelWithWeaviate(updatedChannel);
+    }
+
+    /**
+     * Makes a public channel private or a private channel public
+     *
+     * @param channelId the id of the channel
+     * @return the updated channel
+     */
+    public Channel toggleChannelPrivacy(Long channelId) {
+        var channel = channelRepository.findByIdElseThrow(channelId);
+        if (channelRepository.updateIsPublic(channelId, !channel.getIsPublic()) == 0) {
+            throw new EntityNotFoundException("Channel", channelId);
+        }
+        var updatedChannel = channelRepository.findByIdElseThrow(channelId);
+        syncChannelWithWeaviate(updatedChannel);
+        return updatedChannel;
     }
 
     /**
@@ -487,13 +508,14 @@ public class ChannelService {
         if (!newChannelName.equals(channel.getName())) {
             channel.setName(newChannelName);
             this.channelIsValidOrThrow(channel.getCourse().getId(), channel);
-            var updatedChannel = channelRepository.save(channel);
+            if (channelRepository.updateNameDescriptionAndTopic(channel.getId(), newChannelName, null, null) == 0) {
+                throw new EntityNotFoundException("Channel", channel.getId());
+            }
+            var updatedChannel = channelRepository.findByIdElseThrow(channel.getId());
             syncChannelWithWeaviate(updatedChannel);
             return updatedChannel;
         }
-        else {
-            return channel;
-        }
+        return channel;
     }
 
     /**

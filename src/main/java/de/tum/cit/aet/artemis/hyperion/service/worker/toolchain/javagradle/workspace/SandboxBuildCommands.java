@@ -140,6 +140,49 @@ public class SandboxBuildCommands {
         return pristineVerifyInvocation(assignmentDirectory) + " " + lane;
     }
 
+    /**
+     * Both the warm compiler and the grading build must execute only the test classes belonging to their lane.
+     *
+     * @return the shared shell commands to isolate sources and filter the Ares policy
+     */
+    public static String isolateTestSources() {
+        return """
+                if [ "$LANE" = "behavior-isolated" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
+                    TRUSTED_MANIFEST="$BUILD_DIR/.hyperion-trusted-structural-files"
+                    ( cd "@@TRUSTED_STRUCTURAL_DIR@@" && find . -type f -print ) > "$TRUSTED_MANIFEST" || exit 74
+                    while IFS= read -r trusted; do
+                        rm -f "$TEST_DEST/${trusted#./}" 2>/dev/null || exit 74
+                    done < "$TRUSTED_MANIFEST"
+                elif [ "$LANE" = "trusted-structural" ]; then
+                    if [ ! -d "@@TRUSTED_STRUCTURAL_DIR@@" ] || ! find "@@TRUSTED_STRUCTURAL_DIR@@" -type f -print -quit | grep -q .; then
+                        echo "trusted structural fixture is unavailable" >&2
+                        exit 66
+                    fi
+                    rm -rf "$TEST_DEST/test" "$TEST_DEST/structural/test" "$TEST_DEST/behavior/test"
+                    rm -f "$TEST_DEST/test.json" 2>/dev/null || exit 74
+                    cp -a "@@TRUSTED_STRUCTURAL_DIR@@/." "$TEST_DEST"/ || exit 74
+                fi
+                # Ares loads every registered class. Intersect the server-owned list with the sources left in this isolated build.
+                POLICY="$TEST_DEST/SecurityPolicy.yaml"
+                if [ -n "$LANE" ] && [ -f "$POLICY" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
+                    SOURCES="$BUILD_DIR/.hyperion-lane-sources"
+                    ( cd "$TEST_DEST" && find . -type f -name '*.java' -print ) > "$SOURCES" || exit 74
+                    awk '
+                        FILENAME == ARGV[1] {
+                            if (sub("^[.]/(structural/|behavior/)?test/", "")) {
+                                sub(/[.]java$/, "")
+                                gsub("/", ".")
+                                present["    - \\"" $0 "\\""] = 1
+                            }
+                            next
+                        }
+                        classes && /^    - "/ { if ($0 in present) print; next }
+                        { classes = ($0 == "  theFollowingClassesAreTestClasses:"); print }
+                    ' "$SOURCES" "$POLICY" > "$POLICY.hyp" && mv "$POLICY.hyp" "$POLICY" || exit 74
+                fi
+                """.replace("@@TRUSTED_STRUCTURAL_DIR@@", TRUSTED_STRUCTURAL_DIR);
+    }
+
     public String verifyScriptContent(GenerationInput exercise) {
         return verifyScriptContent(exercise, false);
     }
@@ -154,15 +197,15 @@ public class SandboxBuildCommands {
         String findExpression = buildFindExpression(recipe.reportGlobs());
         String assignmentDestination = "$BUILD_DIR/" + recipe.assignmentDir();
         String testDestination = recipe.testDir().isEmpty() ? "$BUILD_DIR" : "$BUILD_DIR/" + recipe.testDir();
-        String phaseSection = buildPhaseSection(recipe.phases());
-        String isolatedPhaseSection = maven ? buildIsolatedMavenPhaseSection(recipe) : buildIsolatedGradlePhaseSection(recipe);
-        // Each lane replaces the disposable Gradle cache. A persistent daemon would retain its deleted JARs in bounded tmpfs.
+        String isolatedPhaseSection = maven ? buildIsolatedMavenPhaseSection(recipe) : buildIsolatedGradlePhaseSection(recipe, readinessProbe);
+        String phaseSection = readinessProbe && !maven ? isolatedPhaseSection : buildPhaseSection(recipe.phases());
+        // The daemon and its private Gradle home have the same lifetime. Never replace the cache underneath a running daemon.
         // Maven runs offline against a fresh private repository chained to the image's read-only one; MAVEN_ARGS reaches every mvn invocation of the phases.
         String buildToolOptions = maven ? """
                 rm -rf "@@MAVEN_PRIVATE_REPOSITORY@@"
                 export MAVEN_ARGS="-o -Dmaven.repo.local=@@MAVEN_PRIVATE_REPOSITORY@@ -Dmaven.repo.local.tail=@@MAVEN_IMAGE_REPOSITORY@@"
                 """.replace("@@MAVEN_PRIVATE_REPOSITORY@@", MAVEN_PRIVATE_REPOSITORY).replace("@@MAVEN_IMAGE_REPOSITORY@@", MAVEN_IMAGE_REPOSITORY).strip()
-                : "export GRADLE_OPTS=\"${GRADLE_OPTS:-} -Dorg.gradle.daemon=false\"";
+                : "export GRADLE_OPTS=\"${GRADLE_OPTS:-} -Dorg.gradle.daemon=true\"";
         // The assignment build checks out no sibling solution/, so the solution placeholder collapses to the assignment directory.
         String testPlaceholderValue = recipe.testDir().isEmpty() ? "." : recipe.testDir();
         String solutionPlaceholderValue = "assignment";
@@ -215,37 +258,26 @@ public class SandboxBuildCommands {
                     # the image's offline Gradle home into private writable storage before any configured phase runs.
                     printf '%s\n' "$GRADLE_WRAPPERS" | while IFS= read -r wrapper; do chmod +x "$wrapper" || exit 74; done
                     export GRADLE_USER_HOME=/tmp/hyperion-gradle-home
-                    rm -rf "$GRADLE_USER_HOME"
-                    mkdir -p "$GRADLE_USER_HOME"
-                    for entry in /root/.gradle/* /root/.gradle/.[!.]*; do
-                        [ -e "$entry" ] || continue
-                        [ "$entry" = /root/.gradle/wrapper ] && continue
-                        cp -a "$entry" "$GRADLE_USER_HOME"/ || exit 74
-                    done
-                    # Unpacked wrapper distributions are only read, so they are linked in place; a copy of their largest JAR exceeds the file-size
-                    # limit of the agent's shell. Their lock and marker files are copied, because the wrapper locks them for writing.
-                    for entry in /root/.gradle/wrapper/dists/*/*/*; do
-                        [ -e "$entry" ] || continue
-                        target="$GRADLE_USER_HOME/${entry#/root/.gradle/}"
-                        mkdir -p "${target%/*}" || exit 74
-                        if [ -d "$entry" ]; then ln -s "$entry" "$target" || exit 74; else cp -a "$entry" "$target" || exit 74; fi
-                    done
-                fi
-                if [ "$LANE" = "behavior-isolated" ] && [ -d "@@TRUSTED_STRUCTURAL_DIR@@" ]; then
-                    TRUSTED_MANIFEST="$BUILD_DIR/.hyperion-trusted-structural-files"
-                    ( cd "@@TRUSTED_STRUCTURAL_DIR@@" && find . -type f -print ) > "$TRUSTED_MANIFEST" || exit 74
-                    while IFS= read -r trusted; do
-                        rm -f "$TEST_DEST/${trusted#./}" 2>/dev/null || exit 74
-                    done < "$TRUSTED_MANIFEST"
-                elif [ "$LANE" = "trusted-structural" ]; then
-                    if [ ! -d "@@TRUSTED_STRUCTURAL_DIR@@" ] || ! find "@@TRUSTED_STRUCTURAL_DIR@@" -type f -print -quit | grep -q .; then
-                        echo "trusted structural fixture is unavailable" >&2
-                        exit 66
+                    if [ ! -f "$GRADLE_USER_HOME/.hyperion-ready" ]; then
+                        rm -rf "$GRADLE_USER_HOME" || exit 74
+                        mkdir -p "$GRADLE_USER_HOME" || exit 74
+                        for entry in /root/.gradle/* /root/.gradle/.[!.]*; do
+                            [ -e "$entry" ] || continue
+                            [ "$entry" = /root/.gradle/wrapper ] && continue
+                            cp -a "$entry" "$GRADLE_USER_HOME"/ || exit 74
+                        done
+                        # Unpacked wrapper distributions are only read, so they are linked in place; a copy of their largest JAR exceeds the file-size
+                        # limit of the agent's shell. Their lock and marker files are copied, because the wrapper locks them for writing.
+                        for entry in /root/.gradle/wrapper/dists/*/*/*; do
+                            [ -e "$entry" ] || continue
+                            target="$GRADLE_USER_HOME/${entry#/root/.gradle/}"
+                            mkdir -p "${target%/*}" || exit 74
+                            if [ -d "$entry" ]; then ln -s "$entry" "$target" || exit 74; else cp -a "$entry" "$target" || exit 74; fi
+                        done
+                        touch "$GRADLE_USER_HOME/.hyperion-ready" || exit 74
                     fi
-                    rm -rf "$TEST_DEST/test" "$TEST_DEST/structural/test" "$TEST_DEST/behavior/test"
-                    rm -f "$TEST_DEST/test.json" 2>/dev/null || exit 74
-                    cp -a "@@TRUSTED_STRUCTURAL_DIR@@/." "$TEST_DEST"/ || exit 74
                 fi
+                @@ISOLATE_TEST_SOURCES@@
                 @@READINESS_OVERLAY@@
                 @@SOLUTION_COPY@@
                 # Substitute the CI directory placeholders inside the COPIED harness with the exercise's real checkout layout, exactly as production exercise creation does, so a
@@ -302,7 +334,7 @@ public class SandboxBuildCommands {
                 .replace("@@REPORT_FIND@@", findExpression).replace("@@GRADLE_OPTIONS@@", buildToolOptions).replace("@@PHASES@@", phaseSection)
                 .replace("@@ISOLATED_PHASES@@", isolatedPhaseSection).replace("@@NAME_SEP@@", COLLECTED_NAME_SEPARATOR).replace("@@JUNIT_TOKEN@@", COLLECTED_JUNIT_TOKEN)
                 .replace("@@COLLECTED_MARKER@@", COLLECTED_MARKER).replace("@@READINESS_OVERLAY@@", readinessOverlay).replace("@@READINESS_FIXTURE@@", READINESS_FIXTURE_DIR)
-                .replace("@@TRUSTED_STRUCTURAL_DIR@@", TRUSTED_STRUCTURAL_DIR).replace("@@PRISTINE_VERIFY_DIR@@", PRISTINE_VERIFY_DIR);
+                .replace("@@ISOLATE_TEST_SOURCES@@", isolateTestSources()).replace("@@PRISTINE_VERIFY_DIR@@", PRISTINE_VERIFY_DIR);
     }
 
     /**
@@ -317,7 +349,7 @@ public class SandboxBuildCommands {
      * Precompiles every Gradle test source set before generated sources are removed, then runs the already compiled tests
      * with their producer tasks excluded. Generated behavioral tests cannot read the authored source files.
      */
-    private static String buildIsolatedGradlePhaseSection(BuildRecipe recipe) {
+    private static String buildIsolatedGradlePhaseSection(BuildRecipe recipe, boolean compileOnly) {
         List<String> setupPhases = new ArrayList<>();
         List<String> compilePhases = new ArrayList<>();
         List<String> executePhases = new ArrayList<>();
@@ -342,7 +374,25 @@ public class SandboxBuildCommands {
         if (executePhases.isEmpty()) {
             return "run_phase 'echo \"Source-isolated verification requires a standalone Gradle test phase\" >&2; exit 65'";
         }
-        return buildPhaseSection(setupPhases) + "\n" + buildPhaseSection(compilePhases) + """
+        // testClasses already depends on both compilers. Fuse only the matching plain Gradle phases with identical wrapper options.
+        String compilation = buildPhaseSection(setupPhases) + "\n" + buildPhaseSection(compilePhases);
+        if (setupPhases.size() == 1 && compilePhases.size() == 1 && setupPhases.getFirst().endsWith("./gradlew clean compileJava compileTestJava")
+                && setupPhases.getFirst().equals(compilePhases.getFirst().replace("./gradlew testClasses", "./gradlew clean compileJava compileTestJava"))) {
+            compilation = buildPhaseSection(List.of(compilePhases.getFirst().replace("./gradlew testClasses", "./gradlew clean testClasses")));
+        }
+        if (compileOnly) {
+            // A successful no-op (e.g. a misconfigured source set) is not evidence that the trusted fixture compiled.
+            return compilation + """
+
+                    for fixture in ScoreCalculator ScoreCalculatorTest ScoreCalculatorStructureTest; do
+                        if [ -z "$(find "$BUILD_DIR" -type f -name "$fixture.class" -print -quit)" ]; then
+                            echo "Missing compiled readiness fixture $fixture.class" >&2
+                            exit 65
+                        fi
+                    done
+                    """;
+        }
+        return compilation + """
 
                 if [ "$rc" -eq 0 ]; then
                     find "$BUILD_DIR" "$WORKSPACE" -type f -name '*.java' -delete 2>/dev/null || exit 74

@@ -12,5 +12,5 @@
     font-weight: 500;
     padding: 0.15rem 0.4rem;
     color: var(--text-on-dark);
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
 }

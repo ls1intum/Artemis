@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        These columns could be empty although empty meant the same as one of the two values. Empty rows get the value they had in practice: "no", except for
+        allow_offline_ide, where only an explicit "no" locked students out.
+
+        Each step can be repeated after an interruption. The default comes last, because MySQL drops it when it changes the column.
+        An older WAR writes empty values, so going back to it needs the rollback of these changesets.
+    -->
+    <changeSet id="20261229214123-01-require-course-online-course" author="krusche">
+        <addNotNullConstraint tableName="course" columnName="online_course" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="course" columnName="online_course" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-02-require-course-registration-enabled" author="krusche">
+        <addNotNullConstraint tableName="course" columnName="registration_enabled" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="course" columnName="registration_enabled" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-03-require-exam-randomize-exercise-order" author="krusche">
+        <addNotNullConstraint tableName="exam" columnName="randomize_exercise_order" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="exam" columnName="randomize_exercise_order" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-04-require-exam-test-exam" author="krusche">
+        <addNotNullConstraint tableName="exam" columnName="test_exam" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="exam" columnName="test_exam" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="exam" columnName="test_exam" columnDataType="boolean"/>
+            <addDefaultValue tableName="exam" columnName="test_exam" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-05-require-example-participation-details-used-for-tutorial" author="krusche">
+        <addNotNullConstraint tableName="example_participation_details" columnName="used_for_tutorial" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="example_participation_details" columnName="used_for_tutorial" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-06-require-exercise-allow-complaints-for-automatic-assessments" author="krusche">
+        <addNotNullConstraint tableName="exercise" columnName="allow_complaints_for_automatic_assessments" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="exercise" columnName="allow_complaints_for_automatic_assessments" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="exercise" columnName="allow_complaints_for_automatic_assessments" columnDataType="boolean"/>
+            <addDefaultValue tableName="exercise" columnName="allow_complaints_for_automatic_assessments" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-07-require-exercise-presentation-score-enabled" author="krusche">
+        <addNotNullConstraint tableName="exercise" columnName="presentation_score_enabled" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="exercise" columnName="presentation_score_enabled" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-08-require-lecture-unit-processing-state-force-reingest" author="krusche">
+        <addNotNullConstraint tableName="lecture_unit_processing_state" columnName="force_reingest" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="lecture_unit_processing_state" columnName="force_reingest" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-09-require-online-course-configuration-require-existing-user" author="krusche">
+        <addNotNullConstraint tableName="online_course_configuration" columnName="require_existing_user" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="online_course_configuration" columnName="require_existing_user" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="online_course_configuration" columnName="require_existing_user" columnDataType="boolean"/>
+            <addDefaultValue tableName="online_course_configuration" columnName="require_existing_user" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-10-require-plagiarism-case-created-by-continuous-plagiarism-control" author="krusche">
+        <addNotNullConstraint tableName="plagiarism_case" columnName="created_by_continuous_plagiarism_control" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="plagiarism_case" columnName="created_by_continuous_plagiarism_control" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="plagiarism_case" columnName="created_by_continuous_plagiarism_control" columnDataType="boolean"/>
+            <addDefaultValue tableName="plagiarism_case" columnName="created_by_continuous_plagiarism_control" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-11-require-plagiarism-detection-config-continuous-plagiarism-control-enabled" author="krusche">
+        <addNotNullConstraint tableName="plagiarism_detection_config" columnName="continuous_plagiarism_control_enabled" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="plagiarism_detection_config" columnName="continuous_plagiarism_control_enabled" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-12-require-plagiarism-detection-config-continuous-plagiarism-control-post-due-date-checks-enabled" author="krusche">
+        <addNotNullConstraint tableName="plagiarism_detection_config" columnName="continuous_plagiarism_control_post_due_date_checks_enabled" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="plagiarism_detection_config" columnName="continuous_plagiarism_control_post_due_date_checks_enabled" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-13-require-programming-exercise-build-config-checkout-solution-repository" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_build_config" columnName="checkout_solution_repository" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="programming_exercise_build_config" columnName="checkout_solution_repository" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="programming_exercise_build_config" columnName="checkout_solution_repository" columnDataType="boolean"/>
+            <addDefaultValue tableName="programming_exercise_build_config" columnName="checkout_solution_repository" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-14-require-programming-exercise-build-config-sequential-test-runs" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_build_config" columnName="sequential_test_runs" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="programming_exercise_build_config" columnName="sequential_test_runs" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-15-require-programming-exercise-details-allow-offline-ide" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_details" columnName="allow_offline_ide" columnDataType="boolean" defaultNullValue="true"/>
+        <addDefaultValue tableName="programming_exercise_details" columnName="allow_offline_ide" columnDataType="boolean" defaultValueBoolean="true"/>
+        <rollback>
+            <dropNotNullConstraint tableName="programming_exercise_details" columnName="allow_offline_ide" columnDataType="boolean"/>
+            <addDefaultValue tableName="programming_exercise_details" columnName="allow_offline_ide" columnDataType="boolean" defaultValueBoolean="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-16-require-programming-exercise-details-allow-online-editor" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_details" columnName="allow_online_editor" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="programming_exercise_details" columnName="allow_online_editor" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-17-require-programming-exercise-details-show-test-names-to-students" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_details" columnName="show_test_names_to_students" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="programming_exercise_details" columnName="show_test_names_to_students" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="programming_exercise_details" columnName="show_test_names_to_students" columnDataType="boolean"/>
+            <addDefaultValue tableName="programming_exercise_details" columnName="show_test_names_to_students" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-18-require-programming-exercise-details-static-code-analysis-enabled" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_details" columnName="static_code_analysis_enabled" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="programming_exercise_details" columnName="static_code_analysis_enabled" columnDataType="boolean" defaultValueBoolean="false"/>
+        <rollback>
+            <dropNotNullConstraint tableName="programming_exercise_details" columnName="static_code_analysis_enabled" columnDataType="boolean"/>
+            <addDefaultValue tableName="programming_exercise_details" columnName="static_code_analysis_enabled" columnDataType="boolean" defaultValueBoolean="false"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261229214123-19-require-programming-exercise-details-test-cases-changed" author="krusche">
+        <addNotNullConstraint tableName="programming_exercise_details" columnName="test_cases_changed" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="programming_exercise_details" columnName="test_cases_changed" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-20-require-quiz-question-invalid" author="krusche">
+        <addNotNullConstraint tableName="quiz_question" columnName="invalid" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="quiz_question" columnName="invalid" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-21-require-quiz-question-randomize-order" author="krusche">
+        <addNotNullConstraint tableName="quiz_question" columnName="randomize_order" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="quiz_question" columnName="randomize_order" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet id="20261229214123-22-require-tutorial-group-is-online" author="krusche">
+        <addNotNullConstraint tableName="tutorial_group" columnName="is_online" columnDataType="boolean" defaultNullValue="false"/>
+        <addDefaultValue tableName="tutorial_group" columnName="is_online" columnDataType="boolean" defaultValueBoolean="false"/>
+    </changeSet>
+</databaseChangeLog>

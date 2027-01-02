@@ -18,6 +18,7 @@ import { Signal } from '@angular/core';
 import { ExerciseGenerationStatus } from '../model/exercise-generation-status';
 import { ExerciseGenerationCapabilities } from '../model/exercise-generation-capabilities';
 import { ExerciseGenerationEffortProfile } from '../model/exercise-generation-effort-profile';
+import { ExerciseRefinementPreview } from '../model/exercise-refinement-preview';
 import { ExerciseGenerationRetainedArtifacts } from '../model/exercise-generation-retained-artifacts';
 import { ProgrammingLanguage } from '../model/programming-language';
 
@@ -29,8 +30,8 @@ const BASE_PATH = '';
  * Creates a reactive HTTP resource that automatically refetches when signals change.
  * @param exerciseId
  */
-export function getExerciseGenerationStatusResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<ExerciseGenerationStatus | undefined> {
-    return httpResource<ExerciseGenerationStatus>(() => {
+export function getExerciseGenerationStatusResource(exerciseId: Signal<number | undefined> | number): HttpResourceRef<(ExerciseGenerationStatus) | null | undefined> {
+    return httpResource<(ExerciseGenerationStatus) | null>(() => {
         const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
         if (exerciseIdValue === undefined) {
             return undefined;
@@ -63,6 +64,28 @@ export function getGenerationCapabilitiesResource(exerciseId: Signal<number | un
 export function getGenerationEffortProfilesResource(): HttpResourceRef<Array<ExerciseGenerationEffortProfile> | undefined> {
     return httpResource<Array<ExerciseGenerationEffortProfile>>(() => {
         return `${BASE_PATH}/api/hyperion/programming-exercises/generation/effort-profiles`;
+    });
+}
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param exerciseId
+ * @param jobId
+ */
+export function getRefinementPreviewResource(exerciseId: Signal<number | undefined> | number, jobId: Signal<string | undefined> | string): HttpResourceRef<ExerciseRefinementPreview | undefined> {
+    return httpResource<ExerciseRefinementPreview>(() => {
+        const exerciseIdValue = typeof exerciseId === 'function' ? exerciseId() : exerciseId;
+        if (exerciseIdValue === undefined) {
+            return undefined;
+        }
+        const jobIdValue = typeof jobId === 'function' ? jobId() : jobId;
+        if (jobIdValue === undefined) {
+            return undefined;
+        }
+        const jobIdPath = encodeURIComponent(String(jobIdValue));
+        return `${BASE_PATH}/api/hyperion/programming-exercises/${exerciseIdValue}/refinements/jobs/${jobIdPath}/preview`;
     });
 }
 

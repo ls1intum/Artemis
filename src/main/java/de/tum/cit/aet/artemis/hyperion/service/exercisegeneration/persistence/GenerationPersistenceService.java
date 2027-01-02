@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.hyperion.runtime.workspace.BinaryContent;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionExerciseTitleSanitizer;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationOutcome;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -52,9 +53,9 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -64,6 +65,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipati
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /**
  * Saves verified repositories, metadata and grading, then records an exercise version.
@@ -76,6 +78,8 @@ import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 public class GenerationPersistenceService {
 
     private final ProgrammingExerciseBuildConfigRepository buildConfigRepository;
+
+    private final GenerationRequestService requests;
 
     private static final Logger log = LoggerFactory.getLogger(GenerationPersistenceService.class);
 
@@ -91,11 +95,11 @@ public class GenerationPersistenceService {
 
     private final ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
 
+    private final TestRepositoryPushService testPushService;
+
     private final ProgrammingSubmissionService programmingSubmissionService;
 
     private final ExerciseVersionService exerciseVersionService;
-
-    private final ProgrammingExerciseTestCaseRepository testCaseRepository;
 
     private final ResultRepository resultRepository;
 
@@ -121,23 +125,26 @@ public class GenerationPersistenceService {
             @Value("${artemis.hyperion.generation.test-case-sync-timeout:PT10M}") Duration testCaseSyncTimeout,
             @Value("${artemis.hyperion.generation.test-case-sync-poll:PT3S}") Duration testCaseSyncPoll, GitService gitService, RepositoryService repositoryService,
             ProgrammingExerciseParticipationService participationService, ContinuousIntegrationTriggerService continuousIntegrationTriggerService,
-            ProgrammingSubmissionService programmingSubmissionService, ExerciseVersionService exerciseVersionService, ProgrammingExerciseTestCaseRepository testCaseRepository,
-            ResultRepository resultRepository, ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
-            ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService, ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService,
-            TempFileUtilService tempFileUtilService, GenerationLiveSaveService liveSaves) {
-        this(defaultBranch, gitService, repositoryService, participationService, continuousIntegrationTriggerService, programmingSubmissionService, exerciseVersionService,
-                testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService, programmingExerciseCreationScheduleService,
-                problemStatementMetadataUpdateService, tempFileUtilService, testCaseSyncTimeout, testCaseSyncPoll, buildConfigRepository, liveSaves);
+            TestRepositoryPushService testPushService, ProgrammingSubmissionService programmingSubmissionService, ExerciseVersionService exerciseVersionService,
+            ProgrammingExerciseTestCaseRepository testCaseRepository, ResultRepository resultRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+            ProgrammingExerciseTaskService programmingExerciseTaskService, ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService,
+            ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService, TempFileUtilService tempFileUtilService, GenerationLiveSaveService liveSaves,
+            GenerationRequestService requests) {
+        this(defaultBranch, gitService, repositoryService, participationService, continuousIntegrationTriggerService, testPushService, programmingSubmissionService,
+                exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository, programmingExerciseTaskService,
+                programmingExerciseCreationScheduleService, problemStatementMetadataUpdateService, tempFileUtilService, testCaseSyncTimeout, testCaseSyncPoll,
+                buildConfigRepository, liveSaves, requests);
     }
 
     // Package-private so tests can shrink the sync wait instead of sleeping for seconds.
     GenerationPersistenceService(String defaultBranch, GitService gitService, RepositoryService repositoryService, ProgrammingExerciseParticipationService participationService,
-            ContinuousIntegrationTriggerService continuousIntegrationTriggerService, ProgrammingSubmissionService programmingSubmissionService,
-            ExerciseVersionService exerciseVersionService, ProgrammingExerciseTestCaseRepository testCaseRepository, ResultRepository resultRepository,
-            ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
+            ContinuousIntegrationTriggerService continuousIntegrationTriggerService, TestRepositoryPushService testPushService,
+            ProgrammingSubmissionService programmingSubmissionService, ExerciseVersionService exerciseVersionService, ProgrammingExerciseTestCaseRepository testCaseRepository,
+            ResultRepository resultRepository, ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseTaskService programmingExerciseTaskService,
             ProgrammingExerciseCreationScheduleService programmingExerciseCreationScheduleService, ProblemStatementMetadataUpdateService problemStatementMetadataUpdateService,
             TempFileUtilService tempFileUtilService, Duration testCaseSyncTimeout, Duration testCaseSyncPoll, ProgrammingExerciseBuildConfigRepository buildConfigRepository,
-            GenerationLiveSaveService liveSaves) {
+            GenerationLiveSaveService liveSaves, GenerationRequestService requests) {
+        this.requests = requests;
         this.liveSaves = liveSaves;
         this.defaultBranch = defaultBranch;
         this.buildConfigRepository = buildConfigRepository;
@@ -145,9 +152,9 @@ public class GenerationPersistenceService {
         this.repositoryService = repositoryService;
         this.participationService = participationService;
         this.continuousIntegrationTriggerService = continuousIntegrationTriggerService;
+        this.testPushService = testPushService;
         this.programmingSubmissionService = programmingSubmissionService;
         this.exerciseVersionService = exerciseVersionService;
-        this.testCaseRepository = testCaseRepository;
         this.resultRepository = resultRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseTaskService = programmingExerciseTaskService;
@@ -239,31 +246,27 @@ public class GenerationPersistenceService {
         }
         requirePersistenceInputsSafe(outcome);
         ProgrammingExercise current = programmingExerciseRepository.findByIdWithAuxiliaryRepositoriesElseThrow(exercise.getId());
-        if (!LanguageGenerationProfile.isSupported(current, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
-                !current.getAuxiliaryRepositories().isEmpty()) || current.getProjectType() != exercise.getProjectType()) {
+        if (!requests.isGenerationSupported(current) || !current.getAuxiliaryRepositories().isEmpty() || current.getProgrammingLanguage() != exercise.getProgrammingLanguage()
+                || current.getProjectType() != exercise.getProjectType()) {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
             throw new IllegalStateException("The exercise configuration changed and is no longer supported for generation");
         }
-        GenerationGrading.validatePlan(current, outcome.testPlanJson());
-        GenerationGrading.Snapshot previousGrading = gradingService.capture(exercise.getId());
+        var previousGrading = gradingService.captureBeforeSave(current, outcome.testPlanJson(), mode == GenerationMode.ADAPT ? outcome.seedGrading() : null);
         Runnable beforeFirstDurableMutation = oneShot(beforeDurableMutation);
         String repositoryBranch = repositoryBranch(exercise);
         // Captured before writing, so a later failure can revert the already-committed repositories to a consistent pre-generation state.
         Map<RepositoryType, String> prePersistHashes = new EnumMap<>(RepositoryType.class);
         Map<RepositoryType, String> postPersistHashes = new EnumMap<>(RepositoryType.class);
         List<RepositoryType> committed = new ArrayList<>();
-        String testsCommitHash = null;
         TestsBuildSignal testsBuildSignal = null;
         String producedProblemStatement = outcome.producedProblemStatement();
-        String targetTitle = exercise.getTitle();
         boolean shouldSaveProblemStatement = !producedProblemStatement.isBlank() && !producedProblemStatement.equals(exercise.getProblemStatement());
-        // Only from scratch: the brief-derived draft title yields to a valid generated H1. An adapt run keeps the instructor's title.
-        if (mode == GenerationMode.GENERATE && shouldSaveProblemStatement && (exercise.getProblemStatement() == null || exercise.getProblemStatement().isBlank())) {
-            String generatedTitle = HyperionExerciseTitleSanitizer.fromProblemStatementHeading(producedProblemStatement);
-            if (generatedTitle != null) {
-                targetTitle = generatedTitle;
-            }
-        }
+        // Structured toolchains admit ADAPT only for a new variant. Its temporary title belongs to the source domain.
+        boolean useGeneratedTitle = mode == GenerationMode.GENERATE ? exercise.getProblemStatement() == null || exercise.getProblemStatement().isBlank()
+                : !LanguageGenerationProfile.supportsAdaptation(current);
+        String targetTitle = useGeneratedTitle && shouldSaveProblemStatement
+                ? Optional.ofNullable(HyperionExerciseTitleSanitizer.fromProblemStatementHeading(producedProblemStatement)).orElse(exercise.getTitle())
+                : exercise.getTitle();
         assertStillOwnsMutationSlot(stillOwnsMutationSlot);
         assertMetadataMatches(exercise, expectedProblemStatement, expectedTitle);
         try {
@@ -279,8 +282,9 @@ public class GenerationPersistenceService {
                 if (commitHash != null) {
                     committed.add(repositoryType);
                     if (repositoryType == RepositoryType.TESTS) {
-                        testsCommitHash = commitHash;
-                        testsBuildSignal = testsBuildSignal.withTestsCommitHash(commitHash);
+                        Long pushId = testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch,
+                                prePersistHashes.get(RepositoryType.TESTS), commitHash));
+                        testsBuildSignal = testsBuildSignal.withPush(commitHash, pushId);
                     }
                 }
             }
@@ -340,7 +344,7 @@ public class GenerationPersistenceService {
         GenerationGrading.Snapshot savedGrading;
         try {
             // Internal LocalVC pushes bypass the HTTP/SSH post-receive hook, so the canonical tests build must be triggered explicitly before waiting for test-case sync.
-            savedExerciseVersionId = syncTestCasesAndRecordVersion(exercise, user, testsCommitHash != null ? testsBuildSignal : null, true, finalizationGuard,
+            savedExerciseVersionId = syncTestCasesAndRecordVersion(exercise, user, committed.contains(RepositoryType.TESTS) ? testsBuildSignal : null, true, finalizationGuard,
                     persistedRepositoryHeads, () -> gradingService.apply(current, outcome.testPlanJson(), beforeFirstDurableMutation));
             savedGrading = gradingService.capture(exercise.getId());
         }
@@ -377,18 +381,20 @@ public class GenerationPersistenceService {
             Map<RepositoryType, String> prePersistHashes, Map<RepositoryType, String> postPersistHashes) {
         boolean testsCommitted = committed.contains(RepositoryType.TESTS);
         TestsBuildSignal compensationSignal = null;
-        boolean signalPrepared = true;
         if (testsCommitted) {
             try {
                 compensationSignal = prepareTestsBuildSignal(exercise, prePersistHashes.get(RepositoryType.TESTS));
             }
             catch (RuntimeException e) {
-                signalPrepared = false;
                 log.error("Could not capture the baseline test-build signal before compensating exercise {}; grading must be reviewed manually", exercise.getId(), e);
             }
         }
-        boolean repositoriesReverted = compensate(exercise, repositoryBranch, committed, prePersistHashes, postPersistHashes);
-        return repositoriesReverted && (!testsCommitted || (signalPrepared && resyncBaselineTestsAfterCompensation(exercise, user, compensationSignal)));
+        var compensation = compensate(exercise, user, repositoryBranch, committed, prePersistHashes, postPersistHashes);
+        if (!compensation.fullyReverted() || !testsCommitted) {
+            return compensation.fullyReverted();
+        }
+        return compensationSignal != null
+                && resyncBaselineTestsAfterCompensation(exercise, user, compensationSignal.withPush(compensationSignal.testsCommitHash(), compensation.testsPushId()));
     }
 
     private static Map<RepositoryType, String> nonNullCopy(Map<RepositoryType, String> source) {
@@ -475,7 +481,7 @@ public class GenerationPersistenceService {
         finalizationGuard.run();
         if (testsBuildSignal != null) {
             testsBuildSignal = triggerTestsBuild(exercise, testsBuildSignal);
-            awaitTestCaseSynchronization(exercise.getId(), testsBuildSignal, failOnFinalizationFailure);
+            testsBuildSignal.awaitSynchronization(exercise.getId(), liveSaves, programmingSubmissionService, testCaseSyncTimeout, testCaseSyncPoll, failOnFinalizationFailure);
         }
         // Grading-only changes still need the finalization guard, even without a new tests commit.
         finalizationGuard.run();
@@ -604,9 +610,26 @@ public class GenerationPersistenceService {
         return new MetadataSnapshot(currentExercise.get().getProblemStatement(), currentExercise.get().getTitle());
     }
 
-    private boolean compensate(ProgrammingExercise exercise, String repositoryBranch, List<RepositoryType> committed, Map<RepositoryType, String> prePersistHashes,
+    Long recordRevertedTests(ProgrammingExercise exercise, User user, String branch, String from, String to) {
+        return testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.REVERT, branch, from, to));
+    }
+
+    private record Compensation(boolean fullyReverted, Long testsPushId) {
+    }
+
+    private static boolean canRevertGeneratedCommit(ProgrammingExercise exercise, RepositoryType repositoryType, String postHash, String currentHash) {
+        if (postHash != null && postHash.equals(currentHash)) {
+            return true;
+        }
+        log.error("Refusing to compensate the {} repository of exercise {}: expected Hyperion's committed HEAD {}, found {}", repositoryType, exercise.getId(), postHash,
+                currentHash);
+        return false;
+    }
+
+    private Compensation compensate(ProgrammingExercise exercise, User user, String repositoryBranch, List<RepositoryType> committed, Map<RepositoryType, String> prePersistHashes,
             Map<RepositoryType, String> postPersistHashes) {
         boolean fullyReverted = true;
+        Long testsPushId = null;
         for (int i = committed.size() - 1; i >= 0; i--) {
             RepositoryType repositoryType = committed.get(i);
             String preHash = prePersistHashes.get(repositoryType);
@@ -629,19 +652,14 @@ public class GenerationPersistenceService {
                 if (preHash.equals(currentHash)) {
                     continue;
                 }
-                if (postHash == null || currentHash == null) {
+                if (!canRevertGeneratedCommit(exercise, repositoryType, postHash, currentHash)) {
                     fullyReverted = false;
-                    log.error("Refusing to compensate the {} repository of exercise {}: missing current HEAD ({}) or Hyperion's committed HEAD ({})", repositoryType,
-                            exercise.getId(), currentHash, postHash);
-                    continue;
-                }
-                if (!postHash.equals(currentHash)) {
-                    fullyReverted = false;
-                    log.error("Refusing to compensate the {} repository of exercise {}: current HEAD {} differs from Hyperion's committed HEAD {}", repositoryType,
-                            exercise.getId(), currentHash, postHash);
                     continue;
                 }
                 gitService.resetToCommitAndForcePush(repository, preHash, postHash, repositoryBranch);
+                if (repositoryType == RepositoryType.TESTS) {
+                    testsPushId = recordRevertedTests(exercise, user, repositoryBranch, postHash, preHash);
+                }
                 log.info("Reverted the {} repository of exercise {} back to its pre-generation commit {} during persist compensation", repositoryType, exercise.getId(), preHash);
             }
             catch (Exception e) {
@@ -656,7 +674,7 @@ public class GenerationPersistenceService {
                 deleteTemporaryCheckout(temporaryCheckout);
             }
         }
-        return fullyReverted;
+        return new Compensation(fullyReverted, testsPushId);
     }
 
     private String commitRepository(ProgrammingExercise exercise, User user, RepositoryType repositoryType, Map<String, String> producedFiles, Set<String> candidatePaths,
@@ -707,7 +725,7 @@ public class GenerationPersistenceService {
         catch (Exception e) {
             CommitReconciliation reconciliation = CommitReconciliation.NOT_AMBIGUOUS;
             if (repository != null) {
-                reconciliation = reconcileAmbiguousCommitFailure(exercise, repositoryType, uri, repository, repositoryBranch, prePersistHead, e);
+                reconciliation = reconcileAmbiguousCommitFailure(exercise, user, repositoryType, repository, repositoryBranch, prePersistHead, e);
                 try {
                     gitService.resetToOriginHead(repository);
                 }
@@ -759,7 +777,7 @@ public class GenerationPersistenceService {
         static final CommitReconciliation NOT_AMBIGUOUS = new CommitReconciliation(false, null);
     }
 
-    private CommitReconciliation reconcileAmbiguousCommitFailure(ProgrammingExercise exercise, RepositoryType repositoryType, LocalVCRepositoryUri uri, Repository repository,
+    private CommitReconciliation reconcileAmbiguousCommitFailure(ProgrammingExercise exercise, User user, RepositoryType repositoryType, Repository repository,
             String repositoryBranch, String prePersistHead, Exception commitFailure) {
         if (prePersistHead == null) {
             return CommitReconciliation.NOT_AMBIGUOUS;
@@ -770,7 +788,7 @@ public class GenerationPersistenceService {
             if (localHead == null || prePersistHead.equals(localHead)) {
                 return CommitReconciliation.NOT_AMBIGUOUS;
             }
-            String remoteHead = gitService.getLastCommitHash(uri, repositoryBranch);
+            String remoteHead = gitService.getLastCommitHash(exercise.getRepositoryURI(repositoryType), repositoryBranch);
             if (!localHead.equals(remoteHead)) {
                 if (!prePersistHead.equals(remoteHead)) {
                     IllegalStateException ambiguousFailure = new IllegalStateException("The remote branch advanced after the failed Hyperion commit; manual review is required");
@@ -781,7 +799,13 @@ public class GenerationPersistenceService {
                 }
                 return CommitReconciliation.NOT_AMBIGUOUS;
             }
+            if (repositoryType == RepositoryType.TESTS) {
+                testPushService.recordPush(new TestRepositoryPush(exercise, user, TestRepositoryPush.Origin.HYPERION, repositoryBranch, prePersistHead, localHead));
+            }
             gitService.resetToCommitAndForcePush(repository, prePersistHead, localHead, repositoryBranch);
+            if (repositoryType == RepositoryType.TESTS) {
+                recordRevertedTests(exercise, user, repositoryBranch, localHead, prePersistHead);
+            }
             log.info("Reverted the {} repository of exercise {} after its commit was pushed but reported as failed", repositoryType, exercise.getId());
             return CommitReconciliation.NOT_AMBIGUOUS;
         }
@@ -924,20 +948,8 @@ public class GenerationPersistenceService {
         };
     }
 
-    record TestsBuildSignal(long solutionParticipationId, String testsCommitHash, Long baselineLatestResultId, String solutionCommitHash) {
-
-        TestsBuildSignal(long solutionParticipationId, String testsCommitHash, Long baselineLatestResultId) {
-            this(solutionParticipationId, testsCommitHash, baselineLatestResultId, null);
-        }
-
-        TestsBuildSignal withTestsCommitHash(String testsCommitHash) {
-            return new TestsBuildSignal(solutionParticipationId, testsCommitHash, baselineLatestResultId);
-        }
-    }
-
     TestsBuildSignal prepareTestsBuildSignal(ProgrammingExercise exercise, String commitHash) {
-        ProgrammingExerciseParticipation solutionParticipation = participationService.retrieveSolutionParticipation(exercise);
-        long solutionParticipationId = solutionParticipation.getId();
+        long solutionParticipationId = participationService.retrieveSolutionParticipation(exercise).getId();
         Long baselineLatestResultId = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(solutionParticipationId).map(Result::getId).orElse(null);
         return new TestsBuildSignal(solutionParticipationId, commitHash, baselineLatestResultId);
     }
@@ -947,10 +959,15 @@ public class GenerationPersistenceService {
             ProgrammingExerciseParticipation solutionParticipation = participationService.retrieveSolutionParticipation(exercise);
             String solutionCommit = gitService.getLastCommitHash(exercise.getRepositoryURI(RepositoryType.SOLUTION), repositoryBranch(exercise));
             liveSaves.expectTestCaseSynchronization(exercise.getId(), solutionCommit, signal.testsCommitHash());
-            signal = new TestsBuildSignal(signal.solutionParticipationId(), signal.testsCommitHash(), signal.baselineLatestResultId(), solutionCommit);
-            programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exercise.getId(), signal.testsCommitHash());
-            continuousIntegrationTriggerService.triggerRestrictedBuild(solutionParticipation, signal.testsCommitHash(), RepositoryType.TESTS);
-            return signal;
+            var submission = programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(exercise.getId(), signal.testsCommitHash());
+            var context = signal.contextFor(submission);
+            if (context == null) {
+                continuousIntegrationTriggerService.triggerRestrictedBuild(solutionParticipation, signal.testsCommitHash(), RepositoryType.TESTS);
+            }
+            else {
+                continuousIntegrationTriggerService.triggerTestBuild(solutionParticipation, signal.testsCommitHash(), context, true);
+            }
+            return signal.withSolutionCommit(solutionCommit);
         }
         catch (ContinuousIntegrationException e) {
             throw new IllegalStateException("Failed to trigger the test-case-syncing build for exercise " + exercise.getId() + ": " + e.getMessage(), e);
@@ -959,39 +976,4 @@ public class GenerationPersistenceService {
             throw new IllegalStateException("Unexpected error triggering the test-case-syncing build for exercise " + exercise.getId() + ": " + e.getMessage(), e);
         }
     }
-
-    private void awaitTestCaseSynchronization(long exerciseId, TestsBuildSignal signal, boolean failOnError) {
-        try {
-            awaitBuildProcessedTestCaseSet(exerciseId, signal, failOnError);
-        }
-        catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            if (failOnError) {
-                throw new IllegalStateException("Interrupted while waiting for generated exercise test-case synchronization", e);
-            }
-        }
-        catch (RuntimeException e) {
-            if (failOnError) {
-                throw e;
-            }
-            log.warn("Could not await test-case synchronization for generated exercise {}: {}", exerciseId, e.getMessage());
-        }
-    }
-
-    private Set<ProgrammingExerciseTestCase> awaitBuildProcessedTestCaseSet(long exerciseId, TestsBuildSignal signal, boolean failOnTimeout) throws InterruptedException {
-        long deadline = System.nanoTime() + testCaseSyncTimeout.toNanos();
-        while (System.nanoTime() < deadline) {
-            if (liveSaves.testCaseSynchronizationCompleted(exerciseId, signal.solutionCommitHash(), signal.testsCommitHash()) && programmingSubmissionService
-                    .existsNewerSuccessfulTestResultForParticipationAndCommitHash(signal.solutionParticipationId(), signal.testsCommitHash(), signal.baselineLatestResultId())) {
-                return testCaseRepository.findByExerciseId(exerciseId);
-            }
-            Thread.sleep(testCaseSyncPoll.toMillis());
-        }
-        if (failOnTimeout) {
-            throw new IllegalStateException("Timed out waiting for the tests-build result of generated exercise " + exerciseId);
-        }
-        log.warn("Timed out waiting for the tests-build result of reverted exercise {}", exerciseId);
-        return testCaseRepository.findByExerciseId(exerciseId);
-    }
-
 }

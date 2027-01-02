@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.service.messaging;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE_AND_SCHEDULING;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import jakarta.annotation.PostConstruct;
 
@@ -16,6 +17,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.service.UserScheduleService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -79,69 +81,43 @@ public class InstanceMessageReceiveService {
      */
     @PostConstruct
     public void init() {
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.PROGRAMMING_EXERCISE_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleProgrammingExercise((payload));
-                processSchedulePotentialAthenaExercise((payload));
-            });
+        listen(MessageTopic.PROGRAMMING_EXERCISE_SCHEDULE, exerciseId -> {
+            processScheduleProgrammingExercise(exerciseId);
+            processSchedulePotentialAthenaExercise(exerciseId);
         });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.PROGRAMMING_EXERCISE_SCHEDULE_CANCEL.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleProgrammingExerciseCancel(payload);
-                processPotentialAthenaExerciseScheduleCancel(payload);
-            });
+        listen(MessageTopic.PROGRAMMING_EXERCISE_SCHEDULE_CANCEL, exerciseId -> {
+            processScheduleProgrammingExerciseCancel(exerciseId);
+            processPotentialAthenaExerciseScheduleCancel(exerciseId);
         });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.TEXT_EXERCISE_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processSchedulePotentialAthenaExercise(payload);
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.TEXT_EXERCISE_SCHEDULE_CANCEL.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processPotentialAthenaExerciseScheduleCancel(payload);
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.USER_MANAGEMENT_REMOVE_NON_ACTIVATED_USERS.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processRemoveNonActivatedUser((payload));
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.USER_MANAGEMENT_CANCEL_REMOVE_NON_ACTIVATED_USERS.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processCancelRemoveNonActivatedUser((payload));
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.EXERCISE_RELEASED_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleExerciseReleasedNotification((payload));
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.ASSESSED_EXERCISE_SUBMISSION_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleAssessedExerciseSubmittedNotification((payload));
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.QUIZ_EXERCISE_START_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleQuizStart(payload);
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.QUIZ_EXERCISE_START_CANCEL.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processCancelQuizStart(payload);
-            });
-        });
+        listen(MessageTopic.TEXT_EXERCISE_SCHEDULE, this::processSchedulePotentialAthenaExercise);
+        listen(MessageTopic.TEXT_EXERCISE_SCHEDULE_CANCEL, this::processPotentialAthenaExerciseScheduleCancel);
+        listen(MessageTopic.USER_MANAGEMENT_REMOVE_NON_ACTIVATED_USERS, this::processRemoveNonActivatedUser);
+        listen(MessageTopic.USER_MANAGEMENT_CANCEL_REMOVE_NON_ACTIVATED_USERS, this::processCancelRemoveNonActivatedUser);
+        listen(MessageTopic.EXERCISE_RELEASED_SCHEDULE, this::processScheduleExerciseReleasedNotification);
+        listen(MessageTopic.ASSESSED_EXERCISE_SUBMISSION_SCHEDULE, this::processScheduleAssessedExerciseSubmittedNotification);
+        listen(MessageTopic.QUIZ_EXERCISE_START_SCHEDULE, this::processScheduleQuizStart);
+        listen(MessageTopic.QUIZ_EXERCISE_START_CANCEL, this::processCancelQuizStart);
 
         // Add listeners for slide unhide messages
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.SLIDE_UNHIDE_SCHEDULE.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processScheduleSlideUnhide(payload);
-            });
-        });
-        distributedDataProvider.<Long>getReliableTopic(MessageTopic.SLIDE_UNHIDE_SCHEDULE_CANCEL.toString()).addMessageListener(payload -> {
-            SecurityUtils.runAsSystem(() -> {
-                processCancelSlideUnhide(payload);
-            });
+        listen(MessageTopic.SLIDE_UNHIDE_SCHEDULE, this::processScheduleSlideUnhide);
+        listen(MessageTopic.SLIDE_UNHIDE_SCHEDULE_CANCEL, this::processCancelSlideUnhide);
+    }
+
+    /**
+     * Processes the messages of a topic as the system. A reliable topic repeats a message until it is processed and holds back all later messages until then, so a message
+     * about an entity that was deleted in the meantime is dropped.
+     *
+     * @param topic   the topic to listen to
+     * @param handler processes the id that a message contains
+     */
+    private void listen(MessageTopic topic, Consumer<Long> handler) {
+        distributedDataProvider.<Long>getReliableTopic(topic.toString()).addMessageListener(id -> {
+            try {
+                SecurityUtils.runAsSystem(() -> handler.accept(id));
+            }
+            catch (EntityNotFoundException e) {
+                log.info("Ignoring the message {} of the topic {}: {}", id, topic, e.getMessage());
+            }
         });
     }
 

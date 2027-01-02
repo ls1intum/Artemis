@@ -28,7 +28,8 @@ export class ProgrammingAssessmentRepoExportService {
      */
     exportReposByParticipantIdentifiers(exerciseId: number, participantIdentifiers: string[], repositoryExportOptions: RepositoryExportOptions): Observable<HttpResponse<Blob>> {
         const url = `${this.resourceUrl}/${exerciseId}/export-repos-by-participant-identifiers/${String(participantIdentifiers)}`;
-        return this.http.post(url, repositoryExportOptions, {
+        return this.http.request('QUERY', url, {
+            body: repositoryExportOptions,
             observe: 'response',
             responseType: 'blob',
         });
@@ -42,13 +43,15 @@ export class ProgrammingAssessmentRepoExportService {
      */
     exportReposByParticipations(exerciseId: number, participationIds: number[], repositoryExportOptions: RepositoryExportOptions): Observable<HttpResponse<Blob>> {
         const url = `${this.resourceUrl}/${exerciseId}/export-repos-by-participation-ids/${String(participationIds)}`;
-        return this.http.post(url, repositoryExportOptions, {
+        return this.http.request('QUERY', url, {
+            body: repositoryExportOptions,
             observe: 'response',
             responseType: 'blob',
         });
     }
     exportIdentifiedReposByParticipations(exerciseId: number, participationIds: number[], options: RepositoryExportOptions): Observable<HttpResponse<Blob>> {
-        return this.http.post(`${this.resourceUrl}/${exerciseId}/export-repos-by-participation-ids/${String(participationIds)}/for-instructor`, options, {
+        return this.http.request('QUERY', `${this.resourceUrl}/${exerciseId}/export-repos-by-participation-ids/${String(participationIds)}/for-instructor`, {
+            body: options,
             observe: 'response',
             responseType: 'blob',
         });

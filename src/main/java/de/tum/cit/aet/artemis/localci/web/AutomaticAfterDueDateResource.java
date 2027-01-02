@@ -9,12 +9,10 @@ import java.util.Optional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -23,8 +21,8 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
-import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.web.annotation.QueryMapping;
 import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -62,13 +60,12 @@ public class AutomaticAfterDueDateResource {
     }
 
     /**
-     * POST /programming-exercises/timeline/automatic-after-due-date-preview : Preview the LocalCI-computed "Run Tests after Due Date" value.
+     * QUERY /programming-exercises/timeline/automatic-after-due-date-preview : Preview the LocalCI-computed "Run Tests after Due Date" value.
      *
      * @param requestDTO contains exercise/exam context and timeline/build-phase inputs for computation
      * @return the computed date or null if the value would not be set
      */
-    @UsageInteraction(FeatureInteraction.VIEW)
-    @PostMapping("programming-exercises/timeline/automatic-after-due-date-preview")
+    @QueryMapping("programming-exercises/timeline/automatic-after-due-date-preview")
     @EnforceAtLeastStudent
     @ManualConfig
     @FeatureToggle(Feature.ProgrammingExercises)

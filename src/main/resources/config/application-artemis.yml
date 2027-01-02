@@ -185,7 +185,7 @@ artemis:
       stale-job-timeout: PT50M
     generation:
       terminal-replay-ttl: PT4H
-      max-concurrent-jobs-per-core-node: 2
+      max-concurrent-jobs-per-core-node: 4
       shutdown-drain-timeout: PT11M
       test-case-sync-timeout: PT10M
     quiz-pool:

@@ -25,7 +25,8 @@ import org.springframework.http.HttpStatus;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.course.dto.SearchedCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -89,8 +90,8 @@ class GlobalSearchResourceCandidateTest {
         moreRows.add(row(8L, "Dijkstra"));
         when(weaviateService.searchSearchableEntities(eq("dijkstra"), any(), eq(40))).thenReturn(unnamedChannels);
         when(weaviateService.searchSearchableEntities(eq("dijkstra"), any(), eq(100))).thenReturn(moreRows);
-        when(courseRepository.findAllById(Set.of(7L))).thenReturn(List.of(course(7L, "Graphs", 3)));
-        when(courseRepository.findAllById(Set.of(7L, 8L))).thenReturn(List.of(course(7L, "Graphs", 3), course(8L, "Shortest Paths", 3)));
+        when(courseRepository.findSearchedCoursesByIdIn(Set.of(7L))).thenReturn(List.of(course(7L, "Graphs", 3)));
+        when(courseRepository.findSearchedCoursesByIdIn(Set.of(7L, 8L))).thenReturn(List.of(course(7L, "Graphs", 3), course(8L, "Shortest Paths", 3)));
 
         var response = resource.globalSearch("dijkstra", null, null, null, null, 10, null);
 
@@ -166,13 +167,8 @@ class GlobalSearchResourceCandidateTest {
         assertThat(response.getBody()).extracting(GlobalSearchResultDTO::title).containsExactly("Dijkstra", "lecture-dijkstra");
     }
 
-    private static Course course(long id, String title, int endInMonths) {
-        var course = new Course();
-        course.setId(id);
-        course.setTitle(title);
-        course.setStartDate(ZonedDateTime.now().plusMonths(endInMonths - 6));
-        course.setEndDate(ZonedDateTime.now().plusMonths(endInMonths));
-        return course;
+    private static SearchedCourseDTO course(long id, String title, int endInMonths) {
+        return new SearchedCourseDTO(id, title, ZonedDateTime.now().plusMonths(endInMonths), CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
     }
 
     private static Map<String, Object> row(long courseId, String title) {

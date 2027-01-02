@@ -69,7 +69,6 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionCommitHashDTO;
@@ -493,7 +492,7 @@ class DeimosAnalysisServiceTest {
 
         // Twelve snapshots, each adding roughly 40 KB of new lines, so the incremental budget is exhausted long
         // before the last one and the final state can only survive because budget is reserved for it.
-        List<ProgrammingSubmission> submissions = new java.util.ArrayList<>();
+        List<ProgrammingSubmissionCommitHashDTO> submissions = new java.util.ArrayList<>();
         for (int i = 0; i < 12; i++) {
             submissions.add(createSubmission(200L + i, String.format(Locale.ROOT, "snap%02d", i), REFERENCE_TIME.minusHours(12 - i)));
         }
@@ -1295,7 +1294,7 @@ class DeimosAnalysisServiceTest {
         deimosAnalysisService = createService(DeimosLimits.MIN_BYTE_LIMIT, DeimosLimits.MIN_BYTE_LIMIT, maxPayloadBytes, DeimosLimits.MIN_BYTE_LIMIT);
         var participation = mockParticipation(561L);
         String unicodeDirectory = "src/" + "\u00e4\u00f6\u00fc\ud83d\ude00".repeat(60) + "/";
-        List<ProgrammingSubmission> submissions = new ArrayList<>();
+        List<ProgrammingSubmissionCommitHashDTO> submissions = new ArrayList<>();
         when(bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)).thenReturn(bareRepository);
         when(deimosSnapshotReader.read(templateRepository, TEMPLATE_COMMIT_HASH)).thenReturn(textSnapshot(Map.of("src/Template.java", "class T {}\n".repeat(200))));
         for (int i = 0; i < 6; i++) {
@@ -1785,7 +1784,7 @@ class DeimosAnalysisServiceTest {
     void analyzeKeepsThePayloadWithBinaryFilesWithinTheSmallestValidConfiguration(int maxPayloadBytes) throws Exception {
         deimosAnalysisService = createService(DeimosLimits.MIN_BYTE_LIMIT, DeimosLimits.MIN_BYTE_LIMIT, maxPayloadBytes, DeimosLimits.MIN_BYTE_LIMIT);
         var participation = mockParticipation(590L);
-        List<ProgrammingSubmission> submissions = new ArrayList<>();
+        List<ProgrammingSubmissionCommitHashDTO> submissions = new ArrayList<>();
         when(bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)).thenReturn(bareRepository);
         when(deimosSnapshotReader.read(templateRepository, TEMPLATE_COMMIT_HASH)).thenReturn(textSnapshot(Map.of("src/Template.java", "class T {}\n".repeat(200))));
         for (int i = 0; i < 6; i++) {
@@ -1940,7 +1939,7 @@ class DeimosAnalysisServiceTest {
         var participation = mockParticipation(participationId);
         when(bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)).thenReturn(bareRepository);
         when(deimosSnapshotReader.read(templateRepository, TEMPLATE_COMMIT_HASH)).thenReturn(template);
-        List<ProgrammingSubmission> submissions = new ArrayList<>();
+        List<ProgrammingSubmissionCommitHashDTO> submissions = new ArrayList<>();
         for (int i = 0; i < snapshots.length; i++) {
             submissions.add(createSubmission(participationId * 100 + i, snapshots[i].commitHash(), ZonedDateTime.parse("2026-01-15T10:00:00Z").plusMinutes(i)));
             when(deimosSnapshotReader.read(bareRepository, snapshots[i].commitHash()))
@@ -2129,11 +2128,7 @@ class DeimosAnalysisServiceTest {
         assertThat(displayed).isEqualTo("a".repeat(196) + "...");
     }
 
-    private static ProgrammingSubmission createSubmission(long id, String commitHash, ZonedDateTime submissionDate) {
-        var submission = Mockito.mock(ProgrammingSubmission.class);
-        when(submission.getId()).thenReturn(id);
-        when(submission.getCommitHash()).thenReturn(commitHash);
-        when(submission.getSubmissionDate()).thenReturn(submissionDate);
-        return submission;
+    private static ProgrammingSubmissionCommitHashDTO createSubmission(long id, String commitHash, ZonedDateTime submissionDate) {
+        return new ProgrammingSubmissionCommitHashDTO(id, SubmissionType.MANUAL, commitHash, submissionDate);
     }
 }

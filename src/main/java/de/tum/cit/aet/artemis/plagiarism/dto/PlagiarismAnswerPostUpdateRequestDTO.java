@@ -4,6 +4,8 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Request payload for updating an existing answer post on a plagiarism case.
  * <p>
@@ -19,5 +21,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *                         existing resolve flag.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record PlagiarismAnswerPostUpdateRequestDTO(@Nullable String content, @Nullable Boolean resolvesPost) {
+public record PlagiarismAnswerPostUpdateRequestDTO(@Schema(maxLength = 5000, description = "The text stays unchanged if this is missing.") @Nullable String content,
+        @Schema(description = "The mark stays unchanged if this is missing.") @Nullable Boolean resolvesPost) {
 }

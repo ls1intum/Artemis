@@ -11,6 +11,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import jakarta.annotation.PostConstruct;
@@ -39,12 +40,14 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionGenerationTimeouts;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationInputDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedArtifactsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.agent.GenerationFileUpdate;
@@ -100,6 +103,8 @@ public class GenerationJobService {
     private DistributedMap<String, JobInfo> jobMap;
 
     private DistributedMap<String, Boolean> cancellationMap;
+
+    private GenerationRefinements refinements;
 
     private GenerationJobReplayStore replayStore;
 
@@ -231,6 +236,7 @@ public class GenerationJobService {
         HyperionGenerationTimeouts.validateTerminalReplayTtl(terminalReplayTtl, longestJobDuration);
         jobMap = distributedDataProvider.getMap(JOB_MAP_NAME);
         cancellationMap = distributedDataProvider.getExpiringMap(CANCEL_MAP_NAME, longestJobDuration);
+        refinements = new GenerationRefinements(distributedDataProvider, longestJobDuration);
         replayStore = new GenerationJobReplayStore(distributedDataProvider, terminalReplayTtl, longestJobDuration, cancellationMap);
         cleanup = new GenerationJobCleanup(jobMap, cancellationMap, replayStore, (exerciseId, jobId) -> publishExerciseState(exerciseId, jobId, false));
         cancelHooks.subscribe();
@@ -270,7 +276,7 @@ public class GenerationJobService {
      */
     public String startJob(User user, ProgrammingExercise exercise, String userPrompt, GenerationMode mode, @Nullable String budgetReservationId, @Nullable String sourceBrief,
             @Nullable HyperionGenerationSettings settings, @Nullable ExerciseGenerationInputDTO input) {
-        return startJob(user, exercise, userPrompt, mode, budgetReservationId, sourceBrief, settings, input, null, eventPublisher::publishEvent);
+        return startJob(user, exercise, userPrompt, mode, budgetReservationId, sourceBrief, settings, input, null, null, eventPublisher::publishEvent);
     }
 
     /**
@@ -289,7 +295,7 @@ public class GenerationJobService {
     public GenerationStartedEvent prepareVariantJob(User user, ProgrammingExercise exercise, String userPrompt, String budgetReservationId, HyperionGenerationSettings settings,
             ExerciseGenerationInputDTO input, GenerationVariantPreparation preparation) {
         var event = new java.util.concurrent.atomic.AtomicReference<GenerationStartedEvent>();
-        startJob(user, exercise, userPrompt, GenerationMode.ADAPT, budgetReservationId, null, settings, input, preparation, event::set);
+        startJob(user, exercise, userPrompt, GenerationMode.ADAPT, budgetReservationId, null, settings, input, preparation, null, event::set);
         return event.get();
     }
 
@@ -314,9 +320,47 @@ public class GenerationJobService {
         }
     }
 
+    String startRefinement(GenerationAdmissionService.ReservedRun run, ExerciseRefinementScope scope) {
+        String restriction = switch (scope) {
+            case STATEMENT -> "Edit only problem-statement.md. Keep all test bindings. Do not write a test plan or change any other file.";
+            case TESTS -> "Improve the tests. Change the statement only as needed for test bindings. Keep the starter and solution byte-identical.";
+            case EXERCISE -> "Change only what the instructor requested. Keep unrelated code, tests and instructions unchanged.";
+        };
+        return startJob(run.user(), run.source(), run.prompt() + "\n\nScope of this revision: " + restriction, GenerationMode.ADAPT, run.budgetReservationId(), null,
+                run.settings(), run.input(), null, scope, eventPublisher::publishEvent);
+    }
+
+    boolean awaitApproval(GenerationStartedEvent event, ExerciseRefinementPreviewDTO preview, Runnable announce, BooleanSupplier stopped) {
+        return refinements.await(event.exercise().getId(), event.user().getId(), preview, announce, stopped);
+    }
+
+    /**
+     * @param exerciseId draft being revised
+     * @param jobId      active revision
+     * @param userId     authenticated requester
+     * @return the pending comparison if the requester owns the active revision
+     */
+    public Optional<ExerciseRefinementPreviewDTO> refinementPreview(long exerciseId, String jobId, long userId) {
+        if (!isActiveJob(exerciseId, jobId) || isCancelled(jobId)) {
+            return Optional.empty();
+        }
+        return refinements.preview(exerciseId, userId, jobId);
+    }
+
+    /**
+     * @param exerciseId draft being revised
+     * @param jobId      active revision
+     * @param digest     verified snapshot the instructor inspected
+     * @param userId     authenticated requester
+     * @return whether the owner approved the exact pending revision before the original deadline
+     */
+    public boolean approveRefinement(long exerciseId, String jobId, String digest, long userId) {
+        return isActiveJob(exerciseId, jobId) && !isCancelled(jobId) && refinements.approve(exerciseId, userId, jobId, digest);
+    }
+
     private String startJob(User user, ProgrammingExercise exercise, String userPrompt, GenerationMode mode, @Nullable String budgetReservationId, @Nullable String sourceBrief,
             @Nullable HyperionGenerationSettings settings, @Nullable ExerciseGenerationInputDTO input, @Nullable GenerationVariantPreparation preparation,
-            Consumer<GenerationStartedEvent> dispatch) {
+            @Nullable ExerciseRefinementScope scope, Consumer<GenerationStartedEvent> dispatch) {
         String jobId = UUID.randomUUID().toString();
         String key = key(exercise.getId());
         Instant startedAt = Instant.now();
@@ -332,7 +376,7 @@ public class GenerationJobService {
             publishExerciseState(exercise.getId(), jobId, true);
             publicStatePublished = true;
             var event = new GenerationStartedEvent(jobId, user, exercise, userPrompt, mode, exercise.getProblemStatement(), exercise.getTitle(), deadlineAt, budgetReservationId,
-                    sourceBrief, settings, preparation);
+                    sourceBrief, settings, preparation, scope);
             eventPublisher.publishEvent(new GenerationAdmittedEvent(event));
             dispatch.accept(event);
         }
@@ -431,19 +475,19 @@ public class GenerationJobService {
     }
 
     /**
-     * Retains a terminal run's unsaved candidate so its work stays inspectable. Best effort: a retention failure must never change the outcome the instructor is told about.
+     * Retains a run's verified or unsaved candidate so its work stays inspectable. Best effort: a retention failure must never change the outcome the instructor is told about.
      *
      * @param exerciseId the exercise the run belonged to
      * @param jobId      the run that produced the candidate
      * @param userLogin  the instructor who started the run
      * @param artifacts  the bounded candidate snapshot
      */
-    public void retainUnsavedArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
+    public void retainArtifacts(long exerciseId, String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) {
         try {
-            replayStore.retainUnsavedArtifacts(exerciseId, jobId, userLogin, artifacts);
+            replayStore.retainArtifacts(exerciseId, jobId, userLogin, artifacts);
         }
         catch (RuntimeException e) {
-            log.warn("Could not retain the unsaved candidate of exercise generation job {}", jobId, e);
+            log.warn("Could not retain the candidate of exercise generation job {}", jobId, e);
         }
     }
 
@@ -900,7 +944,7 @@ public class GenerationJobService {
         private static final long serialVersionUID = 1L;
     }
 
-    /** A terminal run's unsaved candidate, bound to the owner who started it so only they can read it back. */
+    /** A bounded candidate snapshot, bound to the owner who started the run so only they can read it back. */
     public record JobArtifacts(String jobId, String userLogin, ExerciseGenerationRetainedArtifactsDTO artifacts) implements Serializable {
 
         @Serial

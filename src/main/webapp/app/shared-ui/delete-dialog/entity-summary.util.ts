@@ -31,6 +31,15 @@ export function summaryCategory(titleKey: string, items: (EntitySummaryItem | un
 }
 
 /**
+ * Creates the warning that exams lose their bonus because the grades it is calculated from are deleted, or nothing when there is no such exam.
+ *
+ * @param exams the titles of these exams
+ */
+export function lostBonusWarning(exams: string[] | undefined): EntitySummaryCategory | undefined {
+    return exams?.length ? { titleKey: 'entity.delete.summary.lostBonusWarning', items: [], warningLines: exams } : undefined;
+}
+
+/**
  * Collects the categories that have rows.
  */
 export function summaryCategories(categories: (EntitySummaryCategory | undefined)[]): EntitySummaryCategory[] {

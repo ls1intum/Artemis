@@ -14,6 +14,11 @@ import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExerciseDTO(long id, ExerciseType type) {
 
+    /** Convert the entity type returned by JPQL TYPE to the exercise type. */
+    public ExerciseDTO(long id, Class<? extends Exercise> exerciseClass) {
+        this(id, ExerciseType.getExerciseTypeFromClass(exerciseClass));
+    }
+
     /**
      * Converts an exercise to an exercise DTO.
      *

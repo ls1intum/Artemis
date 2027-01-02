@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionGenerationCapacityHealthIndicator;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationInputDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
@@ -95,6 +96,28 @@ public class GenerationAdmissionService {
     }
 
     /**
+     * @param user       authorized instructor
+     * @param exerciseId draft exercise
+     * @param request    adaptation instructions
+     * @param scope      allowed changes
+     * @return job ID for the owner-only comparison
+     */
+    public String startRefinement(User user, long exerciseId, ExerciseGenerationRequestDTO request, ExerciseRefinementScope scope) {
+        if (request.mode() != GenerationMode.ADAPT
+                || (request.prompt() == null || request.prompt().isBlank()) && (request.selectedFeedbackThreadIds() == null || request.selectedFeedbackThreadIds().isEmpty())) {
+            throw new BadRequestAlertException("Describe the change or select feedback to address.", ENTITY_NAME, "refinementInstructionsRequired");
+        }
+        ReservedRun run = reserve(user, exerciseId, request, false);
+        try {
+            return jobService.startRefinement(run, scope);
+        }
+        catch (RuntimeException failure) {
+            release(run);
+            throw failure;
+        }
+    }
+
+    /**
      * Reserves the same bounded authoring effort for adaptation into a new destination.
      *
      * @param user     authorized editor
@@ -143,11 +166,18 @@ public class GenerationAdmissionService {
             capabilities.requireMutable(exercise);
         }
         capabilities.requireSupportedConfiguration(exercise);
+        if (newDestination && !capabilities.supportsVariantTests(exercise)) {
+            throw new BadRequestAlertException("Variants require visible tests with supported test_ names. C and OCaml allow up to 64 graded tests.", ENTITY_NAME,
+                    "variantTestsUnsupported");
+        }
+        if (!newDestination && request.mode() == GenerationMode.ADAPT && !LanguageGenerationProfile.supportsAdaptation(exercise)) {
+            throw new BadRequestAlertException("This configuration does not support adaptation in place.", ENTITY_NAME, "unsupportedGenerationLanguage");
+        }
         if (!newDestination) {
             jobService.rejectIfActiveJob(exerciseId);
         }
-        if (request.mode() == GenerationMode.GENERATE && (request.prompt() == null || request.prompt().isBlank())
-                && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
+        String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
+        if (request.mode() == GenerationMode.GENERATE && sourceBrief == null && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
             throw new BadRequestAlertException("Enter a brief before generating an exercise without a problem statement.", ENTITY_NAME, "generationBriefRequired");
         }
         if (!workerRegistry.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise))) {
@@ -162,7 +192,6 @@ public class GenerationAdmissionService {
         }
         // Reserves what this run may spend rather than the fleet-wide worst case, so a course drafting small exercises is not throttled at the largest job's cost.
         HyperionGenerationBudgetService.BudgetReservation budgetReservation = generationBudgetService.reserveGenerationBudget(user.getId(), courseId, settings.maxTokensPerJob());
-        String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
         return new ReservedRun(user, exercise, request, settings, prompt, sourceBrief,
                 new ExerciseGenerationInputDTO(request.prompt(), feedback.feedback(), newDestination ? exerciseId : null), budgetReservation.id());
     }

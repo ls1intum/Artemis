@@ -9,6 +9,8 @@ import java.util.Optional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,21 +18,41 @@ import de.tum.cit.aet.artemis.account.repository.UserCreationLockRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
+import de.tum.cit.aet.artemis.programming.dto.ExpiredSshKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
 public interface UserSshPublicKeyRepository extends ArtemisJpaRepository<UserSshPublicKey, Long>, UserCreationLockRepository {
 
-    List<UserSshPublicKey> findAllByUserId(Long userId);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO(sshKey.id, sshKey.label, sshKey.publicKey, sshKey.keyHash, sshKey.creationDate,
+                sshKey.lastUsedDate, sshKey.expiryDate)
+            FROM UserSshPublicKey sshKey
+            WHERE sshKey.userId = :userId
+            """)
+    List<GetUserSshPublicKeyDTO> findAllByUserId(@Param("userId") long userId);
 
     long countByUserId(Long userId);
 
     Optional<UserSshPublicKey> findByKeyHash(String keyHash);
 
-    Optional<UserSshPublicKey> findByIdAndUserId(Long keyId, Long userId);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO(sshKey.id, sshKey.label, sshKey.publicKey, sshKey.keyHash, sshKey.creationDate,
+                sshKey.lastUsedDate, sshKey.expiryDate)
+            FROM UserSshPublicKey sshKey
+            WHERE sshKey.id = :keyId
+                AND sshKey.userId = :userId
+            """)
+    Optional<GetUserSshPublicKeyDTO> findByIdAndUserId(@Param("keyId") long keyId, @Param("userId") long userId);
 
-    List<UserSshPublicKey> findByExpiryDateBetween(ZonedDateTime from, ZonedDateTime to);
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ExpiredSshKeyDTO(sshKey.userId, sshKey.label, sshKey.keyHash, sshKey.expiryDate)
+            FROM UserSshPublicKey sshKey
+            WHERE sshKey.expiryDate BETWEEN :from AND :to
+            """)
+    List<ExpiredSshKeyDTO> findByExpiryDateBetween(@Param("from") ZonedDateTime from, @Param("to") ZonedDateTime to);
 
     boolean existsByIdAndUserId(Long id, Long userId);
 

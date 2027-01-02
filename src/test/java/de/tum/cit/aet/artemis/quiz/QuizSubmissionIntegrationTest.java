@@ -371,7 +371,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldUseLatestResultPerRatingAndTreatNullRatedAsUnratedWhenCalculatingStatisticsOnDemand() throws Exception {
+    void shouldUseLatestResultPerRatingWhenCalculatingStatisticsOnDemand() throws Exception {
         QuizExercise quizExercise = quizExerciseService.save(setupQuizExerciseParameters());
         ZonedDateTime tiedCompletionDate = ZonedDateTime.now().minusMinutes(1);
 
@@ -391,10 +391,9 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         newerUnscoredResult.score(null);
         resultRepository.saveAndFlush(newerUnscoredResult);
 
-        QuizSubmission nullRatedSubmission = createScoredSubmission(quizExercise, false, tiedCompletionDate.plusSeconds(1));
-        participationUtilService.addSubmission(quizExercise, nullRatedSubmission, TEST_PREFIX + "student2");
-        Result nullRatedResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, tiedCompletionDate.plusSeconds(1), nullRatedSubmission, true, false, 0);
-        assertThat(resultRepository.setRatedToNull(nullRatedResult.getId())).isOne();
+        QuizSubmission unratedSubmission = createScoredSubmission(quizExercise, false, tiedCompletionDate.plusSeconds(1));
+        participationUtilService.addSubmission(quizExercise, unratedSubmission, TEST_PREFIX + "student2");
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, tiedCompletionDate.plusSeconds(1), unratedSubmission, true, false, 0);
 
         QuizSubmission ratedSubmission = createScoredSubmission(quizExercise, true, tiedCompletionDate.plusSeconds(2));
         participationUtilService.addSubmission(quizExercise, ratedSubmission, TEST_PREFIX + "student3");
@@ -762,7 +761,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         quizExerciseService.save(quizExercise);
         QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, null);
         QuizSubmissionFromStudentDTO quizSubmissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
+        request.queryWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
@@ -789,14 +788,14 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         quizExerciseService.save(quizExercise);
         QuizSubmission quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, null);
         QuizSubmissionFromStudentDTO quizSubmissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
+        request.queryWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testQuizSubmitPreview_badRequest_noQuiz() throws Exception {
-        request.postWithResponseBody("/api/quiz/exercises/" + 11223344 + "/submissions/preview",
+        request.queryWithResponseBody("/api/quiz/exercises/" + 11223344 + "/submissions/preview",
                 new QuizSubmissionFromStudentDTO(Set.of(new MultipleChoiceSubmittedAnswerFromStudentDTO(1L, Set.of(1L)))), ResultAfterEvaluationWithSubmissionDTO.class,
                 HttpStatus.FORBIDDEN);
     }
@@ -814,7 +813,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     void testQuizSubmitPreview_badRequest_withoutAnswers() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusSeconds(4), null, QuizMode.SYNCHRONIZED);
         quizExercise = quizExerciseService.save(quizExercise);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", new QuizSubmissionFromStudentDTO(null),
+        request.queryWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", new QuizSubmissionFromStudentDTO(null),
                 ResultAfterEvaluationWithSubmissionDTO.class, HttpStatus.BAD_REQUEST);
     }
 
@@ -833,7 +832,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
                 quizSubmission.addSubmittedAnswers(QuizExerciseFactory.generateSubmittedAnswerFor(question, i % 2 == 0));
             }
             QuizSubmissionFromStudentDTO dto = QuizSubmissionFromStudentDTO.of(quizSubmission);
-            ResultAfterEvaluationWithSubmissionDTO receivedResult = request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", dto,
+            ResultAfterEvaluationWithSubmissionDTO receivedResult = request.queryWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", dto,
                     ResultAfterEvaluationWithSubmissionDTO.class, HttpStatus.OK);
             assertThat(submissionOf(receivedResult).submittedAnswers()).hasSameSizeAs(quizSubmission.getSubmittedAnswers());
         }
@@ -876,7 +875,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         quizSubmission.removeSubmittedAnswers(answerToRemove);
 
         QuizSubmissionFromStudentDTO quizSubmissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
+        request.queryWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         verifyNoWebsocketMessageForExercise(quizExercise);
@@ -917,7 +916,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         quizSubmission.addSubmittedAnswers(extraAnswer);
 
         QuizSubmissionFromStudentDTO quizSubmissionDTO = QuizSubmissionFromStudentDTO.of(quizSubmission);
-        request.postWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
+        request.queryWithResponseBody("/api/quiz/exercises/" + quizExercise.getId() + "/submissions/preview", quizSubmissionDTO, ResultAfterEvaluationWithSubmissionDTO.class,
                 HttpStatus.BAD_REQUEST);
 
         verifyNoWebsocketMessageForExercise(quizExercise);
@@ -1002,7 +1001,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student4");
         participationUtilService.addResultToSubmission(quizSubmission, AssessmentType.AUTOMATIC, null, quizExercise.getScoreForSubmission(quizSubmission), true);
 
-        QuizExerciseReEvaluateDTO dto = QuizExerciseReEvaluateDTO.of(quizExercise);
+        QuizExerciseReEvaluateDTO dto = QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise);
         quizExerciseService.reEvaluate(dto, quizExercise, List.of());
         assertThat(quizSubmissionTestRepository.findByQuizExerciseId(quizExercise.getId())).isPresent();
 
@@ -1045,7 +1044,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student3");
         participationUtilService.addResultToSubmission(quizSubmission, AssessmentType.AUTOMATIC, null, quizExercise.getScoreForSubmission(quizSubmission), true);
 
-        QuizExerciseReEvaluateDTO dto = QuizExerciseReEvaluateDTO.of(quizExercise);
+        QuizExerciseReEvaluateDTO dto = QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise);
         quizExerciseService.reEvaluate(dto, quizExercise, List.of());
         assertThat(submissionRepository.countByExerciseIdSubmitted(quizExercise.getId())).isEqualTo(1);
 
@@ -1116,7 +1115,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         // re-evaluation recomputes scoreInPoints from selectedOptions via ScoringStrategyMultipleChoiceAllOrNothing.
         // If any correct option is missing from the loaded set the score collapses to zero, so asserting that all fully-correct
         // MC answers receive the full score exercises the evaluation read path.
-        QuizExerciseReEvaluateDTO dto = QuizExerciseReEvaluateDTO.of(quizExercise);
+        QuizExerciseReEvaluateDTO dto = QuizExerciseFactory.generateReEvaluationWithSameScoring(quizExercise);
         quizExerciseService.reEvaluate(dto, quizExercise, List.of());
         List<Result> results = resultRepository.findByExerciseIdOrderByCompletionDateAsc(quizExercise.getId());
         assertThat(results).hasSize(1);
@@ -1163,7 +1162,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(answeredQuestionIds(quizSubmission.getId())).as("the submission answers the question that is removed").contains(removedQuestionId);
         QuizExerciseReEvaluateDTO allQuestions = QuizExerciseReEvaluateDTO.of(originalQuizExercise);
         QuizExerciseReEvaluateDTO withoutFirstQuestion = new QuizExerciseReEvaluateDTO(allQuestions.title(), allQuestions.includedInOverallScore(),
-                allQuestions.randomizeQuestionOrder(), allQuestions.quizQuestions().subList(1, allQuestions.quizQuestions().size()));
+                allQuestions.randomizeQuestionOrder(), allQuestions.quizQuestions().subList(1, allQuestions.quizQuestions().size()), allQuestions.categories());
 
         quizExerciseService.reEvaluate(withoutFirstQuestion, originalQuizExercise, List.of());
 
@@ -1542,6 +1541,7 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             participationUtilService.addSubmission(quizExercise, new QuizSubmission(), login);
             StudentParticipation practiceParticipation = (StudentParticipation) participationRepository.findByExerciseId(quizExercise.getId()).iterator().next();
             practiceParticipation.setTestRun(true);
+            practiceParticipation.setAttempt(1);
             participationRepository.saveAndFlush(practiceParticipation);
             QuizSubmission graded = (QuizSubmission) participationUtilService.addSubmission(quizExercise, new QuizSubmission(), login);
             assertThat(graded.getParticipation().getId()).isNotEqualTo(practiceParticipation.getId());

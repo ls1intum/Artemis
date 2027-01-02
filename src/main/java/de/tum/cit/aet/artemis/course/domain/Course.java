@@ -17,6 +17,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.LearningPath;
@@ -95,8 +97,8 @@ public class Course extends DomainObject {
     @Column(name = "default_programming_language")
     private ProgrammingLanguage defaultProgrammingLanguage;
 
-    @Column(name = "online_course")
-    private Boolean onlineCourse = false;
+    @Column(name = "online_course", nullable = false)
+    private boolean onlineCourse = false;
 
     // The online course configuration, the tutorial groups configuration, the course configuration and the Athena
     // configuration are not associations of the course: each one holds the key to its course. Read them through
@@ -135,8 +137,8 @@ public class Course extends DomainObject {
     @Column(name = "course_icon")
     private String courseIcon;
 
-    @Column(name = "registration_enabled") // TODO: rename column in database
-    private Boolean enrollmentEnabled;
+    @Column(name = "registration_enabled", nullable = false) // TODO: rename column in database
+    private boolean enrollmentEnabled = false;
 
     @Column(name = "registration_confirmation_message") // TODO: rename column in database
     private String enrollmentConfirmationMessage;
@@ -267,8 +269,19 @@ public class Course extends DomainObject {
      * @return true if the current date is within the enrollment period, false otherwise
      */
     public boolean enrollmentIsActive() {
+        return isEnrollmentActive(getEnrollmentStartDate(), getEnrollmentEndDate());
+    }
+
+    /**
+     * Determine whether the current date is within an enrollment period.
+     *
+     * @param enrollmentStartDate the start of the period, or null if it has no start
+     * @param enrollmentEndDate   the end of the period, or null if it has no end
+     * @return true if the enrollment is active, false otherwise
+     */
+    public static boolean isEnrollmentActive(@Nullable ZonedDateTime enrollmentStartDate, @Nullable ZonedDateTime enrollmentEndDate) {
         ZonedDateTime now = ZonedDateTime.now();
-        return (getEnrollmentStartDate() == null || getEnrollmentStartDate().isBefore(now)) && (getEnrollmentEndDate() == null || getEnrollmentEndDate().isAfter(now));
+        return (enrollmentStartDate == null || enrollmentStartDate.isBefore(now)) && (enrollmentEndDate == null || enrollmentEndDate.isAfter(now));
     }
 
     public ZonedDateTime getUnenrollmentEndDate() {
@@ -343,7 +356,7 @@ public class Course extends DomainObject {
     }
 
     public boolean isOnlineCourse() {
-        return Boolean.TRUE.equals(onlineCourse);
+        return onlineCourse;
     }
 
     public void setOnlineCourse(boolean onlineCourse) {
@@ -449,11 +462,11 @@ public class Course extends DomainObject {
         this.courseIcon = FileSystemLocation.storedFilename(courseIcon);
     }
 
-    public Boolean isEnrollmentEnabled() {
+    public boolean isEnrollmentEnabled() {
         return enrollmentEnabled;
     }
 
-    public void setEnrollmentEnabled(Boolean enrollmentEnabled) {
+    public void setEnrollmentEnabled(boolean enrollmentEnabled) {
         this.enrollmentEnabled = enrollmentEnabled;
     }
 

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +46,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.repository.UserRepository.CommitAuthor;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
@@ -59,6 +61,7 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionGenerationCapacityHealthIndicator;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationAccountingState;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationArtifactCompleteness;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEffortProfileDTO;
@@ -73,6 +76,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedFileDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRevertResultDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationUsageDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
@@ -215,6 +219,29 @@ class HyperionExerciseGenerationResourceTest {
         assertThatExceptionOfType(TooManyRequestsAlertException.class).isThrownBy(() -> resource.generateExercise(1L, request));
 
         verify(jobService, never()).startJob(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void scopedAdaptationRejectsAnEmptyOrGenerationRequestBeforeReservingBudget() {
+        when(userRepository.getCurrentCommitAuthor()).thenReturn(new CommitAuthor(7, "editor", "Jane", "Smith", "editor@example.org"));
+        for (var request : List.of(new ExerciseGenerationRequestDTO(GenerationMode.GENERATE, "Make a new exercise", null),
+                new ExerciseGenerationRequestDTO(GenerationMode.ADAPT, "  ", List.of()))) {
+            assertThatThrownBy(() -> resource.refineExercise(1L, ExerciseRefinementScope.STATEMENT, request)).isInstanceOf(BadRequestAlertException.class);
+        }
+        verify(generationBudgetService, never()).reserveGenerationBudget(any(), any(), anyLong());
+    }
+
+    @Test
+    void forwardsTheCallerAndTheExactProposalForReviewAndApproval() {
+        var preview = new ExerciseRefinementPreviewDTO("job", "digest", ExerciseRefinementScope.TESTS, Instant.now().plusSeconds(120), 4, 0, List.of());
+        when(userRepository.getUserIdElseThrow()).thenReturn(7L);
+        when(jobService.refinementPreview(1L, "job", 7L)).thenReturn(Optional.of(preview));
+        when(jobService.approveRefinement(1L, "job", "digest", 7L)).thenReturn(true);
+
+        assertThat(resource.getRefinementPreview(1L, "job").getBody()).isEqualTo(preview);
+        assertThat(resource.getRefinementPreview(1L, "other").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(resource.approveRefinement(1L, "job", "other").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(resource.approveRefinement(1L, "job", "digest").getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
     }
 
     @Test

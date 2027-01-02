@@ -33,7 +33,7 @@
                     "starting": "Wird eingerichtet…",
                     "editor": "Eine Lehrperson kann die Fragengenerierung starten. Sobald Fragen verfügbar sind, kannst du sie hier prüfen und für ein Quiz verwenden.",
                     "enableFailed": "Die Einrichtung konnte nicht abgeschlossen werden. Prüfe die Einstellung für die nächtliche Generierung und versuche es erneut.",
-                    "buildFailedOvernightEnabled": "Die nächtliche Generierung ist aktiviert und Smart Quizzes öffnet für Studierende, sobald der erste Fragenpool vollständig ist, aber der erste Lauf konnte nicht starten. Starte die Einrichtung erneut, um Fragen zu generieren."
+                    "buildFailedOvernightEnabled": "Die nächtliche Generierung ist aktiviert, aber der erste Lauf konnte nicht starten. Versuche die Einrichtung erneut, um Fragen zu generieren."
                 },
                 "access": {
                     "title": "Übungsquizze für Studierende",
@@ -112,8 +112,8 @@
                     "cancel": "Abbrechen",
                     "countInvalid": "Gib eine ganze Zahl zwischen {{ min }} und {{ max }} ein.",
                     "nextBuildHeader": "Ein Lauf ist aktiv",
-                    "nextBuildMessage": "Der aktive Lauf behält die Einstellungen, mit denen er gestartet wurde. Die gespeicherten Einstellungen gelten ab dem nächsten Lauf.",
-                    "nextBuildAccept": "Für den nächsten Lauf speichern"
+                    "nextBuildMessage": "Die Einstellungen zur Generierung gelten ab dem nächsten Lauf. Änderungen an Erklärungen und geprüften Fragen gelten sofort.",
+                    "nextBuildAccept": "Einstellungen speichern"
                 },
                 "filter": {
                     "competency": "Kompetenzen",

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
@@ -188,6 +189,26 @@ public class BareGitRepositoryService extends AbstractGitService {
         }
         catch (IOException | RuntimeException e) {
             throw new GitException("Could not check the health of the bare repository at " + localPath, e);
+        }
+    }
+
+    /**
+     * A failed attempt can leave empty directories or a newly initialized bare repository. A failed health check alone cannot establish that the directory is empty:
+     * even a repository that no longer opens can contain objects. Keep the attempt reserved if anything besides the initial HEAD and config remains.
+     *
+     * @param repositoryUri the existing destination of a candidate attempt
+     * @return whether a copy can repair this destination without discarding work
+     */
+    public boolean isEmptyRepositorySkeleton(LocalVCRepositoryUri repositoryUri) {
+        Path directory = repositoryUri.getLocalRepositoryPath(localVCBasePath);
+        Path head = directory.resolve(Constants.HEAD);
+        Path config = directory.resolve(Constants.CONFIG);
+        try (var files = Files.find(directory, Integer.MAX_VALUE, (path, attributes) -> !attributes.isDirectory())) {
+            return files.allMatch(path -> path.equals(head) || path.equals(config));
+        }
+        catch (IOException | UncheckedIOException e) {
+            log.warn("Cannot confirm that the repository at {} is empty, keeping the attempt reserved", directory, e);
+            return false;
         }
     }
 
