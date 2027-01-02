@@ -897,7 +897,7 @@ public class GenerationTaskService {
             return null;
         }
         return new ExerciseGenerationVerdictDTO(verification.mechanicallyVerified(), verification.solutionPassed(), verification.templateFailed(), verification.testCount(),
-                verification.verifiedExamples() == 0 ? null : verification.verifiedExamples(), verification.reasons());
+                verification.verifiedExamples(), verification.reasons());
     }
 
     private ProgrammingExercise reloadDraftExerciseBeforeLiveMutation(long exerciseId) {

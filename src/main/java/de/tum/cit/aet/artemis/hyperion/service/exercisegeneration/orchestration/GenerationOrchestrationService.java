@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -149,7 +150,8 @@ public class GenerationOrchestrationService {
                         throw new IllegalArgumentException("Worker output does not attest the assigned effort profile");
                     }
                     // Reject unverified checkpoints as well as terminal candidates from an older worker.
-                    if (event.output() != null && event.output().verification().mechanicallyVerified() && event.output().verification().verifiedExamples() != requiredExamples) {
+                    if (event.output() != null && event.output().verification().mechanicallyVerified()
+                            && Objects.requireNonNullElse(event.output().verification().verifiedExamples(), 0) != requiredExamples) {
                         throw new IllegalArgumentException("The worker did not verify every instructor example");
                     }
                     apply(event, progress, files, usage, resolved.llmPreset());

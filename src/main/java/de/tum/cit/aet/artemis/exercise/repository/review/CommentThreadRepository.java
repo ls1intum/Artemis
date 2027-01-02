@@ -36,7 +36,8 @@ public interface CommentThreadRepository extends ArtemisJpaRepository<CommentThr
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exercise.dto.review.ExerciseReviewSummaryDTO(e.id, SUM(CASE WHEN t.resolved = FALSE THEN 1 ELSE 0 END))
-            FROM CommentThread t JOIN t.exercise e
+            FROM CommentThread t
+                JOIN t.exercise e
             WHERE e.course.id = :courseId AND TYPE(e) = ProgrammingExercise AND e.exerciseGroup IS NULL
             GROUP BY e.id
             """)
