@@ -3,7 +3,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { AgentTokenDTO } from './dto/agent-token.dto';
+import { AgentToken } from 'app/openapi/model/agent-token';
 import { getAgentTokenScopeLabelKey } from './util/agent-token.util';
 
 @Component({
@@ -12,7 +12,7 @@ import { getAgentTokenScopeLabelKey } from './util/agent-token.util';
     imports: [TumAetUiDialogComponent, TranslateDirective, ArtemisDatePipe, ArtemisTranslatePipe],
 })
 export class ViewAgentTokenDialogComponent {
-    readonly token = input.required<AgentTokenDTO>();
+    readonly token = input.required<AgentToken>();
     readonly closed = output<void>();
     readonly scopeLabelKeys = computed(() => this.token().scopes.map(getAgentTokenScopeLabelKey));
 }

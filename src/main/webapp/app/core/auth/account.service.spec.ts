@@ -846,33 +846,28 @@ describe('AccountService', () => {
             httpMock.verify();
         });
 
-        it('should delete user VCS access token', () => {
-            accountService.deleteUserVcsAccessToken().subscribe(() => {});
+        const deleteTokenRequest = { method: 'DELETE', url: '/api/account/user-vcs-access-token' };
+        const expiryDate = '2030-01-01T12:00:00Z';
 
-            const req = httpMock.expectOne({ method: 'DELETE', url: 'api/account/user-vcs-access-token' });
-            req.flush(null);
+        beforeEach(() => {
+            accountService.userIdentity.set({ id: 1, internal: true, vcsAccessTokenExpiryDate: expiryDate });
         });
 
-        it('should get student git token for a participation', () => {
-            const participationId = 1;
-            const token = 'vcs-token';
+        it('should clear the expiry date of the personal token after deleting it', () => {
+            accountService.deleteUserVcsAccessToken().subscribe();
+            httpMock.expectOne(deleteTokenRequest).flush(null);
 
-            accountService.getStudentGitToken(participationId).subscribe((response) => {
-                expect(response.body).toEqual(token);
-            });
-
-            const req = httpMock.expectOne({ method: 'GET', url: `api/account/student-git-token?participationId=${participationId}` });
-            req.flush(token);
+            expect(accountService.userIdentity()).toEqual({ id: 1, internal: true, vcsAccessTokenExpiryDate: undefined });
         });
 
-        it('should create student git token for a participation', () => {
-            const participationId = 1;
-            const token = 'vcs-token';
+        it('should keep the expiry date of the personal token when deleting it fails', () => {
+            const error = vi.fn();
 
-            accountService.createStudentGitToken(participationId).subscribe(() => {});
+            accountService.deleteUserVcsAccessToken().subscribe({ error });
+            httpMock.expectOne(deleteTokenRequest).flush(null, { status: 500, statusText: 'Server Error' });
 
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/student-git-token?participationId=${participationId}` });
-            req.flush(token);
+            expect(error).toHaveBeenCalledOnce();
+            expect(accountService.userIdentity()?.vcsAccessTokenExpiryDate).toBe(expiryDate);
         });
     });
 
@@ -1318,19 +1313,6 @@ describe('AccountService', () => {
         it('should return isUserLoggedInWithApprovedPasskey as true when both conditions are true', () => {
             accountService.userIdentity.set({ id: 1, loggedInWithPasskey: true, passkeySuperAdminApproved: true } as User);
             expect(accountService.isUserLoggedInWithApprovedPasskey()).toBe(true);
-        });
-    });
-
-    describe('test getToolToken', () => {
-        it('should get tool token', () => {
-            const expectedToken = 'test-tool-token';
-
-            accountService.getToolToken('vscode').subscribe((token) => {
-                expect(token).toBe(expectedToken);
-            });
-
-            const req = httpMock.expectOne({ method: 'POST', url: 'api/account/tool-token?tool=vscode' });
-            req.flush(expectedToken);
         });
     });
 

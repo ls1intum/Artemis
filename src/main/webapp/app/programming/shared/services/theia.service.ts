@@ -2,13 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 
-import { AccountService } from 'app/core/auth/account.service';
+import { TokenApi } from 'app/openapi/api/token-api';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 
 @Service()
 export class TheiaService {
     private http = inject(HttpClient);
-    private accountService = inject(AccountService);
+    private readonly tokenApi = inject(TokenApi);
 
     private resourceUrl = 'api/programming/theia';
 
@@ -34,7 +34,7 @@ export class TheiaService {
             return;
         }
 
-        const artemisToken: string = (await firstValueFrom(this.accountService.getToolToken('SCORPIO'))) ?? '';
+        const artemisToken: string = (await firstValueFrom(this.tokenApi.convertCookieToToolToken('SCORPIO'))) ?? '';
 
         let artemisUrl: string = '';
         if (window.location.protocol) {

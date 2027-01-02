@@ -38,6 +38,9 @@ import de.tum.cit.aet.artemis.core.security.jwt.JwtWithSource;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing the agent tokens of the current user. Present only when agent access is enabled.
@@ -71,6 +74,8 @@ public class AgentTokenResource {
      */
     @GetMapping("agent-tokens")
     @EnforceAtLeastStudent
+    @Operation(summary = "List the agent tokens of the own account", description = "Contains every token that has not been revoked, also those that no longer work, for example because they have expired.")
+    @ApiResponse(responseCode = "200", description = "The tokens without their secrets.")
     public ResponseEntity<List<AgentTokenDTO>> getAgentTokens() {
         User user = userRepository.getUser();
         return ResponseEntity.ok(agentTokenService.list(user));
@@ -83,6 +88,8 @@ public class AgentTokenResource {
      */
     @GetMapping("agent-token-scopes")
     @EnforceAtLeastStudent
+    @Operation(summary = "List the scopes an agent token can have")
+    @ApiResponse(responseCode = "200", description = "The names of the scopes.")
     public ResponseEntity<List<String>> getAgentTokenScopes() {
         return ResponseEntity.ok(Arrays.stream(AgentScope.values()).map(AgentScope::getValue).toList());
     }
@@ -97,6 +104,10 @@ public class AgentTokenResource {
      */
     @PostMapping("agent-tokens")
     @EnforceAtLeastStudent
+    @Operation(summary = "Create an agent token")
+    @ApiResponse(responseCode = "201", description = "The token with its secret, which no other response contains.")
+    @ApiResponse(responseCode = "400", description = "The name, a scope or the lifetime is invalid, or the user has too many tokens.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is an administrator or is neither an instructor nor an editor of any course, or the credentials of the account changed after this sign-in.", content = @Content)
     public ResponseEntity<CreatedAgentTokenDTO> createAgentToken(@Valid @RequestBody CreateAgentTokenDTO request, HttpServletRequest httpRequest) throws URISyntaxException {
         User user = userRepository.getUser();
         CreatedAgentTokenDTO created = agentTokenService.create(user, request, sessionStartedAt(httpRequest));
@@ -120,6 +131,9 @@ public class AgentTokenResource {
      */
     @DeleteMapping("agent-tokens/{tokenId}")
     @EnforceAtLeastStudent
+    @Operation(summary = "Revoke an agent token")
+    @ApiResponse(responseCode = "204", description = "The token is revoked.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user has no such token, or it is already revoked.", content = @Content)
     public ResponseEntity<Void> revokeAgentToken(@PathVariable long tokenId) {
         User user = userRepository.getUser();
         agentTokenService.revoke(user, tokenId);

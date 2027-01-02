@@ -6,14 +6,15 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
-import { UserSessionApiService } from 'app/account/user/settings/sessions/user-session-api.service';
 import { LoginService } from 'app/core/login/login.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { UserSessionApi } from 'app/openapi/api/user-session-api';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
+import { firstValueFrom } from 'rxjs';
 
 /** Shows where the user is signed in and lets them end one session or all of them. */
 @Component({
@@ -31,7 +32,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
     ],
 })
 export class SessionSettingsComponent {
-    private readonly api = inject(UserSessionApiService);
+    private readonly userSessionApi = inject(UserSessionApi);
     private readonly alertService = inject(AlertService);
     private readonly loginService = inject(LoginService);
 
@@ -39,11 +40,11 @@ export class SessionSettingsComponent {
     protected readonly faCircleExclamation = faCircleExclamation;
     protected readonly faCircleNotch = faCircleNotch;
 
-    readonly sessionsResource = resource({ loader: () => this.api.getSessions() });
+    readonly sessionsResource = resource({ loader: () => firstValueFrom(this.userSessionApi.getSessions()) });
 
     async endSession(sessionId: string) {
         try {
-            await this.api.endSession(sessionId);
+            await firstValueFrom(this.userSessionApi.endSession(sessionId));
             this.alertService.success('artemisApp.userSettings.sessions.endSuccess');
         } catch (error) {
             this.reportFailure(error, 'artemisApp.userSettings.sessions.endFailure');
@@ -54,7 +55,7 @@ export class SessionSettingsComponent {
 
     async endAllSessions() {
         try {
-            await this.api.endAllSessions();
+            await firstValueFrom(this.userSessionApi.endAllSessions());
         } catch (error) {
             this.reportFailure(error, 'artemisApp.userSettings.sessions.endAllFailure');
             return;

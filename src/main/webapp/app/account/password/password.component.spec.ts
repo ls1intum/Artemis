@@ -1,7 +1,7 @@
 /**
  * Vitest tests for PasswordComponent.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CredentialRevocationConfirmationService } from 'app/account/shared/credential-revocation-confirmation.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -9,24 +9,24 @@ import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { of, throwError } from 'rxjs';
 
 import { PasswordComponent } from 'app/account/password/password.component';
-import { PasswordService } from 'app/account/password/password.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+
+const CHANGE_PASSWORD_URL = '/api/account/change-password';
 
 describe('Password Component Tests', () => {
     describe('PasswordComponent', () => {
         let comp: PasswordComponent;
         let fixture: ComponentFixture<PasswordComponent>;
-        let service: PasswordService;
+        let httpMock: HttpTestingController;
 
         beforeEach(async () => {
             await TestBed.configureTestingModule({
@@ -48,9 +48,20 @@ describe('Password Component Tests', () => {
         beforeEach(() => {
             fixture = TestBed.createComponent(PasswordComponent);
             comp = fixture.componentInstance;
-            service = TestBed.inject(PasswordService);
+            httpMock = TestBed.inject(HttpTestingController);
             comp.passwordForm.controls.currentPassword.setValue('oldPassword');
         });
+
+        afterEach(() => {
+            httpMock.verify();
+        });
+
+        /** Answers the one request that changes the password and returns the JSON it sent. */
+        function answerPasswordChange(): string {
+            const testRequest = httpMock.expectOne({ method: 'POST', url: CHANGE_PASSWORD_URL });
+            testRequest.flush(null);
+            return testRequest.request.serializeBody() as string;
+        }
 
         it('should show error if passwords do not match', async () => {
             // GIVEN
@@ -71,13 +82,12 @@ describe('Password Component Tests', () => {
             // it matters. Nothing is being deleted here, so nothing is asked.
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             const confirmSpy = vi.spyOn(confirmation, 'confirm');
-            const changeSpy = vi.spyOn(TestBed.inject(PasswordService), 'changePassword').mockReturnValue(of(undefined));
             comp.passwordForm.patchValue({ currentPassword: 'old', newPassword: 'new-Password-1', confirmPassword: 'new-Password-1' });
 
             await comp.changePassword();
 
             expect(confirmSpy).toHaveBeenCalledExactlyOnceWith(undefined);
-            expect(changeSpy).toHaveBeenCalledOnce();
+            answerPasswordChange();
         });
 
         it('should not change the password when the revocation confirmation is dismissed', async () => {
@@ -85,20 +95,18 @@ describe('Password Component Tests', () => {
             // about deleting their credentials and said no, so silently changing the password anyway would surprise them.
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             vi.spyOn(confirmation, 'confirm').mockResolvedValue(false);
-            const changeSpy = vi.spyOn(TestBed.inject(PasswordService), 'changePassword').mockReturnValue(of(undefined));
             comp.onPasswordMayBeCompromisedChange(true);
             comp.passwordForm.patchValue({ currentPassword: 'old', newPassword: 'new-Password-1', confirmPassword: 'new-Password-1' });
 
             await comp.changePassword();
 
-            expect(changeSpy).not.toHaveBeenCalled();
+            httpMock.expectNone(CHANGE_PASSWORD_URL);
             expect(comp.success()).toBe(false);
         });
 
         it('should ask before deleting credentials alongside a password change', async () => {
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             const confirmSpy = vi.spyOn(confirmation, 'confirm');
-            vi.spyOn(TestBed.inject(PasswordService), 'changePassword').mockReturnValue(of(undefined));
             comp.onPasswordMayBeCompromisedChange(true);
             comp.revokeSshKeys.set(false);
             comp.passwordForm.patchValue({ currentPassword: 'old', newPassword: 'new-Password-1', confirmPassword: 'new-Password-1' });
@@ -106,16 +114,15 @@ describe('Password Component Tests', () => {
             await comp.changePassword();
 
             expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: false, gitTokens: true });
+            answerPasswordChange();
         });
 
-        it('should call Auth.changePassword when passwords match', async () => {
+        it('should send only the two passwords when they match', async () => {
             // GIVEN
             const passwordValues = {
                 currentPassword: 'oldPassword',
                 newPassword: 'myPassword',
             };
-
-            vi.spyOn(service, 'changePassword').mockReturnValue(of(void 0));
 
             comp.passwordForm.patchValue({
                 currentPassword: passwordValues.currentPassword,
@@ -129,29 +136,31 @@ describe('Password Component Tests', () => {
             // THEN
             // Nothing is revoked unless the user says the old password may have been compromised, so a routine rotation
             // never costs them their authenticators, keys or tokens.
-            expect(service.changePassword).toHaveBeenCalledWith(passwordValues.newPassword, passwordValues.currentPassword, undefined);
+            expect(answerPasswordChange()).toBe(JSON.stringify(passwordValues));
         });
 
         it('should revoke the selected credentials when the old password may be compromised', async () => {
-            vi.spyOn(service, 'changePassword').mockReturnValue(of(void 0));
             comp.passwordForm.patchValue({ currentPassword: 'oldPassword', newPassword: 'myPassword', confirmPassword: 'myPassword' });
 
             comp.onPasswordMayBeCompromisedChange(true);
             comp.revokeSshKeys.set(false);
             await comp.changePassword();
 
-            expect(service.changePassword).toHaveBeenCalledWith('myPassword', 'oldPassword', { passkeys: true, sshKeys: false, gitTokens: true });
+            expect(JSON.parse(answerPasswordChange())).toEqual({
+                currentPassword: 'oldPassword',
+                newPassword: 'myPassword',
+                revokeCredentials: { passkeys: true, sshKeys: false, gitTokens: true },
+            });
         });
 
         it('should revoke nothing again when the user unticks the compromise question', async () => {
-            vi.spyOn(service, 'changePassword').mockReturnValue(of(void 0));
             comp.passwordForm.patchValue({ currentPassword: 'oldPassword', newPassword: 'myPassword', confirmPassword: 'myPassword' });
 
             comp.onPasswordMayBeCompromisedChange(true);
             comp.onPasswordMayBeCompromisedChange(false);
             await comp.changePassword();
 
-            expect(service.changePassword).toHaveBeenCalledWith('myPassword', 'oldPassword', undefined);
+            expect(answerPasswordChange()).toBe(JSON.stringify({ currentPassword: 'oldPassword', newPassword: 'myPassword' }));
         });
 
         it('should restore the safe defaults when the compromise choice is withdrawn', () => {
@@ -172,7 +181,6 @@ describe('Password Component Tests', () => {
 
         it('should set success to true upon success', async () => {
             // GIVEN
-            vi.spyOn(service, 'changePassword').mockReturnValue(of(void 0));
             comp.passwordForm.patchValue({
                 newPassword: 'myPassword',
                 confirmPassword: 'myPassword',
@@ -180,6 +188,7 @@ describe('Password Component Tests', () => {
 
             // WHEN
             await comp.changePassword();
+            answerPasswordChange();
 
             // THEN
             expect(comp.doNotMatch()).toBe(false);
@@ -189,7 +198,6 @@ describe('Password Component Tests', () => {
 
         it('should notify of error if change password fails', async () => {
             // GIVEN
-            vi.spyOn(service, 'changePassword').mockReturnValue(throwError(() => new Error('ERROR')));
             comp.passwordForm.patchValue({
                 newPassword: 'myPassword',
                 confirmPassword: 'myPassword',
@@ -197,6 +205,7 @@ describe('Password Component Tests', () => {
 
             // WHEN
             await comp.changePassword();
+            httpMock.expectOne({ method: 'POST', url: CHANGE_PASSWORD_URL }).flush(null, { status: 400, statusText: 'Bad Request' });
 
             // THEN
             expect(comp.doNotMatch()).toBe(false);
@@ -205,7 +214,6 @@ describe('Password Component Tests', () => {
         });
 
         it.each(['ä'.repeat(37), '€'.repeat(25), '😀'.repeat(19), 'ä'.repeat(36) + 'a'])('should reject new passwords over 72 UTF-8 bytes: %s', async (password) => {
-            const changeSpy = vi.spyOn(service, 'changePassword').mockReturnValue(of(undefined));
             const confirmSpy = vi.spyOn(TestBed.inject(CredentialRevocationConfirmationService), 'confirm');
             comp.passwordForm.setValue({ currentPassword: 'oldPassword', newPassword: password, confirmPassword: password });
 
@@ -213,19 +221,18 @@ describe('Password Component Tests', () => {
             await comp.changePassword();
 
             expect(confirmSpy).not.toHaveBeenCalled();
-            expect(changeSpy).not.toHaveBeenCalled();
+            httpMock.expectNone(CHANGE_PASSWORD_URL);
             expect(comp.success()).toBe(false);
         });
 
         it.each(['ä'.repeat(36), '€'.repeat(24), '😀'.repeat(18)])('should change to a password at the 72-byte limit: %s', async (password) => {
-            vi.spyOn(service, 'changePassword').mockReturnValue(of(undefined));
             comp.passwordForm.setValue({ currentPassword: 'oldPassword', newPassword: password, confirmPassword: password });
 
             expect(comp.passwordForm.valid).toBe(true);
             await comp.changePassword();
 
+            expect(answerPasswordChange()).toBe(JSON.stringify({ currentPassword: 'oldPassword', newPassword: password }));
             expect(comp.success()).toBe(true);
-            expect(service.changePassword).toHaveBeenCalledWith(password, 'oldPassword', undefined);
         });
 
         it('sets user on init', async () => {

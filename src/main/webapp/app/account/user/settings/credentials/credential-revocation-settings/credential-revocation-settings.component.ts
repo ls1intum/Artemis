@@ -2,8 +2,8 @@ import { Component, OnDestroy, computed, inject, output, signal } from '@angular
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { CredentialRevocationChoice } from 'app/account/password/password.service';
-import { CredentialRevocationService } from 'app/account/user/settings/credentials/credential-revocation-settings/credential-revocation.service';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { CredentialRevocationChoice } from 'app/openapi/model/credential-revocation-choice';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
@@ -31,7 +31,7 @@ import { HttpErrorResponse } from '@angular/common/http';
     imports: [TranslateDirective, FormsModule, TumAetUiCheckboxComponent, DeleteButtonDirective, TumAetUiButtonDirective],
 })
 export class CredentialRevocationSettingsComponent implements OnDestroy {
-    private readonly credentialRevocationService = inject(CredentialRevocationService);
+    private readonly accountApi = inject(AccountApi);
     private readonly alertService = inject(AlertService);
 
     protected readonly ActionType = ActionType;
@@ -64,7 +64,7 @@ export class CredentialRevocationSettingsComponent implements OnDestroy {
             gitTokens: this.revokeGitTokens(),
         };
         this.isRevoking.set(true);
-        this.credentialRevocationService.revokeCredentials(choice).subscribe({
+        this.accountApi.revokeCredentials(choice).subscribe({
             next: () => {
                 this.isRevoking.set(false);
                 // Closes the confirmation dialog. DeleteDialogService raises an alert for any non-empty value it sees

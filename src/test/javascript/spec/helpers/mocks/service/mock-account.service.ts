@@ -50,9 +50,6 @@ export class MockAccountService implements IAccountService {
     readonly isSuperAdmin = signal(true);
     save = (account: any) => of<BasicInformationUpdateResult>({});
     getPendingEmailChange = () => of(undefined as PendingEmailChange | undefined);
-    getStudentGitToken = (participationId: number) => of();
-    createStudentGitToken = (participationId: number) => of();
-    getToolToken = () => of();
     setUserAcceptedExternalLLMUsage = (accepted: boolean) => of();
     // Both mirror the real service so specs can observe the cached decision (the Iris chatbot gates its
     // AI-selection modal on it). restore… keeps an absent timestamp absent, exactly like production.

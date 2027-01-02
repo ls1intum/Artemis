@@ -15,9 +15,12 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PasswordChange } from '../model/password-change';
 import { PendingEmailChange } from '../model/pending-email-change';
+import { CredentialRevocationChoice } from '../model/credential-revocation-choice';
 import { User } from '../model/user';
 import { BasicInformationUpdateResult } from '../model/basic-information-update-result';
+import { appendQueryParam } from './query-params';
 import { appendFile } from './multipart';
 
 @Service()
@@ -36,6 +39,42 @@ export class AccountApi {
     }
 
     /**
+     * Change the password of the own account
+     * Ends every other session of the account and cancels an email change that waits for confirmation. Agent tokens created before the change stop working. Passkeys, SSH keys and Git tokens stay unless the request selects them.
+     * @param passwordChange
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    changePassword(passwordChange: PasswordChange, options?: import('./request-options').RequestOptions): Observable<void> {
+        const url = `${this.basePath}/api/account/change-password`;
+        return this.http.post<void>(url, passwordChange, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     * Create the own Git token for a participation
+     *
+     * @param participationId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    createStudentGitToken(participationId: number, options?: import('./request-options').RequestOptions): Observable<string> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'participationId', participationId);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/account/student-git-token${query}`;
+        return this.http.put(url, null, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'text' });
+    }
+
+    /**
+     * Delete the personal Git token of the own account
+     * Does nothing if the account has no such token. The personal token is deprecated and cannot be created any more.
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    deleteVcsAccessToken(options?: import('./request-options').RequestOptions): Observable<void> {
+        const url = `${this.basePath}/api/account/user-vcs-access-token`;
+        return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
      * Get the email change of the own account that waits for confirmation
      *
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
@@ -43,6 +82,21 @@ export class AccountApi {
     getPendingEmailChange(options?: import('./request-options').RequestOptions): Observable<(PendingEmailChange) | null> {
         const url = `${this.basePath}/api/account/pending-email-change`;
         return this.http.get<(PendingEmailChange) | null>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     * Get the own Git token for a participation
+     *
+     * @param participationId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getStudentGitToken(participationId: number, options?: import('./request-options').RequestOptions): Observable<string> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'participationId', participationId);
+        const queryString = queryParams.toString();
+        const query = queryString ? '?' + queryString : '';
+        const url = `${this.basePath}/api/account/student-git-token${query}`;
+        return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'text' });
     }
 
     /**
@@ -63,6 +117,17 @@ export class AccountApi {
     resendPendingEmailChange(options?: import('./request-options').RequestOptions): Observable<PendingEmailChange> {
         const url = `${this.basePath}/api/account/pending-email-change/resend`;
         return this.http.post<PendingEmailChange>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     * Revoke credentials of the own account
+     * Deletes every credential of the selected kinds. The password stays. Accounts that are managed outside Artemis can use it too.
+     * @param credentialRevocationChoice
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    revokeCredentials(credentialRevocationChoice: CredentialRevocationChoice, options?: import('./request-options').RequestOptions): Observable<void> {
+        const url = `${this.basePath}/api/account/revoke-credentials`;
+        return this.http.post<void>(url, credentialRevocationChoice, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

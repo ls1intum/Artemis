@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
@@ -183,6 +184,10 @@ public class AccountResource {
     @FeatureUsage(UserFeature.REGISTRATION_PASSWORD)
     @PostMapping("change-password")
     @EnforceAtLeastStudent
+    @Operation(summary = "Change the password of the own account", description = "Ends every other session of the account and cancels an email change that waits for confirmation. Agent tokens created before the change stop working. Passkeys, SSH keys and Git tokens stay unless the request selects them.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The current password is wrong, or the new password is too short or too long.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The account is managed outside Artemis.", content = @Content)
     public ResponseEntity<Void> changePassword(@RequestBody PasswordChangeDTO passwordChangeDto) {
         User user = userRepository.getUser();
         if (!user.isInternal()) {
@@ -213,6 +218,9 @@ public class AccountResource {
      */
     @PostMapping("revoke-credentials")
     @EnforceAtLeastStudent
+    @Operation(summary = "Revoke credentials of the own account", description = "Deletes every credential of the selected kinds. The password stays. Accounts that are managed outside Artemis can use it too.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The request selects no kind of credential.", content = @Content)
     public ResponseEntity<Void> revokeCredentials(@RequestBody CredentialRevocationChoiceDTO choice) {
         if (!choice.revokesAnything()) {
             throw new BadRequestAlertException("At least one credential type must be selected for revocation", ENTITY_NAME, "noCredentialTypeSelected");
@@ -234,6 +242,8 @@ public class AccountResource {
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
     @DeleteMapping("user-vcs-access-token")
     @EnforceAtLeastStudent
+    @Operation(summary = "Delete the personal Git token of the own account", description = "Does nothing if the account has no such token. The personal token is deprecated and cannot be created any more.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
     public ResponseEntity<Void> deleteVcsAccessToken() {
         User user = userRepository.getUser();
         log.debug("REST request to remove VCS access token key of user {}", user.getLogin());
@@ -254,6 +264,12 @@ public class AccountResource {
     @GetMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
+    @Operation(summary = "Get the own Git token for a participation")
+    @ApiResponse(responseCode = "200", description = "The token as plain text.", content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "400", description = "The ID of the participation is missing or is not a number.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The credentials of the account changed after this sign-in, so the user must sign in again.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The participation belongs to somebody else.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "There is no such programming participation, or the user has no token for it yet.", content = @Content)
     public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId") Long participationId) {
         // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.
         sessionFreshnessService.requireCurrentSession();
@@ -275,6 +291,13 @@ public class AccountResource {
     @PutMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
+    @Operation(summary = "Create the own Git token for a participation")
+    @ApiResponse(responseCode = "200", description = "The new token as plain text.", content = @Content(mediaType = MediaType.TEXT_PLAIN_VALUE, schema = @Schema(type = "string")))
+    @ApiResponse(responseCode = "400", description = "The ID of the participation is missing or is not a number.", content = @Content)
+    @ApiResponse(responseCode = "401", description = "The credentials of the account changed after this sign-in, so the user must sign in again.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The participation belongs to somebody else.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "There is no such programming participation.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The user already has a token for this participation.", content = @Content)
     public ResponseEntity<String> createStudentGitToken(@RequestParam("participationId") Long participationId) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
