@@ -55,12 +55,12 @@ export class ConnectionError extends Error {
     }
 }
 
-/**
- * Type guard for checking if the file submission received through the websocket is an error object.
- * @param toBeDetermined either a FileSubmission or a FileSubmissionError.
- */
-const checkIfSubmissionIsError = (toBeDetermined: FileSubmission | FileSubmissionError): toBeDetermined is FileSubmissionError => {
-    return !!(toBeDetermined as FileSubmissionError).error;
+// The HTTP alert already explains the rejection and names the file.
+export const isOnlineEditorFileLineLimitError = (error: unknown): boolean => error instanceof HttpErrorResponse && error.error?.errorKey === 'onlineEditorFileLineLimitExceeded';
+
+// A per-file result can contain a file named "error", but its values are never numeric.
+export const checkIfSubmissionIsError = (submission: FileSubmission | FileSubmissionError): submission is FileSubmissionError => {
+    return !!submission.error && typeof submission.participationId === 'number';
 };
 
 // TODO: The Repository & RepositoryFile services should be merged into 1 service, this would make handling errors easier.

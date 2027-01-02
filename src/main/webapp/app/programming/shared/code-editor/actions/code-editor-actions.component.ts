@@ -23,7 +23,13 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getLocalRepositoryLink } from 'app/foundation/util/navigation.utils';
-import { CodeEditorRepositoryFileService, CodeEditorRepositoryService, ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
+import {
+    CodeEditorRepositoryFileService,
+    CodeEditorRepositoryService,
+    ConnectionError,
+    checkIfSubmissionIsError,
+    isOnlineEditorFileLineLimitError,
+} from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CodeEditorConflictStateService } from 'app/programming/shared/code-editor/services/code-editor-conflict-state.service';
 import { CodeEditorSubmissionService } from 'app/programming/shared/code-editor/services/code-editor-submission.service';
 import { CommitState, EditorState, FileSubmission, FileSubmissionError, GitConflictState } from '../model/code-editor.model';
@@ -253,7 +259,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             const unsavedFiles = Object.entries(unsavedFilesValue).map(([fileName, fileContent]) => ({ fileName, fileContent }));
             return this.repositoryFileService.updateFiles(unsavedFiles, andCommit).pipe(
                 tap((fileSubmission: FileSubmission | FileSubmissionError) => {
-                    if (!('error' in fileSubmission)) {
+                    if (!checkIfSubmissionIsError(fileSubmission)) {
                         const completedFiles = Object.fromEntries(
                             Object.entries(fileSubmission).filter(([fileName, error]) => error || this.unsavedFiles()[fileName] === unsavedFilesValue[fileName]),
                         );
@@ -278,7 +284,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
                     this.editorState.set(EditorState.UNSAVED_CHANGES);
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('saveFailed' + error.message);
-                    } else {
+                    } else if (!isOnlineEditorFileLineLimitError(error)) {
                         this.onError.emit('saveFailed');
                     }
                     return throwError(() => error);
@@ -322,6 +328,9 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             .subscribe({
                 error: (error: HttpErrorResponse) => {
                     this.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+                    if (isOnlineEditorFileLineLimitError(error)) {
+                        return;
+                    }
                     if (isCommitLimitReached(error)) {
                         this.onError.emit('commitLimitReached');
                         return;

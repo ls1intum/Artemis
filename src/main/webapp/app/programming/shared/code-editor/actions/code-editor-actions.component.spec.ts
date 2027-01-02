@@ -4,7 +4,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { By } from '@angular/platform-browser';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { isEqual as _isEqual } from 'lodash-es';
 import { CodeEditorRepositoryFileService, CodeEditorRepositoryService, ConnectionError } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
@@ -13,7 +13,7 @@ import { CodeEditorActionsComponent } from 'app/programming/shared/code-editor/a
 import { MockCodeEditorConflictStateService } from 'test/helpers/mocks/service/mock-code-editor-conflict-state.service';
 import { MockCodeEditorRepositoryFileService } from 'test/helpers/mocks/service/mock-code-editor-repository-file.service';
 import { MockCodeEditorRepositoryService } from 'test/helpers/mocks/service/mock-code-editor-repository.service';
-import { CommitState, EditorState, FileSubmission, GitConflictState } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { CommitState, EditorState, FileSubmission, GitConflictState, RepositoryError } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService, TranslatePipeMock } from 'test/helpers/mocks/service/mock-translate.service';
 import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-toggle.directive';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
@@ -246,6 +246,69 @@ describe('CodeEditorActionsComponent', () => {
         expect(onErrorSpy).toHaveBeenCalledWith('saveFailed');
         expect(comp.editorState()).toEqual(EditorState.UNSAVED_CHANGES);
         fixture.detectChanges();
+    });
+
+    it.each(['save', 'autosave'])('should forward individual file results after a partial %s', (action) => {
+        vi.useFakeTimers();
+        // A file named "error" must not turn a per-file result into a request error.
+        const files = { error: 'line\n'.repeat(5000), 'Main.java': 'edited' };
+        const result = { error: 'onlineEditorFileLineLimitExceeded', 'Main.java': undefined };
+        fixture.componentRef.setInput('unsavedFiles', files);
+        comp.editorState.set(EditorState.UNSAVED_CHANGES);
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        updateFilesStub.mockReturnValue(of(result));
+        fixture.detectChanges();
+
+        if (action === 'autosave') {
+            vi.advanceTimersByTime(30_000);
+        } else {
+            comp.onSave();
+        }
+
+        expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith(
+            [
+                { fileName: 'error', fileContent: files.error },
+                { fileName: 'Main.java', fileContent: files['Main.java'] },
+            ],
+            false,
+        );
+        expect(onSavedFilesSpy).toHaveBeenCalledExactlyOnceWith(result);
+        fixture.destroy();
+    });
+
+    it('should not forward a checkout conflict as a per-file result', () => {
+        fixture.componentRef.setInput('unsavedFiles', { error: 'edited' });
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        updateFilesStub.mockReturnValue(of({ error: RepositoryError.CHECKOUT_CONFLICT, participationId: 1, fileName: 'error' }));
+        fixture.detectChanges();
+
+        comp.onSave();
+
+        expect(updateFilesStub).toHaveBeenCalledOnce();
+        expect(onSavedFilesSpy).not.toHaveBeenCalled();
+    });
+
+    it('should keep rejected content unsaved after submit exceeds the file line limit', () => {
+        const fileContent = 'line\n'.repeat(5000);
+        fixture.componentRef.setInput('unsavedFiles', { 'Main.java': fileContent });
+        comp.editorState.set(EditorState.UNSAVED_CHANGES);
+        comp.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        const onErrorSpy = vi.spyOn(comp.onError, 'emit');
+        const onCommitSpy = vi.spyOn(comp.onCommit, 'emit');
+        updateFilesStub.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'onlineEditorFileLineLimitExceeded' } })));
+        fixture.detectChanges();
+
+        comp.commit();
+
+        expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith([{ fileName: 'Main.java', fileContent }], true);
+        expect(comp.unsavedFiles()).toEqual({ 'Main.java': fileContent });
+        expect(comp.editorState()).toEqual(EditorState.UNSAVED_CHANGES);
+        expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);
+        expect(onSavedFilesSpy).not.toHaveBeenCalled();
+        expect(onCommitSpy).not.toHaveBeenCalled();
+        expect(onErrorSpy).not.toHaveBeenCalled();
+        fixture.destroy();
     });
 
     it('should commit if no unsaved changes exist and update its state on response', () => {
