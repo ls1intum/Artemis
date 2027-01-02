@@ -64,6 +64,15 @@ public class VideoSourceResolverService {
     }
 
     /**
+     * @param source a supported watch URL
+     * @return a provider thumbnail without watch-page parameters or signed playlist data
+     */
+    public @Nullable String thumbnail(String source) {
+        return youTubeUrlService.extractYouTubeVideoId(source).map(id -> "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg")
+                .orElseGet(() -> tumLiveApi.flatMap(api -> api.thumbnail(source)).orElse(null));
+    }
+
+    /**
      * Whether a video source is one Iris can transcribe: a YouTube URL, or a TUM Live watch page when the TUM Live integration is configured. Decided from the
      * URL alone, without a network call, so the answer does not change while TUM Live is unreachable; {@link #resolve} is what turns a supported source into a
      * playable URL.

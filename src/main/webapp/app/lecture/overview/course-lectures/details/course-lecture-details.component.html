@@ -109,6 +109,7 @@
                                         [courseId]="courseId()!"
                                         [lectureUnit]="lectureUnit"
                                         [playback]="playback"
+                                        [playbackContext]="lecture.isTutorialLecture || playback?.viaLti() ? 'inline' : undefined"
                                         [deepLink]="deepLink()"
                                         [irisSettings]="irisSettings()"
                                         [contextsProvider]="contextsProvider"

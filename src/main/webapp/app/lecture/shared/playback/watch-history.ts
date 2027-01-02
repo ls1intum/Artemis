@@ -135,6 +135,7 @@ export class WatchHistory {
         this.pending = [];
         this.cursor = undefined;
         this.saving = cursor;
+        this.failed.set(false);
         this.writing = firstValueFrom(
             this.api.saveLectureUnitProgress(
                 this.lectureId,
@@ -153,7 +154,7 @@ export class WatchHistory {
             .then((result) => {
                 this.progress.set(result);
                 this.failed.set(false);
-                this.updateCredit(previous, result, final, ranges.length > 0);
+                this.updateCredit(previous, result, final);
             })
             .catch(async (error: unknown) => {
                 this.failed.set(true);
@@ -182,14 +183,9 @@ export class WatchHistory {
             });
     }
 
-    private updateCredit(previous: LectureUnitProgress | undefined, saved: LectureUnitProgress, final: boolean, hasRanges: boolean): void {
+    private updateCredit(previous: LectureUnitProgress | undefined, saved: LectureUnitProgress, final: boolean): void {
         const before = previous ? previous.watchedSeconds / previous.duration : 0;
         const now = saved.watchedSeconds / saved.duration;
-        if (final && hasRanges && before === now && this.pendingCredit) {
-            // The final sample did not cover a new section. Publish the earlier, deferred change with an empty checkpoint.
-            this.flushQueued = true;
-            return;
-        }
         this.pendingCredit ||= before !== now;
         if (this.pendingCredit && (final || !before || Math.floor(20 * before) !== Math.floor(20 * now))) {
             this.pendingCredit = false;

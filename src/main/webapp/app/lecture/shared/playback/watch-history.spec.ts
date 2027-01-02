@@ -49,7 +49,8 @@ describe('WatchHistory', () => {
         sample('time', 34, 20000, 1000);
         sample('pause', 34.5, 20500, 1000);
         await vi.waitFor(() => expect(changed).toHaveBeenCalledExactlyOnceWith(false));
-        expect(save.mock.calls[2][2]).toMatchObject({ finalCheckpoint: true, ranges: [] });
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(save.mock.calls[1][2].finalCheckpoint).toBe(true);
     });
 
     it('updates a linked view on full coverage and clearing but not on a seek', async () => {

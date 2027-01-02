@@ -26,6 +26,7 @@ import { LectureUnitDirective } from 'app/lecture/overview/course-lectures/lectu
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { LectureUnitComponent } from 'app/lecture/overview/course-lectures/lecture-unit/lecture-unit.component';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { LectureExerciseSessionService } from 'app/lecture/shared/playback/lecture-exercise-session.service';
 import { PlaybackSample, WatchHistory } from 'app/lecture/shared/playback/watch-history';
 import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
 import { parseVideoUrl } from 'app/lecture/manage/lecture-units/attachment-video-unit-form/video-url-parser';
@@ -119,6 +120,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     private readonly themeService = inject(ThemeService);
     private readonly chatService = inject(IrisChatService);
     private readonly playbackApi = inject(LecturePlaybackApi);
+    private readonly exerciseSession = inject(LectureExerciseSessionService);
 
     protected readonly faDownload = faDownload;
     protected readonly faXmark = faXmark;
@@ -207,10 +209,11 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     // The positions the student had reached when the combined view and the split layout swapped, which recreated the video player and the PDF viewer.
     private readonly resumeVideoTimestamp = signal<number | undefined>(undefined);
     private readonly resumePdfPage = signal<number | undefined>(undefined);
-    readonly playbackContext = input<'competency' | 'learningPath'>();
+    readonly playbackContext = input<'competency' | 'learningPath' | 'inline'>();
     readonly coverageChange = output<boolean>();
     protected readonly embeddedHistory = signal<WatchHistory | undefined>(undefined);
     protected readonly loadingHistory = signal(false);
+    protected readonly historyUnavailable = signal(false);
     private readonly history = computed(() => this.playback()?.entry(this.lectureUnit().id)?.history ?? this.embeddedHistory());
     readonly videoInitialTimestamp = computed(() => {
         if (this.inPlayback() && this.playback()?.startFromBeginning()) {
@@ -702,7 +705,10 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     protected onPlaybackSample(event: PlaybackSample): void {
         const playback = this.playback();
         const id = this.lectureUnit().id;
-        if (!playback || !id) {
+        if (event.state === 'play' && this.playbackContext()) {
+            this.exerciseSession.select(this.courseId());
+        }
+        if (this.playbackContext() || !playback || !id) {
             this.embeddedHistory()?.sample(event);
             return;
         }
@@ -729,6 +735,10 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         }
     }
 
+    protected reloadHistory(): void {
+        this.loadEmbeddedHistory(this.loadGeneration);
+    }
+
     /** Competency cards load on expansion. A learning path loads its selected unit once. */
     private loadEmbeddedHistory(generation?: number): void {
         const { id, lecture } = this.lectureUnit();
@@ -736,6 +746,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!this.playbackContext() || !lectureId || !id || !this.hasRenderableVideo()) {
             return;
         }
+        this.historyUnavailable.set(false);
         this.loadingHistory.set(true);
         this.playbackApi
             .getLecturePlayback(lectureId)
@@ -746,8 +757,14 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
                         return;
                     }
                     const entry = data.units.find((row) => row.unitId === id);
-                    this.embeddedHistory.set(undefined);
-                    if (entry?.mediaRevision) {
+                    const existing = this.embeddedHistory();
+                    if (entry?.mediaRevision && existing?.mediaRevision === entry.mediaRevision) {
+                        // A collapsed card can still own an in-flight save or unsent intervals after an outage.
+                        existing.refresh(entry.progress);
+                        if (existing.failed()) {
+                            existing.flush();
+                        }
+                    } else if (entry?.mediaRevision) {
                         const history = new WatchHistory(this.playbackApi, lectureId, id, entry.mediaRevision, entry.progress, (complete) => {
                             if (!this.destroyRef.destroyed && this.embeddedHistory() === history) {
                                 this.coverageChange.emit(complete);
@@ -757,11 +774,14 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
                         if (this.playbackContext() === 'learningPath') {
                             this.coverageChange.emit(!!entry.progress && entry.progress.watchedSeconds === entry.progress.duration);
                         }
+                    } else {
+                        this.embeddedHistory.set(undefined);
                     }
                     this.loadingHistory.set(false);
                 },
                 error: () => {
                     if (generation === undefined || generation === this.loadGeneration) {
+                        this.historyUnavailable.set(true);
                         this.loadingHistory.set(false);
                     }
                 },
@@ -775,7 +795,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!isCollapsed) {
             this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
-            if (this.playbackContext() === 'competency') {
+            if (this.playbackContext() === 'competency' || this.playbackContext() === 'inline') {
                 this.loadEmbeddedHistory(loadGeneration);
             } else if (this.playbackContext() === 'learningPath' && !this.loadingHistory() && !this.embeddedHistory()) {
                 this.loadEmbeddedHistory();

@@ -444,6 +444,50 @@ describe('AttachmentVideoUnitComponent', () => {
         expect(complete).not.toHaveBeenCalled();
     });
 
+    it('lets a student recover from a failed history lookup and keeps unsaved intervals on reopening', async () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'competency');
+        const lookup = '/api/lecture/lectures/8/playback';
+        const save = '/api/lecture/lectures/8/lecture-units/1/progress';
+        const failed = { status: 503, statusText: 'Unavailable' };
+        const data = { units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 12, duration: 60, watchedSeconds: 10, version: 1 } }] };
+        fixture.detectChanges();
+        component.lectureUnitCard()!.toggleCollapse();
+        httpMock.expectOne(lookup).flush(null, failed);
+        fixture.detectChanges();
+        const retry = fixture.nativeElement.querySelector('[data-testid="history-reload"]');
+        expect(retry).toBeTruthy();
+        retry.click();
+        httpMock.expectOne(lookup).flush(data);
+        expect(component.videoInitialTimestamp()).toBe(12);
+        component['onPlaybackSample']({ state: 'play', position: 12, rate: 1, duration: 60 });
+        component['onPlaybackSample']({ state: 'pause', position: 12.25, rate: 1, duration: 60 });
+        httpMock.expectOne(save).flush(null, failed);
+        await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(true));
+        component.toggleCollapse(true);
+        httpMock.expectOne(save).flush(null, failed);
+        await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(true));
+        component.toggleCollapse(false);
+        httpMock.expectOne(lookup).flush(data);
+        const pending = httpMock.expectOne(save);
+        expect(pending.request.body.ranges).toEqual([{ start: 12, end: 12.25 }]);
+        pending.flush({ position: 12.25, duration: 60, watchedSeconds: 10, version: 2 });
+        await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(false));
+    });
+
+    it('tracks standalone tutorial and LTI recordings without starting a sequence', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'inline');
+        const start = vi.fn();
+        fixture.componentRef.setInput('playback', { start, entry: () => undefined, active: () => false });
+        component.toggleCollapse(false);
+        httpMock.expectOne('/api/lecture/lectures/8/playback').flush({ units: [{ unitId: 1, mediaRevision: 'v1' }] });
+        component['onPlaybackSample']({ state: 'play', position: 0, rate: 1, duration: 60 });
+        component['onPlaybackSample']({ state: 'pause', position: 0.25, rate: 1, duration: 60 });
+        httpMock.expectOne('/api/lecture/lectures/8/lecture-units/1/progress').flush({ position: 0.25, duration: 60, watchedSeconds: 0, version: 1 });
+        expect(start).not.toHaveBeenCalled();
+    });
+
     it('reports full path coverage before the student expands the recording', () => {
         fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
         fixture.componentRef.setInput('playbackContext', 'learningPath');

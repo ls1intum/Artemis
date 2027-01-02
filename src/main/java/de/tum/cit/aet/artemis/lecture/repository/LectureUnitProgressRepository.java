@@ -118,9 +118,8 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
         var before = previous.get().summary();
         boolean first = before.watchedSeconds() == 0 && saved.watchedSeconds() > 0;
         boolean crossed = Math.floor(20 * saved.watchedSeconds() / saved.duration()) != Math.floor(20 * before.watchedSeconds() / before.duration());
-        // An empty final checkpoint publishes intervals deferred by the last periodic save. Replaying a range adds no credit.
-        boolean publish = Boolean.TRUE.equals(checkpoint.finalCheckpoint()) && saved.watchedSeconds() > 0
-                && (checkpoint.ranges().isEmpty() || saved.watchedSeconds() != before.watchedSeconds());
+        // A final checkpoint can repeat a committed periodic save whose response was lost. Publish its deferred credit too.
+        boolean publish = Boolean.TRUE.equals(checkpoint.finalCheckpoint()) && saved.watchedSeconds() > 0;
         return new Checkpoint(saved, first || crossed || publish);
     }
 

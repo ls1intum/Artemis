@@ -13,6 +13,7 @@ import { CourseStorageService } from 'app/course/manage/services/course-storage.
 import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { CourseHomeComponent } from './course-home.component';
 import { CourseHomeService } from './course-home.service';
 import { CourseHome, CourseHomeGeneratedWelcome, CourseHomeTeachingTeam } from './course-home.model';
@@ -31,6 +32,7 @@ describe('CourseHomeComponent', () => {
     const user = signal<User | undefined>(undefined);
     const course = signal<Course | undefined>(undefined);
     const api = { load: vi.fn(), acknowledgeVisit: vi.fn(), generateWelcome: vi.fn(), teachingTeam: vi.fn() };
+    const playback = { viaLti: signal(false), resumeFromHome: vi.fn() };
     const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
     const render = async (home: CourseHome) => {
         loads.at(-1)!.next(home);
@@ -38,6 +40,43 @@ describe('CourseHomeComponent', () => {
         await fixture.whenStable();
         fixture.detectChanges();
     };
+    it('shows the saved timestamp separately from the watched fraction and keeps deadlines visible', async () => {
+        const home = createCourseHomeFixture('unread-replies');
+        home.resume = {
+            lectureId: 7,
+            unitId: 3,
+            lectureTitle: 'Algorithms',
+            title: 'Graph search',
+            duration: 300,
+            position: 127,
+            watchedPercent: 25,
+            thumbnail: 'https://i.ytimg.com/vi/abcd1234XYZ/mqdefault.jpg',
+        };
+        await render(home);
+        const card = fixture.nativeElement.querySelector('[data-testid="home-resume"]');
+        expect(card.textContent).toContain('Graph search');
+        expect(card.textContent).toContain('2:07');
+        expect(card.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('25');
+        expect(card.querySelector('img').getAttribute('referrerpolicy')).toBe('no-referrer');
+        card.querySelector('img').dispatchEvent(new Event('error'));
+        fixture.detectChanges();
+        expect(card.querySelector('img')).toBeNull();
+        card.querySelector('button').click();
+        expect(playback.resumeFromHome).toHaveBeenCalledWith(42, home.resume);
+        expect(fixture.nativeElement.querySelector('[data-testid="home-next-step"]')).not.toBeNull();
+    });
+
+    it('opens the current exercise without a fake video percentage', async () => {
+        const home = createCourseHomeFixture('minimal');
+        home.resume = { lectureId: 4, unitId: 10, lectureTitle: 'Algorithms', title: 'Search quiz', exerciseId: 12 };
+        await render(home);
+        const card = fixture.nativeElement.querySelector('[data-testid="home-resume"]');
+        expect(card.textContent).toContain('Continue exercise');
+        expect(card.querySelector('[role="progressbar"]')).toBeNull();
+        card.querySelector('button').click();
+        expect(playback.resumeFromHome).toHaveBeenCalledWith(42, home.resume);
+    });
+
     beforeEach(async () => {
         loads = [];
         reselections = new Subject();
@@ -67,6 +106,7 @@ describe('CourseHomeComponent', () => {
             imports: [CourseHomeComponent],
             providers: [
                 provideRouter([]),
+                { provide: LecturePlaybackService, useValue: playback },
                 { provide: ArtemisServerDateService, useValue: clock },
                 { provide: CourseTabRefreshService, useValue: { reselections: () => reselections } },
                 { provide: CourseNotificationWebsocketService, useValue: { websocketNotification$: notifications } },

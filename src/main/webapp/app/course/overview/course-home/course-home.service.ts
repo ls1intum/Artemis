@@ -1,5 +1,6 @@
 import { Service, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { LectureExerciseSessionService } from 'app/lecture/shared/playback/lecture-exercise-session.service';
 import { Observable } from 'rxjs';
 import { CourseHome, CourseHomeGeneratedWelcome, CourseHomeTeachingTeam } from './course-home.model';
 
@@ -7,9 +8,12 @@ import { CourseHome, CourseHomeGeneratedWelcome, CourseHomeTeachingTeam } from '
 @Service()
 export class CourseHomeService {
     private readonly http = inject(HttpClient);
+    private readonly exerciseSession = inject(LectureExerciseSessionService);
 
     load(courseId: number, since?: string): Observable<CourseHome> {
-        return this.http.get<CourseHome>(this.url(courseId), { params: since ? new HttpParams().set('since', since) : new HttpParams() });
+        const unit = this.exerciseSession.current(courseId);
+        const params = since ? new HttpParams().set('since', since) : new HttpParams();
+        return this.http.get<CourseHome>(this.url(courseId), { params: unit ? params.set('exerciseUnitId', unit) : params });
     }
     acknowledgeVisit(courseId: number, snapshotAt: string, observedVariantCursor: number): Observable<void> {
         return this.http.post<void>(`${this.url(courseId)}/visits`, { snapshotAt, observedVariantCursor });

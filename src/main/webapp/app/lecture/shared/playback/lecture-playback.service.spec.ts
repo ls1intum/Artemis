@@ -12,6 +12,8 @@ import { LectureUnitType } from 'app/lecture/shared/entities/lecture-unit/lectur
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { LtiService } from 'app/foundation/service/lti.service';
 import { LecturePlaybackService } from './lecture-playback.service';
+import { AccountService } from 'app/core/auth/account.service';
+import { LectureExerciseSessionService } from './lecture-exercise-session.service';
 
 describe('LecturePlaybackService', () => {
     const events = new Subject<NavigationEnd | NavigationStart>();
@@ -36,6 +38,7 @@ describe('LecturePlaybackService', () => {
         TestBed.configureTestingModule({
             providers: [
                 LecturePlaybackService,
+                { provide: AccountService, useValue: { userIdentity: () => ({ id: 33 }) } },
                 { provide: LectureService, useValue: { findWithDetails } },
                 { provide: TranslateService, useValue: { instant: () => 'Discard changes?' } },
                 { provide: LecturePlaybackApi, useValue: { getLecturePlayback: get } },
@@ -46,8 +49,44 @@ describe('LecturePlaybackService', () => {
         await playback.load(lecture, 1);
     });
     afterEach(() => {
+        TestBed.inject(LectureExerciseSessionService).select(1);
         vi.useRealTimers();
         vi.clearAllMocks();
+    });
+
+    it('resumes a video from Home only after rechecking the current release and cursor', async () => {
+        route('/courses/1/home');
+        playback.resumeFromHome(1, { lectureId: 6, unitId: 10 });
+        expect(navigate).toHaveBeenCalledWith(['/courses', 1, 'lectures', 6]);
+        route('/courses/1/lectures/6');
+        get.mockReturnValueOnce(
+            of({ courseId: 1, units: [{ unitId: 10, mediaRevision: 'a', progress: { position: 23, duration: 60, watchedSeconds: 20, version: 1, updatedAt: '2027-01-01' } }] }),
+        );
+        await playback.load(lecture, 1);
+        expect(playback.current()?.history?.resumeAt()).toBe(23);
+        expect(playback.playOnLoad()).toBe(true);
+        route('/courses/1/home');
+        playback.resumeFromHome(1, { lectureId: 6, unitId: 10 });
+        route('/courses/1/lectures/6');
+        await playback.load(lecture, 1);
+        expect(playback.active()).toBe(false);
+    });
+
+    it('reopens exercise details from Home and clears the bookmark when the exercise ends', async () => {
+        const marker = TestBed.inject(LectureExerciseSessionService);
+        playback.start(20);
+        route('/courses/1/exercises/9');
+        route('/courses/1/home');
+        expect(marker.current(1)).toBe(20);
+        expect(marker.current(2)).toBeUndefined();
+        playback.resumeFromHome(1, { lectureId: 6, unitId: 20, exerciseId: 9 });
+        route('/courses/1/lectures/6');
+        await playback.load(lecture, 1);
+        expect(navigate).toHaveBeenLastCalledWith(['/courses', 1, 'exercises', 9], { queryParams: { lecturePlayback: true } });
+        route('/courses/1/exercises/9');
+        expect(playback.current()?.exerciseId).toBe(9);
+        playback.finish(20);
+        expect(marker.current(1)).toBeUndefined();
     });
 
     it('follows authorized order and advances exactly once after eight seconds', async () => {

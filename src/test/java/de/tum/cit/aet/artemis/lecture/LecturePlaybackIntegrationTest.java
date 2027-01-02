@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyLectureUnitLinkTestRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.course.service.CourseResetService;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
@@ -156,6 +157,49 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         return request.putWithResponseBody(progressPath(), update, LectureUnitProgressDTO.class, HttpStatus.OK);
     }
 
+    private CourseHomeDTO home(String query) throws Exception {
+        return request.get("/api/course/courses/" + course.getId() + "/home" + query, HttpStatus.OK, CourseHomeDTO.class);
+    }
+
+    @Test
+    void homeShowsOnlyTheViewersUnfinishedRecordingAndDistinguishesWatchedTimeFromTheCursor() throws Exception {
+        assertThat(home("").resume()).isNull();
+        String revision = playback().units().getFirst().mediaRevision();
+        var saved = save(checkpoint(revision, 0, 85, 0, 30));
+        var card = home("").resume();
+        assertThat(card.unitId()).isEqualTo(video.getId());
+        assertThat(card.lectureId()).isEqualTo(lecture.getId());
+        assertThat(card.position()).isEqualTo(85);
+        assertThat(card.watchedPercent()).isEqualTo(25);
+        assertThat(card.thumbnail()).isEqualTo("https://i.ytimg.com/vi/abcd1234XYZ/mqdefault.jpg");
+        userUtilService.changeUser(PREFIX + "student2");
+        assertThat(home("").resume()).isNull();
+        userUtilService.changeUser(PREFIX + "student1");
+        unitService.setLectureUnitCompletion(video.getId(), userId, true);
+        assertThat(home("").resume()).isNull();
+        unitService.setLectureUnitCompletion(video.getId(), userId, false);
+        assertThat(home("").resume()).isEqualTo(card);
+        save(checkpoint(revision, saved.version(), 25, 30, 120));
+        assertThat(home("").resume()).isNull();
+    }
+
+    @Test
+    void homeChecksExerciseHintsAndFallsBackToTheSavedVideo() throws Exception {
+        save(checkpoint(playback().units().getFirst().mediaRevision(), 0, 15, 0, 15));
+        var exercise = textExerciseUtilService.createIndividualTextExercise(course, now.minusDays(1), now.plusDays(1), now.plusDays(2));
+        var unit = lectureUtilService.createExerciseUnit(exercise, lecture);
+        var hidden = textExerciseUtilService.createIndividualTextExercise(course, now.plusDays(2), now.plusDays(3), now.plusDays(4));
+        var later = lectureUtilService.createExerciseUnit(hidden, lecture);
+        var card = home("?exerciseUnitId=" + unit.getId()).resume();
+        assertThat(card.exerciseId()).isEqualTo(exercise.getId());
+        assertThat(card.title()).isEqualTo(exercise.getTitle());
+        assertThat(card.thumbnail()).isNull();
+        assertThat(home("?exerciseUnitId=" + later.getId()).resume().unitId()).isEqualTo(video.getId());
+        course.setOnlineCourse(true);
+        courseRepository.save(course);
+        assertThat(home("?exerciseUnitId=" + unit.getId()).resume().unitId()).isEqualTo(video.getId());
+    }
+
     @Test
     void replayAndSeekCountOnlyDistinctIntervalsAndAnOlderTabCannotMoveTheCursor() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
@@ -257,6 +301,18 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         courseResetService.resetStudentData(course.getId());
         assertThat(atlasProgress.findStudentProgress(competency, userId)).isEmpty();
         assertThat(progress.findForUser(userId, lecture.getId())).isEmpty();
+    }
+
+    @Test
+    void finalCheckpointPublishesAnAlreadyCommittedIntervalAfterItsResponseWasLost() throws Exception {
+        long competency = linkVideo("Recursion");
+        var revision = playback().units().getFirst().mediaRevision();
+        var first = save(new LectureUnitProgressUpdateDTO(revision, 10.0, 1000.0, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 10.0)), false));
+        expectProgress(competency, 1);
+        var ranges = List.of(new LecturePlaybackRangeDTO(10.0, 30.0));
+        save(new LectureUnitProgressUpdateDTO(revision, 30.0, 1000.0, first.version(), ranges, false));
+        save(new LectureUnitProgressUpdateDTO(revision, 30.0, 1000.0, first.version(), ranges, true));
+        expectProgress(competency, 3);
     }
 
     @Test

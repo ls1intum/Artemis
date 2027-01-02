@@ -13,6 +13,7 @@ import { LectureUnit, LectureUnitType } from 'app/lecture/shared/entities/lectur
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { isPdfAttachment } from 'app/lecture/overview/course-lectures/attachment-pdf.util';
+import { LectureExerciseSessionService } from './lecture-exercise-session.service';
 import { WatchHistory } from './watch-history';
 
 type Entry = {
@@ -24,15 +25,16 @@ type Entry = {
     nextReleaseDate?: string;
 };
 
-type Destination = { lectureId: number; unitId: number; exerciseId?: number };
+type Destination = { lectureId: number; unitId: number; exerciseId?: number; home?: { courseId: number; exerciseId?: number } };
 
 /** Provided by the course shell. Only a deliberate start in a regular lecture creates a session. */
 @Injectable()
 export class LecturePlaybackService {
     private readonly injector = inject(Injector);
     private readonly api = inject(LecturePlaybackApi);
+    private readonly exerciseSession = inject(LectureExerciseSessionService);
     private readonly router = inject(Router);
-    private readonly viaLti = toSignal(inject(LtiService).isShownViaLti$);
+    readonly viaLti = toSignal(inject(LtiService).isShownViaLti$);
     private readonly destroyRef = inject(DestroyRef);
 
     private leaveCheck?: () => boolean;
@@ -70,7 +72,7 @@ export class LecturePlaybackService {
             if (event instanceof NavigationStart && this.active()) {
                 this.stay();
             }
-            if (event instanceof NavigationEnd && this.lecture) {
+            if (event instanceof NavigationEnd && (this.lecture || this.pending)) {
                 this.checkRoute(event.urlAfterRedirects);
             }
         });
@@ -105,10 +107,11 @@ export class LecturePlaybackService {
         }
         this.update(data);
         if (this.pending?.lectureId === lecture.id && !this.pending.exerciseId) {
-            const id = this.pending.unitId;
+            const { unitId: id, home } = this.pending;
             this.pending = undefined;
             const target = this.entry(id);
-            if (target) {
+            // The Home snapshot may be stale. Only reopen the same exercise or an unfinished recording.
+            if (target && (!home || (home.courseId === courseId && home.exerciseId === target.exerciseId && (target.exerciseId || target.history?.resumeAt())))) {
                 this.currentId.set(undefined);
                 await this.open(target);
             } else {
@@ -158,6 +161,26 @@ export class LecturePlaybackService {
         if (!entry || this.transitioning()) {
             return;
         }
+        this.requestFullscreen();
+        void this.open(entry, fromBeginning, autoPlayVideo);
+    }
+
+    /** Request fullscreen during the click. Lecture details then load and recheck the selected unit before opening it. */
+    resumeFromHome(courseId: number, target: { lectureId: number; unitId: number; exerciseId?: number }): void {
+        if (this.pending || this.viaLti()) {
+            return;
+        }
+        this.requestFullscreen();
+        void this.navigate({ lectureId: target.lectureId, unitId: target.unitId, home: { courseId, exerciseId: target.exerciseId } });
+    }
+
+    lectureLoadFailed(lectureId: number): void {
+        if (this.pending?.lectureId === lectureId) {
+            this.stop();
+        }
+    }
+
+    private requestFullscreen(): void {
         // Keep overlays, the router outlet and the actual editor inside the same fullscreen element.
         if (document.fullscreenEnabled && !document.fullscreenElement) {
             this.ownsFullscreen = true;
@@ -166,7 +189,6 @@ export class LecturePlaybackService {
                 // User activation is not available on all media events. The full-window shell is already active.
             });
         }
-        void this.open(entry, fromBeginning, autoPlayVideo);
     }
 
     private async open(entry: Entry, fromBeginning = false, autoPlayVideo = true): Promise<void> {
@@ -182,6 +204,7 @@ export class LecturePlaybackService {
             const target = { lectureId: this.lecture!.id!, unitId: entry.id, exerciseId: entry.exerciseId };
             await this.navigate(target);
         } else {
+            this.exerciseSession.select(this.data()!.courseId);
             this.currentId.set(entry.id);
         }
     }
@@ -191,16 +214,20 @@ export class LecturePlaybackService {
         this.pending = target;
         const path = target.exerciseId ? ['exercises', target.exerciseId] : ['lectures', target.lectureId];
         // A refresh or Back loses the in-memory session. Keep the explicit quiz-entry gate on that history entry.
-        const commands = ['/courses', this.data()!.courseId, ...path];
+        const commands = ['/courses', target.home?.courseId ?? this.data()!.courseId, ...path];
         const navigated = target.exerciseId ? await this.router.navigate(commands, { queryParams: { lecturePlayback: true } }) : await this.router.navigate(commands);
         if (!navigated && this.pending === target) {
-            this.pending = undefined;
+            if (target.home) {
+                this.stop();
+            } else {
+                this.pending = undefined;
+            }
         }
     }
 
     private checkRoute(url: string): void {
         const path = url.split(/[?#]/)[0].split('/');
-        const courseId = this.data()?.courseId;
+        const courseId = this.pending?.home?.courseId ?? this.data()?.courseId;
         if (!courseId) {
             return;
         }
@@ -215,6 +242,7 @@ export class LecturePlaybackService {
             this.lecture = undefined;
             this.entries.set([]);
         } else if (exerciseMatch && this.pending?.exerciseId) {
+            this.exerciseSession.select(courseId, this.pending.unitId);
             this.currentId.set(this.pending.unitId);
             this.pending = undefined;
         } else if (lectureMatch && !this.pending && this.current()?.exerciseId) {
@@ -261,6 +289,9 @@ export class LecturePlaybackService {
     finish(id: number, safeToLeave: () => boolean = () => true): void {
         if (id !== this.current()?.id || this.finished() || !safeToLeave()) {
             return;
+        }
+        if (this.current()?.exerciseId) {
+            this.exerciseSession.select(this.data()!.courseId);
         }
         this.finished.set(true);
         if (!this.destination(1) || !this.autoplay() || this.interrupted()) {

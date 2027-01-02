@@ -72,6 +72,9 @@ class AttachmentVideoUnitServiceTest {
     private SlideSplitterService slideSplitterService;
 
     @Mock
+    private CompetencyProgressApi competencyProgressApi;
+
+    @Mock
     private AttachmentVideoUnitTestRepository attachmentVideoUnitRepository;
 
     @Mock
@@ -118,9 +121,9 @@ class AttachmentVideoUnitServiceTest {
         // class's @TempDir in the process-wide static, which is exactly the leak this setup exists to avoid.
         assertThat(originalFileUploadPath).as("the file upload path has to be configured before this test can swap it").isNotNull();
         FilePathConverter.setFileUploadPath(tempDir);
-        service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, Optional.<CompetencyProgressApi>empty(),
-                lectureUnitService, Optional.of(contentProcessingService), attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository,
-                irisLectureUnitSyncService, attachmentService, tumLiveUploadService, fileUploadService);
+        service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, Optional.of(competencyProgressApi), lectureUnitService,
+                Optional.of(contentProcessingService), attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository, irisLectureUnitSyncService,
+                attachmentService, tumLiveUploadService, fileUploadService);
         // Lenient: a request rejected before any change never saves the unit or reads its slides.
         lenient().when(attachmentVideoUnitRepository.save(any(AttachmentVideoUnit.class))).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(slideRepository.findAllByAttachmentVideoUnitId(LECTURE_UNIT_ID)).thenReturn(List.of());
@@ -506,6 +509,7 @@ class AttachmentVideoUnitServiceTest {
                 () -> service.updateAttachmentVideoUnit(unit, dto, attachment, uploadedFile, studentVersionFile, false, List.of(), List.of(new SlideOrderDTO("21", 1)), Set.of()))
                 .isInstanceOf(TaskRejectedException.class);
 
+        verify(competencyProgressApi).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(Set.of(), unit);
         // The new file is saved without a split; the student version of the previous file must not stay downloadable
         verify(attachmentService).removeStudentVersionFile(attachment);
         verify(attachmentService).discardStagedStudentVersionFile(LECTURE_UNIT_ID, "staged.pdf");

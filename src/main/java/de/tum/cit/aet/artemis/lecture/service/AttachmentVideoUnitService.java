@@ -143,8 +143,16 @@ public class AttachmentVideoUnitService {
         boolean stagedStudentVersionHandedOver = false;
         boolean completed = false;
         try {
-            AppliedUpdate appliedUpdate = applyUpdate(existingAttachmentVideoUnit, updateUnitDTO, updateAttachment, updateFile, stagedStudentVersion != null, keepFilename,
-                    hiddenPages, pageOrder, originalCompetencyIds);
+            AppliedUpdate appliedUpdate;
+            try {
+                appliedUpdate = applyUpdate(existingAttachmentVideoUnit, updateUnitDTO, updateAttachment, updateFile, stagedStudentVersion != null, keepFilename, hiddenPages,
+                        pageOrder);
+            }
+            finally {
+                // A failed file operation can leave the unit and its new links saved. Read the persisted release dates after attachment processing.
+                competencyProgressApi
+                        .ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, existingAttachmentVideoUnit));
+            }
             AttachmentVideoUnit savedAttachmentVideoUnit = appliedUpdate.attachmentVideoUnit();
             // A submitted student version the update did not use is discarded below; the server regenerated the student version from the saved slides instead.
             if (stagedStudentVersion != null && appliedUpdate.usesSubmittedStudentVersion()) {
@@ -177,7 +185,7 @@ public class AttachmentVideoUnitService {
     }
 
     private AppliedUpdate applyUpdate(AttachmentVideoUnit existingAttachmentVideoUnit, AttachmentVideoUnitDTO updateUnitDTO, Attachment updateAttachment, MultipartFile updateFile,
-            boolean hasStudentVersionFile, boolean keepFilename, List<HiddenPageInfoDTO> hiddenPages, List<SlideOrderDTO> pageOrder, Set<Long> originalCompetencyIds) {
+            boolean hasStudentVersionFile, boolean keepFilename, List<HiddenPageInfoDTO> hiddenPages, List<SlideOrderDTO> pageOrder) {
         LectureContentUpdateSnapshot beforeSnapshot = buildSnapshot(existingAttachmentVideoUnit);
         existingAttachmentVideoUnit.setDescription(updateUnitDTO.description());
         existingAttachmentVideoUnit.setName(updateUnitDTO.name());
@@ -310,8 +318,6 @@ public class AttachmentVideoUnitService {
                 attachmentService.regenerateStudentVersionOrRemoveOutdated(savedAttachmentVideoUnit.getAttachment());
             }
         }
-        // The attachment's release date is the fallback when the unit has no date. Read it only after both edits were saved.
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedAttachmentVideoUnit));
         return new AppliedUpdate(savedAttachmentVideoUnit, usesSubmittedStudentVersion);
     }
 

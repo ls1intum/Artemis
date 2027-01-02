@@ -121,7 +121,10 @@ public class CourseHomeService {
         var nextRefreshAt = nextRefresh(snapshot, welcome.course(), state.candidates(), state.work().nextRefreshAt(), state.lectures().nextRefreshAt(),
                 state.exams().nextRefreshAt());
         return new CourseHomeDTO(snapshot, state.visit(), welcome.course(), capabilities, state.work().progress(), welcome.welcome(), welcome.nextStep(), boundedUpdates,
-                state.discussions().announcement(), state.discussions().faqs(), staff, state.discussions().questions(), state.iris().sessions(), state.sections(), nextRefreshAt);
+                state.discussions().announcement(), state.discussions().faqs(), staff, state.discussions().questions(), state.iris().sessions(), state.sections(), nextRefreshAt,
+                capabilities.lectures() && state.lectures().status() == CourseHomeSectionStatus.AVAILABLE
+                        ? optionalSections.resume(courseId, user, snapshot, query.exerciseUnitId())
+                        : null);
     }
 
     record WelcomeContext(CourseHomeDTO.CourseInfoDTO course, CourseHomeWelcomeDTO welcome, CourseHomeDTO.@Nullable ItemDTO nextStep) {

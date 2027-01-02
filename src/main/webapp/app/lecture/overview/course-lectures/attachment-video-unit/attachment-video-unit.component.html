@@ -69,6 +69,13 @@
                 <div class="flex justify-center p-4">
                     <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.attachmentVideoUnit.videoPlayer.loading' | artemisTranslate" />
                 </div>
+            } @else if (historyUnavailable()) {
+                <div role="status" class="flex flex-wrap items-center gap-2 p-4">
+                    {{ 'artemisApp.lecture.playback.historyUnavailable' | artemisTranslate }}
+                    <button type="button" tumAetUiButton severity="secondary" variant="outlined" data-testid="history-reload" (click)="reloadHistory()">
+                        {{ 'global.form.refresh' | artemisTranslate }}
+                    </button>
+                </div>
             } @else if (playlistUrl() && !playerFailed()) {
                 <div class="video-container-wrapper" [class.video-container-wrapper--fullscreen]="isFullscreen()">
                     <jhi-video-player
