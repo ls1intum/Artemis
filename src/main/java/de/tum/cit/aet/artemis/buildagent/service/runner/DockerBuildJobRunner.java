@@ -142,7 +142,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             buildJobContainerService.markBuildStart(containerId);
 
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");
-            int exitCode = prewarmed ? buildJobContainerService.runScriptInContainer(containerId, buildJob.id(), buildConfig.buildScript(), runConfig)
+            int exitCode = prewarmed ? buildJobContainerService.runScriptInContainer(containerId, buildJob.id(), buildConfig)
                     : buildJobContainerService.runScriptInContainer(containerId, buildJob.id());
             ZonedDateTime completedAt = ZonedDateTime.now();
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Finished executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");

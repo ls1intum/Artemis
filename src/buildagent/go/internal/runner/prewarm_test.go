@@ -189,11 +189,51 @@ func TestPrewarmJVMOptions(t *testing.T) {
 	}
 }
 
+func TestLegacySplitScriptUsesTheWarmDaemonSettings(t *testing.T) {
+	t.Parallel()
+	settings, job, repos := warmJob(t, false)
+	settings.Docker.PrewarmImages = []string{legacyImage}
+	job.BuildConfig.DockerImage = legacyImage
+	job.BuildConfig.BuildScript = markedScript(t, "split", false)
+	options, err := containerOptions(settings.Docker, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := jobProfile(settings, job, options, repos); got != (gradleProfile{}) {
+		t.Fatal("mismatched wrapper accepted")
+	}
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(wrapperTemplate)); err != nil {
+		t.Fatal(err)
+	}
+	properties := filepath.Join(root, "gradle/wrapper/gradle-wrapper.properties")
+	data, err := os.ReadFile(properties)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(properties, []byte(strings.Replace(string(data), "9.9.4", "9.9.2", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	repos[1].directory = root
+	if got := jobProfile(settings, job, options, repos); got != initialProfile(legacyImage) || got.jvmOptions != tunedJVMOptions {
+		t.Fatalf("wrong profile: %+v", got)
+	}
+	job.BuildConfig.DockerRunConfig.Env = []string{"JAVA_TOOL_OPTIONS=-Xmx384m"}
+	if tuneLegacyScript(job.BuildConfig) {
+		t.Fatal("overrode explicit JVM options")
+	}
+	job.BuildConfig.DockerRunConfig.Env = nil
+	job.BuildConfig.BuildScript += "echo custom"
+	if tuneLegacyScript(job.BuildConfig) {
+		t.Fatal("changed a custom script")
+	}
+}
+
 func TestPrewarmInitialProfile(t *testing.T) {
 	t.Parallel()
 	for _, want := range []gradleProfile{
 		{"ls1tum/artemis-maven-template:java25-3", "gradle-9.8.0-bin", ""},
-		{"ls1tum/artemis-maven-template:java25-7", "gradle-9.9.2-bin", ""},
+		{"ls1tum/artemis-maven-template:java25-7", "gradle-9.9.2-bin", tunedJVMOptions},
 		{"ls1tum/artemis-maven-template:java25-9", gradingDistribution, tunedJVMOptions},
 		{"private/grader:java25-7", gradingDistribution, tunedJVMOptions},
 	} {

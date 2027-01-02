@@ -17,6 +17,7 @@ import (
 // The core generates these complete scripts, including its prewarm header.
 // A marker on its own cannot authorize changes to the execution environment.
 const (
+	legacyImage         = "ls1tum/artemis-maven-template:java25-7"
 	standardGradle      = "6804987e9cb596e55607bd1d1c57e3722501da07cc4bdaf1d844e62d42a90b4d"
 	analysisGradle      = "54180109dc8dc7533aeef605d8ad44cf093d9955dedc25870c0be17b01bb6ba6"
 	splitGradle         = "902d114ca0c30995427d50d6423ee0c1ec987826a23b6f4c353e73516eb17471"
@@ -44,8 +45,8 @@ func initialProfile(image string) gradleProfile {
 	switch image {
 	case "ls1tum/artemis-maven-template:java25-3":
 		return gradleProfile{image: image, distribution: "gradle-9.8.0-bin"}
-	case "ls1tum/artemis-maven-template:java25-7":
-		return gradleProfile{image: image, distribution: "gradle-9.9.2-bin"}
+	case legacyImage:
+		return gradleProfile{image: image, distribution: "gradle-9.9.2-bin", jvmOptions: tunedJVMOptions}
 	default:
 		return gradleProfile{image: image, distribution: gradingDistribution, jvmOptions: tunedJVMOptions}
 	}
@@ -77,10 +78,15 @@ func jobProfile(settings config.Config, job model.Job, options client.ContainerC
 		return gradleProfile{}
 	}
 	distribution := wrapperDistribution(repos[1].directory)
-	if distribution == "" {
+	if distribution == "" || (tuneLegacyScript(build) && distribution != "gradle-9.9.2-bin") {
 		return gradleProfile{}
 	}
 	return gradleProfile{image: options.Config.Image, distribution: distribution, jvmOptions: jvm}
+}
+
+// Only a verified warm claim may supply the template JVM settings to a legacy split script.
+func tuneLegacyScript(build model.BuildConfig) bool {
+	return build.DockerImage == legacyImage && !build.ScaEnabled && len(model.Value(build.DockerRunConfig).Env) == 0 && fmt.Sprintf("%x", sha256.Sum256([]byte(build.BuildScript))) == splitGradle
 }
 
 func gradleScriptOptions(build model.BuildConfig) (string, bool) {
@@ -89,7 +95,7 @@ func gradleScriptOptions(build model.BuildConfig) (string, bool) {
 		tuned, original = analysisGradle, splitAnalysisGradle
 	}
 	script := fmt.Sprintf("%x", sha256.Sum256([]byte(build.BuildScript)))
-	if script == tuned {
+	if script == tuned || tuneLegacyScript(build) {
 		return tunedJVMOptions, true
 	}
 	return "", script == original

@@ -62,6 +62,7 @@ import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
@@ -560,15 +561,17 @@ public class BuildJobContainerService implements EnvironmentAware {
      *
      * @param containerId the claimed container
      * @param buildJobId  the job whose output to capture
-     * @param buildScript the original SCRIPT environment value
-     * @param runConfig   the job configuration accepted by {@link #matchesGradleContainerConfig}
+     * @param config      the job accepted by the Gradle pool, including its original script
      * @return the exit code of the grading script
      */
-    public int runScriptInContainer(String containerId, String buildJobId, String buildScript, DockerRunConfig runConfig) {
+    public int runScriptInContainer(String containerId, String buildJobId, BuildConfig config) {
         List<String> env = new ArrayList<>();
-        env.add("SCRIPT=" + buildScript);
-        if (runConfig.env() != null) {
-            env.addAll(runConfig.env());
+        env.add("SCRIPT=" + config.buildScript());
+        if (GradleWarmup.tuneLegacyScript(config)) {
+            env.add("JAVA_TOOL_OPTIONS=" + GRADLE_PREWARM_JVM_OPTIONS);
+        }
+        else if (config.dockerRunConfig() != null && config.dockerRunConfig().env() != null) {
+            env.addAll(config.dockerRunConfig().env());
         }
         return executeDockerCommand(containerId, buildJobId, false, DOCKER_BUILD_SCRIPT_TIMEOUT_MINUTES, env, "bash", LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
     }
