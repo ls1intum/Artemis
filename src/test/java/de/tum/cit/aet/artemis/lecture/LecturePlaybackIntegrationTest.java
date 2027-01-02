@@ -128,7 +128,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
-    void replayAndSeekCountOnlyDistinctSecondsAndAnOlderTabCannotMoveTheCursor() throws Exception {
+    void replayAndSeekCountOnlyDistinctIntervalsAndAnOlderTabCannotMoveTheCursor() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
         var first = save(checkpoint(revision, 0, 40, 0, 40));
         assertThat(first.version()).isPositive();
@@ -136,15 +136,16 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         var second = save(checkpoint(revision, first.version(), 25.25, 10, 25.25));
         assertThat(second.version()).isGreaterThan(first.version());
         assertThat(second.watchedSeconds()).isEqualTo(40);
-        var stale = save(checkpoint(revision, first.version(), 95, 80, 95));
+        var stale = save(checkpoint(revision, first.version(), 96, 80, 96));
         assertThat(stale.version()).isEqualTo(second.version());
         assertThat(stale.position()).isEqualTo(25.25);
-        assertThat(stale.watchedSeconds()).isEqualTo(55);
+        assertThat(stale.watchedSeconds()).isEqualTo(60);
 
         var stored = playback().units().getFirst().progress();
         assertThat(stored.position()).isEqualTo(stale.position());
-        assertThat(stored.watchedSeconds()).isEqualTo(55);
+        assertThat(stored.watchedSeconds()).isEqualTo(60);
         assertThat(stored.updatedAt()).isNotNull();
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-40, 80-100");
         assertThat(completions.existsByLectureUnit_IdAndUser_Id(video.getId(), userId)).isFalse();
     }
 
@@ -184,13 +185,13 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.NO_CONTENT);
         request.put(progressPath(), checkpoint(revision, saved.version(), 14, 12, 14), HttpStatus.CONFLICT);
         assertThat(playback().units().getFirst().progress()).isNull();
-        var resumed = save(checkpoint(revision, 0, 60, 55, 60));
+        var resumed = save(checkpoint(revision, 0, 60, 51, 60));
         request.put(progressPath(), checkpoint(revision, saved.version(), 14, 12, 14), HttpStatus.CONFLICT);
         var stored = playback().units().getFirst().progress();
         assertThat(stored.position()).isEqualTo(60);
         assertThat(stored.version()).isEqualTo(resumed.version());
-        assertThat(stored.watchedSeconds()).isEqualTo(5);
-        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("55-60");
+        assertThat(stored.watchedSeconds()).isEqualTo(10);
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("50-60");
         assertThat(completions.existsByLectureUnit_IdAndUser_Id(video.getId(), userId)).isTrue();
     }
 
@@ -202,7 +203,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         Path file = directory.resolve("lecture_unit_progress.csv");
         assertThat(file).doesNotExist();
         export.createLectureProgressExport(userId, directory);
-        assertThat(Files.readString(file)).contains(update.mediaRevision(), "3-23").doesNotContain(VIDEO);
+        assertThat(Files.readString(file)).contains(update.mediaRevision(), "0-20").doesNotContain(VIDEO, "3-23");
         videos.deleteById(video.getId());
         assertThat(progress.findForUser(userId, lecture.getId())).isEmpty();
     }
@@ -230,9 +231,9 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(replacement.progress()).isNull();
         assertThat(replacement.mediaRevision()).isNotEqualTo(revision);
         request.put(progressPath(), checkpoint(revision, saved.version(), 50, 25, 50), HttpStatus.CONFLICT);
-        assertThat(save(checkpoint(replacement.mediaRevision(), 0, 5, 0, 5)).watchedSeconds()).isEqualTo(5);
+        assertThat(save(checkpoint(replacement.mediaRevision(), 0, 3, 0, 3)).watchedSeconds()).isZero();
         request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.CONFLICT);
-        assertThat(playback().units().getFirst().progress().position()).isEqualTo(5);
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(3);
     }
 
     @Test
@@ -255,21 +256,59 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
-    void storesTheLastSecondOfTheLongestRecordingWithoutCountingTheSeek() throws Exception {
+    void splitsPlaybackAtCheckpointsWithoutRoundingTheResumePosition() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
-        var ranges = List.of(new LecturePlaybackRangeDTO(0.0, 1.0), new LecturePlaybackRangeDTO(86_399.0, 86_400.0));
-        save(new LectureUnitProgressUpdateDTO(revision, 86_400.0, 86_400.0, 0L, ranges));
-        assertThat(playback().units().getFirst().progress().watchedSeconds()).isEqualTo(2);
+        var first = save(checkpoint(revision, 0, 14.75, 0, 14.75));
+        assertThat(first.watchedSeconds()).isEqualTo(10);
+        var second = save(checkpoint(revision, first.version(), 23.625, 14.75, 23.625));
+        assertThat(second.watchedSeconds()).isEqualTo(20);
+        assertThat(playback().units().getFirst().progress().position()).isEqualTo(23.625);
+        var replay = save(checkpoint(revision, second.version(), 17, 12, 17));
+        assertThat(replay.watchedSeconds()).isEqualTo(20);
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-20");
     }
 
     @Test
-    void countsTheFractionalLastSecondOnlyOnce() throws Exception {
+    void ninetyMinuteRecordingUsesOneBitPerTenSeconds() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var saved = save(new LectureUnitProgressUpdateDTO(revision, 5400.0, 5400.0, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 5400.0))));
+        assertThat(saved.watchedSeconds()).isEqualTo(5400);
+        var row = progress.findForUser(userId, lecture.getId()).getFirst();
+        assertThat(row.coverage().cardinality()).isEqualTo(540);
+        assertThat(row.coverage().toByteArray()).hasSize(68);
+    }
+
+    @Test
+    void storesTheLastIntervalOfTheLongestRecordingWithoutCountingTheSeek() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var ranges = List.of(new LecturePlaybackRangeDTO(0.0, 10.0), new LecturePlaybackRangeDTO(86_390.0, 86_400.0));
+        save(new LectureUnitProgressUpdateDTO(revision, 86_400.0, 86_400.0, 0L, ranges));
+        assertThat(playback().units().getFirst().progress().watchedSeconds()).isEqualTo(20);
+        var row = progress.findForUser(userId, lecture.getId()).getFirst();
+        assertThat(row.coverage().toByteArray()).hasSize(1080);
+        assertThat(row.playedRanges()).isEqualTo("0-10, 86390-86400");
+    }
+
+    @Test
+    void countsThePartialLastIntervalOnlyOnce() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
         var saved = save(new LectureUnitProgressUpdateDTO(revision, 0.0, 12.25, 0L, List.of(new LecturePlaybackRangeDTO(10.0, 12.25))));
         assertThat(saved.watchedSeconds()).isEqualTo(2.25);
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("10-12.25");
         var completed = save(new LectureUnitProgressUpdateDTO(revision, 12.25, 12.25, saved.version(), List.of(new LecturePlaybackRangeDTO(0.0, 12.25))));
         assertThat(completed.watchedSeconds()).isEqualTo(completed.duration());
         assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-12.25");
+    }
+
+    @Test
+    void aRecordingShorterThanOneIntervalRetainsItsRealDurationAndCursor() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        var first = save(new LectureUnitProgressUpdateDTO(revision, 1.0, 3.75, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 1.0))));
+        assertThat(first.watchedSeconds()).isZero();
+        var second = save(new LectureUnitProgressUpdateDTO(revision, 2.5, 3.75, first.version(), List.of(new LecturePlaybackRangeDTO(1.0, 2.5))));
+        assertThat(second.watchedSeconds()).isEqualTo(3.75);
+        assertThat(second.position()).isEqualTo(2.5);
+        assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-3.75");
     }
 
     @Test

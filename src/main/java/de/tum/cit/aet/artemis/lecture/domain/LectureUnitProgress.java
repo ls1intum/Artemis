@@ -34,7 +34,7 @@ public class LectureUnitProgress extends DomainObject {
     @Column(name = "cursor_version", nullable = false)
     private long cursorVersion;
 
-    @Column(name = "coverage", nullable = false, length = 10800)
+    @Column(name = "coverage", nullable = false, length = 1080)
     private byte[] coverage;
 
     @Column(name = "updated_at", nullable = false)

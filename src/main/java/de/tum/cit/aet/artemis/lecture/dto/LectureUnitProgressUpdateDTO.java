@@ -25,13 +25,15 @@ public record LectureUnitProgressUpdateDTO(@NotBlank @Size(max = 64) @Schema(req
         @NotNull @PositiveOrZero @Schema(requiredMode = REQUIRED) Long version,
         @NotNull @Size(max = 256) @JsonInclude @Schema(requiredMode = REQUIRED) List<@NotNull @Valid LecturePlaybackRangeDTO> ranges) {
 
+    static final int INTERVAL_SECONDS = 10;
+
     /** A played interval. A seek starts a separate interval. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record LecturePlaybackRangeDTO(@NotNull @PositiveOrZero @Schema(requiredMode = REQUIRED) Double start, @NotNull @Positive @Schema(requiredMode = REQUIRED) Double end) {
     }
 
-    /** @return the validated intervals as one bit per second, at most 10,800 bytes for a day of video */
-    public BitSet playedSeconds() {
+    /** @return the validated coverage as one bit per ten seconds, at most 1,080 bytes for a day of video */
+    public BitSet playedIntervals() {
         if (!Double.isFinite(duration) || !Double.isFinite(position) || position > duration) {
             throw new BadRequestAlertException("Invalid playback position or duration", "lectureUnit", "invalidPlaybackPosition");
         }
@@ -40,10 +42,17 @@ public record LectureUnitProgressUpdateDTO(@NotBlank @Size(max = 64) @Schema(req
             if (!Double.isFinite(range.start()) || !Double.isFinite(range.end()) || range.start() >= range.end() || range.end() > duration) {
                 throw new BadRequestAlertException("Invalid playback range", "lectureUnit", "invalidPlaybackRange");
             }
-            // Include a shorter final second when the recording runs to the end.
-            int end = range.end().equals(duration) ? (int) Math.ceil(duration) : (int) Math.round(range.end());
-            played.set((int) Math.round(range.start()), end);
+            played.set(nearestBoundary(range.start()), nearestBoundary(range.end()));
         }
         return played;
+    }
+
+    // Round both ends to the same boundaries so splitting a range at a checkpoint cannot change coverage.
+    // The final interval may be shorter than ten seconds. Only the coverage is rounded, never the resume position.
+    private int nearestBoundary(double seconds) {
+        int interval = (int) (seconds / INTERVAL_SECONDS);
+        int start = interval * INTERVAL_SECONDS;
+        double end = Math.min(start + INTERVAL_SECONDS, duration);
+        return seconds > (start + end) / 2 ? interval + 1 : interval;
     }
 }

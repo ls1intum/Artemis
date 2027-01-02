@@ -142,7 +142,7 @@ public class LecturePlaybackService {
      */
     public LectureUnitProgressDTO saveProgress(long lectureId, long unitId, long userId, LectureUnitProgressUpdateDTO checkpoint) {
         String source = releasedSource(lectureId, unitId, checkpoint.mediaRevision());
-        return progressRepository.recordCheckpoint(userId, lectureId, unitId, source, checkpoint, checkpoint.playedSeconds());
+        return progressRepository.recordCheckpoint(userId, lectureId, unitId, source, checkpoint, checkpoint.playedIntervals());
     }
 
     /**

@@ -81,7 +81,9 @@ If competency-based learning is enabled:
 
 ### Lecture playback (`lecture_unit_progress.csv`)
 For each recording with saved progress, this file lists the unit ID, recording revision, playback position, duration, and last update.
-The watched ranges use seconds from the beginning of the recording. A range of 10–20 covers ten seconds. Replaying a range counts it once.
+Artemis estimates watched time in ten-second intervals. The final interval ends with the recording and may be shorter.
+The ranges use seconds from the start of the recording. For example, 10–30 represents two adjacent intervals.
+Replaying an interval counts it once. The saved playback position keeps its original precision.
 Clearing watch history for a recording removes its saved progress without changing lecture completion or grades.
 
 ### Science Events (`science_events.csv`)

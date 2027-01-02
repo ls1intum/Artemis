@@ -51,7 +51,7 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
      * @param unitId      the unit playing the recording
      * @param videoSource the stored source that matched the submitted revision
      * @param checkpoint  the submitted cursor and recording version
-     * @param played      validated seconds played since the previous checkpoint
+     * @param played      validated intervals played since the previous checkpoint
      * @return the stored cursor and distinct watched time
      */
     @Transactional // ok because the checkpoint's timestamp, coverage and cursor are one modifying operation

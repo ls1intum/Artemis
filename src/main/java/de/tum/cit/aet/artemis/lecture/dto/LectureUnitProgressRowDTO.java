@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.lecture.dto;
 
+import static de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressUpdateDTO.INTERVAL_SECONDS;
+
 import java.time.ZonedDateTime;
 import java.util.BitSet;
 import java.util.StringJoiner;
@@ -26,7 +28,7 @@ public record LectureUnitProgressRowDTO(long historyId, long unitId, String medi
      * A stale checkpoint can contribute coverage but cannot move the cursor, even when its position is farther ahead.
      *
      * @param checkpoint the submitted position and recording version
-     * @param played     a new set of validated seconds, extended in place with previous coverage
+     * @param played     a new set of validated ten-second intervals, extended in place with previous coverage
      * @return the summary to store
      */
     public LectureUnitProgressRowDTO merge(LectureUnitProgressUpdateDTO checkpoint, BitSet played) {
@@ -41,7 +43,7 @@ public record LectureUnitProgressRowDTO(long historyId, long unitId, String medi
         }
         boolean current = checkpoint.version() == currentVersion;
         double newDuration = current ? checkpoint.duration() : duration;
-        int end = (int) Math.ceil(newDuration);
+        int end = (int) Math.ceil(newDuration / INTERVAL_SECONDS);
         if (played.length() > end) {
             played.clear(end, played.length());
         }
@@ -50,23 +52,24 @@ public record LectureUnitProgressRowDTO(long historyId, long unitId, String medi
                 updatedAt);
     }
 
-    /** @return the learner's position and the amount of distinct media time they played */
+    /** @return the precise resume position and the estimated duration of distinct intervals played */
     public LectureUnitProgressDTO summary() {
-        int lastSecond = (int) Math.ceil(duration) - 1;
-        double watched = coverage.cardinality();
-        if (coverage.get(lastSecond)) {
-            watched -= Math.ceil(duration) - duration;
+        int intervals = (int) Math.ceil(duration / INTERVAL_SECONDS);
+        double watched = coverage.cardinality() * INTERVAL_SECONDS;
+        if (coverage.get(intervals - 1)) {
+            watched -= intervals * INTERVAL_SECONDS - duration;
         }
         return new LectureUnitProgressDTO(position, duration, version, watched, updatedAt);
     }
 
-    /** @return the stored whole-second buckets as contiguous intervals for the personal data export */
+    /** @return the stored intervals as contiguous ranges in seconds for the personal data export */
     public String playedRanges() {
         var ranges = new StringJoiner(", ");
         int start = coverage.nextSetBit(0);
         while (start >= 0) {
             int end = coverage.nextClearBit(start);
-            ranges.add(start + "-" + (end > duration ? Double.toString(duration) : Integer.toString(end)));
+            int endSeconds = end * INTERVAL_SECONDS;
+            ranges.add(start * INTERVAL_SECONDS + "-" + (endSeconds > duration ? Double.toString(duration) : Integer.toString(endSeconds)));
             start = coverage.nextSetBit(end);
         }
         return ranges.toString();

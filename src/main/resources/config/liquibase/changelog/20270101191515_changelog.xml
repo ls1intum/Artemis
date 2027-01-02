@@ -39,7 +39,7 @@
             <column name="cursor_version" type="bigint">
                 <constraints nullable="false"/>
             </column>
-            <column name="coverage" type="varbinary(10800)">
+            <column name="coverage" type="varbinary(1080)">
                 <constraints nullable="false"/>
             </column>
             <column name="updated_at" type="datetime(3)">
