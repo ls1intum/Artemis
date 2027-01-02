@@ -272,6 +272,12 @@ function expression(line: string): string | undefined {
     return statement.replace(/\s+/g, ' ');
 }
 
+// A prose TODO can give away a formula by naming its parts, even without copying a whole assignment.
+// One call alone could simply illustrate the required API.
+function calls(text: string): Set<string> {
+    return new Set(text.match(/\b[a-zA-Z_]\w*\([^()\n]+\)/g)?.map((call) => call.replace(/\s+/g, '')));
+}
+
 export function starterHints(snapshot: TeachingMaterial): TeachingFinding[] {
     const solutions = new Map(snapshot.files.filter((file) => file.repo === 'solution').map((file) => [file.path, file.content]));
     const findings: TeachingFinding[] = [];
@@ -280,12 +286,13 @@ export function starterHints(snapshot: TeachingMaterial): TeachingFinding[] {
         const solution = solutions.get(file.path);
         if (!solution) continue;
         const expressions = new Set(solution.split(/\r?\n/).map(expression).filter(Boolean));
+        const solutionCalls = calls([...expressions].join('\n'));
         const lines = file.content.split(/\r?\n/);
         const index = lines.findIndex((line) => {
             const comment = line.trim().match(/^(?:\/\/|#|\/\*+|\(\*|\*)\s*TODO\b\s*[:-]?\s*(.+)$/i);
             if (!comment) return false;
             const candidate = expression(comment[1].replace(/(?:\*\/|\*\))$/, '').trim());
-            return !!candidate && expressions.has(candidate);
+            return (!!candidate && expressions.has(candidate)) || [...calls(comment[1])].filter((call) => solutionCalls.has(call)).length >= 2;
         });
         // Give the instructor a precise location without repeating solution code in the advice.
         if (index >= 0) findings.push({ check: 'solutionHint', evidence: file.path + ':' + (index + 1) });
