@@ -125,8 +125,11 @@ func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 		}
 		// The running preparation of an exercise belongs to no job. It ends by itself, so
 		// only its age counts, also in the first run.
-		preparation := strings.HasPrefix(container.Names[0], prefix+gradle.ContainerName)
+		preparation := strings.HasPrefix(container.Names[0], prefix+gradle.ContainerName) && !strings.HasPrefix(container.Names[0], prefix+"gradle-prewarm-")
 		if (!first || preparation) && time.Since(time.Unix(container.Created, 0)) < runner.config.Docker.ContainerExpiry {
+			continue
+		}
+		if runner.pool.owns(container.ID, container.Names[0]) {
 			continue
 		}
 		jobID := strings.TrimPrefix(container.Names[0], prefix)
@@ -176,6 +179,10 @@ func (runner *Runner) cleanupImages(ctx context.Context, lowSpace bool) error {
 	}
 	if ok, err := spaceOK(); err != nil || ok {
 		return err
+	}
+	if lowSpace {
+		// Release idle writable layers before trying to evict grading images.
+		runner.DrainGradle()
 	}
 	history, err := runner.usage.ImageUsage(ctx)
 	if err != nil {

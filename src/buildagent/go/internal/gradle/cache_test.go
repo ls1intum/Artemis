@@ -150,9 +150,9 @@ func (lab *lab) serve(writer http.ResponseWriter, request *http.Request) {
 func (lab *lab) build(ctx context.Context) (string, error) {
 	lab.logs = nil
 	log := func(format string, values ...any) { lab.logs = append(lab.logs, fmt.Sprintf(format, values...)) }
-	created, configureReports, err := lab.CreateContainer(ctx, lab.job, lab.options, lab.assignment, lab.tests,
-		lab.settings.Docker.ContainerCreate, log)
-	lab.configureReports = configureReports
+	key := lab.Key(ctx, lab.job, lab.options, lab.assignment, lab.tests, log)
+	created, err := lab.CreateContainer(ctx, key, lab.options, lab.settings.Docker.ContainerCreate, log)
+	lab.configureReports = key != ""
 	return created.ID, err
 }
 
@@ -206,6 +206,24 @@ func (lab *lab) archives() int {
 
 // The first build is normal, a free slot leads to two disposable containers, and the
 // next build starts with the state.
+func TestPreparationExpiryForWarmSpare(t *testing.T) {
+	t.Parallel()
+	lab := newLab(t, nil)
+	lab.prepare()
+	if lab.PrepareNext() {
+		t.Fatal("idle slot should be available for prewarming")
+	}
+	for key, state := range lab.states {
+		if !lab.Expiry(key).Equal(state.expires) || !lab.Expiry("different").IsZero() {
+			t.Fatal("wrong exercise expiry")
+		}
+		state.expires = time.Now().Add(-time.Minute)
+		if prepared, err := lab.CreatePrepared(t.Context(), key, lab.options, lab.settings.Docker.ContainerCreate); err != nil || prepared.ID != "" || !lab.Expiry(key).IsZero() {
+			t.Fatal("restored a stale configuration")
+		}
+	}
+}
+
 func TestPreparedBuild(t *testing.T) {
 	t.Parallel()
 	lab := newLab(t, nil)

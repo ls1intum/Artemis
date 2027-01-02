@@ -21,6 +21,15 @@ public record BuildConfig(String buildScript, String dockerImage, String commitH
         ProgrammingLanguage programmingLanguage, ProjectType projectType, boolean scaEnabled, boolean sequentialTestRunsEnabled, List<String> resultPaths, int timeoutSeconds,
         String assignmentCheckoutPath, String testCheckoutPath, String solutionCheckoutPath, DockerRunConfig dockerRunConfig) implements Serializable {
 
+    public static final String GRADLE_PREWARM_JVM_OPTIONS = "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC";
+
+    /** The core writes this header before any instructor-provided phase when all active phases match the prewarm profile. */
+    public static final String PREWARMED_GRADLE_SCRIPT_HEADER = "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n";
+
+    public boolean gradlePrewarmEligible() {
+        return buildScript != null && buildScript.startsWith(PREWARMED_GRADLE_SCRIPT_HEADER);
+    }
+
     @Override
     public String dockerImage() {
         // make sure to avoid whitespace issues

@@ -229,8 +229,8 @@ func (runner *Runner) stop(id string) {
 // exec runs a command in a container and returns its exit code. With logs it runs as the
 // user of the image and its output goes there. Without logs it runs as root and its
 // output is dropped.
-func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, command ...string) (int, error) {
-	options := client.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command}
+func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, env []string, command ...string) (int, error) {
+	options := client.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command, Env: env}
 	var output io.Writer = io.Discard
 	if logs == nil {
 		options.User = "root"
@@ -269,7 +269,11 @@ func (runner *Runner) exec(ctx context.Context, id string, logs *buildLogs, comm
 
 // setup runs a command of the agent, not of the exercise, which has to succeed.
 func (runner *Runner) setup(ctx context.Context, id string, args ...string) error {
-	exitCode, err := runner.exec(ctx, id, nil, args...)
+	return runner.setupWithEnv(ctx, id, nil, args...)
+}
+
+func (runner *Runner) setupWithEnv(ctx context.Context, id string, env []string, args ...string) error {
+	exitCode, err := runner.exec(ctx, id, nil, env, args...)
 	if err != nil {
 		return err
 	}

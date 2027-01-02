@@ -28,6 +28,7 @@ import (
 // Runner executes jobs with Docker and cleans up old containers and images. Several
 // builds use the same Runner at the same time.
 type Runner struct {
+	pool          gradlePool
 	config        config.Config
 	jobsDirectory string    // Directory with one folder per running job.
 	firstJob      sync.Once // removes the folders of an earlier process
@@ -91,9 +92,10 @@ func New(ctx context.Context, settings config.Config) (*Runner, error) {
 	return runner, nil
 }
 
-// Close stops the Gradle preparation, deletes its archives and ends the connection to
-// Docker.
+// Close discards idle containers and stops preparation before disconnecting Docker.
 func (runner *Runner) Close() error {
+	runner.DrainGradle()
+	runner.pool.tasks.Wait()
 	runner.gradle.Close()
 	return runner.docker.Close()
 }
@@ -164,6 +166,13 @@ func (runner *Runner) Active(ctx context.Context, progress *Progress) bool {
 // Run executes a job and adds the build log to its result. The outcome is a named
 // result, so the function fills it and returns it at the end.
 func (runner *Runner) Run(ctx context.Context, job model.Job, progress *Progress) (outcome Outcome) {
+	if runner.config.Docker.PrewarmSize > 0 {
+		runner.pool.mutex.Lock()
+		if runner.pool.cancel != nil {
+			runner.pool.cancel()
+		}
+		runner.pool.mutex.Unlock()
+	}
 	logs := &buildLogs{limit: runner.config.LogLines, width: runner.config.LogChars}
 	start := time.Now()
 	logs.stage("Start Build Job %s using Docker", job.ID)
@@ -231,11 +240,41 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 		return result, fmt.Errorf("%w: %s (%v)", ErrImage, options.Config.Image, err)
 	}
 
-	created, configureReports, err := runner.createPrepared(ctx, options, job, repos, logs)
-	if err != nil {
-		return result, runner.diagnose(ctx, progress, err)
+	key := runner.gradleKey(ctx, options, job, repos, logs)
+	var id string
+	var claimed spare
+	if runner.config.Docker.PrewarmSize > 0 {
+		claimed = runner.claimGradle(job, options, repos, key)
+		id = claimed.id
+		defer runner.pool.release(id)
+		if id != "" {
+			if err = runner.adopt(ctx, id, options); err != nil {
+				runner.remove(id)
+				if ctx.Err() != nil {
+					return result, ctx.Err()
+				}
+				slog.Warn("Gradle spare unavailable, starting a fresh container", "job", job.ID, "error", err)
+				id = ""
+			}
+		}
 	}
-	id := created.ID
+	warm := id != ""
+	var scriptEnv []string
+	if warm {
+		// A spare starts without a job. Supply the same SCRIPT as a cold
+		// container to both the setup command and the grading process.
+		scriptEnv = []string{"SCRIPT=" + job.BuildConfig.BuildScript}
+		logs.line("Using a prewarmed Gradle container")
+		if claimed.target.key != "" {
+			logs.line("Gradle preparation restored %s", key[:16])
+		}
+	} else {
+		created, err := runner.gradle.CreateContainer(ctx, key, options, runner.create, logs.line)
+		if err != nil {
+			return result, runner.diagnose(ctx, progress, err)
+		}
+		id = created.ID
+	}
 	complete := false
 	defer func() {
 		if complete && ctx.Err() == nil {
@@ -245,17 +284,19 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 		}
 		progress.Container.Store(nil)
 	}()
-	if _, err = runner.docker.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
-		return result, runner.diagnose(ctx, progress, err)
+	if !warm {
+		if _, err = runner.docker.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
+			return result, runner.diagnose(ctx, progress, err)
+		}
 	}
 	progress.Container.Store(&id)
 	logs.stage("Started Docker execution")
 	logs.stage("Populating build environment with repositories and build script")
-	if err = runner.populate(ctx, id, job.ID, repos, configureReports, logs); err != nil {
+	if err = runner.populate(ctx, id, job.ID, repos, key != "", logs, scriptEnv); err != nil {
 		return result, err
 	}
 	logs.stage("Executing build script for build job %s", job.ID)
-	exitCode, err := runner.exec(ctx, id, logs, "bash", "/var/tmp/script.sh")
+	exitCode, err := runner.exec(ctx, id, logs, scriptEnv, "bash", "/var/tmp/script.sh")
 	if err != nil {
 		return result, err
 	}

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -56,7 +57,7 @@ class BuildAgentDockerImagePolicyTest {
     private final BuildLogsMap logs = mock(BuildLogsMap.class);
 
     private final BuildAgentDockerService service = new BuildAgentDockerService(configuration, mock(DistributedDataAccessService.class), mock(BuildJobContainerService.class),
-            mock(TaskScheduler.class));
+            mock(TaskScheduler.class), Optional.empty());
 
     private String originalOs;
 

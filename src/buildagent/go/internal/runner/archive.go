@@ -116,7 +116,7 @@ var errCopy = errors.New("copy repositories")
 
 // populate copies the repositories into the container and then to their directories. It
 // also writes the build script there. The id is the one of the container.
-func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []repository, configureReports bool, logs *buildLogs) error {
+func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []repository, configureReports bool, logs *buildLogs, env []string) error {
 	// Copy tests first so an assignment checkout nested below the test
 	// project wins collisions. Paths are arguments, never shell source.
 	repos = slices.Clone(repos)
@@ -160,7 +160,7 @@ func (runner *Runner) populate(ctx context.Context, id, jobID string, repos []re
 	for _, repo := range repos {
 		args = append(args, "/var/tmp/"+repo.slug, repo.checkout)
 	}
-	return runner.setup(ctx, id, args...)
+	return runner.setupWithEnv(ctx, id, env, args...)
 }
 
 // copyOrder returns the position of a repository when they are copied. The later one wins
