@@ -190,7 +190,8 @@ jhi-attachment-video-unit.lecture-player-active,
 }
 
 .lecture-player-active .main-content .resizer-handle,
-.lecture-player-active .main-content[content-main]:not(.has-transcript) jhi-transcript-viewer {
+jhi-attachment-video-unit .main-content[content-main]:not(.has-transcript) .resizer-handle,
+jhi-attachment-video-unit .main-content[content-main]:not(.has-transcript) jhi-transcript-viewer {
     display: none;
 }
 

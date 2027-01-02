@@ -154,7 +154,8 @@
     @if (!isCollapsed()) {
         <div id="lecture-unit-body" class="lecture-unit-body" [class]="focused() ? (entry()?.history || showFullscreenButton() ? 'h-full' : 'max-w-3xl mx-auto p-4') : 'px-4 py-2'">
             <ng-content />
-            @if (!focused()) {
+            <!-- A recording in Atlas already has a live competency or path indicator. The static card would show an older value. -->
+            @if (!focused() && !embeddedHistory()) {
                 <jhi-competency-contribution [courseId]="courseId()" [learningObjectId]="this.lectureUnit().id!" [isExercise]="false" />
             }
         </div>

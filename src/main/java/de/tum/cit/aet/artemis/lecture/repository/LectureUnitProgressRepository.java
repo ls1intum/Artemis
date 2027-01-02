@@ -30,7 +30,11 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressUpdateDTO;
 @Repository
 public interface LectureUnitProgressRepository extends ArtemisJpaRepository<LectureUnitProgress, Long>, JpaSpecificationExecutor<LectureUnitProgress> {
 
-    /** Delete the course's playback summaries in one statement, even on deployments without Atlas. */
+    /**
+     * Delete playback summaries in one statement, even on deployments without Atlas.
+     *
+     * @param courseId course whose student data is being reset
+     */
     default void deletePlaybackByCourseId(long courseId) {
         delete((progress, query, builder) -> {
             var ids = query.subquery(Long.class);
