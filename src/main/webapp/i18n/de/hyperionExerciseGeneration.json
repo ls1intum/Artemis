@@ -119,7 +119,7 @@
                     "stepCounter": "Schritt {{position}} von {{total}}",
                     "spendLabel": "Verbrauch",
                     "spendAtLeast": "mindestens so viel",
-                    "filesLabel": "Dateien",
+                    "filesLabel": "Bearbeitete Dateien",
                     "costNotPriced": "keine USD-Kosten verfügbar",
                     "typicalBand": "meist {{min}}–{{max}} Min.",
                     "longerThanUsual": "länger als üblich — läuft weiter",

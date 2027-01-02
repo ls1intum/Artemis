@@ -1064,6 +1064,24 @@ class GenerationPersistenceServiceTest {
     }
 
     @Test
+    void approvalCannotOverwriteGradingChangedWhileARevisionWasOpen() {
+        var test = new ProgrammingExerciseTestCase().testName("behaviourTest").weight(1.0).visibility(Visibility.ALWAYS).active(true);
+        when(testCaseRepository.findByExerciseId(1L)).thenReturn(Set.of(test));
+        String plan = "{\"tests\":[{\"name\":\"behaviourTest\",\"seam\":\"S1\",\"seamWeightTier\":3,\"visibility\":\"ALWAYS\"}]}";
+        var proposal = outcomeWithPlan(Map.of(), Map.of(), Map.of("Test.java", "tests"), "new statement", plan);
+        when(proposal.seedGrading()).thenReturn(GenerationGrading.Snapshot.of(Set.of(test)));
+        test.setWeight(2.0);
+        Runnable beforeMutation = mock(Runnable.class);
+
+        assertThatThrownBy(
+                () -> service.persist(exercise, user, proposal, exercise.getProblemStatement(), exercise.getTitle(), "job-1", GenerationMode.ADAPT, () -> true, beforeMutation))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Grading changed");
+        Mockito.verifyNoInteractions(beforeMutation, gitService, repositoryService, exerciseVersionService);
+        verify(testCaseRepository, never()).saveAll(any());
+        assertThat(test.getWeight()).isEqualTo(2.0);
+    }
+
+    @Test
     void gradingOnlySaveInvalidatesPriorUndoAndRestoresOriginalGrading() {
         ProgrammingExerciseTestCase behaviour = new ProgrammingExerciseTestCase().testName("behaviourTest").weight(1.0).visibility(Visibility.ALWAYS).active(true);
         when(testCaseRepository.findByExerciseId(1L)).thenReturn(Set.of(behaviour));
@@ -1429,7 +1447,8 @@ class GenerationPersistenceServiceTest {
         var binary = new WorkspaceFile("solution/src/main/resources/fixture.bin", bytes, false);
         var source = new WorkspaceFile("solution/src/Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8), false);
         var candidate = new WorkspaceSnapshot(List.of(binary, source));
-        var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of()));
+        var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of()),
+                GenerationGrading.Snapshot.EMPTY);
         var output = new GenerationOutput(candidate, new VerificationResult(true, true, true, 1, List.of()), candidate.sha256(), SpecFidelityReport.empty(), "CONVERGED", null,
                 GenerationOutput.AccountingState.INCOMPLETE, "default");
         GenerationOutcome outcome = ReflectionTestUtils.invokeMethod(GenerationOutcome.class, "received", output, seed, false);
@@ -1459,7 +1478,7 @@ class GenerationPersistenceServiceTest {
         var oldFile = new WorkspaceFile("solution/src/main/resources/old-solution.bin", oldBytes, false);
         var wrapper = new WorkspaceFile("solution/gradle/wrapper/gradle-wrapper.jar", wrapperBytes, false);
         var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(oldFile, wrapper)).forMode(de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode.GENERATE),
-                Map.of(), new GradingContext(false, Set.of(), Set.of()));
+                Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY);
         var source = new WorkspaceFile("solution/src/Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8), false);
         var candidate = new WorkspaceSnapshot(List.of(wrapper, source));
         var output = new GenerationOutput(candidate, new VerificationResult(true, true, true, 1, List.of()), candidate.sha256(), SpecFidelityReport.empty(), "CONVERGED", null,

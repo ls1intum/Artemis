@@ -40,6 +40,18 @@ public final class GenerationGrading {
 
         public static final Snapshot EMPTY = new Snapshot(Map.of());
 
+        /**
+         * @param cases test cases read together with the generation input or under the save reservation
+         * @return detached values of the grading fields that a generated test plan can overwrite
+         */
+        public static Snapshot of(Iterable<ProgrammingExerciseTestCase> cases) {
+            Map<String, Grading> values = new LinkedHashMap<>();
+            for (var test : cases) {
+                values.put(test.getTestName(), Grading.of(test));
+            }
+            return new Snapshot(values);
+        }
+
         public Snapshot {
             // Keep detached grading snapshots deterministic across encoding round trips.
             tests = CanonicalMaps.copyOf(tests);
@@ -54,12 +66,26 @@ public final class GenerationGrading {
         }
     }
 
-    Snapshot capture(long exerciseId) {
-        Map<String, Grading> tests = new LinkedHashMap<>();
-        for (ProgrammingExerciseTestCase test : testCaseRepository.findByExerciseId(exerciseId)) {
-            tests.put(test.getTestName(), Grading.of(test));
+    /** A concurrent edit detected before any changes were written. The fixed message is safe for the instructor. */
+    public static final class GradingConflictException extends IllegalStateException {
+
+        public GradingConflictException() {
+            super("Grading changed while the revision was being prepared. Nothing was saved. Review the current grading and request a new revision.");
         }
-        return new Snapshot(tests);
+    }
+
+    Snapshot captureBeforeSave(ProgrammingExercise exercise, @Nullable String plan, @Nullable Snapshot expected) {
+        var validated = validatePlan(exercise, plan);
+        var current = capture(exercise.getId());
+        // Instructors can change grading without touching repository heads or exercise metadata.
+        if (validated != null && expected != null && !current.equals(expected)) {
+            throw new GradingConflictException();
+        }
+        return current;
+    }
+
+    Snapshot capture(long exerciseId) {
+        return Snapshot.of(testCaseRepository.findByExerciseId(exerciseId));
     }
 
     boolean canRestore(long exerciseId, Snapshot previous, Snapshot saved) {

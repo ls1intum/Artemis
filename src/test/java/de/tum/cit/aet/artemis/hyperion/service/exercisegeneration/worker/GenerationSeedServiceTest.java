@@ -39,6 +39,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.AresTestHarness;
@@ -102,7 +103,7 @@ class GenerationSeedServiceTest {
 
     @Test
     void capturesCommittedBytesModesAndExactHeadsAndDeletesTemporaryTrees() {
-        var seed = service.capture(exercise);
+        var seed = service.capture(exercise, GenerationMode.GENERATE);
         assertThat(seed.heads()).containsKeys(RepositoryType.TEMPLATE, RepositoryType.SOLUTION, RepositoryType.TESTS);
         assertThat(seed.heads().values()).containsAll(commits);
         assertThat(seed.snapshot().files()).hasSize(10);
@@ -128,7 +129,7 @@ class GenerationSeedServiceTest {
         when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId())).thenReturn(buildConfig);
         String expectedBranch = configuredBranch == null || configuredBranch.isBlank() ? "main" : configuredBranch;
         when(git.getOrCheckoutRepositoryOnBranch(eq(uri), any(Path.class), eq(expectedBranch))).thenAnswer(invocation -> createRepository(invocation.getArgument(1)));
-        var seed = service.capture(exercise);
+        var seed = service.capture(exercise, GenerationMode.GENERATE);
         org.mockito.Mockito.verify(git, org.mockito.Mockito.times(3)).getOrCheckoutRepositoryOnBranch(eq(uri), any(Path.class), eq(expectedBranch));
         assertThat(seed.heads().values()).containsAll(commits);
     }
@@ -154,7 +155,10 @@ class GenerationSeedServiceTest {
         when(testCases.findByExerciseId(42L))
                 .thenReturn(java.util.Set.of(testCase, inactive, structural, preservation, bonus, disabledCredit, invisible, invisibleBonus, afterDue));
         when(exercise.getDueDate()).thenReturn(java.time.ZonedDateTime.parse("2026-10-01T12:00:00Z"));
-        var grading = service.capture(exercise).gradingContext();
+        var seed = service.capture(exercise, GenerationMode.GENERATE);
+        testCase.setWeight(2.0);
+        assertThat(seed.grading().tests().get("testPush").weight()).isEqualTo(1.0);
+        var grading = seed.gradingContext();
         assertThat(grading.hasDueDate()).isTrue();
         assertThat(grading.baselineGradedTestNames()).containsExactlyInAnyOrder("testPush", "bonusOnly", "afterDue");
         assertThat(grading.baselineHiddenTestNames()).containsExactly("afterDue");
@@ -195,7 +199,7 @@ class GenerationSeedServiceTest {
     @Test
     void missingGradingReadFailsClosedRatherThanInventingAnEmptyAdaptationBaseline() {
         when(testCases.findByExerciseId(42L)).thenThrow(new IllegalStateException("unavailable"));
-        assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).hasMessage("unavailable");
+        assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class).hasMessage("unavailable");
         assertThat(temporary.toFile().list()).isEmpty();
     }
 
@@ -214,7 +218,7 @@ class GenerationSeedServiceTest {
             return null;
         }).when(taskService).replaceTestIdsWithNames(rendered.capture());
 
-        var seed = service.capture(loaded);
+        var seed = service.capture(loaded, GenerationMode.GENERATE);
 
         assertThat(seed.snapshot().files()).filteredOn(file -> file.path().equals("problem-statement.md")).singleElement()
                 .satisfies(file -> assertThat(new String(file.content(), StandardCharsets.UTF_8)).isEqualTo("[task][Push](testPush)\n@startuml\ntestsColor(testPop)\n@enduml"));
@@ -229,9 +233,16 @@ class GenerationSeedServiceTest {
     }
 
     @Test
+    void adaptationCapturesTheExactExistingTextEvenWhenTooShortToDriveGeneration() {
+        when(exercise.getProblemStatement()).thenReturn("Count the stops.");
+        assertThat(service.capture(exercise, GenerationMode.ADAPT).snapshot().files()).filteredOn(file -> file.path().equals("problem-statement.md")).singleElement()
+                .satisfies(file -> assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8)).isEqualTo("Count the stops."));
+    }
+
+    @Test
     void seededSampleStatementIsNotSentAsAnAuthoritativeContract() {
         when(requests.isAuthoritativeProblemStatement(any())).thenReturn(false);
-        assertThat(service.capture(exercise).snapshot().files()).filteredOn(file -> file.path().equals("problem-statement.md")).singleElement()
+        assertThat(service.capture(exercise, GenerationMode.GENERATE).snapshot().files()).filteredOn(file -> file.path().equals("problem-statement.md")).singleElement()
                 .satisfies(file -> assertThat(file.content()).isEmpty());
         assertThat(temporary.toFile().list()).isEmpty();
     }
@@ -240,15 +251,15 @@ class GenerationSeedServiceTest {
     @MethodSource("unsupportedModes")
     void linksAndSubmodulesAreRejectedBeforeWorkerTransport(FileMode mode) {
         sourceMode = mode;
-        assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).hasRootCauseInstanceOf(IllegalArgumentException.class)
-                .hasStackTraceContaining("links or submodules");
+        assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class)
+                .hasRootCauseInstanceOf(IllegalArgumentException.class).hasStackTraceContaining("links or submodules");
         assertThat(temporary.toFile().list()).isEmpty();
     }
 
     @Test
     void oversizedBlobIsRejectedAndCheckoutIsRemoved() {
         sourceBytes = new byte[WorkspaceFile.MAX_FILE_BYTES + 1];
-        assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class);
         assertThat(temporary.toFile().list()).isEmpty();
     }
 
@@ -261,7 +272,7 @@ class GenerationSeedServiceTest {
         try (var fileUtils = mockStatic(FileUtils.class)) {
             fileUtils.when(() -> FileUtils.deleteDirectory(any(java.io.File.class))).thenThrow(cleanupFailure);
 
-            assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).hasCause(captureFailure);
+            assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class).hasCause(captureFailure);
             assertThat(captureFailure.getSuppressed()).containsExactly(cleanupFailure);
         }
     }
@@ -275,7 +286,7 @@ class GenerationSeedServiceTest {
         try (var fileUtils = mockStatic(FileUtils.class)) {
             fileUtils.when(() -> FileUtils.deleteDirectory(any(java.io.File.class))).thenThrow(cleanupFailure);
 
-            assertThatThrownBy(() -> service.capture(exercise)).isSameAs(captureFailure);
+            assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isSameAs(captureFailure);
             assertThat(captureFailure.getSuppressed()).containsExactly(cleanupFailure);
         }
     }
@@ -293,7 +304,7 @@ class GenerationSeedServiceTest {
             return repository;
         });
 
-        assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).cause().isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class).cause().isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("links or submodules").satisfies(failure -> assertThat(failure.getSuppressed()).containsExactly(closeFailure));
         assertThat(temporary.toFile().list()).isEmpty();
     }
@@ -304,14 +315,15 @@ class GenerationSeedServiceTest {
         try (var fileUtils = mockStatic(FileUtils.class)) {
             fileUtils.when(() -> FileUtils.deleteDirectory(any(java.io.File.class))).thenThrow(cleanupFailure);
 
-            assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).hasCause(cleanupFailure);
+            assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class).hasCause(cleanupFailure);
         }
     }
 
     @Test
     void missingRepositoryStillCleansItsTemporaryDirectory() {
         when(exercise.getRepositoryURI(RepositoryType.TEMPLATE)).thenReturn(null);
-        assertThatThrownBy(() -> service.capture(exercise)).isInstanceOf(IllegalStateException.class).hasStackTraceContaining("Missing generation repository");
+        assertThatThrownBy(() -> service.capture(exercise, GenerationMode.GENERATE)).isInstanceOf(IllegalStateException.class)
+                .hasStackTraceContaining("Missing generation repository");
         assertThat(temporary.toFile().list()).isEmpty();
     }
 

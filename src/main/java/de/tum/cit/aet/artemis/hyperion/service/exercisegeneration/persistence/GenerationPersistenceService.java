@@ -251,8 +251,7 @@ public class GenerationPersistenceService {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
             throw new IllegalStateException("The exercise configuration changed and is no longer supported for generation");
         }
-        GenerationGrading.validatePlan(current, outcome.testPlanJson());
-        GenerationGrading.Snapshot previousGrading = gradingService.capture(exercise.getId());
+        var previousGrading = gradingService.captureBeforeSave(current, outcome.testPlanJson(), mode == GenerationMode.ADAPT ? outcome.seedGrading() : null);
         Runnable beforeFirstDurableMutation = oneShot(beforeDurableMutation);
         String repositoryBranch = repositoryBranch(exercise);
         // Captured before writing, so a later failure can revert the already-committed repositories to a consistent pre-generation state.
