@@ -34,7 +34,7 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Table(name = "feedback")
 public class Feedback extends DomainObject {
 
-    public static final int MAX_REFERENCE_LENGTH = 2000;
+    public static final int MAX_REFERENCE_LENGTH = 255;
 
     /**
      * Upper bound for the absolute credits of a single manual feedback that is not linked to a grading instruction, matching the points input of the assessment editor.

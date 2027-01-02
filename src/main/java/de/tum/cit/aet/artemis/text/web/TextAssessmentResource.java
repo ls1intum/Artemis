@@ -169,7 +169,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final boolean hasAssessmentWithTooLongReference = feedbacks != null
                 && feedbacks.stream().filter(Feedback::hasReference).anyMatch(feedback -> feedback.getReference().length() > Feedback.MAX_REFERENCE_LENGTH);
         if (hasAssessmentWithTooLongReference) {
-            throw new BadRequestAlertException("Please select a text block shorter than " + Feedback.MAX_REFERENCE_LENGTH + " characters.", "feedbackList",
+            throw new BadRequestAlertException("The reference to the text block must not exceed " + Feedback.MAX_REFERENCE_LENGTH + " characters.", "feedbackList",
                     "feedbackReferenceTooLong");
         }
         final Set<TextBlock> textBlocks = textBlocksFromDtos(textAssessment.textBlocks());
@@ -293,7 +293,7 @@ public class TextAssessmentResource extends AssessmentResource {
         final boolean hasAssessmentWithTooLongReference = feedbacks.stream().filter(Feedback::hasReference)
                 .anyMatch(feedback -> feedback.getReference().length() > Feedback.MAX_REFERENCE_LENGTH);
         if (hasAssessmentWithTooLongReference) {
-            throw new BadRequestAlertException("Please select a text block shorter than " + Feedback.MAX_REFERENCE_LENGTH + " characters.", "feedbackList",
+            throw new BadRequestAlertException("The reference to the text block must not exceed " + Feedback.MAX_REFERENCE_LENGTH + " characters.", "feedbackList",
                     "feedbackReferenceTooLong");
         }
         final Set<TextBlock> textBlocks = textBlocksFromDtos(textAssessment.textBlocks());

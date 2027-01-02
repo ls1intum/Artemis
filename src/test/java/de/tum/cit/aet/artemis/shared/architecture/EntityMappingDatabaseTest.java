@@ -49,12 +49,19 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * claim without a matching changeset stays unnoticed: Hibernate does not check it either, and the row that contradicts it
  * is stored.
  * <p>
- * The same goes for indexes, so this test also checks that every foreign key has one and that no index repeats another one.
+ * The same goes for the length of a text, for primary keys and for indexes. This test also checks that every table has a primary key, that
+ * every foreign key has an index and that no index repeats another one.
  *
  * @see EntityOwnershipDatabaseTest
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest {
+
+    /** #15496 replaces both tables by categories that a course defines once. Until then, a duplicate has no effect, because the entities read a set. */
+    private static final Set<String> TABLES_WITHOUT_A_PRIMARY_KEY = Set.of("exercise_categories", "faq_category");
+
+    /** The defaults of {@code @Column} and {@code @DiscriminatorColumn}. An entity that states the same length cannot be told apart from one that states none. */
+    private static final Set<Long> DEFAULT_LENGTHS = Set.of(255L, 31L);
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -76,12 +83,15 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
      * What the database enforces for one table, with all names in lower case.
      *
      * @param requiredColumns   the columns that are {@code NOT NULL}
+     * @param columnSizes       the size of each column, for a text the number of characters that it holds
+     * @param hasPrimaryKey     whether the table has a primary key
      * @param uniqueColumns     the column sets of the primary key and the unique indexes that cover all rows
      * @param foreignKeys       the foreign keys, as {@link #describe(Set, String)} writes them
      * @param foreignKeyColumns the first column of each foreign key, also of those that the entity maps as a plain id
      * @param indexes           the indexes that cover all rows
      */
-    private record MigratedTable(Set<String> requiredColumns, Set<Set<String>> uniqueColumns, Set<String> foreignKeys, Set<String> foreignKeyColumns, List<Index> indexes) {
+    private record MigratedTable(Set<String> requiredColumns, Map<String, Integer> columnSizes, boolean hasPrimaryKey, Set<Set<String>> uniqueColumns, Set<String> foreignKeys,
+            Set<String> foreignKeyColumns, List<Index> indexes) {
     }
 
     private record Index(String name, boolean unique, List<String> columns) {
@@ -117,6 +127,34 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
         assertThat(missing).as("""
                 The mapping requires these columns, and the database accepts a row without them. Fill in the missing \
                 values and add the NOT NULL constraint in a Liquibase changelog, or declare the column as nullable.""").isEmpty();
+    }
+
+    @Test
+    void everyTextColumnIsAsLongAsTheMappingStates() {
+        Set<String> tooShort = new TreeSet<>();
+        for (Table table : mappedTables) {
+            for (Column column : table.getColumns()) {
+                Long length = column.getLength();
+                Integer size = migrated(table).columnSizes().get(nameOf(column));
+                if (length != null && !DEFAULT_LENGTHS.contains(length) && size != null && size < length) {
+                    tooShort.add(nameOf(table) + "." + nameOf(column) + ": " + size + " instead of " + length);
+                }
+            }
+        }
+
+        assertThat(tooShort).as("""
+                The mapping allows longer texts in these columns than the database, which refuses them. Extend the column in a \
+                Liquibase changelog, or state the shorter length in the entity.""").isEmpty();
+    }
+
+    @Test
+    void everyTableHasAPrimaryKeyInTheDatabase() {
+        Set<String> missing = mappedTables.stream().filter(table -> !migrated(table).hasPrimaryKey()).map(EntityMappingDatabaseTest::nameOf)
+                .filter(table -> !TABLES_WITHOUT_A_PRIMARY_KEY.contains(table)).collect(Collectors.toCollection(TreeSet::new));
+
+        assertThat(missing).as("""
+                Without a primary key, these tables can store the same row twice. Add one in a Liquibase changelog. For the \
+                table of a collection, it consists of the key of the owner and of the columns that identify an element.""").isEmpty();
     }
 
     @Test
@@ -219,12 +257,18 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
     private static MigratedTable readMigratedTable(Connection connection, String table) throws SQLException {
         DatabaseMetaData database = connection.getMetaData();
         Set<String> requiredColumns = new HashSet<>();
+        Map<String, Integer> columnSizes = new HashMap<>();
         try (ResultSet columns = database.getColumns(connection.getCatalog(), connection.getSchema(), table, null)) {
             while (columns.next()) {
+                columnSizes.put(lower(columns.getString("COLUMN_NAME")), columns.getInt("COLUMN_SIZE"));
                 if (columns.getInt("NULLABLE") == DatabaseMetaData.columnNoNulls) {
                     requiredColumns.add(lower(columns.getString("COLUMN_NAME")));
                 }
             }
+        }
+        boolean hasPrimaryKey;
+        try (ResultSet keyColumns = database.getPrimaryKeys(connection.getCatalog(), connection.getSchema(), table)) {
+            hasPrimaryKey = keyColumns.next();
         }
         Map<String, Index> indexes = new HashMap<>();
         // the rows are ordered by index and by the position of the column in it
@@ -254,7 +298,7 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
             }
         }
         Set<String> foreignKeys = keyColumns.entrySet().stream().map(key -> describe(key.getValue(), keyTargets.get(key.getKey()))).collect(Collectors.toSet());
-        return new MigratedTable(requiredColumns, uniqueColumns, foreignKeys, foreignKeyColumns, List.copyOf(indexes.values()));
+        return new MigratedTable(requiredColumns, columnSizes, hasPrimaryKey, uniqueColumns, foreignKeys, foreignKeyColumns, List.copyOf(indexes.values()));
     }
 
     private static Stream<Set<String>> uniqueColumnsOf(Table table) {

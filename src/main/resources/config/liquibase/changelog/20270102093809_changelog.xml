@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A login has up to 50 characters, and so do these two columns in the entities and in all other tables. In these seven tables, a user with a
+         longer login than 45 characters could not store anything, for example start an exam session.
+         modifyDataType drops the NOT NULL constraint on MySQL, so it is added again afterwards. -->
+    <changeSet id="20270102093809-01-extend-complaint-response-logins" author="krusche">
+        <modifyDataType tableName="complaint_response" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="complaint_response" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="complaint_response" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20270102093809-02-extend-data-export-logins" author="krusche">
+        <modifyDataType tableName="data_export" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="data_export" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="data_export" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20270102093809-03-extend-exam-session-logins" author="krusche">
+        <modifyDataType tableName="exam_session" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="exam_session" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="exam_session" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20270102093809-04-extend-exam-user-logins" author="krusche">
+        <modifyDataType tableName="exam_user" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="exam_user" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="exam_user" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20270102093809-05-extend-faq-logins" author="krusche">
+        <modifyDataType tableName="faq" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="faq" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="faq" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20270102093809-06-extend-passkey-credential-logins" author="krusche">
+        <modifyDataType tableName="passkey_credential" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="passkey_credential" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="passkey_credential" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20270102093809-07-extend-student-exam-logins" author="krusche">
+        <modifyDataType tableName="student_exam" columnName="created_by" newDataType="varchar(50)"/>
+        <addNotNullConstraint tableName="student_exam" columnName="created_by" columnDataType="varchar(50)"/>
+        <modifyDataType tableName="student_exam" columnName="last_modified_by" newDataType="varchar(50)"/>
+        <!-- The previous version works with the longer columns, and shorter ones could no longer hold every login. -->
+        <rollback/>
+    </changeSet>
+
+    <!-- The matches of a comparison are written once, from a set of plain numbers, so no match is stored twice and none has an empty value. If such a
+         row exists nevertheless, the migration stops, so that somebody can look at it. The same applies to the next table.
+         A primary key also makes its columns NOT NULL. -->
+    <changeSet id="20270102093809-08-add-plagiarism-comparison-matches-key" author="krusche">
+        <addPrimaryKey tableName="plagiarism_comparison_matches" columnNames="plagiarism_comparison_id, start_a, start_b, length" constraintName="pk_plagiarism_comparison_matches"/>
+        <rollback>
+            <dropPrimaryKey tableName="plagiarism_comparison_matches" constraintName="pk_plagiarism_comparison_matches"/>
+            <dropNotNullConstraint tableName="plagiarism_comparison_matches" columnName="start_a" columnDataType="int"/>
+            <dropNotNullConstraint tableName="plagiarism_comparison_matches" columnName="start_b" columnDataType="int"/>
+            <dropNotNullConstraint tableName="plagiarism_comparison_matches" columnName="length" columnDataType="int"/>
+        </rollback>
+    </changeSet>
+
+    <!-- One frequency for each interval of a plagiarism result. -->
+    <changeSet id="20270102093809-09-add-plagiarism-result-similarity-distribution-key" author="krusche">
+        <addPrimaryKey tableName="plagiarism_result_similarity_distribution" columnNames="plagiarism_result_id, idx" constraintName="pk_plagiarism_result_similarity_distribution"/>
+        <rollback>
+            <dropPrimaryKey tableName="plagiarism_result_similarity_distribution" constraintName="pk_plagiarism_result_similarity_distribution"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Each of these indexes repeats the first column of a new primary key, which serves the same queries and foreign keys. -->
+    <changeSet id="20270102093809-10-drop-plagiarism-comparison-matches-index" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="plagiarism_comparison_matches" indexName="fk_plagiarism_comparison_matches"/>
+        </preConditions>
+        <dropIndex tableName="plagiarism_comparison_matches" indexName="fk_plagiarism_comparison_matches"/>
+        <rollback>
+            <createIndex tableName="plagiarism_comparison_matches" indexName="fk_plagiarism_comparison_matches">
+                <column name="plagiarism_comparison_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270102093809-11-drop-plagiarism-result-similarity-distribution-index" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="plagiarism_result_similarity_distribution" indexName="fk_plagiarism_result_similarity_distribution"/>
+        </preConditions>
+        <dropIndex tableName="plagiarism_result_similarity_distribution" indexName="fk_plagiarism_result_similarity_distribution"/>
+        <rollback>
+            <createIndex tableName="plagiarism_result_similarity_distribution" indexName="fk_plagiarism_result_similarity_distribution">
+                <column name="plagiarism_result_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

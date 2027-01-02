@@ -149,8 +149,8 @@ public class User extends AbstractAuditingEntity implements Participant {
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted = false;
 
-    @Size(min = 2, max = 6)
-    @Column(name = "lang_key", length = 6)
+    @Size(min = 2, max = 5)
+    @Column(name = "lang_key", length = 5)
     private String langKey;
 
     @Size(max = 256)

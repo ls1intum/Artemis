@@ -262,6 +262,21 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void saveAssessmentRejectsTooLongReference(boolean submit) throws Exception {
+        TextSubmission submission = ParticipationFactory.generateTextSubmission("Some submitted text", Language.ENGLISH, true);
+        submission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1");
+        Result result = submission.getLatestResult();
+        Feedback feedback = new Feedback().credits(1.0).type(FeedbackType.MANUAL).detailText("Good point").reference("a".repeat(Feedback.MAX_REFERENCE_LENGTH + 1));
+
+        saveOrSubmitTextAssessment(submission.getParticipation().getId(), result.getId(), new TextAssessmentDTO(List.of(FeedbackDTO.of(feedback)), null, null), submit,
+                HttpStatus.BAD_REQUEST);
+
+        assertThat(resultRepository.findByIdWithEagerFeedbacksElseThrow(result.getId()).getFeedbacks()).isEmpty();
+    }
+
+    @ParameterizedTest
     @EnumSource(FeedbackSeverity.class)
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void saveAssessmentPreservesFeedbackSeverity(FeedbackSeverity severity) throws Exception {

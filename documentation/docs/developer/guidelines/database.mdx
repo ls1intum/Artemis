@@ -546,13 +546,17 @@ on PostgreSQL. Compare instants in tests when the database can return a differen
 
 `nullable = false`, `unique = true`, an owning `@OneToOne` and every association describe the database, but
 they do not change it. Add the matching `NOT NULL`, unique or foreign key constraint in the same pull request.
+A `length` has to match the column as well, because PostgreSQL refuses a longer text.
 Use `@ManyToOne` if several rows can point at the same one, even if each row points at only one.
-`EntityMappingDatabaseTest` compares all entities with the migrated schema and lists each missing constraint.
+`EntityMappingDatabaseTest` compares all entities with the migrated schema and lists each difference.
+
+Give every table a primary key, including the table of an `@ElementCollection`. Its key consists of the key of the
+owner and the columns that identify an element. Otherwise, two requests at the same time can store an element twice.
 
 PostgreSQL does not create an index for a foreign key, MySQL does. Add one in the same pull request, unless
 another index starts with the same column. Otherwise, each deleted parent makes PostgreSQL read the whole
 table. Drop an index that is not unique if its columns are the first columns of another index. The same test
-checks both rules.
+also checks these rules.
 
 ### Protect existing rows and plan rollback {/* #development-best-practices */}
 
