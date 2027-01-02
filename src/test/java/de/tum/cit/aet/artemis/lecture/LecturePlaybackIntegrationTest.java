@@ -170,7 +170,8 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(card.unitId()).isEqualTo(video.getId());
         assertThat(card.lectureId()).isEqualTo(lecture.getId());
         assertThat(card.position()).isEqualTo(85);
-        assertThat(card.watchedPercent()).isEqualTo(25);
+        assertThat(card.duration()).isEqualTo(120);
+        assertThat(card.watchedSeconds()).isEqualTo(30);
         assertThat(card.thumbnail()).isEqualTo("https://i.ytimg.com/vi/abcd1234XYZ/mqdefault.jpg");
         userUtilService.changeUser(PREFIX + "student2");
         assertThat(home("").resume()).isNull();

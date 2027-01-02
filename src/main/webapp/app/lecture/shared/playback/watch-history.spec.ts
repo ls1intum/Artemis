@@ -3,9 +3,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { Subject, of, throwError } from 'rxjs';
 import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
 import { LectureUnitProgress } from 'app/openapi/model/lecture-unit-progress';
-import { PlaybackSample, WatchHistory } from './watch-history';
+import { PlaybackSample, WatchHistory, watchedPercentage } from './watch-history';
 
 describe('WatchHistory', () => {
+    it('keeps the estimate stable across small changes in stream duration without rounding up to completion', () => {
+        expect(watchedPercentage(30, 59.999998)).toBe(50);
+        expect(watchedPercentage(30, 60.066666)).toBe(50);
+        expect(watchedPercentage(60, 60.066666)).toBe(99);
+        expect(watchedPercentage(60, 60)).toBe(100);
+        expect(watchedPercentage()).toBe(0);
+    });
+
     const saved: LectureUnitProgress = { version: 3, duration: 100, position: 14, watchedSeconds: 10, updatedAt: '2026-01-01T10:00:00Z' };
 
     function setup(initial?: LectureUnitProgress) {

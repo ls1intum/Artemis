@@ -66,9 +66,8 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
         for (var row : lectures.findRecordingsToResume(courseId, user.getId(), now)) {
             double watched = LectureUnitProgressRowDTO.watchedSeconds(BitSet.valueOf(row.coverage()), row.duration());
             if (watched < row.duration() && row.revision().equals(videos.mediaRevision(row.source()))) {
-                int percent = (int) Math.floor(watched * 100 / row.duration());
                 return new CourseHomeDTO.ResumeDTO(row.lectureId(), row.lectureTitle(), row.unitId(), row.title(), null, videos.thumbnail(row.source()), row.position(),
-                        row.duration(), percent);
+                        row.duration(), watched);
             }
         }
         return null;

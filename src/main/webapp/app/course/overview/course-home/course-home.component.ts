@@ -5,6 +5,7 @@ import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
 import { faFilm } from '@fortawesome/free-solid-svg-icons/faFilm';
 import { formatTimestamp } from 'app/iris/shared/entities/iris-point-out.model';
+import { watchedPercentage } from 'app/lecture/shared/playback/watch-history';
 import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -74,6 +75,8 @@ export class CourseHomeComponent {
 
     readonly home = signal<CourseHome | undefined>(undefined);
     protected readonly formatTimestamp = formatTimestamp;
+    protected readonly formatDuration = (duration: number) => formatTimestamp(Math.round(duration));
+    protected readonly watchedPercentage = watchedPercentage;
     protected readonly playIcon = faPlay;
     protected readonly exerciseIcon = faPenToSquare;
     protected readonly filmIcon = faFilm;

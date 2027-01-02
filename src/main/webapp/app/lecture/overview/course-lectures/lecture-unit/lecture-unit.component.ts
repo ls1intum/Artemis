@@ -1,4 +1,4 @@
-import { WatchHistory } from 'app/lecture/shared/playback/watch-history';
+import { WatchHistory, watchedPercentage } from 'app/lecture/shared/playback/watch-history';
 import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { formatTimestamp } from 'app/iris/shared/entities/iris-point-out.model';
 import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
@@ -53,7 +53,7 @@ export class LectureUnitComponent implements OnDestroy {
     readonly embeddedHistory = input<WatchHistory>();
     protected readonly percent = computed(() => {
         const progress = (this.entry()?.history ?? this.embeddedHistory())?.progress();
-        return progress?.duration ? Math.min(100, Math.floor((100 * (progress.watchedSeconds ?? 0)) / progress.duration)) : 0;
+        return watchedPercentage(progress?.watchedSeconds, progress?.duration);
     });
     readonly playback = input<LecturePlaybackService | null>(null);
     protected readonly entry = computed(() => this.playback()?.entry(this.lectureUnit().id));

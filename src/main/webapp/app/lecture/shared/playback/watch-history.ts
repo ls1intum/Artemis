@@ -16,6 +16,14 @@ export type PlaybackSample = {
 const CHECKPOINT_MS = 20_000;
 const MAX_RANGES = 256;
 
+/** Stream duration can drift by a fraction of a second. Only full coverage should ever display 100%. */
+export function watchedPercentage(watchedSeconds = 0, duration = 0): number {
+    if (!duration) {
+        return 0;
+    }
+    return watchedSeconds >= duration ? 100 : Math.min(99, Math.round((100 * watchedSeconds) / duration));
+}
+
 /** One recording, one student. Never count the gap between a seek and the preceding frame as watched. */
 export class WatchHistory {
     readonly progress = signal<LectureUnitProgress | undefined>(undefined);

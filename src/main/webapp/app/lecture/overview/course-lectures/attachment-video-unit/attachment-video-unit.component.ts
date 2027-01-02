@@ -1,3 +1,5 @@
+import { HttpContext } from '@angular/common/http';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
@@ -753,7 +755,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         this.historyUnavailable.set(false);
         this.loadingHistory.set(true);
         this.playbackApi
-            .getLecturePlayback(lectureId)
+            .getLecturePlayback(lectureId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (data) => {

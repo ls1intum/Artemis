@@ -38,6 +38,7 @@
                                         @if (session.thumbnail && failedPreview() !== session.thumbnail) {
                                             <img
                                                 [ngSrc]="session.thumbnail"
+                                                priority
                                                 fill
                                                 alt=""
                                                 class="object-cover"
@@ -51,7 +52,7 @@
                                             <fa-icon [icon]="playIcon" size="xl" class="ms-1" />
                                         </span>
                                         <span class="absolute bottom-2 end-2 rounded bg-surface-raised px-2 py-1 text-xs text-color tabular-nums">{{
-                                            formatTimestamp(session.duration!)
+                                            formatDuration(session.duration!)
                                         }}</span>
                                     }
                                 </div>
@@ -61,14 +62,15 @@
                                         {{ session.title || ('artemisApp.courseHome.recording' | artemisTranslate) }}
                                     </h2>
                                     @if (!session.exerciseId) {
+                                        @let percent = watchedPercentage(session.watchedSeconds, session.duration);
                                         <tumaet-ui-progress-bar
-                                            [value]="session.watchedPercent!"
+                                            [value]="percent"
                                             [showValue]="false"
                                             size="small"
                                             [ariaLabel]="'artemisApp.courseHome.continueWatching' | artemisTranslate"
                                         />
                                         <p class="mt-1 mb-0 text-xs text-muted-color tabular-nums">
-                                            {{ 'artemisApp.lecture.playback.watched' | artemisTranslate: { percent: session.watchedPercent } }}
+                                            {{ 'artemisApp.lecture.playback.watched' | artemisTranslate: { percent } }}
                                         </p>
                                     }
                                     <button

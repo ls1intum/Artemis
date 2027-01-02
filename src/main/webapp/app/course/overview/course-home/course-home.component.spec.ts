@@ -47,15 +47,17 @@ describe('CourseHomeComponent', () => {
             unitId: 3,
             lectureTitle: 'Algorithms',
             title: 'Graph search',
-            duration: 300,
+            duration: 299.999998,
             position: 127,
-            watchedPercent: 25,
+            watchedSeconds: 75,
             thumbnail: 'https://i.ytimg.com/vi/abcd1234XYZ/mqdefault.jpg',
         };
         await render(home);
         const card = fixture.nativeElement.querySelector('[data-testid="home-resume"]');
         expect(card.textContent).toContain('Graph search');
         expect(card.textContent).toContain('2:07');
+        expect(card.textContent).toContain('5:00');
+        expect(card.querySelector('img').getAttribute('fetchpriority')).toBe('high');
         expect(card.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('25');
         expect(card.querySelector('img').getAttribute('referrerpolicy')).toBe('no-referrer');
         card.querySelector('img').dispatchEvent(new Event('error'));

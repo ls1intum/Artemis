@@ -68,7 +68,7 @@ export interface CourseHome {
         thumbnail?: string;
         position?: number;
         duration?: number;
-        watchedPercent?: number;
+        watchedSeconds?: number;
     };
     asOf: string;
     nextRefreshAt?: string;

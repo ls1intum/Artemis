@@ -18,10 +18,10 @@ public record CourseHomeDTO(Instant asOf, VisitDTO visit, CourseInfoDTO course, 
         CourseHomeQuestionsDTO questions, IrisCourseHomeSessionsDTO irisSessions, java.util.Map<String, CourseHomeSectionStatus> sections, @Nullable Instant nextRefreshAt,
         @Nullable ResumeDTO resume) {
 
-    /** One authorized lecture destination. Only a recording has a playhead and a watched percentage. */
+    /** One authorized lecture destination. Only a recording has a playhead and watched time. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record ResumeDTO(long lectureId, String lectureTitle, long unitId, @Nullable String title, @Nullable Long exerciseId, @Nullable String thumbnail,
-            @Nullable Double position, @Nullable Double duration, @Nullable Integer watchedPercent) {
+            @Nullable Double position, @Nullable Double duration, @Nullable Double watchedSeconds) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)

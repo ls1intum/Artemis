@@ -228,7 +228,9 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
                         tap((lecture) => this.handleLectureDetails(lecture)),
                         catchError((errorResponse: HttpErrorResponse) => {
                             this.playback?.lectureLoadFailed(lectureId);
-                            onError(this.alertService, errorResponse);
+                            if (!this.alertService.showsHttpErrorAlert(errorResponse)) {
+                                onError(this.alertService, errorResponse);
+                            }
                             return EMPTY;
                         }),
                         finalize(() => this.isLoading.set(false)),

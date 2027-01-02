@@ -9,6 +9,7 @@ import { By } from '@angular/platform-browser';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { PdfViewerComponent } from 'app/lecture/shared/pdf-viewer/pdf-viewer.component';
 import { provideHttpClient } from '@angular/common/http';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ScienceService } from 'app/foundation/science/science.service';
@@ -453,7 +454,9 @@ describe('AttachmentVideoUnitComponent', () => {
         const data = { units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 12, duration: 60, watchedSeconds: 10, version: 1 } }] };
         fixture.detectChanges();
         component.lectureUnitCard()!.toggleCollapse();
-        httpMock.expectOne(lookup).flush(null, failed);
+        const request = httpMock.expectOne(lookup);
+        expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        request.flush(null, failed);
         fixture.detectChanges();
         const retry = fixture.nativeElement.querySelector('[data-testid="history-reload"]');
         expect(retry).toBeTruthy();
