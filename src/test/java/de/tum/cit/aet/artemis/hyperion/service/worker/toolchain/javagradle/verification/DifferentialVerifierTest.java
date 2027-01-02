@@ -509,7 +509,7 @@ class DifferentialVerifierTest {
     void requiresIndependentEvidenceForEveryInstructorExampleWithoutChangingGradedTestCounts() {
         var tool = GenerationBuildTool.GRADLE;
         var exercise = new GenerationInput(1, "de.test", null, false, Set.of(), Set.of(), tool, ConfirmedExample.parse("@example Task.postage(5, -2) => 4", tool));
-        var witnesses = DifferentialVerifier.instructorWitnesses(exercise);
+        var witnesses = ContractWitnessEvaluator.instructorWitnesses(exercise);
         var witness = witnesses.getFirst();
         assertThat(witness.code()).isEqualTo("@Test void instructorExample1() { assertEquals(4, de.test.Task.postage(5, -2)); }");
         List<String> names = List.of("sortsUnsortedArray", "sortsArrayWithDuplicates");

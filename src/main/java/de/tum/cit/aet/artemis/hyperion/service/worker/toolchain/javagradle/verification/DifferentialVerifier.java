@@ -172,33 +172,6 @@ public class DifferentialVerifier {
         return Objects.requireNonNullElse(GenerationWorkspace.readRootArtifact(sandbox, sessionId, filename), "");
     }
 
-    private List<String> checkInstructorExamples(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, VerificationRequest request, Runnable restoreCandidate) {
-        List<String> failures = new ArrayList<>();
-        List<ContractWitness> examples = instructorWitnesses(exercise);
-        var results = evaluateContractWitnesses(sandbox, sessionId, exercise, request.producedTestsFiles(), request.seededStructuralTests(), examples, restoreCandidate);
-        for (var example : examples) {
-            var disposition = results.stream().filter(result -> example.equals(result.witness())).map(ContractWitnessOutcome::disposition).findFirst()
-                    .orElse(ContractWitnessOutcome.Disposition.INCONCLUSIVE);
-            if (disposition != ContractWitnessOutcome.Disposition.EXAMPLE_PASSED) {
-                String issue = disposition == ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED ? "did not match the solution" : "could not run on the solution";
-                failures.add("Instructor example " + example.exampleQuote() + " " + issue + ". Preserve the expected result and check the API and implementation.");
-            }
-        }
-        return failures;
-    }
-
-    // Only the validated class and method, numeric arguments and scalar result enter the temporary Ares probe.
-    static List<ContractWitness> instructorWitnesses(GenerationInput exercise) {
-        List<ContractWitness> witnesses = new ArrayList<>();
-        for (var example : exercise.examples()) {
-            String name = "instructorExample" + (witnesses.size() + 1);
-            String call = exercise.packageName() + "." + example.input();
-            String code = "@Test void " + name + "() { assertEquals(" + example.expected() + ", " + call + "); }";
-            witnesses.add(new ContractWitness("Instructor example", name, code, "Wrong return value", example.input() + " => " + example.expected()));
-        }
-        return witnesses;
-    }
-
     /**
      * Runs the differential verification and the sandbox-free integrity gates; mechanical verification passes only when both do. Each build wipes and re-seeds the verifier
      * control directory and counts only reports written during that build. The integrity gates fail open on genuinely-empty inputs but fail closed on
@@ -286,13 +259,6 @@ public class DifferentialVerifier {
         boolean mechanicallyVerified = analysis.actionableGatesPass() && gatesApartFromSolutionHold;
         reasons.addAll(DifferentialBuildChecks.structuralSeedingDefectReasons(solution, request.seededStructuralTestNames(), contractSpecifications,
                 request.producedSolutionFiles(), exercise.packageName(), analysis.actionableGatesPassApartFromSolution() && gatesApartFromSolutionHold));
-        boolean solutionPassed = analysis.solutionPassed();
-        if (mechanicallyVerified && !exercise.examples().isEmpty()) {
-            var failures = checkInstructorExamples(sandbox, sessionId, exercise, request, restoreCandidate);
-            reasons.addAll(failures);
-            mechanicallyVerified = failures.isEmpty();
-            solutionPassed = failures.isEmpty();
-        }
         if (!mechanicallyVerified) {
             log.info(
                     "Differential verification failed: solution[{}], template[{}], actionableGatesPass={}, harnessIntact={}, noSolutionLeak={}, "
@@ -302,9 +268,10 @@ public class DifferentialVerifier {
                     approvedTestPlanHolds, statementTraceabilityHolds, statementTasksHaveInstructions, templateTodoSeamsHold, extractionSound, noAdaptWipe,
                     gradedTestsDeterministic, testsReadNoSources);
         }
-        return new VerificationResult(mechanicallyVerified, solutionPassed, analysis.templateFailed(), solution.tests(), reasons,
-                template.failureEvidence().stream().map(evidence -> new VerificationResult.TestFailureEvidence(evidence.testName(), evidence.message())).toList(),
-                mechanicallyVerified ? exercise.examples().size() : 0);
+        var result = new VerificationResult(mechanicallyVerified, analysis.solutionPassed(), analysis.templateFailed(), solution.tests(), reasons,
+                template.failureEvidence().stream().map(evidence -> new VerificationResult.TestFailureEvidence(evidence.testName(), evidence.message())).toList());
+        return ContractWitnessEvaluator.checkInstructorExamples(exercise, result,
+                examples -> evaluateContractWitnesses(sandbox, sessionId, exercise, request.producedTestsFiles(), request.seededStructuralTests(), examples, restoreCandidate));
     }
 
     public AgentVerifyReport selfCheck(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, Map<String, String> seedTestsFiles, boolean adaptation,
