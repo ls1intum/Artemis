@@ -567,6 +567,20 @@ class DataExportResourceIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void testCancelDataExportAsAdmin_deletesOnlyPendingExports() throws Exception {
+        var pendingExport = initDataExport(DataExportState.REQUESTED);
+        var finishedExport = initDataExport(DataExportState.EMAIL_SENT);
+
+        request.delete("/api/admin/data-exports/" + pendingExport.getId(), HttpStatus.OK);
+        request.delete("/api/admin/data-exports/" + finishedExport.getId(), HttpStatus.BAD_REQUEST);
+        request.delete("/api/admin/data-exports/" + pendingExport.getId(), HttpStatus.NOT_FOUND);
+
+        assertThat(dataExportRepository.existsById(pendingExport.getId())).isFalse();
+        assertThat(dataExportRepository.existsById(finishedExport.getId())).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testAdminDataExportDTO_downloadableField() throws Exception {
         dataExportRepository.deleteAll();
         // Create a downloadable export (has file path and correct state)

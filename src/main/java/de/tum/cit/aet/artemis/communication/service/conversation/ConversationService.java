@@ -415,9 +415,7 @@ public class ConversationService {
      * @param conversationId the id of the conversation to be deleted
      */
     public void deleteConversation(long conversationId) {
-        postRepository.deleteAllByConversationId(conversationId);
-        conversationParticipantRepository.deleteAllByConversationId(conversationId);
-        conversationRepository.deleteById(conversationId);
+        conversationRepository.deleteConversation(conversationId);
     }
 
     /**

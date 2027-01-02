@@ -38,10 +38,6 @@ public class LearnerProfileApi extends AbstractAtlasApi {
         this.courseLearnerProfileRepository = courseLearnerProfileRepository;
     }
 
-    public void deleteAllForCourse(Course course) {
-        courseLearnerProfileService.deleteAllForCourse(course);
-    }
-
     /**
      * Delete all course learner profiles for a course by its ID.
      *
@@ -89,7 +85,7 @@ public class LearnerProfileApi extends AbstractAtlasApi {
      * @param user the user for which the profile is deleted
      */
     public void deleteProfile(User user) {
-        learnerProfileRepository.deleteByUser(user);
+        learnerProfileRepository.deleteByUserId(user.getId());
     }
 
     /**

@@ -692,6 +692,12 @@ public class TextAssessmentResource extends AssessmentResource {
         // Update the feedback_id for existing text blocks
         if (!existingTextBlockIds.isEmpty()) {
             final var blocksToUpdate = textSubmission.getBlocks();
+            // A feedback belongs to at most one block. When it moves, the old block has to release it before the new one is saved.
+            final var blocksToRelease = blocksToUpdate.stream().filter(tb -> tb.getFeedback() != null && !tb.getFeedback().equals(feedbackMap.get(tb.getId()))).toList();
+            if (!blocksToRelease.isEmpty()) {
+                blocksToRelease.forEach(tb -> tb.setFeedback(null));
+                textBlockService.saveAll(blocksToRelease);
+            }
             blocksToUpdate.forEach(tb -> tb.setFeedback(feedbackMap.get(tb.getId())));
             updatedTextBlocks.addAll(blocksToUpdate);
         }

@@ -9,7 +9,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { By } from '@angular/platform-browser';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
-import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import {
     DEFAULT_ATHENA_FEEDBACK_REQUEST_LIMIT,
@@ -55,7 +55,7 @@ describe('RequestFeedbackButtonComponent', () => {
             open: vi.fn().mockResolvedValue(LLM_MODAL_DISMISSED),
         } as any;
         const mockUserService = {
-            updateLLMSelectionDecision: vi.fn().mockReturnValue(of(new HttpResponse<void>())),
+            updateLLMSelectionDecision: vi.fn().mockReturnValue(of(undefined)),
         } as any;
 
         await TestBed.configureTestingModule({
@@ -518,7 +518,7 @@ describe('RequestFeedbackButtonComponent', () => {
         component.hasUserAcceptedLLMUsage.set(false);
 
         vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
         vi.spyOn(accountService, 'setUserLLMSelectionDecision');
         vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
@@ -542,7 +542,7 @@ describe('RequestFeedbackButtonComponent', () => {
 
         let resolveModal: (choice: LLMSelectionDecision) => void = () => {};
         vi.spyOn(llmModalService, 'open').mockReturnValue(new Promise((resolve) => (resolveModal = resolve)));
-        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
         const requestFeedbackSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
         const modal = component.showLLMSelectionModal();
@@ -596,7 +596,7 @@ describe('RequestFeedbackButtonComponent', () => {
         await initAndTick();
 
         vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.LOCAL_AI);
-        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
         vi.spyOn(accountService, 'setUserLLMSelectionDecision');
         vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
@@ -618,7 +618,7 @@ describe('RequestFeedbackButtonComponent', () => {
         await initAndTick();
 
         vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.NO_AI);
-        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+        vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
         vi.spyOn(accountService, 'setUserLLMSelectionDecision');
         vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
@@ -990,7 +990,7 @@ describe('RequestFeedbackButtonComponent', () => {
             const exercise = createBaseExercise(ExerciseType.TEXT, false, participation);
             setupComponentInputs(exercise, true);
             vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
             await initAndTick();
@@ -1022,7 +1022,7 @@ describe('RequestFeedbackButtonComponent', () => {
             const exercise = createBaseExercise(ExerciseType.PROGRAMMING, false, participation);
             setupComponentInputs(exercise, false);
             const modalSpy = vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback');
 
             await initAndTick();
@@ -1085,7 +1085,7 @@ describe('RequestFeedbackButtonComponent', () => {
             const exercise = createBaseExercise(ExerciseType.TEXT, false, participation);
             setupComponentInputs(exercise, true);
             vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback');
 
             await initAndTick();
@@ -1103,7 +1103,7 @@ describe('RequestFeedbackButtonComponent', () => {
             const exercise = createBaseExercise(ExerciseType.PROGRAMMING, false, participation);
             setupComponentInputs(exercise, false);
             vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback');
 
             await initAndTick();
@@ -1137,7 +1137,7 @@ describe('RequestFeedbackButtonComponent', () => {
             // The modal continuation still runs on the (logically destroyed) component instance; requestFeedback()
             // re-fetches the participation independently of the canceled subscription above.
             vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of({ exercise }));
-            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(of({} as StudentParticipation));
 
             component.acceptLLMUsage(LLMSelectionDecision.CLOUD_AI);
@@ -1183,7 +1183,7 @@ describe('RequestFeedbackButtonComponent', () => {
                 testRun: false,
             } as StudentParticipation;
             vi.spyOn(exerciseService, 'getExerciseDetails').mockReturnValue(of({ exercise: { ...exercise, studentParticipations: [limitReachedParticipation] } }));
-            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({})));
+            vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const requestSpy = vi.spyOn(courseExerciseService, 'requestFeedback');
 
             component.acceptLLMUsage(LLMSelectionDecision.CLOUD_AI);

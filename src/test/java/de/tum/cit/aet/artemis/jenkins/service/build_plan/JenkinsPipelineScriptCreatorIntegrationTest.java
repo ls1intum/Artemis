@@ -35,6 +35,7 @@ class JenkinsPipelineScriptCreatorIntegrationTest extends AbstractProgrammingInt
         programmingExercise.setStaticCodeAnalysisEnabled(true);
         programmingExercise.setReleaseDate(null);
         course.addExercises(programmingExercise);
+        programmingExercise.generateAndSetProjectKey();
 
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         var buildConfig = new ProgrammingExerciseBuildConfig();

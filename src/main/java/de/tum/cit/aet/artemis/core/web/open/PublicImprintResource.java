@@ -18,6 +18,10 @@ import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceNothing;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for retrieving the imprint.
@@ -44,7 +48,11 @@ public class PublicImprintResource {
      */
     @GetMapping("imprint")
     @EnforceNothing
-    public ResponseEntity<ImprintDTO> getImprint(@RequestParam("language") String language) {
+    @Operation(summary = "Get the imprint", description = "Needs no login. If there is no imprint in the requested language, the response contains the one in the other language.")
+    @ApiResponse(responseCode = "200", description = "The imprint.")
+    @ApiResponse(responseCode = "400", description = "The language is missing or not supported, or there is no imprint in any language.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file of the imprint cannot be read.", content = @Content)
+    public ResponseEntity<ImprintDTO> getImprint(@Parameter(description = "The short name of the language, en or de.") @RequestParam("language") String language) {
         if (!Language.isValidShortName(language)) {
             throw new BadRequestException("Language not supported");
         }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { User } from 'app/account/user/user.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -9,6 +10,7 @@ import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { TeamImportStrategyType } from 'app/openapi/model/team-import-strategy-type';
 import { TeamService } from 'app/exercise/team/team.service';
 import { TeamsImportDialogComponent } from 'app/exercise/team/teams-import-dialog/teams-import-dialog.component';
+import { TeamsImportFromFileFormComponent } from 'app/exercise/team/teams-import-dialog/teams-import-from-file-form.component';
 import { flatMap } from 'lodash-es';
 import { MockProvider } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
@@ -91,6 +93,31 @@ describe('TeamsImportDialogComponent', () => {
         const fileInput = root.querySelector('input#importFileInput');
         expect(fileInput).not.toBeNull();
         expect(fileLabel.control).toBe(fileInput);
+    });
+
+    it('discards the teams of the previous file when the next file is refused', async () => {
+        vi.spyOn(window, 'alert').mockImplementation(() => {});
+        comp.setShowImportFromExercise(false);
+        fixture.detectChanges();
+        const fileForm: TeamsImportFromFileFormComponent = fixture.debugElement.query(By.directive(TeamsImportFromFileFormComponent)).componentInstance;
+        const loadFile = async (students: object[]) => {
+            fileForm.importFile = new File([''], 'teams.json', { type: 'application/json' });
+            await fileForm.onFileLoadImport({ result: JSON.stringify(students) } as FileReader);
+            fixture.detectChanges();
+        };
+        const root = fixture.nativeElement as HTMLElement;
+
+        await loadFile([{ teamName: 'Red Team', username: 'student1' }]);
+        expect(root.querySelector('.team-list--teams')!.textContent).toContain('redteam');
+        comp.updateImportStrategy(TeamImportStrategyType.PurgeExisting);
+        expect(comp.isSubmitDisabled).toBe(false);
+
+        await loadFile([
+            { teamName: 'Red Team', username: 'student1' },
+            { teamName: 'Red-Team', username: 'student2' },
+        ]);
+        expect(root.querySelector('.team-list--teams')).toBeNull();
+        expect(comp.isSubmitDisabled).toBe(true);
     });
 
     it('names the import strategy radio group with its visible caption', () => {

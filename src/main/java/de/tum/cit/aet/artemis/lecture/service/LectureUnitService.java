@@ -106,20 +106,14 @@ public class LectureUnitService {
     }
 
     /**
-     * Set the completion status of all passed lecture units for the give user
-     * If the user completed the unit and completion status already exists, nothing happens
+     * Marks all passed lecture units as completed for the given user. Units that the user has already completed stay unchanged.
      *
      * @param <T>          The type of the concrete lecture unit
-     * @param lectureUnits List of all lecture units for which to set the completion flag
-     * @param user         The user that completed/uncompleted the lecture unit
-     * @param completed    True if the lecture unit was completed, false otherwise
+     * @param lectureUnits List of all lecture units to mark as completed
+     * @param user         The user that completed the lecture units
      */
-    public <T extends LectureUnit> void setCompletedForAllLectureUnits(List<T> lectureUnits, @NonNull User user, boolean completed) {
+    public <T extends LectureUnit> void setCompletedForAllLectureUnits(List<T> lectureUnits, @NonNull User user) {
         var existingCompletion = lectureUnitCompletionRepository.findByLectureUnitsAndUserId(lectureUnits, user.getId());
-        if (!completed) {
-            lectureUnitCompletionRepository.deleteAll(existingCompletion);
-            return;
-        }
         // make lectureUnits modifiable
         List<LectureUnit> completedLectureUnits = new ArrayList<>(lectureUnits);
 

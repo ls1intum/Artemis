@@ -31,6 +31,8 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.Registere
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RemovedFromChannelNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupAssignedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupDeletedNotification;
+import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupSessionCancelledNotification;
+import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupSessionReactivatedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.TutorialGroupUnassignedNotification;
 
 @CourseNotificationSettingPreset(3)
@@ -87,6 +89,10 @@ public class IgnoreUserCourseNotificationSettingPreset extends UserCourseNotific
                 Map.entry(DeregisteredFromTutorialGroupNotification.class,
                         Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
                 Map.entry(TutorialGroupDeletedNotification.class,
+                        Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
+                Map.entry(TutorialGroupSessionCancelledNotification.class,
+                        Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
+                Map.entry(TutorialGroupSessionReactivatedNotification.class,
                         Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
                 Map.entry(IrisResponseNeedsReviewNotification.class,
                         Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),

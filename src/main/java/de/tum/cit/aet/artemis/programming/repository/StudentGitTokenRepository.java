@@ -29,7 +29,11 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteByParticipationId(long participationId);
+    @Query("""
+            DELETE FROM StudentGitToken token
+            WHERE token.participation.id = :participationId
+            """)
+    void deleteByParticipationId(@Param("participationId") long participationId);
 
     /**
      * Delete all tokens of a user
@@ -38,7 +42,11 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByUserId(long userId);
+    @Query("""
+            DELETE FROM StudentGitToken token
+            WHERE token.user.id = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
 
     /**
      * Reads only the secret of a Student Git Token.
@@ -77,7 +85,12 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
      */
     @Transactional // ok because of delete
     @Modifying
-    int deleteByIdAndUserId(long id, long userId);
+    @Query("""
+            DELETE FROM StudentGitToken token
+            WHERE token.id = :id
+                AND token.user.id = :userId
+            """)
+    int deleteByIdAndUserId(@Param("id") long id, @Param("userId") long userId);
 
     /**
      * Returns the Student Git Tokens a user owns as overview projections for the user-settings token overview (metadata only, never the token secret).

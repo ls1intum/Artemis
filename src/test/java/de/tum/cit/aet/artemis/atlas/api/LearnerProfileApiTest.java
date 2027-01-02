@@ -58,8 +58,9 @@ class LearnerProfileApiTest {
     @Test
     void deleteProfile_shouldDelegateToRepository() {
         User user = new User();
+        user.setId(7L);
         learnerProfileApi.deleteProfile(user);
-        verify(learnerProfileRepository).deleteByUser(user);
+        verify(learnerProfileRepository).deleteByUserId(7L);
     }
 
     @Test
@@ -76,13 +77,6 @@ class LearnerProfileApiTest {
         User user = new User();
         learnerProfileApi.deleteCourseLearnerProfile(course, user);
         verify(courseLearnerProfileService).deleteCourseLearnerProfile(course, user);
-    }
-
-    @Test
-    void deleteAllForCourse_shouldDelegateToService() {
-        Course course = new Course();
-        learnerProfileApi.deleteAllForCourse(course);
-        verify(courseLearnerProfileService).deleteAllForCourse(course);
     }
 
     @Test

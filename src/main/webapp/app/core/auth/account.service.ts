@@ -1,5 +1,5 @@
 import { Service, Signal, computed, effect, inject, signal, untracked } from '@angular/core';
-import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpResponse } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BehaviorSubject, Observable, lastValueFrom, of } from 'rxjs';
 import { catchError, distinctUntilChanged, map, tap } from 'rxjs/operators';
@@ -16,8 +16,10 @@ import dayjs from 'dayjs/esm';
 import { MODULE_FEATURE_PASSKEY, MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN, addPublicFilePrefix } from 'app/app.constants';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { PendingEmailChangeDTO, UpdateBasicInformationResponseDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { BasicInformationUpdateResult } from 'app/openapi/model/basic-information-update-result';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 
 type CourseRole = 'STUDENT' | 'TEACHING_ASSISTANT' | 'EDITOR' | 'INSTRUCTOR';
 
@@ -35,7 +37,7 @@ function isAtLeastCourseRole(role: string, minimum: CourseRole): boolean {
 }
 
 export interface IAccountService {
-    save: (account: User) => Observable<UpdateBasicInformationResponseDTO>;
+    save: (account: User) => Observable<BasicInformationUpdateResult>;
     authenticate: (identity?: User) => void;
     hasAnyAuthority: (authorities: readonly Authority[]) => Promise<boolean>;
     hasAnyAuthorityDirect: (authorities: readonly Authority[]) => boolean;
@@ -65,6 +67,7 @@ export class AccountService implements IAccountService {
     private readonly translateService = inject(TranslateService);
     private readonly sessionStorageService = inject(SessionStorageService);
     private readonly http = inject(HttpClient);
+    private readonly accountApi = inject(AccountApi);
     private readonly websocketService = inject(WebsocketService);
     private readonly featureToggleService = inject(FeatureToggleService);
     private readonly profileService = inject(ProfileService);
@@ -119,29 +122,19 @@ export class AccountService implements IAccountService {
      * returns it and mails a confirmation link to the current and to the new address.
      * The caller shows failures inline, so no global error alert is raised.
      */
-    save(user: User): Observable<UpdateBasicInformationResponseDTO> {
-        return this.http.put<UpdateBasicInformationResponseDTO>('api/account/basic-information', user, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) });
+    save(user: User): Observable<BasicInformationUpdateResult> {
+        return this.accountApi.saveAccount(
+            { login: user.login!, firstName: user.firstName, lastName: user.lastName, email: user.email, langKey: user.langKey },
+            { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) },
+        );
     }
 
     /**
      * Loads the pending email change request of the signed-in account.
      * @returns the pending request, or undefined when there is none (the server answers 204)
      */
-    getPendingEmailChange(): Observable<PendingEmailChangeDTO | undefined> {
-        return this.http.get<PendingEmailChangeDTO | null>('api/account/pending-email-change').pipe(map((pendingEmailChange) => pendingEmailChange ?? undefined));
-    }
-
-    /** Cancels the pending email change request. Cancelling when nothing is pending is not an error. */
-    cancelPendingEmailChange(): Observable<void> {
-        return this.http.delete<void>('api/account/pending-email-change');
-    }
-
-    /**
-     * Mails new confirmation links to both addresses of the pending email change request.
-     * Earlier confirmations are reset and the validity restarts. The caller shows failures inline.
-     */
-    resendPendingEmailChange(): Observable<PendingEmailChangeDTO> {
-        return this.http.post<PendingEmailChangeDTO>('api/account/pending-email-change/resend', undefined, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) });
+    getPendingEmailChange(): Observable<PendingEmailChange | undefined> {
+        return this.accountApi.getPendingEmailChange().pipe(map((pendingEmailChange) => pendingEmailChange ?? undefined));
     }
 
     authenticate(identity?: User) {
@@ -457,7 +450,7 @@ export class AccountService implements IAccountService {
      * Sends a request to the server to revoke the user's deprecated personal VCS access token
      */
     deleteUserVcsAccessToken(): Observable<void> {
-        return this.http.delete<void>('api/account/user-vcs-access-token').pipe(
+        return this.accountApi.deleteVcsAccessToken().pipe(
             tap(() => {
                 const user = this.userIdentity();
                 if (user) {
@@ -465,36 +458,6 @@ export class AccountService implements IAccountService {
                 }
             }),
         );
-    }
-
-    /**
-     * Sends a request to the server to obtain the student git token for a specific participation.
-     * Students can use this git token to clone the repository belonging to their participation.
-     *
-     * @param participationId The participation for which the student git token is requested
-     */
-    getStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
-        const params = new HttpParams().set('participationId', participationId);
-        return this.http.get<string>('api/account/student-git-token', {
-            observe: 'response',
-            params,
-            responseType: 'text' as 'json',
-        });
-    }
-
-    /**
-     * Sends a request to the server to create a student git token for a specific participation.
-     * Students can use this git token to clone the repository belonging to their participation.
-     *
-     * @param participationId The participation for which the student git token should be created
-     */
-    createStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
-        const params = new HttpParams().set('participationId', participationId);
-        return this.http.put<string>('api/account/student-git-token', null, {
-            observe: 'response',
-            params,
-            responseType: 'text' as 'json',
-        });
     }
 
     /**
@@ -549,17 +512,6 @@ export class AccountService implements IAccountService {
             updatedUserIdentity.selectedLLMUsage = accepted;
             updatedUserIdentity.selectedLLMUsageTimestamp = timestamp;
             return updatedUserIdentity;
-        });
-    }
-
-    /**
-     * Trades the current cookie for a new Tool-specific bearer token which is able to authenticate the user.
-     * The Cookie stays valid, a new bearer token is generated on every call with a validity of max 1d.
-     */
-    getToolToken(tool: string): Observable<string> {
-        return this.http.post<string>('api/account/tool-token', null, {
-            params: { tool: tool },
-            responseType: 'text' as 'json',
         });
     }
 }

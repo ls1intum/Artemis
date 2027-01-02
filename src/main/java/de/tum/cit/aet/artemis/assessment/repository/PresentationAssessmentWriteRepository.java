@@ -95,8 +95,8 @@ public interface PresentationAssessmentWriteRepository {
      * @param courseId        the owning course id
      * @param assessmentId    the parent presentation assessment id
      * @param expectedVersion the parent version read before the instance was loaded
-     * @param instance        the instance to delete
+     * @param instanceId      the id of the instance to delete
      */
     @Transactional
-    void deleteInstanceIfVersionMatches(long courseId, long assessmentId, long expectedVersion, PresentationAssessmentInstance instance);
+    void deleteInstanceIfVersionMatches(long courseId, long assessmentId, long expectedVersion, long instanceId);
 }

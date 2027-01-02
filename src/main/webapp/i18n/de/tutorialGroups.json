@@ -279,6 +279,19 @@
                     "deleteSession": {
                         "header": "Session löschen?",
                         "message": "Willst du wirklich diese Session löschen?"
+                    },
+                    "cancelSession": {
+                        "header": "Session absagen?",
+                        "message": "Alle registrierten Studierenden werden benachrichtigt, dass diese Session nicht stattfindet.",
+                        "acceptButtonLabel": "Session absagen",
+                        "rejectButtonLabel": "Session beibehalten",
+                        "reasonLabel": "Grund (optional)",
+                        "reasonHint": "Die Studierenden sehen den Grund in der Benachrichtigung."
+                    },
+                    "activateSession": {
+                        "header": "Session wieder aktivieren?",
+                        "message": "Alle registrierten Studierenden werden benachrichtigt, dass diese Session stattfindet.",
+                        "acceptButtonLabel": "Session aktivieren"
                     }
                 },
                 "sessionTableColumnTitle": {
@@ -369,12 +382,13 @@
                     "invalidRange": "Das Ende muss nach dem Beginn liegen.",
                     "overlapsHoliday": "Überschneidet sich mit „{{ reason }}“. Zwei Feiertage dürfen nicht denselben Zeitraum abdecken, da eine abgesagte Sitzung einen davon als Grund nennt.",
                     "overlapsExistingHoliday": "Dieser Feiertag überschneidet sich mit einem, der zwischenzeitlich hinzugefügt wurde. Die Seite wurde aktualisiert; bitte wähle einen Zeitraum, den er nicht abdeckt.",
-                    "sessionsWillBeCancelled": "{{ count }} Termine in diesem Zeitraum werden abgesagt."
+                    "sessionsWillBeCancelled": "{{ count }} Termine in diesem Zeitraum werden abgesagt. Registrierte Studierende werden über neu abgesagte bevorstehende Termine benachrichtigt.",
+                    "releasedSessionsTakePlace": "Termine, die der Feiertag nicht mehr umfasst, finden wieder statt. Die registrierten Studierenden der bevorstehenden Termine werden benachrichtigt."
                 },
                 "deleteDialog": {
                     "header": "Feiertag löschen",
-                    "question": "Sicher, dass der Feiertag {{ reason }} gelöscht werden soll?",
-                    "multiDayQuestion": "{{ reason }} umfasst {{ count }} Tage und ist als ein Feiertag gespeichert. Beim Löschen entfallen daher alle. Wirklich löschen?"
+                    "question": "Sicher, dass der Feiertag {{ reason }} gelöscht werden soll? Die wegen dieses Feiertags abgesagten Termine finden wieder statt, und die registrierten Studierenden bevorstehender Termine werden benachrichtigt.",
+                    "multiDayQuestion": "{{ reason }} umfasst {{ count }} Tage und ist als ein Feiertag gespeichert. Beim Löschen entfallen daher alle. Die wegen dieses Feiertags abgesagten Termine finden wieder statt, und die registrierten Studierenden bevorstehender Termine werden benachrichtigt. Wirklich löschen?"
                 },
                 "editHolidayNamed": "{{ reason }} bearbeiten",
                 "deleteHolidayNamed": "{{ reason }} löschen"

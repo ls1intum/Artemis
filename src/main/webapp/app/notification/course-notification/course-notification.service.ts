@@ -55,6 +55,8 @@ export class CourseNotificationService implements OnDestroy {
         registeredToTutorialGroupNotification: faPersonChalkboard,
         deregisteredFromTutorialGroupNotification: faPersonChalkboard,
         tutorialGroupDeletedNotification: faPersonChalkboard,
+        tutorialGroupSessionCancelledNotification: faPersonChalkboard,
+        tutorialGroupSessionReactivatedNotification: faPersonChalkboard,
         irisResponseNeedsReviewNotification: faComments,
         irisResponseNotification: faRobot,
         atlasCompetencyUpdateNotification: faWandMagicSparkles,
@@ -86,6 +88,8 @@ export class CourseNotificationService implements OnDestroy {
         registeredToTutorialGroupNotification: [],
         deregisteredFromTutorialGroupNotification: [],
         tutorialGroupDeletedNotification: [],
+        tutorialGroupSessionCancelledNotification: [],
+        tutorialGroupSessionReactivatedNotification: [],
         // Server only supports the WEBAPP channel for this notification (see IrisResponseNeedsReviewNotification#getSupportedChannels).
         irisResponseNeedsReviewNotification: [CourseNotificationChannel.EMAIL, CourseNotificationChannel.PUSH],
         // Iris responses are delivered to the native app via push only; email and webapp are unsupported (see IrisResponseNotification.getSupportedChannels).

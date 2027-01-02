@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
-import { PasskeySettingsApiService } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings-api.service';
 import { WebauthnApiService } from 'app/account/user/settings/credentials/passkey-settings/webauthn-api.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -10,7 +9,7 @@ import { DisplayedPasskey } from 'app/account/user/settings/credentials/passkey-
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { TranslateService } from '@ngx-translate/core';
 import { Authority } from 'app/foundation/constants/authority.constants';
@@ -19,10 +18,12 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 
+const PASSKEYS_URL = '/api/account/passkeys';
+
 describe('PasskeySettingsComponent', () => {
     let component: PasskeySettingsComponent;
     let fixture: ComponentFixture<PasskeySettingsComponent>;
-    let passkeySettingsApiService: PasskeySettingsApiService;
+    let httpMock: HttpTestingController;
     let webauthnApiService: WebauthnApiService;
     let accountService: AccountService;
     let alertService: AlertService;
@@ -30,7 +31,7 @@ describe('PasskeySettingsComponent', () => {
 
     const mockPasskeys: DisplayedPasskey[] = [
         {
-            credentialId: '123',
+            credentialId: 'credential-id_1',
             label: 'Test Passkey',
             created: new Date().toISOString(),
             lastUsed: new Date().toISOString(),
@@ -61,8 +62,7 @@ describe('PasskeySettingsComponent', () => {
 
         fixture = TestBed.createComponent(PasskeySettingsComponent);
         component = fixture.componentInstance;
-        passkeySettingsApiService = TestBed.inject(PasskeySettingsApiService);
-        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue([]);
+        httpMock = TestBed.inject(HttpTestingController);
         webauthnApiService = TestBed.inject(WebauthnApiService);
         accountService = TestBed.inject(AccountService);
         alertService = TestBed.inject(AlertService);
@@ -73,22 +73,28 @@ describe('PasskeySettingsComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should load the current user on initialization', async () => {
+    /** The passkeys are requested as soon as the current user is known. */
+    async function answerPasskeys(passkeys: DisplayedPasskey[]) {
         fixture.detectChanges();
+        const testRequest = await vi.waitFor(() => httpMock.expectOne({ method: 'GET', url: `${PASSKEYS_URL}/user` }));
+        testRequest.flush(passkeys);
         await fixture.whenStable();
+    }
+
+    it('should load the current user on initialization', async () => {
+        await answerPasskeys([]);
         expect(component.currentUserResource.value()).toEqual({ id: 99 });
     });
 
     it('should update registered passkeys', async () => {
-        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue(mockPasskeys);
-        fixture.detectChanges();
-        await fixture.whenStable();
+        await answerPasskeys(mockPasskeys);
         expect(component.registeredPasskeys.value()).toEqual(mockPasskeys);
     });
 
     it('shows a refresh message in the table when passkeys cannot be loaded', async () => {
-        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockRejectedValue(new Error('Load failed'));
         fixture.detectChanges();
+        const testRequest = await vi.waitFor(() => httpMock.expectOne({ method: 'GET', url: `${PASSKEYS_URL}/user` }));
+        testRequest.flush(null, { status: 500, statusText: 'Server Error' });
         await fixture.whenStable();
         fixture.detectChanges();
 
@@ -116,11 +122,7 @@ describe('PasskeySettingsComponent', () => {
         accountService.userIdentity.set(initialUser);
         component.currentUserResource.set(initialUser);
 
-        // Mock getRegisteredPasskeys to return empty array
-        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue([]);
-
-        fixture.detectChanges();
-        await fixture.whenStable();
+        await answerPasskeys([]);
 
         // Verify that registeredPasskeys is empty
         expect(component.registeredPasskeys.value()).toEqual([]);
@@ -143,8 +145,7 @@ describe('PasskeySettingsComponent', () => {
     it('should handle errors when adding a new passkey', async () => {
         vi.spyOn(alertService, 'addErrorAlert');
         vi.spyOn(webauthnApiService, 'getRegistrationOptions').mockRejectedValue(new Error('Test Error'));
-        fixture.detectChanges();
-        await fixture.whenStable();
+        await answerPasskeys([]);
         await expect(component.addPasskey()).rejects.toThrow('Test Error');
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.registration');
     });
@@ -158,41 +159,46 @@ describe('PasskeySettingsComponent', () => {
 
     it('should save a passkey label', async () => {
         const passkey = { ...mockPasskeys[0], isEditingLabel: true };
-        vi.spyOn(passkeySettingsApiService, 'updatePasskeyLabel').mockResolvedValue(passkey);
 
-        await component.savePasskeyLabel(passkey);
+        const saving = component.savePasskeyLabel(passkey);
+        const testRequest = httpMock.expectOne({ method: 'PUT', url: `${PASSKEYS_URL}/credential-id_1` });
+        expect(testRequest.request.body).toEqual({ ...mockPasskeys[0], isEditingLabel: false });
+        testRequest.flush(mockPasskeys[0]);
+        await saving;
+
         expect(passkey.isEditingLabel).toBe(false);
-        expect(passkeySettingsApiService.updatePasskeyLabel).toHaveBeenCalledWith(passkey.credentialId, passkey);
     });
 
     it('should handle errors when saving a passkey label', async () => {
         const passkey = { ...mockPasskeys[0], isEditingLabel: true };
         passkey.labelBeforeEdit = 'Initial Label - before save';
         vi.spyOn(alertService, 'addErrorAlert');
-        vi.spyOn(passkeySettingsApiService, 'updatePasskeyLabel').mockRejectedValue(new Error('Test Error'));
 
-        await component.savePasskeyLabel(passkey);
+        const saving = component.savePasskeyLabel(passkey);
+        httpMock.expectOne({ method: 'PUT', url: `${PASSKEYS_URL}/credential-id_1` }).flush(null, { status: 404, statusText: 'Not Found' });
+        await saving;
+
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.save');
         expect(passkey.label).toEqual(passkey.labelBeforeEdit);
     });
 
     it('should delete a passkey', async () => {
-        vi.spyOn(passkeySettingsApiService, 'deletePasskey').mockResolvedValue(undefined);
-        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue([]);
+        await answerPasskeys(mockPasskeys);
 
-        fixture.detectChanges();
-        await fixture.whenStable();
-        await component.deletePasskey(mockPasskeys[0]);
-        await fixture.whenStable();
-        expect(passkeySettingsApiService.deletePasskey).toHaveBeenCalledWith(mockPasskeys[0].credentialId);
+        const deletion = component.deletePasskey(mockPasskeys[0]);
+        httpMock.expectOne({ method: 'DELETE', url: `${PASSKEYS_URL}/credential-id_1` }).flush(null, { status: 204, statusText: 'No Content' });
+        await deletion;
+        await answerPasskeys([]);
+
         expect(component.registeredPasskeys.value()).toEqual([]);
     });
 
     it('should handle errors when deleting a passkey', async () => {
         vi.spyOn(alertService, 'addErrorAlert');
-        vi.spyOn(passkeySettingsApiService, 'deletePasskey').mockRejectedValue(new Error('Test Error'));
 
-        await component.deletePasskey(mockPasskeys[0]);
+        const deletion = component.deletePasskey(mockPasskeys[0]);
+        httpMock.expectOne({ method: 'DELETE', url: `${PASSKEYS_URL}/credential-id_1` }).flush(null, { status: 404, statusText: 'Not Found' });
+        await deletion;
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.delete');
     });
 
@@ -254,6 +260,20 @@ describe('PasskeySettingsComponent', () => {
 
         editingInput = fixture.nativeElement.querySelector('input[type="text"]');
         expect(editingInput).not.toBeNull();
+    });
+
+    it('should offer to edit and save the name of a passkey that the server returned without a label', async () => {
+        const { label: _label, ...passkeyWithoutLabel } = mockPasskeys[0];
+        await answerPasskeys([passkeyWithoutLabel]);
+        fixture.detectChanges();
+        const element = fixture.nativeElement as HTMLElement;
+
+        element.querySelector<HTMLButtonElement>('button[aria-label="entity.action.edit"]')!.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(element.querySelector<HTMLInputElement>('input[type="text"]')?.value).toBe('');
+        expect(element.querySelector<HTMLButtonElement>('button[aria-label="entity.action.save"]')?.disabled).toBe(false);
     });
 
     it('should display approved badge for admin when passkey is super admin approved', () => {

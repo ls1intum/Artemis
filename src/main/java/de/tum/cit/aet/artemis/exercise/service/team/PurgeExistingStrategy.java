@@ -59,8 +59,7 @@ public class PurgeExistingStrategy extends TeamImportStrategy {
         participationDeletionService.deleteAllByExercise(exercise, true);
 
         // Purge existing teams in destination exercise
-        List<Team> destinationTeams = teamRepository.findAllByExerciseId(exercise.getId());
-        teamRepository.deleteAll(destinationTeams);
+        teamRepository.deleteAllByExerciseId(exercise.getId());
 
         cloneTeamsIntoDestinationExercise(teams, exercise);
     }

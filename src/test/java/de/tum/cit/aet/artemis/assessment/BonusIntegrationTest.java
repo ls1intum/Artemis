@@ -234,6 +234,7 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
     void testGetBonusIncludesSourceGradeStepsOnlyWhenRequested() throws Exception {
         // Re-point the bonus to a source grading scale that actually has grade steps (the grading-key student view reads them).
         bonusRepository.delete(courseBonus);
+        gradingScaleRepository.delete(courseGradingScale);
         GradingScale sourceWithSteps = createSourceGradingScaleWithGradeStepsForGradesBonusStrategy(course);
         gradingScaleRepository.save(sourceWithSteps);
         request.postWithResponseBody(bonusesUrl(), bonusRequest(null, 1.0, BonusStrategy.GRADES_CONTINUOUS, sourceWithSteps.getId()), BonusResponseDTO.class, HttpStatus.CREATED);
@@ -439,6 +440,30 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
         // The bonus row is actually gone, and the endpoint reports it as missing.
         assertThat(bonusRepository.findAllByBonusToExamId(examId)).isEmpty();
         request.get(bonusesUrl(), HttpStatus.NOT_FOUND, BonusResponseDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeleteBonusOfOtherExamOrMissingBonusKeepsTheBonus() throws Exception {
+        long otherExamId = sourceExamGradingScale.getExam().getId();
+        request.delete("/api/assessment/courses/" + courseId + "/exams/" + otherExamId + "/bonuses/" + courseBonus.getId(), HttpStatus.CONFLICT);
+        request.delete(bonusesUrl() + "/" + Long.MAX_VALUE, HttpStatus.NOT_FOUND);
+
+        assertThat(bonusRepository.findAllByBonusToExamId(examId)).hasSize(1);
+    }
+
+    @Test
+    void testDeleteGradingScaleOfExamWithGradeStepsAndBonus() {
+        bonusToExamGradingScale.setGradeSteps(gradingScaleUtilService.generateGradeStepSet(bonusToExamGradingScale, true));
+        gradingScaleRepository.save(bonusToExamGradingScale);
+        assertThat(bonusRepository.findAllByBonusToExamId(examId)).hasSize(1);
+
+        // the database refuses to delete the grading scale as long as a grade step or a bonus refers to it
+        gradingScaleRepository.deleteByExamId(examId);
+
+        assertThat(gradingScaleRepository.findByExamId(examId)).isEmpty();
+        assertThat(bonusRepository.findAllByBonusToExamId(examId)).isEmpty();
+        assertThat(gradingScaleRepository.findById(courseGradingScale.getId())).as("the source of the bonus is kept").isPresent();
     }
 
     @NonNull

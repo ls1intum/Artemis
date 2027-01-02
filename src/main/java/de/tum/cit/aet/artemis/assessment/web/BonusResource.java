@@ -304,10 +304,10 @@ public class BonusResource {
         log.debug("REST request to delete the bonus: {}", bonusId);
         ExamAccessApi api = examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class));
         api.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
-        Bonus bonus = bonusRepository.findByIdElseThrow(bonusId);
-        checkBonusAppliesToExam(bonus, examId);
-
-        bonusRepository.delete(bonus);
+        if (bonusRepository.deleteByIdAndExamId(bonusId, examId) == 0) {
+            // nothing was deleted, so tell a missing bonus from a bonus of another exam
+            checkBonusAppliesToExam(bonusRepository.findByIdElseThrow(bonusId), examId);
+        }
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, "")).build();
     }
 

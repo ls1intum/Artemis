@@ -14,10 +14,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -201,6 +203,32 @@ public interface TeamRepository extends ArtemisJpaRepository<Team, Long> {
                 .collect(Collectors.groupingBy(TeamStudentDTO::teamId, Collectors.mapping(TeamStudentDTO::student, Collectors.toCollection(ArrayList::new))));
         return findResponsesWithoutStudents(exerciseId, teamOwnerId).stream().map(team -> team.withStudents(studentsByTeam.getOrDefault(team.id(), List.of()))).toList();
     }
+
+    /**
+     * Deletes a team and its memberships. Its participations must be deleted before.
+     *
+     * @param teamId the id of the team
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Team team
+            WHERE team.id = :teamId
+            """)
+    void deleteTeam(@Param("teamId") long teamId);
+
+    /**
+     * Deletes all teams of an exercise and their memberships. The participations of the teams must be deleted before.
+     *
+     * @param exerciseId the id of the exercise
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Team team
+            WHERE team.exercise.id = :exerciseId
+            """)
+    void deleteAllByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Saves a team to the database (and verifies before that none of the students is already assigned to another team)

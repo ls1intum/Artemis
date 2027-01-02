@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -415,18 +414,21 @@ public class TutorialGroupResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Void> deleteTutorialGroup(@PathVariable Long courseId, @PathVariable Long tutorialGroupId) {
         log.info("REST request to delete a TutorialGroup: {} of course: {}", tutorialGroupId, courseId);
-        var tutorialGroup = this.tutorialGroupRepository.findByIdWithTeachingAssistantAndRegistrationsElseThrow(tutorialGroupId);
+        var tutorialGroup = this.tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroupId);
         checkIfGroupMatchesPathIds(tutorialGroup, Optional.of(courseId), Optional.of(tutorialGroupId));
 
         tutorialGroupChannelManagementService.deleteTutorialGroupChannel(tutorialGroup.getId());
-        tutorialGroupRepository.deleteById(tutorialGroup.getId());
+        tutorialGroupRepository.deleteWithSessionsAndRegistrationsAndSchedule(tutorialGroup.getId());
 
         var course = tutorialGroup.getCourse();
         var currentUser = userRepository.getUser();
         var tutorialGroupDeletedNotification = new TutorialGroupDeletedNotification(course.getId(), course.getTitle(), course.getCourseIcon(), tutorialGroup.getTitle(),
                 tutorialGroup.getId(), currentUser.getName());
-        courseNotificationService.sendCourseNotification(tutorialGroupDeletedNotification,
-                tutorialGroupService.findUsersToNotify(tutorialGroup).stream().filter((user -> !Objects.equals(currentUser.getId(), user.getId()))).toList());
+        // Students are not notified: a group is usually deleted to clean up after the course
+        var tutor = tutorialGroup.getTeachingAssistant();
+        if (tutor != null && !tutor.equals(currentUser)) {
+            courseNotificationService.sendCourseNotification(tutorialGroupDeletedNotification, List.of(tutor));
+        }
 
         return ResponseEntity.noContent().build();
     }

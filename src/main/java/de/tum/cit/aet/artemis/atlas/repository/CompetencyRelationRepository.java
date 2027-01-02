@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.repository;
 
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -40,14 +41,29 @@ public interface CompetencyRelationRepository extends ArtemisJpaRepository<Compe
      */
     long countByHeadCompetencyIdOrTailCompetencyId(long headCompetencyId, long tailCompetencyId);
 
+    record RelationCourses(long tailCourseId, long headCourseId) {
+    }
+
+    /**
+     * Reads only the courses of both competencies of a relation, to check whether it belongs to a course.
+     *
+     * @param relationId the id of the relation
+     * @return the courses of the tail and the head competency, or empty if the relation does not exist
+     */
+    @Query("""
+            SELECT relation.tailCompetency.course.id, relation.headCompetency.course.id
+            FROM CompetencyRelation relation
+            WHERE relation.id = :relationId
+            """)
+    Optional<RelationCourses> findCoursesByRelationId(@Param("relationId") long relationId);
+
     @Transactional // ok because of delete
     @Modifying
     @Query("""
             DELETE FROM CompetencyRelation relation
-            WHERE relation.headCompetency.id = :competencyId
-                OR relation.tailCompetency.id = :competencyId
+            WHERE relation.id = :relationId
             """)
-    void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
+    void deleteRelation(@Param("relationId") long relationId);
 
     @Query("""
             SELECT relation

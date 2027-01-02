@@ -177,7 +177,7 @@ public class TutorialGroupScheduleService {
         tutorialGroupSessionRepository.saveAll(sessionsToPersist);
         sessionsToRemove.addAll(existingSessionsByStart.values());
         if (!sessionsToRemove.isEmpty()) {
-            tutorialGroupSessionRepository.deleteAll(sessionsToRemove);
+            tutorialGroupSessionRepository.deleteAllByIdInBatch(sessionsToRemove.stream().map(TutorialGroupSession::getId).toList());
         }
     }
 

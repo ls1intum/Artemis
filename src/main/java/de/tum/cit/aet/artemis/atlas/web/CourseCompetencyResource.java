@@ -455,12 +455,12 @@ public class CourseCompetencyResource {
     @ApiResponse(responseCode = "403", description = FORBIDDEN, content = @Content)
     public ResponseEntity<Void> removeCompetencyRelation(@PathVariable long courseId, @PathVariable("relationId") long competencyRelationId) {
         log.info("REST request to remove a competency relation: {}", competencyRelationId);
-        var relation = competencyRelationRepository.findById(competencyRelationId).orElseThrow();
+        var relationCourses = competencyRelationRepository.findCoursesByRelationId(competencyRelationId).orElseThrow();
 
-        checkCourseForCompetency(courseId, relation.getTailCompetency());
-        checkCourseForCompetency(courseId, relation.getHeadCompetency());
+        checkCourseForCompetency(courseId, relationCourses.tailCourseId());
+        checkCourseForCompetency(courseId, relationCourses.headCourseId());
 
-        competencyRelationRepository.delete(relation);
+        competencyRelationRepository.deleteRelation(competencyRelationId);
 
         return ResponseEntity.ok().build();
     }

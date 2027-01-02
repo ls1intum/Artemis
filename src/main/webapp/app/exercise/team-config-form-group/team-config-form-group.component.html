@@ -44,6 +44,7 @@
                                 max="99"
                                 required
                                 class="input-number-short"
+                                [disabled]="changeExerciseModeDisabled"
                                 [(ngModel)]="config.minTeamSize"
                                 (ngModelChange)="updateMinTeamSize($event)"
                                 #minTeamSize="ngModel"
@@ -60,6 +61,7 @@
                                 max="99"
                                 required
                                 class="input-number-short"
+                                [disabled]="changeExerciseModeDisabled"
                                 [(ngModel)]="config.maxTeamSize"
                                 (ngModelChange)="updateMaxTeamSize($event)"
                                 #maxTeamSize="ngModel"

@@ -60,14 +60,6 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
             """)
     void clearPathProgressByCourseId(@Param("courseId") long courseId);
 
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM CompetencyProgress cp
-            WHERE cp.competency.id = :competencyId
-            """)
-    void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
-
     /**
      * Read only the user IDs from the composite key. Recalculation already reads each progress row before updating it.
      *

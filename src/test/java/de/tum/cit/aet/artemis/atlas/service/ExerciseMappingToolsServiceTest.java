@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -201,7 +203,7 @@ class ExerciseMappingToolsServiceTest {
         assertThat(preview.competencies()).filteredOn(option -> Boolean.TRUE.equals(option.alreadyMapped())).allSatisfy(option -> assertThat(option.suggested()).isFalse())
                 .extracting(ExerciseCompetencyMappingDTO.CompetencyMappingOptionDTO::competencyId).containsExactly(4L, 5L);
         verify(competencyExerciseLinkRepository, never()).saveAll(any());
-        verify(competencyExerciseLinkRepository, never()).deleteAll(any(Iterable.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -230,7 +232,7 @@ class ExerciseMappingToolsServiceTest {
         verify(sessionCacheService).cacheExerciseMappingPreview("mapping-session", previousPreview);
         verifyNoMoreInteractions(sessionCacheService);
         verify(competencyExerciseLinkRepository, never()).saveAll(any());
-        verify(competencyExerciseLinkRepository, never()).deleteAll(any(Iterable.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
         assertThat(existingLink.getWeight()).isEqualTo(0.5);
         assertThat(existingLink.getCompetency()).isSameAs(competency1);
     }
@@ -266,7 +268,7 @@ class ExerciseMappingToolsServiceTest {
         assertThat(ExerciseMappingToolsService.getExerciseMappingPreview()).isNull();
         verifyNoMoreInteractions(sessionCacheService);
         verify(competencyExerciseLinkRepository, never()).saveAll(any());
-        verify(competencyExerciseLinkRepository, never()).deleteAll(any(Iterable.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -288,7 +290,7 @@ class ExerciseMappingToolsServiceTest {
         verify(sessionCacheService).cacheExerciseMappingPreview("mapping-session", previousPreview);
         verifyNoMoreInteractions(sessionCacheService);
         verify(competencyExerciseLinkRepository, never()).saveAll(any());
-        verify(competencyExerciseLinkRepository, never()).deleteAll(any(Iterable.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
     }
 
     @Test
@@ -368,7 +370,7 @@ class ExerciseMappingToolsServiceTest {
         JsonNode json = objectMapper.readTree(service.saveExerciseCompetencyMappings(10L, 42L, List.of()));
 
         assertThat(json.get("success").asBoolean()).isTrue();
-        verify(competencyExerciseLinkRepository).deleteAll(any());
+        verify(competencyExerciseLinkRepository).deleteByExerciseIdAndCompetencyIds(42L, Set.of(1L));
     }
 
     @Test
@@ -527,7 +529,7 @@ class ExerciseMappingToolsServiceTest {
         verifyNoMoreInteractions(sessionCacheService);
         verify(competencyExerciseLinkRepository, never()).findByExerciseIdWithCompetency(42L);
         verify(competencyExerciseLinkRepository, never()).saveAll(any());
-        verify(competencyExerciseLinkRepository, never()).deleteAll(any(Iterable.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -568,7 +570,7 @@ class ExerciseMappingToolsServiceTest {
         assertThat(result).contains("Created 0, updated 0, deleted 0");
         assertThat(existing.getWeight()).isEqualTo(0.5);
         verify(competencyExerciseLinkRepository, never()).saveAll(any());
-        verify(competencyExerciseLinkRepository, never()).deleteAll(any(Iterable.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
 
     }
 

@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.notification.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
-import java.util.List;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -56,14 +55,29 @@ public interface CourseNotificationRepository extends ArtemisJpaRepository<Cours
             Pageable pageable);
 
     /**
-     * Find all course notifications that are past the specified deletion date.
+     * Deletes the notifications that are past their deletion date. The database also deletes their parameters and their status for each user.
      *
-     * @param date deletion date to query for
-     * @return list of course notifications that should be deleted
+     * @param date the notifications with an earlier deletion date are deleted
+     * @return the number of deleted notifications
      */
-    List<CourseNotification> findByDeletionDateBefore(ZonedDateTime date);
-
     @Transactional // ok because of delete
     @Modifying
-    List<CourseNotification> deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM CourseNotification notification
+            WHERE notification.deletionDate < :date
+            """)
+    int deleteAllByDeletionDateBefore(@Param("date") ZonedDateTime date);
+
+    /**
+     * Deletes the notifications of a course. The database also deletes their parameters and their status for each user.
+     *
+     * @param courseId the id of the course
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM CourseNotification notification
+            WHERE notification.course.id = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") long courseId);
 }

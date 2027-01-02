@@ -11,11 +11,14 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.admin.domain.DataExport;
+import de.tum.cit.aet.artemis.admin.domain.DataExportState;
 import de.tum.cit.aet.artemis.admin.dto.DataExportAdminDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -107,4 +110,35 @@ public interface DataExportRepository extends ArtemisJpaRepository<DataExport, L
             WHERE dataExport.id = :dataExportId
             """)
     Optional<DataExport> findByIdWithUser(@Param("dataExportId") long dataExportId);
+
+    /** The state of a data export and the login of the user whose data it contains. */
+    record StateAndLogin(DataExportState state, String login) {
+    }
+
+    /**
+     * Reads what is needed to decide whether a data export can be cancelled, without loading the export and the user.
+     *
+     * @param dataExportId the id of the data export
+     * @return the state and the login of the user, empty if the data export does not exist
+     */
+    @Query("""
+            SELECT dataExport.dataExportState, user.login
+            FROM DataExport dataExport
+                JOIN dataExport.user user
+            WHERE dataExport.id = :dataExportId
+            """)
+    Optional<StateAndLogin> findStateAndLoginById(@Param("dataExportId") long dataExportId);
+
+    /**
+     * Deletes a data export.
+     *
+     * @param dataExportId the id of the data export
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM DataExport dataExport
+            WHERE dataExport.id = :dataExportId
+            """)
+    void deleteDataExport(@Param("dataExportId") long dataExportId);
 }

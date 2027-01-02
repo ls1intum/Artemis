@@ -193,9 +193,7 @@ public class LectureContentProcessingService {
         }
 
         // Preflight passed - handle existing state
-        if (stateToDelete.isPresent()) {
-            processingStateRepository.delete(stateToDelete.get());
-        }
+        stateToDelete.ifPresent(failedState -> processingStateRepository.deleteState(failedState.getId()));
 
         LectureUnitProcessingState state = existingState.orElseGet(() -> new LectureUnitProcessingState(unit));
 

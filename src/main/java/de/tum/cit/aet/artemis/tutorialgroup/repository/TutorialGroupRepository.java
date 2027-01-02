@@ -295,4 +295,50 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
             WHERE tg.id = :groupId
             """)
     void attachChannel(long groupId, Channel channel);
+
+    /**
+     * Deletes a tutorial group with its sessions, registrations and schedule, without loading them. Nothing happens if the group does not exist.
+     * The sessions come first, because they also reference the schedule.
+     *
+     * @param tutorialGroupId the ID of the tutorial group
+     */
+    @Transactional // ok because a group must not lose only a part of its data
+    default void deleteWithSessionsAndRegistrationsAndSchedule(long tutorialGroupId) {
+        deleteSessionsOfGroup(tutorialGroupId);
+        deleteRegistrationsOfGroup(tutorialGroupId);
+        deleteScheduleOfGroup(tutorialGroupId);
+        deleteGroup(tutorialGroupId);
+    }
+
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM TutorialGroupSession session
+            WHERE session.tutorialGroup.id = :tutorialGroupId
+            """)
+    void deleteSessionsOfGroup(@Param("tutorialGroupId") long tutorialGroupId);
+
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.tutorialGroup.id = :tutorialGroupId
+            """)
+    void deleteRegistrationsOfGroup(@Param("tutorialGroupId") long tutorialGroupId);
+
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM TutorialGroupSchedule schedule
+            WHERE schedule.tutorialGroup.id = :tutorialGroupId
+            """)
+    void deleteScheduleOfGroup(@Param("tutorialGroupId") long tutorialGroupId);
+
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM TutorialGroup tutorialGroup
+            WHERE tutorialGroup.id = :tutorialGroupId
+            """)
+    void deleteGroup(@Param("tutorialGroupId") long tutorialGroupId);
 }

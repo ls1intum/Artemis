@@ -174,12 +174,16 @@ public interface IrisSessionRepository extends ArtemisJpaRepository<IrisSession,
 
     /**
      * Deletes all Iris sessions for a given user.
-     * Messages and their content are removed via cascade (CascadeType.ALL + orphanRemoval on IrisSession.messages).
+     * The database deletes the messages and their content ({@code ON DELETE CASCADE}).
      *
      * @param userId the ID of the user whose sessions should be deleted
      */
     @Modifying
     @Transactional // ok because of delete
-    void deleteAllByUserId(long userId);
+    @Query("""
+            DELETE FROM IrisSession session
+            WHERE session.userId = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
 
 }

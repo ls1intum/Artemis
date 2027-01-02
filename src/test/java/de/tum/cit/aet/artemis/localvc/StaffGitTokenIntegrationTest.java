@@ -504,8 +504,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
         // This mirrors the production path (AuxiliaryRepositoryService#handleAuxiliaryRepositoriesWhenUpdatingExercises deletes removed auxiliary repositories directly).
         assertThatCode(() -> {
-            auxiliaryRepositoryRepository.delete(auxiliaryRepository);
-            auxiliaryRepositoryRepository.flush();
+            auxiliaryRepositoryRepository.deleteAllByIdInBatch(List.of(auxiliaryRepository.getId()));
         }).doesNotThrowAnyException();
 
         // The ON DELETE CASCADE removed the token along with the auxiliary repository, while the exercise and unrelated tokens remain untouched.

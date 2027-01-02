@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -245,7 +247,7 @@ class AssignerToolsServiceTest {
         String result = service.unassignExerciseFromCompetency(5L, 20L, JUSTIFICATION, toolContext);
 
         assertThat(result).contains("\"status\":\"ok\"");
-        verify(competencyExerciseLinkRepository).delete(existing);
+        verify(competencyExerciseLinkRepository).deleteByExerciseIdAndCompetencyIds(20L, Set.of(5L));
         verify(competencyProgressApi).updateProgressByLearningObjectAsync(exercise);
         assertThat(appliedActions).singleElement().satisfies(a -> {
             assertThat(a.type()).isEqualTo(AppliedActionDTO.ActionType.UNASSIGN);
@@ -263,7 +265,7 @@ class AssignerToolsServiceTest {
 
         assertThat(result).contains("noop");
         assertThat(new AtlasWorkerTerminalToolService(new JsonMapper()).completeWorkerTask(true, "Already in the requested state", toolContext)).contains("\"completed\":true");
-        verify(competencyExerciseLinkRepository, never()).delete(any(CompetencyExerciseLink.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
         assertThat(appliedActions).isEmpty();
     }
 
@@ -273,7 +275,7 @@ class AssignerToolsServiceTest {
 
         assertThat(result).contains("justification is required");
         assertThat(new AtlasWorkerTerminalToolService(new JsonMapper()).completeWorkerTask(false, "justification is required", toolContext)).contains("\"completed\":true");
-        verify(competencyExerciseLinkRepository, never()).delete(any(CompetencyExerciseLink.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
         assertThat(appliedActions).isEmpty();
     }
 
@@ -292,7 +294,7 @@ class AssignerToolsServiceTest {
         String result = service.unassignExerciseFromCompetency(5L, 20L, JUSTIFICATION, toolContext);
 
         assertThat(result).contains("does not belong to the current course");
-        verify(competencyExerciseLinkRepository, never()).delete(any(CompetencyExerciseLink.class));
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
         verify(competencyProgressApi, never()).updateProgressByLearningObjectAsync(any());
         assertThat(appliedActions).isEmpty();
     }
@@ -330,9 +332,9 @@ class AssignerToolsServiceTest {
         assertThat(assignLectureUnitResult).contains("Write tool call cap (" + OrchestratorToolContextKeys.MAX_WRITE_CALLS + ")");
         assertThat(unassignLectureUnitResult).contains("Write tool call cap (" + OrchestratorToolContextKeys.MAX_WRITE_CALLS + ")");
         verify(competencyExerciseLinkRepository, never()).save(any(CompetencyExerciseLink.class));
-        verify(competencyExerciseLinkRepository, never()).delete(any());
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
         verify(competencyLectureUnitLinkRepository, never()).save(any(CompetencyLectureUnitLink.class));
-        verify(competencyLectureUnitLinkRepository, never()).delete(any());
+        verify(competencyLectureUnitLinkRepository, never()).deleteByLectureUnitIdAndCompetencyId(anyLong(), anyLong());
     }
 
     // ---- Lecture-unit assign / unassign ----------------------------------------------------------
@@ -503,7 +505,7 @@ class AssignerToolsServiceTest {
         String result = service.unassignLectureUnitFromCompetency(COMPETENCY_ID, LECTURE_UNIT_ID, JUSTIFICATION, toolContext);
 
         assertThat(result).contains("\"status\":\"ok\"");
-        verify(competencyLectureUnitLinkRepository).delete(existing);
+        verify(competencyLectureUnitLinkRepository).deleteByLectureUnitIdAndCompetencyId(LECTURE_UNIT_ID, COMPETENCY_ID);
         verify(competencyProgressApi).updateProgressByLearningObjectAsync(unit);
         assertThat(appliedActions).singleElement().satisfies(a -> {
             assertThat(a.type()).isEqualTo(AppliedActionDTO.ActionType.UNASSIGN);
@@ -521,7 +523,7 @@ class AssignerToolsServiceTest {
 
         assertThat(result).contains("noop");
         assertThat(new AtlasWorkerTerminalToolService(new JsonMapper()).completeWorkerTask(true, "Already in the requested state", toolContext)).contains("\"completed\":true");
-        verify(competencyLectureUnitLinkRepository, never()).delete(any(CompetencyLectureUnitLink.class));
+        verify(competencyLectureUnitLinkRepository, never()).deleteByLectureUnitIdAndCompetencyId(anyLong(), anyLong());
         assertThat(appliedActions).isEmpty();
         assertThat(OrchestratorToolHelpers.hasWorkerMutationError(toolContext)).isFalse();
     }
@@ -555,8 +557,8 @@ class AssignerToolsServiceTest {
         when(competencyLectureUnitLinkRepository.findByLectureUnitIdAndCompetencyId(20L, 5L)).thenReturn(Optional.of(new CompetencyLectureUnitLink()));
         assertThat(service.unassignExerciseFromCompetency(5L, 20L, JUSTIFICATION, toolContext)).contains("does not belong");
         assertThat(service.unassignLectureUnitFromCompetency(5L, 20L, JUSTIFICATION, toolContext)).contains("not a linkable lecture unit");
-        verify(competencyExerciseLinkRepository, never()).delete(any());
-        verify(competencyLectureUnitLinkRepository, never()).delete(any());
+        verify(competencyExerciseLinkRepository, never()).deleteByExerciseIdAndCompetencyIds(anyLong(), any());
+        verify(competencyLectureUnitLinkRepository, never()).deleteByLectureUnitIdAndCompetencyId(anyLong(), anyLong());
     }
 
     @Test

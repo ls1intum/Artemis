@@ -53,7 +53,6 @@ import de.tum.cit.aet.artemis.account.service.UserRecoveryKeyService;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserService;
 import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
-import de.tum.cit.aet.artemis.communication.domain.SavedPost;
 import de.tum.cit.aet.artemis.communication.repository.SavedPostRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.UserCourseRole;
@@ -610,12 +609,7 @@ public class UserService {
         user.setImageUrl(null);
         user.setActivated(false);
 
-        List<SavedPost> savedPostsOfUser = savedPostRepository.findSavedPostsByUserId(user.getId());
-
-        if (!savedPostsOfUser.isEmpty()) {
-            savedPostRepository.deleteAll(savedPostsOfUser);
-        }
-
+        savedPostRepository.deleteAllByUserId(user.getId());
         userCourseNotificationStatusService.deleteAllForUser(user.getId());
         courseNotificationSettingService.deleteAllForUser(user.getId());
 

@@ -1092,6 +1092,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
         imported.setShortName(programmingExercise.getShortName() + "imp");
         imported.setTitle(programmingExercise.getTitle() + " imported");
         imported.setCourse(programmingExercise.getCourseViaExerciseGroupOrCourseMember());
+        imported.generateAndSetProjectKey();
         var saved = programmingExerciseRepository.save(imported);
         exerciseUtilService.savePlagiarismDetectionConfig(saved, adopted);
 

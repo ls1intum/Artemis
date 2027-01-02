@@ -64,6 +64,32 @@ public interface PasskeyCredentialsRepository extends ArtemisJpaRepository<Passk
 
     Optional<PasskeyCredential> findByCredentialId(String credentialId);
 
+    /**
+     * Reads the owner of a passkey without loading the passkey and the user.
+     *
+     * @param credentialId the credential ID of the passkey
+     * @return the ID of the user, empty if the passkey does not exist
+     */
+    @Query("""
+            SELECT credential.user.id
+            FROM PasskeyCredential credential
+            WHERE credential.credentialId = :credentialId
+            """)
+    Optional<Long> findUserIdByCredentialId(@Param("credentialId") String credentialId);
+
+    /**
+     * Deletes a passkey.
+     *
+     * @param credentialId the credential ID of the passkey
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM PasskeyCredential credential
+            WHERE credential.credentialId = :credentialId
+            """)
+    void deleteByCredentialId(@Param("credentialId") String credentialId);
+
     @Query("""
             SELECT credential.user.id, credential.label, credential.credentialType, credential.credentialId, credential.publicKeyCose, credential.signatureCount,
                 credential.uvInitialized, credential.transports, credential.backupEligible, credential.backupState, credential.attestationObject, credential.lastUsed,

@@ -279,6 +279,19 @@
                     "deleteSession": {
                         "header": "Delete Session?",
                         "message": "Do you really want to delete this session?"
+                    },
+                    "cancelSession": {
+                        "header": "Cancel session?",
+                        "message": "All registered students will be notified that this session does not take place.",
+                        "acceptButtonLabel": "Cancel session",
+                        "rejectButtonLabel": "Keep session",
+                        "reasonLabel": "Reason (optional)",
+                        "reasonHint": "The students see the reason in the notification."
+                    },
+                    "activateSession": {
+                        "header": "Reactivate session?",
+                        "message": "All registered students will be notified that this session takes place.",
+                        "acceptButtonLabel": "Reactivate session"
                     }
                 },
                 "sessionTableColumnTitle": {
@@ -369,12 +382,13 @@
                     "invalidRange": "The end must be after the start.",
                     "overlapsHoliday": "This overlaps with \"{{ reason }}\". Two holidays cannot cover the same time, because a cancelled session names one of them as its reason.",
                     "overlapsExistingHoliday": "This holiday overlaps one that was added in the meantime. The page has been refreshed; please pick a time it does not cover.",
-                    "sessionsWillBeCancelled": "{{ count }} sessions in this period will be cancelled."
+                    "sessionsWillBeCancelled": "{{ count }} sessions in this period will be cancelled. Registered students are notified about newly cancelled upcoming sessions.",
+                    "releasedSessionsTakePlace": "Sessions that the holiday no longer covers take place again, and the registered students of upcoming ones will be notified."
                 },
                 "deleteDialog": {
                     "header": "Delete holiday",
-                    "question": "Are you sure you want to delete the holiday {{ reason }}?",
-                    "multiDayQuestion": "{{ reason }} covers {{ count }} days and is stored as one holiday, so deleting it removes every one of them. Delete it?"
+                    "question": "Are you sure you want to delete the holiday {{ reason }}? The sessions it cancelled take place again, and the registered students of upcoming ones will be notified.",
+                    "multiDayQuestion": "{{ reason }} covers {{ count }} days and is stored as one holiday, so deleting it removes every one of them. The sessions it cancelled take place again, and the registered students of upcoming ones will be notified. Delete it?"
                 },
                 "editHolidayNamed": "Edit {{ reason }}",
                 "deleteHolidayNamed": "Delete {{ reason }}"

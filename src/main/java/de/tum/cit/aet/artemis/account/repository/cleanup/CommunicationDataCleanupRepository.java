@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.Post;
+import de.tum.cit.aet.artemis.communication.repository.PostTutorSuggestionRepository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 /**
@@ -27,7 +28,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface CommunicationDataCleanupRepository extends ArtemisJpaRepository<Post, Long> {
+public interface CommunicationDataCleanupRepository extends ArtemisJpaRepository<Post, Long>, PostTutorSuggestionRepository {
 
     @Query("""
             SELECT post.author.id AS userId, COUNT(post) AS count
@@ -37,13 +38,27 @@ public interface CommunicationDataCleanupRepository extends ArtemisJpaRepository
             """)
     List<UserReferenceCount> countPosts(@Param("userIds") Collection<Long> userIds);
 
+    @Transactional // ok because the messages and their post must be deleted together
+    default int deletePosts(long userId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByPostAuthor(userId));
+        return deletePostsByAuthor(userId);
+    }
+
+    @Query("""
+            SELECT s.id
+            FROM IrisTutorSuggestionSession s
+                JOIN Post p ON p.id = s.postId
+            WHERE p.author.id = :userId
+            ORDER BY s.id
+            """)
+    List<Long> findTutorSessionIdsByPostAuthor(@Param("userId") long userId);
+
     @Modifying
-    @Transactional // ok because of delete
     @Query("""
             DELETE FROM Post post
             WHERE post.author.id = :userId
             """)
-    int deletePosts(@Param("userId") long userId);
+    int deletePostsByAuthor(@Param("userId") long userId);
 
     @Query("""
             SELECT answerPost.author.id AS userId, COUNT(answerPost) AS count
@@ -299,11 +314,16 @@ public interface CommunicationDataCleanupRepository extends ArtemisJpaRepository
      * @param plagiarismCaseIds the cases being removed
      * @return how many threads were deleted
      */
+    @Transactional // ok because the messages and their post must be deleted together
+    default int deletePlagiarismCasePosts(Collection<Long> plagiarismCaseIds) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByCaseIds(plagiarismCaseIds));
+        return deletePostsByCaseIds(plagiarismCaseIds);
+    }
+
     @Modifying
-    @Transactional // ok because of delete
     @Query("""
             DELETE FROM Post post
             WHERE post.plagiarismCase.id IN :plagiarismCaseIds
             """)
-    int deletePlagiarismCasePosts(@Param("plagiarismCaseIds") Collection<Long> plagiarismCaseIds);
+    int deletePostsByCaseIds(@Param("plagiarismCaseIds") Collection<Long> plagiarismCaseIds);
 }

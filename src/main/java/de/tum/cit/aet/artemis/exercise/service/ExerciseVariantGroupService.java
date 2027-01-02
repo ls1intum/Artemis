@@ -131,12 +131,11 @@ public class ExerciseVariantGroupService {
      */
     public void deleteGroup(Long groupId, Long courseId) {
         if (!mutationGuard.isCoordinationEnabled()) {
-            exerciseVariantGroupRepository.delete(exerciseVariantGroupRepository.findByIdAndCourseIdWithoutExercisesElseThrow(groupId, courseId));
+            exerciseVariantGroupRepository.deleteByIdAndCourseIdElseThrow(groupId, courseId);
             return;
         }
         var group = exerciseVariantGroupRepository.findByIdAndCourseIdElseThrow(groupId, courseId);
-        withProgrammingMemberReservations(group,
-                ignored -> exerciseVariantGroupRepository.delete(exerciseVariantGroupRepository.findByIdAndCourseIdWithoutExercisesElseThrow(groupId, courseId)));
+        withProgrammingMemberReservations(group, ignored -> exerciseVariantGroupRepository.deleteByIdAndCourseIdElseThrow(groupId, courseId));
     }
 
     private void withProgrammingMemberReservations(ExerciseVariantGroup group, java.util.function.Consumer<Boolean> work) {

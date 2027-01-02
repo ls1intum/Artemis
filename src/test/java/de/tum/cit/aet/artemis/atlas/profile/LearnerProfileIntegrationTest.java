@@ -12,12 +12,16 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
+import de.tum.cit.aet.artemis.atlas.api.LearnerProfileApi;
 import de.tum.cit.aet.artemis.atlas.domain.profile.CourseLearnerProfile;
 import de.tum.cit.aet.artemis.atlas.dto.CourseLearnerProfileDTO;
 import de.tum.cit.aet.artemis.atlas.repository.LearnerProfileRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 class LearnerProfileIntegrationTest extends AbstractAtlasIntegrationTest {
+
+    @Autowired
+    private LearnerProfileApi learnerProfileApi;
 
     @Autowired
     private LearnerProfileRepository learnerProfileRepository;
@@ -133,5 +137,19 @@ class LearnerProfileIntegrationTest extends AbstractAtlasIntegrationTest {
         // The account does not carry the profile: it is read where it is needed, so that loading an account never
         // pays for a profile almost no caller wants.
         assertThat(learnerProfileRepository.findByUser(user)).isPresent();
+    }
+
+    @Test
+    void shouldDeleteCourseProfilesWithTheLearnerProfile() {
+        var courseProfile = courseLearnerProfileOfStudent();
+        var user = userUtilService.getUserByLogin(STUDENT1_OF_COURSE);
+
+        long profilesBefore = learnerProfileApi.countByCourseId(course.getId());
+
+        learnerProfileApi.deleteProfile(user);
+
+        assertThat(learnerProfileRepository.findDTOByUserId(user.getId())).isEmpty();
+        assertThat(courseLearnerProfileRepository.existsById(courseProfile.getId())).as("the profile for the course is deleted as well").isFalse();
+        assertThat(learnerProfileApi.countByCourseId(course.getId())).as("the profiles of the other students stay").isEqualTo(profilesBefore - 1);
     }
 }

@@ -193,6 +193,7 @@ public class ProgrammingExerciseUtilService {
         programmingExercise.setCourse(course);
         programmingExercise.setTitle(title);
         programmingExercise.setShortName(shortName);
+        programmingExercise.generateAndSetProjectKey();
         programmingExercise.setProgrammingLanguage(ProgrammingLanguage.JAVA);
         programmingExercise.setMaxPoints(10.0);
         programmingExercise.setBonusPoints(0.0);

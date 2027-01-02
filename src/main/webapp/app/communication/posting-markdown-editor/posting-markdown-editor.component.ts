@@ -31,7 +31,8 @@ export class PostingMarkdownEditorComponent implements ControlValueAccessor, Val
     private readonly communicationService = inject(CommunicationService);
     private readonly conversationService = inject(ConversationService);
     // Only the course conversations view provides it; a composer elsewhere has no shown conversation.
-    private readonly shownConversation = toSignal(inject(CourseConversationsService, { optional: true })?.activeConversation$ ?? of(undefined));
+    // The service renames it in place and publishes the same object again, so every emission counts as a change.
+    private readonly shownConversation = toSignal(inject(CourseConversationsService, { optional: true })?.activeConversation$ ?? of(undefined), { equal: () => false });
 
     readonly maxContentLength = input<number>();
     /** Identifies the message or reply draft independently of its current text. */

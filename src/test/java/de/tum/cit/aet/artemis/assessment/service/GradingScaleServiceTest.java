@@ -16,14 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
-import de.tum.cit.aet.artemis.assessment.domain.GradeType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
-import de.tum.cit.aet.artemis.assessment.dto.GradingScaleSettingsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleUtilService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -206,49 +203,6 @@ class GradingScaleServiceTest extends AbstractSpringIntegrationIndependentBatchT
 
         assertThat(savedGradingScale).usingRecursiveComparison().ignoringFields("exam", "course", "gradeSteps", "gradingScale").isEqualTo(gradingScale);
         assertThat(savedGradingScale.getGradeSteps()).usingRecursiveComparison().ignoringFields("gradingScale", "gradingScale", "id").isEqualTo(gradingScale.getGradeSteps());
-    }
-
-    /**
-     * Test fetching a grading scale for course if more than one has been saved to the database
-     */
-    @Test
-    void testGetGradingScaleForCourseIfMultipleScalesAreSaved() {
-        Course course = courseUtilService.addEmptyCourse();
-        GradingScale gradingScale1 = new GradingScale();
-        gradingScale1.setCourse(course);
-        gradingScale1.setGradeType(GradeType.GRADE);
-        GradingScale gradingScale2 = new GradingScale();
-        gradingScale2.setCourse(course);
-        gradingScale2.setGradeType(GradeType.BONUS);
-        gradingScaleRepository.save(gradingScale1);
-        gradingScaleRepository.save(gradingScale2);
-
-        SecurityUtils.setAuthorizationObject();
-        assertThat(gradingScaleRepository.findByCourseIdOrElseThrow(course.getId())).isEqualTo(gradingScale1);
-    }
-
-    /**
-     * Test fetching a grading scale for exam if more than one has been saved to the database
-     */
-    @Test
-    void testGetGradingScaleForExamIfMultipleScalesAreSaved() {
-        Course course = courseUtilService.addEmptyCourse();
-        Exam exam = examUtilService.addExam(course);
-        GradingScale gradingScale1 = new GradingScale();
-        gradingScale1.setExam(exam);
-        gradingScale1.setGradeType(GradeType.BONUS);
-        GradingScale gradingScale2 = new GradingScale();
-        gradingScale2.setExam(exam);
-        gradingScale2.setGradeType(GradeType.GRADE);
-        gradingScaleRepository.save(gradingScale1);
-        gradingScaleRepository.save(gradingScale2);
-
-        SecurityUtils.setAuthorizationObject();
-        assertThat(gradingScaleRepository.findSettingsByExamId(exam.getId())).get().extracting(GradingScaleSettingsDTO::id).isEqualTo(gradingScale1.getId());
-        assertThat(gradingScaleRepository.findAllByExamIdOrderByIdAsc(exam.getId())).as("reading keeps both").containsExactly(gradingScale1, gradingScale2);
-
-        assertThat(gradingScaleRepository.findByExamIdOrElseThrow(exam.getId())).isEqualTo(gradingScale1);
-        assertThat(gradingScaleRepository.findAllByExamIdOrderByIdAsc(exam.getId())).containsExactly(gradingScale1);
     }
 
     /**

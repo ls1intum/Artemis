@@ -288,8 +288,9 @@ public class PresentationAssessmentService {
      * @param assessmentId the presentation assessment id
      */
     public void delete(long courseId, long assessmentId) {
-        PresentationAssessment presentationAssessment = findByIdAndCourseIdElseThrow(courseId, assessmentId);
-        presentationAssessmentRepository.delete(presentationAssessment);
+        if (presentationAssessmentRepository.deleteByIdAndCourseId(assessmentId, courseId) == 0) {
+            throw new EntityNotFoundException(PresentationAssessment.ENTITY_NAME, assessmentId);
+        }
     }
 
     /**
@@ -386,7 +387,7 @@ public class PresentationAssessmentService {
         if (assessor != null && !authorizationCheckService.isAtLeastInstructorInCourse(courseId) && !assessor.getId().equals(userRepository.getUserIdElseThrow())) {
             throw new AccessForbiddenException("Tutors and editors cannot delete presentations assessed by someone else");
         }
-        presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, expectedVersion, instance);
+        presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, expectedVersion, instanceId);
     }
 
     private PresentationAssessmentInstance findInstanceElseThrow(long courseId, long assessmentId, long instanceId) {

@@ -14,9 +14,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.dto.OrganizationDTO;
@@ -122,6 +124,46 @@ public interface OrganizationRepository extends ArtemisJpaRepository<Organizatio
             GROUP BY o.id
             """)
     List<Object[]> findCourseCountsByOrganizationIds(@Param("organizationIds") Collection<Long> organizationIds);
+
+    /**
+     * Removes all users from an organization.
+     *
+     * @param organizationId the ID of the organization
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            DELETE FROM user_organization
+            WHERE organization_id = :organizationId
+            """)
+    void removeAllUsers(@Param("organizationId") long organizationId);
+
+    /**
+     * Removes all courses from an organization.
+     *
+     * @param organizationId the ID of the organization
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            DELETE FROM course_organization
+            WHERE organization_id = :organizationId
+            """)
+    void removeAllCourses(@Param("organizationId") long organizationId);
+
+    /**
+     * Deletes an organization. Its users and courses must be removed first, because the foreign keys restrict the delete.
+     *
+     * @param organizationId the ID of the organization
+     * @return 1 if the organization was deleted, 0 if it does not exist
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Organization organization
+            WHERE organization.id = :organizationId
+            """)
+    int deleteOrganization(@Param("organizationId") long organizationId);
 
     /**
      * Retrieve a set containing all organizations with an emailPattern matching the

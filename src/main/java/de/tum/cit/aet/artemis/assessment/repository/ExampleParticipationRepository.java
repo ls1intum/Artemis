@@ -10,9 +10,11 @@ import java.util.Set;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.ExampleParticipation;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
@@ -73,6 +75,35 @@ public interface ExampleParticipationRepository extends ArtemisJpaRepository<Exa
             WHERE ex.id = :exampleParticipationId
             """)
     Optional<ExampleParticipation> findByIdWithResultsAndFeedback(@Param("exampleParticipationId") long exampleParticipationId);
+
+    /**
+     * Finds the submissions of an example.
+     *
+     * @param exampleParticipationId the id of the example
+     * @return the ids of the submissions, empty if there is no such example
+     */
+    @Query("""
+            SELECT s.id
+            FROM ExampleParticipation ex
+                JOIN ex.submissions s
+            WHERE ex.id = :exampleParticipationId
+            """)
+    List<Long> findSubmissionIdsById(@Param("exampleParticipationId") long exampleParticipationId);
+
+    /**
+     * Deletes an example whose submissions are already deleted. The database deletes its details and its links to tutor participations ({@code ON DELETE CASCADE}).
+     * Native, because the entity is stored in two tables and Hibernate would collect the ids in a temporary table first.
+     *
+     * @param exampleParticipationId the id of the example
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query(value = """
+            DELETE FROM participation
+            WHERE id = :exampleParticipationId
+                AND discriminator = 'EP'
+            """, nativeQuery = true)
+    void deleteExampleParticipation(@Param("exampleParticipationId") long exampleParticipationId);
 
     /**
      * Reads the exercise and the tutorial flag of an example submission.

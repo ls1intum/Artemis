@@ -220,6 +220,7 @@ class SystemNotificationIntegrationTest extends AbstractSpringIntegrationIndepen
         SystemNotificationDTO response = request.postWithResponseBody("/api/notification/admin/system-notifications", toUpdateDTO(systemNotification), SystemNotificationDTO.class);
         assertThat(systemNotificationRepo.findById(response.id())).get().as("system notification is not null").isNotNull();
         request.delete("/api/notification/admin/system-notifications/" + response.id(), HttpStatus.OK);
+        assertThat(systemNotificationRepo.findById(response.id())).isEmpty();
     }
 
     @Test
