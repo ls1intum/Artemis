@@ -74,14 +74,17 @@
         <rollback/>
     </changeSet>
 
+    <!-- A primary key also makes its columns NOT NULL, on PostgreSQL and on MySQL. -->
+
     <!-- Saving an exercise twice at the same moment could store a category twice. The application reads the categories as a set, so nobody noticed.
-         It also skips an empty value. -->
+         It also skips an empty value. MySQL ignores case and accents when it compares a text, so it would treat two different categories as the same
+         one. The column therefore gets a collation that compares exactly, as PostgreSQL does. Nothing searches or sorts by it. -->
     <changeSet id="20270102093809-10-add-exercise-categories-key" author="krusche">
+        <sql dbms="mysql">ALTER TABLE exercise_categories MODIFY categories varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin</sql>
         <sql>CREATE TEMPORARY TABLE distinct_exercise_categories AS SELECT DISTINCT exercise_id, categories FROM exercise_categories WHERE categories IS NOT NULL</sql>
         <sql>DELETE FROM exercise_categories</sql>
         <sql>INSERT INTO exercise_categories (exercise_id, categories) SELECT exercise_id, categories FROM distinct_exercise_categories</sql>
         <sql>DROP TABLE distinct_exercise_categories</sql>
-        <addNotNullConstraint tableName="exercise_categories" columnName="categories" columnDataType="varchar(255)"/>
         <addPrimaryKey tableName="exercise_categories" columnNames="exercise_id, categories" constraintName="pk_exercise_categories"/>
         <rollback>
             <dropPrimaryKey tableName="exercise_categories" constraintName="pk_exercise_categories"/>
@@ -91,11 +94,11 @@
 
     <!-- The same for the categories of an FAQ. -->
     <changeSet id="20270102093809-11-add-faq-category-key" author="krusche">
+        <sql dbms="mysql">ALTER TABLE faq_category MODIFY category varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin</sql>
         <sql>CREATE TEMPORARY TABLE distinct_faq_category AS SELECT DISTINCT faq_id, category FROM faq_category WHERE category IS NOT NULL</sql>
         <sql>DELETE FROM faq_category</sql>
         <sql>INSERT INTO faq_category (faq_id, category) SELECT faq_id, category FROM distinct_faq_category</sql>
         <sql>DROP TABLE distinct_faq_category</sql>
-        <addNotNullConstraint tableName="faq_category" columnName="category" columnDataType="varchar(255)"/>
         <addPrimaryKey tableName="faq_category" columnNames="faq_id, category" constraintName="pk_faq_category"/>
         <rollback>
             <dropPrimaryKey tableName="faq_category" constraintName="pk_faq_category"/>
@@ -106,9 +109,6 @@
     <!-- The matches of a comparison are written once, from a set of plain numbers, so no match is stored twice and none has an empty value. If such a
          row exists nevertheless, the migration stops, so that somebody can look at it. The same applies to the next table. -->
     <changeSet id="20270102093809-12-add-plagiarism-comparison-matches-key" author="krusche">
-        <addNotNullConstraint tableName="plagiarism_comparison_matches" columnName="start_a" columnDataType="int"/>
-        <addNotNullConstraint tableName="plagiarism_comparison_matches" columnName="start_b" columnDataType="int"/>
-        <addNotNullConstraint tableName="plagiarism_comparison_matches" columnName="length" columnDataType="int"/>
         <addPrimaryKey tableName="plagiarism_comparison_matches" columnNames="plagiarism_comparison_id, start_a, start_b, length" constraintName="pk_plagiarism_comparison_matches"/>
         <rollback>
             <dropPrimaryKey tableName="plagiarism_comparison_matches" constraintName="pk_plagiarism_comparison_matches"/>
