@@ -216,28 +216,40 @@ ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_POOLSIZE=1
 ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE=ls1tum/artemis-maven-template:java25-7,ls1tum/artemis-maven-template:java25-3
 ```
 
-All images share the **same pool size**, capped by the number of build slots. On startup the agent uses the first listed image.
-With one spare, the most popular approved image gets the slot. Larger pools cover up to three distinct images in order of demand.
-Any remaining slots go to the most popular image.
+All images share the **same pool size**. It sets an upper limit per agent, capped by the number of build slots.
+On startup the agent uses the first listed image until it receives a plan or observes local builds.
 
 ### Coordinate image selection across agents
 
 Set `artemis.continuous-integration.gradle-prewarm.image` on the **scheduling core** to the comma-separated list of candidate images.
-Use the same property on each agent to approve the images that agent may prepare. Set `pool-size` on the agents that should keep spares.
-A core without the build agent profile needs only the image list. Leave the list empty on the scheduling core to skip the ranking query.
+Use the same list on each Docker agent and set a positive `pool-size` there. Start with one spare per agent.
+The core needs only the image list. Leave that list empty on the core to skip the query and use local selection.
 
-Every five minutes the scheduling core counts builds submitted in the past 24 hours for Java Gradle exercises across all agents.
-It ranks the configured images by build count, breaking ties by latest submission and then image name. It broadcasts up to three
-image names. No repositories, student identifiers, credentials or Gradle files travel with the ranking. A popular image can also
-have incompatible builds, so the ranking estimates demand. It never authorizes a job to use a spare.
+Every five minutes the scheduling core ranks configured images by the number of Java Gradle builds submitted over the past 24 hours.
+The latest submission breaks a tie, followed by the image name. For each of the top three images the core counts submissions in
+the last five minutes. It requests one spare per 30 submissions, rounding up. This estimates concurrent demand for ten-second builds.
+An image with no recent submissions gets no spares.
 
-Each idle agent prefers the ranked images it has approved. It checks its own resources and chooses the wrapper, JVM settings
-and any verified preparation locally. A change in the ranking replaces only unused spares. Submissions still take priority,
-and the next available agent can take the next queued job even if it has no matching spare.
+For example, 40 recent builds on one image and five on a second image request three spares across a fleet of 20 agents.
+The core places one copy of each active image first, in rank order, and distributes additional copies across registered Docker
+agents. For each active image it prefers shorter average execution times on that image in the last hour, places agents without
+a measurement last and breaks ties by short name. It excludes queue time, failed builds and jobs with missing or invalid timestamps.
+Differences in exercise mix can still affect the comparison.
+The core skips paused agents and limits assignments to each agent's build slots.
+The core sends image names and assignments only. It cannot see each agent's local approvals, prewarming limit or available resources.
+An agent can decline an assignment, so the actual number of spares can be lower. In a mixed rollout, an agent with prewarming
+disabled can still take a job immediately.
 
-Before the first update, after ten minutes without an update or when no ranked image is approved locally, the agent uses
-its own counts of eligible builds and misses from the current and previous 23 hours. It chooses the most frequent wrapper
-and JVM settings per image, breaking ties by the latest build. The local counts reset on restart.
+An idle agent prepares only its assigned images that are also approved locally. It chooses wrapper, JVM settings and any
+verified Gradle preparation locally. Fewer assignments release unused spares. A new job can still build cold.
+On a queue notification, an agent without a matching spare gives an agent assigned that image up to 200 ms to claim the head.
+Another arrival, a completion or an ordinary queue check can end the wait sooner. Agents never skip ahead in the queue.
+The assignment conveys no permission to reuse a container. Every claim still passes the normal checks.
+
+Before the first update or after ten minutes without an update, each agent uses local counts of compatible builds and misses
+from the current and previous 23 hours. A core that sends only image rankings still determines the local order of preference.
+The local fallback can fill the configured pool on **every** agent. Set the limit to what each machine can afford even during a core outage.
+Local counts reset on restart.
 
 On a Go Docker agent you can combine prewarming with [Gradle preparation](https://github.com/ls1intum/Artemis/blob/develop/src/buildagent/go/README.md#gradle-preparation)
 for existing Java exercises. To try both on an isolated agent with the images above, also set the following values and restart the agent.
@@ -276,10 +288,15 @@ resolution settings. Set the pool size to its default of `0` and restart the age
 
 A warm JVM consumes CPU before the job arrives and keeps memory and a writable Docker layer until claimed or discarded. On small agents, measure
 idle memory, free disk space and completed builds per CPU-hour alongside feedback latency. Both agents check free space and available inodes inside
-the container before and after starting Gradle. The Go agent also checks the checkout filesystem. They use the existing
+the container before and after starting Gradle. Both agents also check space on the checkout filesystem. They use the existing
 `image-cleanup.disk-space-threshold-mb` setting (`ARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_DISKSPACETHRESHOLDMB` on Go, default 2,000 MiB) even if automatic
 image cleanup is off. When a space check fails, the agent releases unused spares. These checks do not reserve space. Allow for concurrent builds and image pulls and set a
 [storage limit](#limiting-the-storage-of-a-build) where supported. Pause drains unused spares. A claimed container is never returned to the pool.
+
+On Linux, both agents check `MemAvailable` in `/proc/meminfo`. They budget 512 MiB per additional spare and leave at least
+512 MiB available. Below that threshold they release idle spares. This estimate covers the idle daemon only. Size build slots and
+Docker memory limits for the peak usage of running submissions. Where the agent cannot see the Docker host's memory, use a
+conservative pool size.
 
 ### Images from a private registry
 

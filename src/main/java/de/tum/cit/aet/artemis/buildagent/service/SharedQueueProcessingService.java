@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.buildagent.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -203,6 +204,8 @@ public class SharedQueueProcessingService {
 
     /** Scheduled future for checking availability and processing next build job. */
     private ScheduledFuture<?> scheduledFuture;
+
+    private ScheduledFuture<?> coldFallback;
 
     /** Flag to indicate whether the build agent is paused. */
     private final AtomicBoolean isPaused = new AtomicBoolean(false);
@@ -577,6 +580,10 @@ public class SharedQueueProcessingService {
      * If so, process the next build job.
      */
     private void checkAvailabilityAndProcessNextBuild() {
+        checkAvailabilityAndProcessNextBuild(false);
+    }
+
+    private void checkAvailabilityAndProcessNextBuild(boolean allowWarmPreference) {
         // Skip if not connected to cluster (happens when build agent starts before core nodes)
         if (!distributedDataAccessService.isConnectedToCluster()) {
             log.debug("Not connected to the distributed data provider yet. Skipping build job processing.");
@@ -606,7 +613,21 @@ public class SharedQueueProcessingService {
         availabilityAndDequeueLock.lock();
         try {
             // Recheck conditions after acquiring the lock to ensure they are still valid
-            if (!nodeIsAvailable() || distributedDataAccessService.getDistributedBuildJobQueue().isEmpty() || isPaused.get()) {
+            if (!nodeIsAvailable() || isPaused.get()) {
+                return;
+            }
+            if (allowWarmPreference && (coldFallback == null || coldFallback.isDone())) {
+                var head = distributedDataAccessService.getDistributedBuildJobQueue().peek();
+                if (head == null) {
+                    return;
+                }
+                if (buildJobRunner.yieldToWarmAgent(head)) {
+                    // Only a new arrival can yield. A second arrival, completion, regular poll or timer claims the current head immediately.
+                    coldFallback = taskScheduler.schedule(this::checkAvailabilityAndProcessNextBuild, Instant.now().plusMillis(200));
+                    return;
+                }
+            }
+            else if (distributedDataAccessService.getDistributedBuildJobQueue().isEmpty()) {
                 return;
             }
 
@@ -1461,8 +1482,8 @@ public class SharedQueueProcessingService {
         @Override
         public void itemAdded(BuildJobQueueItem item) {
             try {
-                log.debug("CIBuildJobQueueItem added to queue: {}. Current queued items: {}", item, distributedDataAccessService.getQueuedJobsSize());
-                checkAvailabilityAndProcessNextBuild();
+                log.debug("CIBuildJobQueueItem added to queue: {}", item);
+                checkAvailabilityAndProcessNextBuild(buildJobRunner.yieldToWarmAgent(item));
             }
             catch (Exception e) {
                 // Never let listener exceptions bubble up and destabilize the listener thread

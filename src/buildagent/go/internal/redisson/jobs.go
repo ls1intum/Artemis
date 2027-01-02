@@ -34,8 +34,8 @@ redis.call('publish',KEYS[6]..':map_notification',ARGV[5])
 return 1`)
 
 // Claim returns the first job of the queue as this agent has claimed it, or nil if
-// the queue is empty.
-func (provider *Provider) Claim(ctx context.Context, agent model.Agent) (*model.Job, error) {
+// the queue is empty or the caller yields before any queue mutation.
+func (provider *Provider) Claim(ctx context.Context, agent model.Agent, yield func(model.Job) bool) (*model.Job, error) {
 	var claimed *model.Job
 	err := retry(ctx, func() error {
 		head, err := provider.client.LIndex(ctx, queue, 0).Bytes()
@@ -48,6 +48,9 @@ func (provider *Provider) Claim(ctx context.Context, agent model.Agent) (*model.
 		var queued model.Job
 		if err = wire.Decode(head, &queued); err != nil {
 			return fmt.Errorf("decode queue head: %w", err)
+		}
+		if yield != nil && yield(queued) {
+			return nil
 		}
 		job := queued.Start(agent, time.Now().UTC())
 		key, _ := wire.Encode(job.ID)

@@ -477,6 +477,9 @@ public class BuildJobManagementService {
             runningFuturesWrapper.remove(resources.buildJobId(), futureResult);
             runningFutures.remove(resources.buildJobId(), resources.future());
             runningExecutionTrackers.remove(resources.buildJobId(), resources.executionTracker());
+            if (runningFutures.isEmpty()) {
+                buildJobRunner.prepareWhenIdle();
+            }
         }
     }
 

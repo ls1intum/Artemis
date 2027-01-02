@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -34,6 +35,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
@@ -92,6 +94,9 @@ class SharedQueueProcessingServicePauseTest {
     @Mock
     private BuildJobRunner buildJobRunner;
 
+    @Mock
+    private TaskScheduler scheduler;
+
     private SharedQueueProcessingService service;
 
     /** The processing entries the distributed map is made to answer with, keyed by build job id. */
@@ -100,7 +105,7 @@ class SharedQueueProcessingServicePauseTest {
     @BeforeEach
     void setUp() {
         lenient().when(distributedDataAccessService.removeProcessingAttempt(any())).thenCallRealMethod();
-        service = new SharedQueueProcessingService(buildAgentConfiguration, buildJobManagementService, buildLogsMap, null, buildJobRunner, buildAgentInformationService,
+        service = new SharedQueueProcessingService(buildAgentConfiguration, buildJobManagementService, buildLogsMap, scheduler, buildJobRunner, buildAgentInformationService,
                 distributedDataAccessService);
         ReflectionTestUtils.setField(service, "buildAgentShortName", AGENT_NAME);
         ReflectionTestUtils.setField(service, "pauseGracePeriodSeconds", 1);
@@ -272,6 +277,26 @@ class SharedQueueProcessingServicePauseTest {
         verify(buildJobQueue).add(replacement);
         assertThat(activeBuildAttempts()).doesNotContainKey(JOB_ID);
         assertThat(localProcessingJobs()).hasValue(0);
+    }
+
+    @Test
+    void warmPreferenceLeavesTheHeadQueuedAndFallsBackWithoutWaitingAgain() {
+        var queued = buildJob(0);
+        try (var executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(1))) {
+            when(buildAgentConfiguration.getBuildExecutor()).thenReturn(executor);
+            when(distributedDataAccessService.isConnectedToCluster()).thenReturn(true);
+            when(buildJobQueue.isEmpty()).thenReturn(false);
+            when(buildJobQueue.peek()).thenReturn(queued);
+            when(buildJobRunner.yieldToWarmAgent(queued)).thenReturn(true);
+            var fallback = ArgumentCaptor.forClass(Runnable.class);
+            ReflectionTestUtils.invokeMethod(service, "checkAvailabilityAndProcessNextBuild", true);
+            verify(scheduler).schedule(fallback.capture(), any(Instant.class));
+            verify(buildJobQueue, never()).poll();
+            fallback.getValue().run();
+            verify(buildJobQueue).poll();
+            verify(buildJobQueue).peek();
+            assertThat(localProcessingJobs()).hasValue(0);
+        }
     }
 
     @Test

@@ -2,12 +2,16 @@ package de.tum.cit.aet.artemis.buildagent.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -88,7 +92,20 @@ public class GradleContainerPoolService {
 
     private UUID rankingListener;
 
+    @Value("${artemis.continuous-integration.build-agent.short-name}")
+    private String agentName = "";
+
+    @Value("${artemis.checked-out-repos-path}")
+    private Path checkoutPath = Path.of(".");
+
+    @Value("${artemis.continuous-integration.image-cleanup.disk-space-threshold-mb:2000}")
+    private int diskReserveMiB;
+
     private List<String> ranking = List.of();
+
+    private boolean assigned;
+
+    private final Set<String> assignedElsewhere = new HashSet<>();
 
     private Instant rankingExpires = Instant.MIN;
 
@@ -161,8 +178,45 @@ public class GradleContainerPoolService {
     }
 
     synchronized void updateRanking(String message, Instant now) {
-        ranking = Arrays.stream(message.split(",", 4)).limit(3).filter(images::contains).distinct().toList();
+        String[] fields = message.split(",", 4);
+        assignedElsewhere.clear();
+        assigned = fields.length == 4 && (fields[3].equals("v1") || fields[3].startsWith("v1 "));
+        if (assigned) {
+            var local = new ArrayList<String>();
+            String name = Base64.getUrlEncoder().withoutPadding().encodeToString(agentName.getBytes(StandardCharsets.UTF_8));
+            for (String token : fields[3].split(" ")) {
+                if (token.length() < 3 || token.charAt(1) != ':' || token.charAt(0) < '0' || token.charAt(0) > '2') {
+                    continue;
+                }
+                String image = fields[token.charAt(0) - '0'];
+                if (!images.contains(image)) {
+                    continue;
+                }
+                if (!token.substring(2).equals(name)) {
+                    assignedElsewhere.add(image);
+                }
+                else if (local.size() < size) {
+                    local.add(image);
+                }
+            }
+            ranking = local;
+        }
+        else {
+            ranking = Arrays.stream(fields).limit(3).filter(images::contains).distinct().toList();
+        }
         rankingExpires = now.plus(Duration.ofMinutes(10));
+    }
+
+    /** This is a scheduling hint only. The actual claim still verifies the checkout, wrapper, image and Docker configuration. */
+    public synchronized boolean yieldToWarmAgent(BuildConfig config) {
+        Instant now = Instant.now();
+        if (!now.isBefore(rankingExpires) || !config.gradlePrewarmEligible() || !assignedElsewhere.contains(config.dockerImage())) {
+            return false;
+        }
+        // The wrapper is only known after checkout. Match the image and script profile here.
+        var expected = GradleWarmup.forJob(config, GradleWarmup.initial(config.dockerImage()).wrapper());
+        return expected != null && ready.values().stream()
+                .noneMatch(spare -> spare.expires().isAfter(now) && spare.profile().image().equals(expected.image()) && spare.profile().tuned() == expected.tuned());
     }
 
     /** Rank approved images by demand, then select the most common compatible profile on each. */
@@ -177,6 +231,9 @@ public class GradleContainerPoolService {
         Map<String, GradleWarmup> best = new HashMap<>();
         profiles.forEach((profile, demand) -> best.merge(profile.image(), profile, (previous, next) -> Demand.ORDER.compare(profiles.get(previous), demand) > 0 ? previous : next));
         // The core can select an image before this agent has seen it. Only local observations supply wrapper and JVM settings.
+        if (assigned && now.isBefore(rankingExpires)) {
+            return new ArrayList<>(ranking.stream().limit(capacity).map(image -> best.getOrDefault(image, GradleWarmup.initial(image))).toList());
+        }
         var candidates = now.isBefore(rankingExpires) && !ranking.isEmpty() ? ranking.stream().map(image -> best.getOrDefault(image, GradleWarmup.initial(image)))
                 : best.values().stream()
                         .sorted(Comparator.comparing((GradleWarmup profile) -> totals.get(profile.image()), Demand.ORDER.reversed()).thenComparing(GradleWarmup::image));
@@ -193,15 +250,48 @@ public class GradleContainerPoolService {
     @EventListener(ApplicationReadyEvent.class)
     synchronized void start() {
         if (size > 0 && !closed) {
-            if (images.size() > 1) {
-                try {
-                    rankingListener = distributedData.getGradleImageRankingTopic().addMessageListener(message -> updateRanking(message, Instant.now()));
-                }
-                catch (RuntimeException e) {
-                    log.warn("Cannot subscribe to Gradle image rankings, using local demand: {}", e.getMessage());
-                }
+            try {
+                rankingListener = distributedData.getGradleImageRankingTopic().addMessageListener(message -> updateRanking(message, Instant.now()));
+            }
+            catch (RuntimeException e) {
+                log.warn("Cannot subscribe to Gradle image rankings, using local demand: {}", e.getMessage());
             }
             worker.scheduleWithFixedDelay(() -> maintain(Instant.now()), 0, 5, TimeUnit.SECONDS);
+        }
+    }
+
+    // A daemon used about 330 MiB in the template benchmark. Budget 512 MiB per additional spare and leave 512 MiB free.
+    static int additionalSpares(long availableKiB) {
+        return (int) (availableKiB / (512 * 1024)) - 1;
+    }
+
+    private int resourceHeadroom() {
+        try {
+            Path directory = checkoutPath.toAbsolutePath();
+            while (directory != null && !Files.exists(directory)) {
+                directory = directory.getParent();
+            }
+            if (directory == null || Files.getFileStore(directory).getUsableSpace() < diskReserveMiB * 1024L * 1024L) {
+                return -1;
+            }
+            Path memory = Path.of("/proc/meminfo");
+            if (Files.exists(memory)) {
+                try (var lines = Files.lines(memory)) {
+                    return lines.filter(line -> line.startsWith("MemAvailable:")).mapToInt(line -> additionalSpares(Long.parseLong(line.split("\\s+")[1]))).findFirst().orElse(-1);
+                }
+            }
+            return size;
+        }
+        catch (IOException e) {
+            log.debug("Cannot check Gradle warmup capacity", e);
+            return -1;
+        }
+    }
+
+    /** Start replacing a consumed spare as soon as the last job finishes. The worker checks capacity and idleness again. */
+    public synchronized void replenish() {
+        if (size > 0 && !closed && preparingName == null) {
+            worker.execute(() -> maintain(Instant.now()));
         }
     }
 
@@ -210,6 +300,7 @@ public class GradleContainerPoolService {
         try {
             String name;
             GradleWarmup target;
+            int headroom = resourceHeadroom();
             synchronized (this) {
                 if (size == 0 || closed || now.isBefore(retryAfter) || !agent.isDockerAvailable() || queue.getObject().isPaused() || preparingName != null) {
                     return;
@@ -219,7 +310,8 @@ public class GradleContainerPoolService {
                 if (retireExpired(now) || !running.isEmpty()) {
                     return;
                 }
-                var missing = targets(now, Math.min(size, agent.getThreadPoolSize()));
+                int capacity = headroom < 0 ? 0 : Math.min(size, Math.min(agent.getThreadPoolSize(), ready.size() + headroom));
+                var missing = targets(now, capacity);
                 ready.entrySet().removeIf(entry -> {
                     if (missing.remove(entry.getValue().profile())) {
                         return false;

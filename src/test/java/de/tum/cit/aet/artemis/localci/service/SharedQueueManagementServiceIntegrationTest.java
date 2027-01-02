@@ -6,8 +6,11 @@ import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
@@ -23,10 +26,13 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleBuildTime;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleImageDemand;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -79,6 +85,51 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
     }
 
     @Test
+    void schedulesAcrossTheFleetWithinAgentSlotsAndExcludesPausedAgents() {
+        var idle = new BuildAgentInformation(new BuildAgentDTO("a", "addr", "a"), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+        var busy = new BuildAgentInformation(new BuildAgentDTO("b", "addr", "b"), 1, 1, List.of(), BuildAgentStatus.ACTIVE, "", null, 0);
+        var paused = new BuildAgentInformation(new BuildAgentDTO("c", "addr", "c"), 2, 0, List.of(), BuildAgentStatus.PAUSED, "", null, 0);
+        var agents = Map.of("a", idle, "b", busy, "c", paused);
+        var spike = List.of(new GradleImageDemand("grader:1", 300), new GradleImageDemand("grader:2", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(spike, agents, List.of())).isEqualTo("grader:1,grader:2,,v1 0:YQ 1:Yg 0:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 30)), agents, List.of())).isEqualTo("grader:1,,,v1 0:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 31)), agents, List.of())).isEqualTo("grader:1,,,v1 0:YQ 0:Yg");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(), agents, List.of())).isEqualTo(",,,v1");
+    }
+
+    @Test
+    void sendsOneSpareToTheFastestMeasuredDockerAgentInAFleetOfTwenty() {
+        var agents = new HashMap<String, BuildAgentInformation>();
+        var times = new ArrayList<GradleBuildTime>();
+        for (int i = 0; i < 20; i++) {
+            var name = "agent-" + i;
+            agents.put(name, new BuildAgentInformation(new BuildAgentDTO(name, "member-" + i, name), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0));
+            if (i > 0) {
+                times.add(new GradleBuildTime("grader:1", "member-" + i, 30 - i));
+            }
+        }
+        times.add(new GradleBuildTime("grader:2", "member-0", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 1)), agents, times)).isEqualTo("grader:1,,,v1 0:YWdlbnQtMTk");
+    }
+
+    @Test
+    void comparesOnlyRecentSuccessfulExecutionsOfTheSameGradleImage() {
+        var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
+        exercise.setProjectType(ProjectType.PLAIN_GRADLE);
+        programmingExerciseRepository.save(exercise);
+        var now = ZonedDateTime.now().withNano(0);
+        for (int i = 0; i < 4; i++) {
+            var job = statisticsBuild(exercise.getId(), BuildStatus.SUCCESSFUL, now.minusSeconds(12), now.minusSeconds(3).plusNanos(i * 500_000_000L));
+            job.setBuildSubmissionDate(i == 2 ? now.minusHours(2) : now.minusMinutes(1));
+            job.setBuildFailed(i == 3);
+            job.setBuildAgentAddress("member");
+            job.setDockerImage("grader:1");
+            buildJobRepository.save(job);
+        }
+        assertThat(buildJobRepository.findGradleBuildTimes(now.minusHours(1), List.of("grader:1"))).containsExactly(new GradleBuildTime("grader:1", "member", 9_250_000_000.0));
+    }
+
+    @Test
     void publishesOnlyThreeApprovedGradleImagesFromThePastDay() {
         var gradle = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
         gradle.setProjectType(ProjectType.PLAIN_GRADLE);
@@ -103,7 +154,7 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         try {
             ReflectionTestUtils.setField(sharedQueueManagementService, "prewarmImages", List.of("d:1", "c:1", "b:1", "a:1"));
             sharedQueueManagementService.publishGradleImageRanking();
-            await().untilAsserted(() -> assertThat(message.get()).isEqualTo("a:1,b:1,c:1"));
+            await().untilAsserted(() -> assertThat(message.get()).isEqualTo("a:1,b:1,c:1,v1"));
         }
         finally {
             topic.removeMessageListener(listener);

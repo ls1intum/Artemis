@@ -2,12 +2,17 @@ package de.tum.cit.aet.artemis.localci.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
@@ -34,6 +39,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
@@ -48,6 +54,8 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntry
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.FinishedJobRow;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleBuildTime;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleImageDemand;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 /**
@@ -138,8 +146,53 @@ public class SharedQueueManagementService {
         if (prewarmImages.isEmpty() || !profileService.isSchedulingActive()) {
             return;
         }
-        var ranking = buildJobRepository.findPopularGradleImages(ZonedDateTime.now().minusHours(24), prewarmImages, PageRequest.ofSize(3));
-        distributedDataAccessService.getGradleImageRankingTopic().publish(String.join(",", ranking));
+        var now = ZonedDateTime.now();
+        var ranking = buildJobRepository.findPopularGradleImages(now.minusHours(24), now.minusMinutes(5), prewarmImages, PageRequest.ofSize(3));
+        var activeImages = ranking.stream().filter(image -> image.recentBuilds() > 0).map(GradleImageDemand::image).toList();
+        var agents = distributedDataAccessService.getBuildAgentInformationMap();
+        var times = activeImages.isEmpty() || agents.size() < 2 ? List.<GradleBuildTime>of() : buildJobRepository.findGradleBuildTimes(now.minusHours(1), activeImages);
+        distributedDataAccessService.getGradleImageRankingTopic().publish(gradlePlan(ranking, agents, times));
+    }
+
+    // The first three fields remain readable by older agents. Each optional assignment names an image index and a base64url agent name.
+    static String gradlePlan(List<GradleImageDemand> ranking, Map<String, BuildAgentInformation> agents, List<GradleBuildTime> times) {
+        var durations = times.stream().collect(Collectors.groupingBy(GradleBuildTime::image, Collectors.toMap(GradleBuildTime::memberAddress, GradleBuildTime::averageNanos)));
+        var images = new String[] { "", "", "" };
+        var remaining = new long[ranking.size()];
+        for (int i = 0; i < ranking.size(); i++) {
+            images[i] = ranking.get(i).image();
+            // One spare for each ten seconds of average demand over the last five minutes.
+            remaining[i] = Math.ceilDiv(ranking.get(i).recentBuilds(), 30L);
+        }
+        var plan = new StringBuilder(String.join(",", images)).append(",v1");
+        var available = agents.entrySet().stream().filter(entry -> entry.getValue().status() == BuildAgentStatus.IDLE || entry.getValue().status() == BuildAgentStatus.ACTIVE)
+                .filter(entry -> entry.getValue().buildAgentDetails() == null || "Docker".equalsIgnoreCase(entry.getValue().buildAgentDetails().buildRunner()))
+                .sorted(Map.Entry.comparingByKey()).toList();
+        // Allocate one spare per agent per round. Prefer the shortest observed time for that image, using short name to break ties.
+        int next = 0;
+        for (int slot = 0;; slot++) {
+            int round = slot;
+            var candidates = new ArrayList<>(available);
+            candidates.removeIf(entry -> entry.getValue().maxNumberOfConcurrentBuildJobs() <= round);
+            if (candidates.isEmpty()) {
+                return plan.toString();
+            }
+            while (!candidates.isEmpty()) {
+                if (Arrays.stream(remaining).noneMatch(count -> count > 0)) {
+                    return plan.toString();
+                }
+                while (remaining[next] == 0) {
+                    next = (next + 1) % remaining.length;
+                }
+                var byAgent = durations.getOrDefault(images[next], Map.of());
+                var fastest = candidates.stream().min(Comparator.comparingDouble(entry -> byAgent.getOrDefault(entry.getValue().buildAgent().memberAddress(), Double.MAX_VALUE)))
+                        .orElseThrow();
+                candidates.remove(fastest);
+                plan.append(' ').append(next).append(':').append(Base64.getUrlEncoder().withoutPadding().encodeToString(fastest.getKey().getBytes(StandardCharsets.UTF_8)));
+                remaining[next]--;
+                next = (next + 1) % remaining.length;
+            }
+        }
     }
 
     /**

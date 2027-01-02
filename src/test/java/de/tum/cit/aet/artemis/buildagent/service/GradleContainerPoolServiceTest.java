@@ -35,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
@@ -170,6 +171,59 @@ class GradleContainerPoolServiceTest {
         assertThat(pool.claim(earlier, "ci-job", TEST_REPOSITORY)).isEqualTo("untuned");
         pool.maintain(Instant.now().plus(Duration.ofHours(24)));
         assertThat(pool.claim(tuned, "ci-job", TEST_REPOSITORY)).isEqualTo("first");
+    }
+
+    @Test
+    void respectsFleetAllocationsAndOnlyYieldsUntilACompatibleSpareIsReady() {
+        ReflectionTestUtils.setField(pool, "agentName", "agent");
+        var now = Instant.now();
+        var job = scriptJob(markedScript("standard"), IMAGE, false, null);
+        pool.updateRanking(IMAGE + ",outside:1,,v1 1:YWdlbnQ 0:b3RoZXI", now);
+        pool.maintain(now);
+        verify(containers, never()).prepareGradleContainer(anyString(), any(), any());
+        assertThat(pool.yieldToWarmAgent(job)).isTrue();
+        assertThat(pool.yieldToWarmAgent(scriptJob(markedScript("standard") + "echo custom", IMAGE, false, null))).isFalse();
+
+        pool.updateRanking(IMAGE + ",,,v1 0:YWdlbnQ 0:b3RoZXI", now);
+        pool.maintain(now);
+        pool.maintain(now);
+        verify(containers).prepareGradleContainer(anyString(), any(), any());
+        assertThat(pool.yieldToWarmAgent(job)).isFalse();
+        assertThat(pool.claim(job, "ci-job", TEST_REPOSITORY)).isEqualTo("first");
+        assertThat(pool.yieldToWarmAgent(job)).isTrue();
+
+        pool.updateRanking(IMAGE + ",,,v1", now);
+        pool.maintain(now);
+        verify(containers).prepareGradleContainer(anyString(), any(), any());
+        assertThat(pool.yieldToWarmAgent(job)).isFalse();
+        pool.updateRanking(IMAGE + ",,,v1 0:b3RoZXI", now.minus(Duration.ofMinutes(10)));
+        assertThat(pool.yieldToWarmAgent(job)).isFalse();
+        pool.maintain(now);
+        verify(containers, times(2)).prepareGradleContainer(anyString(), any(), any());
+    }
+
+    @Test
+    void replenishesAfterTheLastJobWithoutWaitingForThePeriodicCheck() {
+        pool.maintain(Instant.now());
+        assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isEqualTo("first");
+        pool.release("first");
+        pool.replenish();
+        await().untilAsserted(() -> assertThat(pool.protectsFromCleanup("second", "ci-idle", Instant.now())).isTrue());
+    }
+
+    @Test
+    void releasesIdleCapacityOnDiskPressure() {
+        pool.maintain(Instant.now());
+        ReflectionTestUtils.setField(pool, "diskReserveMiB", Integer.MAX_VALUE);
+        pool.maintain(Instant.now());
+        await().untilAsserted(() -> verify(containers).stopUnresponsiveContainer("first"));
+        verify(containers).prepareGradleContainer(anyString(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "511,-1", "512,0", "1023,0", "1024,1", "1536,2" })
+    void leavesMemoryForTheHost(long availableMiB, int extra) {
+        assertThat(GradleContainerPoolService.additionalSpares(availableMiB * 1024)).isEqualTo(extra);
     }
 
     @Test

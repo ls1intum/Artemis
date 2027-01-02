@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,6 +66,8 @@ type gradlePool struct {
 	retiring       int // displaced by a change in demand and still occupying a slot
 	mutex          sync.Mutex
 	recent         map[usageHour]demand
+	assigned       bool
+	elsewhere      []string
 	ranking        []string
 	rankingExpires time.Time
 	ready          []spare
@@ -79,19 +83,61 @@ type gradlePool struct {
 // A hint never changes a profile, starts Docker or carries an archive key.
 func (runner *Runner) RankGradleImages(message string) {
 	approved := runner.config.Docker.PrewarmImages
-	if len(approved) < 2 || runner.config.Docker.PrewarmSize == 0 {
+	if runner.config.Docker.PrewarmSize == 0 {
 		return
 	}
-	var ranking []string
-	for i, image := range strings.SplitN(message, ",", 4) {
-		if i < 3 && slices.Contains(approved, image) && !slices.Contains(ranking, image) {
-			ranking = append(ranking, image)
+	fields := strings.SplitN(message, ",", 4)
+	assigned := len(fields) == 4 && (fields[3] == "v1" || strings.HasPrefix(fields[3], "v1 "))
+	var ranking, elsewhere []string
+	if assigned {
+		name := base64.RawURLEncoding.EncodeToString([]byte(runner.config.Name))
+		for token := range strings.FieldsSeq(fields[3]) {
+			if len(token) < 3 || token[1] != ':' || token[0] < '0' || token[0] > '2' {
+				continue
+			}
+			image := fields[token[0]-'0']
+			if !slices.Contains(approved, image) {
+				continue
+			}
+			if token[2:] != name {
+				if !slices.Contains(elsewhere, image) {
+					elsewhere = append(elsewhere, image)
+				}
+			} else if len(ranking) < runner.config.Docker.PrewarmSize {
+				ranking = append(ranking, image)
+			}
+		}
+	} else {
+		for i, image := range fields {
+			if i < 3 && slices.Contains(approved, image) && !slices.Contains(ranking, image) {
+				ranking = append(ranking, image)
+			}
 		}
 	}
 	pool := &runner.pool
 	pool.mutex.Lock()
 	defer pool.mutex.Unlock()
+	pool.assigned, pool.elsewhere = assigned, elsewhere
 	pool.ranking, pool.rankingExpires = ranking, time.Now().Add(10*time.Minute)
+}
+
+// YieldToWarmAgent is a hint only. The claim still checks the wrapper, image, archive and Docker configuration.
+func (runner *Runner) YieldToWarmAgent(job model.Job) bool {
+	if runner.config.Docker.PrewarmSize == 0 {
+		return false
+	}
+	pool := &runner.pool
+	pool.mutex.Lock()
+	defer pool.mutex.Unlock()
+	now := time.Now()
+	image := job.BuildConfig.DockerImage
+	if !now.Before(pool.rankingExpires) || !slices.Contains(pool.elsewhere, image) {
+		return false
+	}
+	options, ok := gradleScriptOptions(job.BuildConfig)
+	return ok && !slices.ContainsFunc(pool.ready, func(s spare) bool {
+		return s.target.profile.image == image && s.target.profile.jvmOptions == options && now.Before(s.expires)
+	})
 }
 
 // Keep hourly counters for approved profiles, independent of submission volume.
@@ -150,13 +196,16 @@ func (pool *gradlePool) targets(first string, size int, now time.Time) []warmTar
 		}
 	}
 	var targets []warmTarget
-	if now.Before(pool.rankingExpires) && len(pool.ranking) != 0 {
+	if now.Before(pool.rankingExpires) && (pool.assigned || len(pool.ranking) != 0) {
 		for _, image := range pool.ranking {
 			profile, known := best[image]
 			if !known {
 				profile = initialProfile(image)
 			}
 			targets = append(targets, warmTarget{profile, profiles[profile].key})
+		}
+		if pool.assigned {
+			return targets[:min(size, len(targets))]
 		}
 	} else {
 		for _, profile := range best {
@@ -184,6 +233,27 @@ func (runner *Runner) hasWarmupSpace() bool {
 		(disk.Files == 0 || disk.Ffree > 0)
 }
 
+// As on the Java agent, leave 512 MiB available and budget 512 MiB for each additional daemon.
+func additionalSpares(availableKiB int64) int {
+	return int(availableKiB/(512*1024)) - 1
+}
+
+func memoryHeadroom(limit int) int {
+	data, err := os.ReadFile("/proc/meminfo")
+	if os.IsNotExist(err) {
+		return limit
+	}
+	for line := range strings.Lines(string(data)) {
+		if strings.HasPrefix(line, "MemAvailable:") {
+			var available int64
+			if _, err := fmt.Sscanf(line, "MemAvailable: %d kB", &available); err == nil {
+				return additionalSpares(available)
+			}
+		}
+	}
+	return -1
+}
+
 // PrewarmGradle is called after the agent found the queue empty with no
 // active builds. Prepare at most one spare at a time and never wait for it.
 func (runner *Runner) PrewarmGradle(parent context.Context) {
@@ -191,7 +261,8 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 	if settings.PrewarmSize == 0 {
 		return
 	}
-	if !runner.hasWarmupSpace() {
+	headroom := memoryHeadroom(settings.PrewarmSize)
+	if headroom < 0 || !runner.hasWarmupSpace() {
 		runner.DrainGradle()
 		return
 	}
@@ -202,7 +273,7 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 	if pool.cancel != nil || pool.running > 0 {
 		return
 	}
-	missing := pool.targets(settings.PrewarmImages[0], settings.PrewarmSize, time.Now())
+	missing := pool.targets(settings.PrewarmImages[0], min(settings.PrewarmSize, len(pool.ready)+headroom), time.Now())
 	for i, target := range missing {
 		if target.key != "" && !time.Now().Before(runner.gradle.Expiry(target.key)) {
 			missing[i].key = ""

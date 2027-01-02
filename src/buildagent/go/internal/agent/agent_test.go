@@ -39,11 +39,15 @@ func (lab *testLab) Subscribe(context.Context) (<-chan model.Command, error) {
 
 // Claim takes a submitted job. It fails if the agent has not reported its address before,
 // because LocalVC could refuse the clone then.
-func (lab *testLab) Claim(_ context.Context, agent model.Agent) (*model.Job, error) {
+func (lab *testLab) Claim(_ context.Context, agent model.Agent, yield func(model.Job) bool) (*model.Job, error) {
 	select {
 	case queued := <-lab.pending:
 		if !lab.reported {
 			return nil, errors.New("claimed before refreshing the address")
+		}
+		if yield != nil && yield(queued) {
+			lab.pending <- queued
+			return nil, nil
 		}
 		job := queued.Start(agent, time.Now().UTC())
 		return &job, nil
@@ -83,6 +87,7 @@ func (*testLab) Sweep(context.Context) error                              { retu
 func (*testLab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
 func (*testLab) RemoveAttempt(context.Context, model.Job) error           { return nil }
 func (*testLab) Version(context.Context) (string, error)                  { return "1.0", nil }
+func (*testLab) YieldToWarmAgent(job model.Job) bool                      { return job.ID == "warm-elsewhere" }
 func (*testLab) RankGradleImages(string)                                  {}
 func (*testLab) PrewarmGradle(context.Context)                            {}
 func (*testLab) DrainGradle()                                             {}
@@ -229,7 +234,7 @@ func TestReclaimedJobReplacesOldAttempt(t *testing.T) {
 		agent := New(config.Config{Slots: 2, Timeout: time.Minute, FailureLimit: 2}, store, &slowRunner{lab, cleanup})
 		for retry := range 2 {
 			lab.pending <- model.Job{ID: "job", RetryCount: retry}
-			agent.fill(t.Context())
+			agent.fill(t.Context(), false)
 			if retry == 1 {
 				select {
 				case <-lab.started:
@@ -761,17 +766,17 @@ func TestPrewarmOnlyWhenTheQueueAndAgentAreIdle(t *testing.T) {
 	a := New(config.Config{Name: "local", Slots: 2, Timeout: time.Minute}, lab, r)
 	lab.reported = true
 	r.preparing = true
-	a.fill(t.Context())
+	a.fill(t.Context(), false)
 	if r.offers != 0 {
 		t.Fatal("cache preparation and prewarming competed for the idle slot")
 	}
 	r.preparing = false
-	a.fill(t.Context())
+	a.fill(t.Context(), false)
 	if r.offers != 1 {
 		t.Fatal("an idle agent did not offer to prewarm")
 	}
 	lab.pending <- model.Job{ID: "first"}
-	a.fill(t.Context())
+	a.fill(t.Context(), false)
 	if receive(t, lab.started) != "first" || r.offers != 1 {
 		t.Fatal("prewarming competed with a queued build")
 	}
@@ -781,4 +786,23 @@ func TestPrewarmOnlyWhenTheQueueAndAgentAreIdle(t *testing.T) {
 	}
 	lab.returns <- runner.Outcome{}
 	receive(t, a.finished)
+}
+
+func TestColdFallbackDoesNotRequireAnotherNotification(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lab, _ := startLab(t, 1, time.Minute)
+		synctest.Wait()
+		lab.submit("warm-elsewhere")
+		synctest.Wait()
+		if len(lab.pending) != 1 || len(lab.started) != 0 {
+			t.Fatal("cold agent took the job immediately")
+		}
+		time.Sleep(200 * time.Millisecond)
+		synctest.Wait()
+		if len(lab.started) != 1 || <-lab.started != "warm-elsewhere" {
+			t.Fatal("job was not claimed on the fallback timer")
+		}
+		lab.returns <- runner.Outcome{}
+		receive(t, lab.completed)
+	})
 }

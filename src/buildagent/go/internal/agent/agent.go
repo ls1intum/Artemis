@@ -29,7 +29,7 @@ type DistributedDataProvider interface {
 	Subscribe(context.Context) (<-chan model.Command, error)
 	// Claim moves the first queued job to the processing jobs of the given agent.
 	// It returns nil without an error if the queue is empty.
-	Claim(context.Context, model.Agent) (*model.Job, error)
+	Claim(context.Context, model.Agent, func(model.Job) bool) (*model.Job, error)
 	// Complete hands over a result and ends the attempt that produced it. It
 	// returns false if another attempt has replaced this one.
 	Complete(ctx context.Context, result model.Result, canceled bool) (bool, error)
@@ -56,6 +56,7 @@ type Runner interface {
 	PrewarmGradle(context.Context)
 	DrainGradle()
 	RankGradleImages(string)
+	YieldToWarmAgent(model.Job) bool
 	// Version returns the version of Docker, or an error if it is unavailable.
 	Version(context.Context) (string, error)
 	// OperatingSystem returns the system of the Docker host, or an empty text.
@@ -79,19 +80,20 @@ type Runner interface {
 // fields, so they need no lock. The exception is ready, which the health endpoint
 // reads at any time.
 type Agent struct {
-	config   config.Config
-	store    DistributedDataProvider
-	runner   Runner
-	identity model.Agent
-	details  model.Details            // statistics and versions for the overview of the agents
-	ready    atomic.Bool              // registered and Docker is available
-	broken   bool                     // Docker answers, but it cannot start containers
-	repaired chan struct{}            // waitForDocker reports here that Docker works again
-	active   map[string]*buildAttempt // the used build slots by job ID
-	finished chan completion          // the builds report here that they have ended
-	paused   model.AgentStatus        // the kind of pause, or empty if the agent is not paused
-	grace    <-chan time.Time         // fires when a pause interrupts the builds that still run
-	timedOut map[int64]bool           // the participations with a timeout since the last successful build
+	config       config.Config
+	store        DistributedDataProvider
+	runner       Runner
+	identity     model.Agent
+	details      model.Details            // statistics and versions for the overview of the agents
+	ready        atomic.Bool              // registered and Docker is available
+	broken       bool                     // Docker answers, but it cannot start containers
+	repaired     chan struct{}            // waitForDocker reports here that Docker works again
+	active       map[string]*buildAttempt // the used build slots by job ID
+	finished     chan completion          // the builds report here that they have ended
+	paused       model.AgentStatus        // the kind of pause, or empty if the agent is not paused
+	coldFallback <-chan time.Time
+	grace        <-chan time.Time // fires when a pause interrupts the builds that still run
+	timedOut     map[int64]bool   // the participations with a timeout since the last successful build
 }
 
 // buildAttempt is one execution of a job. The same job gets a new attempt when it
@@ -262,6 +264,7 @@ func (agent *Agent) Run(parent context.Context) error {
 	shuttingDown := false
 	// retry fires when results that the store has not accepted are due again.
 	var retry <-chan time.Time
+	preferWarm := false
 	// handoff finishes an attempt. After an error it lets the other builds end, and the
 	// loop then returns this error.
 	handoff := func(done *completion) {
@@ -280,12 +283,13 @@ func (agent *Agent) Run(parent context.Context) error {
 			return err
 		}
 		if !shuttingDown && agent.ready.Load() && agent.paused == "" && len(agent.active) < agent.config.Slots {
-			agent.fill(ctx)
+			agent.fill(ctx, preferWarm)
 		}
 		if !agent.ready.Load() {
 			agent.runner.InterruptPreparation()
 			agent.runner.DrainGradle()
 		}
+		preferWarm = false
 		update := false
 		select {
 		case <-quit:
@@ -303,8 +307,11 @@ func (agent *Agent) Run(parent context.Context) error {
 			} else if !shuttingDown || command.Action == model.Cancel {
 				// Core has already removed a canceled job and still waits for
 				// its result, also while the agent shuts down.
+				preferWarm = command.Action == model.JobAvailable && agent.coldFallback == nil
 				update = agent.control(command)
 			}
+		case <-agent.coldFallback:
+			agent.coldFallback = nil
 		case <-agent.grace:
 			agent.grace = nil
 			if agent.paused != "" {
@@ -360,9 +367,19 @@ func (agent *Agent) Run(parent context.Context) error {
 // fill claims jobs until all slots are used or the queue is empty, and starts a
 // goroutine for each of them. A goroutine is a cheap thread. It must not change
 // the agent, so it only reports the end of the build through a channel.
-func (agent *Agent) fill(ctx context.Context) {
+func (agent *Agent) fill(ctx context.Context, preferWarm bool) {
 	for len(agent.active) < agent.config.Slots {
-		job, err := agent.store.Claim(ctx, agent.identity)
+		// Give a warm agent one chance on an ADD. Completions, further arrivals and the timer never defer the head again.
+		deferred := false
+		job, err := agent.store.Claim(ctx, agent.identity, func(head model.Job) bool {
+			deferred = preferWarm && agent.runner.YieldToWarmAgent(head)
+			return deferred
+		})
+		preferWarm = false
+		if deferred {
+			agent.coldFallback = time.After(200 * time.Millisecond)
+			return
+		}
 		if err != nil {
 			if !errors.Is(err, model.ErrContended) {
 				// An unreadable head stays queued for a compatible agent.

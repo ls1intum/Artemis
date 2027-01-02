@@ -207,8 +207,10 @@ class BuildJobManagementServiceTest {
         assertThat(result).isCompletedWithValue(buildResult);
         verify(runner, never()).cancel(buildJob.id());
 
+        verify(runner, never()).prepareWhenIdle();
         service.releaseBuildJob(result);
         assertThat(service.getRunningBuildJobIds()).isEmpty();
+        verify(runner).prepareWhenIdle();
     }
 
     @Test
