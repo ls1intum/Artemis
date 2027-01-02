@@ -469,6 +469,7 @@ describe('AttachmentVideoUnitComponent', () => {
         await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(true));
         component.toggleCollapse(false);
         httpMock.expectOne(lookup).flush(data);
+        expect(component.videoInitialTimestamp()).toBe(12.25);
         const pending = httpMock.expectOne(save);
         expect(pending.request.body.ranges).toEqual([{ start: 12, end: 12.25 }]);
         pending.flush({ position: 12.25, duration: 60, watchedSeconds: 10, version: 2 });
@@ -486,6 +487,21 @@ describe('AttachmentVideoUnitComponent', () => {
         component['onPlaybackSample']({ state: 'pause', position: 0.25, rate: 1, duration: 60 });
         httpMock.expectOne('/api/lecture/lectures/8/lecture-units/1/progress').flush({ position: 0.25, duration: 60, watchedSeconds: 0, version: 1 });
         expect(start).not.toHaveBeenCalled();
+    });
+
+    it('finishes a learning path history refresh even if the card collapses during the request', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'learningPath');
+        fixture.detectChanges();
+        const api = '/api/lecture/lectures/8/playback';
+        component.toggleCollapse(false);
+        httpMock.expectOne(api).flush(null, { status: 503, statusText: 'Unavailable' });
+        component['reloadHistory']();
+        component.toggleCollapse(true);
+        httpMock.expectOne(api).flush({ units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 15, duration: 60, watchedSeconds: 10, version: 1 } }] });
+        component.toggleCollapse(false);
+        expect(component['loadingHistory']()).toBe(false);
+        expect(component.videoInitialTimestamp()).toBe(15);
     });
 
     it('reports full path coverage before the student expands the recording', () => {

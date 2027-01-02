@@ -184,6 +184,18 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
+    void fullyWatchedReplayDoesNotDisplaceAnUnfinishedRecording() throws Exception {
+        String revision = playback().units().getFirst().mediaRevision();
+        save(checkpoint(revision, 0, 30, 0, 30));
+        var replay = new AttachmentVideoUnit();
+        replay.setVideoSource(VIDEO);
+        replay.setLecture(lecture);
+        videos.save(replay);
+        playbackService.saveProgress(lecture.getId(), replay.getId(), userId, checkpoint(revision, 0, 116, 0, 116));
+        assertThat(home("").resume().unitId()).isEqualTo(video.getId());
+    }
+
+    @Test
     void homeChecksExerciseHintsAndFallsBackToTheSavedVideo() throws Exception {
         save(checkpoint(playback().units().getFirst().mediaRevision(), 0, 15, 0, 15));
         var exercise = textExerciseUtilService.createIndividualTextExercise(course, now.minusDays(1), now.plusDays(1), now.plusDays(2));

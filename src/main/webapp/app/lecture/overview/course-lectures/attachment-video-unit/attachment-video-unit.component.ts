@@ -216,6 +216,10 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     protected readonly historyUnavailable = signal(false);
     private readonly history = computed(() => this.playback()?.entry(this.lectureUnit().id)?.history ?? this.embeddedHistory());
     readonly videoInitialTimestamp = computed(() => {
+        // Re-evaluate the cursor after a card reopens, even when it kept the same history through a failed save.
+        if (this.loadingHistory()) {
+            return undefined;
+        }
         if (this.inPlayback() && this.playback()?.startFromBeginning()) {
             return 0;
         }
@@ -705,7 +709,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     protected onPlaybackSample(event: PlaybackSample): void {
         const playback = this.playback();
         const id = this.lectureUnit().id;
-        if (event.state === 'play' && this.playbackContext()) {
+        if (event.state === 'play' && (this.playbackContext() || this.isFullscreen())) {
             this.exerciseSession.select(this.courseId());
         }
         if (this.playbackContext() || !playback || !id) {
@@ -736,7 +740,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     }
 
     protected reloadHistory(): void {
-        this.loadEmbeddedHistory(this.loadGeneration);
+        this.loadEmbeddedHistory(this.playbackContext() === 'learningPath' ? undefined : this.loadGeneration);
     }
 
     /** Competency cards load on expansion. A learning path loads its selected unit once. */
@@ -797,8 +801,12 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
 
             if (this.playbackContext() === 'competency' || this.playbackContext() === 'inline') {
                 this.loadEmbeddedHistory(loadGeneration);
-            } else if (this.playbackContext() === 'learningPath' && !this.loadingHistory() && !this.embeddedHistory()) {
-                this.loadEmbeddedHistory();
+            } else if (this.playbackContext() === 'learningPath' && !this.loadingHistory()) {
+                if (this.embeddedHistory()) {
+                    this.resumeVideoTimestamp.set(this.embeddedHistory()?.resumeAt());
+                } else {
+                    this.loadEmbeddedHistory();
+                }
             }
             // reset stale state
             this.transcriptSegments.set([]);

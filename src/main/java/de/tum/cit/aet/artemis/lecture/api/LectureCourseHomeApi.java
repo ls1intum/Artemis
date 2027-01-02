@@ -62,18 +62,16 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
                 return new CourseHomeDTO.ResumeDTO(row.lectureId(), row.lectureTitle(), row.unitId(), row.title(), row.exerciseId(), null, null, null, null);
             }
         }
-        var recording = lectures.findRecordingToResume(courseId, user.getId(), now);
-        if (recording.isEmpty()) {
-            return null;
+        // A replay can leave a cursor in a fully watched recording. Check coverage before selecting the first match.
+        for (var row : lectures.findRecordingsToResume(courseId, user.getId(), now)) {
+            double watched = LectureUnitProgressRowDTO.watchedSeconds(BitSet.valueOf(row.coverage()), row.duration());
+            if (watched < row.duration() && row.revision().equals(videos.mediaRevision(row.source()))) {
+                int percent = (int) Math.floor(watched * 100 / row.duration());
+                return new CourseHomeDTO.ResumeDTO(row.lectureId(), row.lectureTitle(), row.unitId(), row.title(), null, videos.thumbnail(row.source()), row.position(),
+                        row.duration(), percent);
+            }
         }
-        var row = recording.get();
-        double watched = LectureUnitProgressRowDTO.watchedSeconds(BitSet.valueOf(row.coverage()), row.duration());
-        if (watched >= row.duration() || !row.revision().equals(videos.mediaRevision(row.source()))) {
-            return null;
-        }
-        int percent = (int) Math.floor(watched * 100 / row.duration());
-        return new CourseHomeDTO.ResumeDTO(row.lectureId(), row.lectureTitle(), row.unitId(), row.title(), null, videos.thumbnail(row.source()), row.position(), row.duration(),
-                percent);
+        return null;
     }
 
     /**

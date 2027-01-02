@@ -74,9 +74,8 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
                 AND (u.releaseDate IS NULL OR u.releaseDate < :asOf) AND (a.releaseDate IS NULL OR a.releaseDate < :asOf)
                 AND NOT EXISTS (SELECT 1 FROM LectureUnitCompletion c WHERE c.user.id = :userId AND c.lectureUnit = u)
             ORDER BY p.updatedAt DESC, p.id DESC
-            LIMIT 1
             """)
-    Optional<Recording> findRecordingToResume(long courseId, long userId, ZonedDateTime asOf);
+    List<Recording> findRecordingsToResume(long courseId, long userId, ZonedDateTime asOf);
 
     record ExerciseSession(long lectureId, String lectureTitle, long unitId, String title, long exerciseId) {
     }
