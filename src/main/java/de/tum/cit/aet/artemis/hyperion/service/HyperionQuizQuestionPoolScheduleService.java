@@ -470,7 +470,7 @@ public class HyperionQuizQuestionPoolScheduleService {
      * @return why the turn ended, or empty when the course was skipped or its build failed
      */
     private Optional<HyperionQuizQuestionPoolBuildService.StopReason> buildTurn(long courseId, ZonedDateTime now, ZonedDateTime deadline) {
-        if (!settingsRepository.findByCourseId(courseId).map(entity -> entity.getSettings().poolGenerationEnabled()).orElse(false)) {
+        if (!settingsRepository.findManagementSettings(courseId).map(row -> row.settings().poolGenerationEnabled()).orElse(false)) {
             log.info("Scheduled quiz question pool build of course [{}] skipped: overnight generation was turned off", courseId);
             return Optional.empty();
         }

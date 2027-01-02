@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.hyperion.dto;
 
+import java.io.Serializable;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -24,5 +25,5 @@ public record GeneratedQuizQuestionDTO(@NotNull @Schema(description = "Question 
         @NotBlank @Size(min = 1, max = 10000) @Schema(description = "Question text") String questionText,
         @NotEmpty @Schema(description = "Answer options") List<@Valid GeneratedQuizAnswerOptionDTO> options,
         @Size(max = 2000) @Schema(description = "Optional hint for the overall question") String hint,
-        @Size(max = 2000) @Schema(description = "Optional explanation for the overall question") String explanation) {
+        @Size(max = 2000) @Schema(description = "Optional explanation for the overall question") String explanation) implements Serializable {
 }

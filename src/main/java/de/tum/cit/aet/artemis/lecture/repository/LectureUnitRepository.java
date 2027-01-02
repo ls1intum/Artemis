@@ -27,8 +27,10 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCitationDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCombinedStatusDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitCompetencyLinkDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitIngestedVersionsDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitMaterialVersionsDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitRowDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitSlideSourceDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitVideoSourceDTO;
 
@@ -414,4 +416,34 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             """)
     List<LectureUnitCombinedStatusDTO> findCombinedStatuses(long lectureId);
 
+    @Query("""
+            SELECT lu.id, lu.name, lecture.title,
+                CASE WHEN LENGTH(TRIM(lu.content)) > 0 THEN TRUE ELSE FALSE END,
+                CASE WHEN LENGTH(TRIM(lu.description)) > 0 THEN TRUE ELSE FALSE END,
+                CASE WHEN CAST(t.segments AS String) NOT IN ('[]', 'null') THEN TRUE ELSE FALSE END,
+                a.attachmentType, a.link
+            FROM LectureUnit lu
+                JOIN lu.lecture lecture
+                LEFT JOIN Attachment a ON a.attachmentVideoUnit.id = lu.id
+                LEFT JOIN LectureTranscription t ON t.lectureUnit.id = lu.id
+            WHERE lecture.course.id = :courseId AND TYPE(lu) IN (TextUnit, AttachmentVideoUnit)
+            ORDER BY lecture.startDate NULLS LAST, lecture.id, lu.lectureUnitOrder
+            """)
+    List<LectureUnitMaterialDTO> findMaterialByCourseId(long courseId);
+
+    @Query("""
+            SELECT lu.id, lu.name, lu.lecture.id, lu.lecture.title, a.attachmentType, a.link, a.version
+            FROM LectureUnit lu
+                LEFT JOIN Attachment a ON a.attachmentVideoUnit.id = lu.id
+            WHERE lu.id IN :ids
+            """)
+    List<LectureUnitSlideSourceDTO> findSlideSources(Collection<Long> ids);
+
+    @Query("""
+            SELECT lu.id
+            FROM LectureUnit lu
+            WHERE lu.lecture.course.id = :courseId
+                AND lu.id IN :ids
+            """)
+    Set<Long> findIdsInCourse(long courseId, Collection<Long> ids);
 }

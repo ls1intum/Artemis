@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 
 @Controller
@@ -54,5 +55,13 @@ public class CourseCompetencyApi extends AbstractAtlasApi {
      */
     public boolean courseHasCompetencies(long courseId) {
         return courseCompetencyRepository.existsByCourseId(courseId);
+    }
+
+    /**
+     * @param courseId the course to list competencies for
+     * @return the competency ids and titles of the course, ordered by id
+     */
+    public List<CompetencyTitleDTO> findTitlesByCourseId(long courseId) {
+        return courseCompetencyRepository.findTitlesByCourseId(courseId);
     }
 }

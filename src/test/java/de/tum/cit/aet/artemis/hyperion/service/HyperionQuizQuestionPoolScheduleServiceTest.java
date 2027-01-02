@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettingsEntity;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuild;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLastCompletedBuildDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
@@ -103,8 +104,9 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         when(featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)).thenReturn(true);
         when(buildService.buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt())).thenReturn(outcome(StopReason.COMPLETED));
         // the run reads a course's settings again before each turn; unless a test changes them, they are the ones the run started with
-        when(settingsRepository.findByCourseId(anyLong()))
-                .thenAnswer(invocation -> settingsRepository.findAll().stream().filter(entity -> entity.getCourseId().equals(invocation.getArgument(0))).findFirst());
+        when(settingsRepository.findManagementSettings(anyLong()))
+                .thenAnswer(invocation -> settingsRepository.findAll().stream().filter(entity -> entity.getCourseId().equals(invocation.getArgument(0)))
+                        .map(entity -> new HyperionCourseSettingsRowDTO(entity.getSettings(), false, false, false)).findFirst());
         scheduler = new HyperionQuizQuestionPoolScheduleService(settingsRepository, courseRepository, buildRepository, buildService, modelService, featureToggleService, executor,
                 distributedDataProvider, NIGHTLY, 7, 1, 12, Duration.ZERO);
     }
@@ -296,8 +298,8 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
     void buildEnabledPools_givesNoFurtherTurnToACourseWhoseOvernightGenerationWasTurnedOff() {
         enabledCourses(1L, 2L);
         when(buildService.buildAndRelease(1L, null, 1L, "lease", openDeadline, 12)).thenAnswer(invocation -> {
-            // doReturn, since calling findByCourseId inside when() would run the default answer above and stub its call of findAll instead
-            doReturn(Optional.of(settings(1L, false))).when(settingsRepository).findByCourseId(1L);
+            // doReturn, since calling findManagementSettings inside when() would run the default answer above and stub its call of findAll instead
+            doReturn(Optional.of(new HyperionCourseSettingsRowDTO(settings(1L, false).getSettings(), false, false, false))).when(settingsRepository).findManagementSettings(1L);
             return outcome(StopReason.TURN_ENDED);
         }).thenReturn(outcome(StopReason.COMPLETED));
 
@@ -589,7 +591,7 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
     private static HyperionCourseSettingsEntity settings(long courseId, boolean enabled) {
         HyperionCourseSettingsEntity entity = new HyperionCourseSettingsEntity();
         entity.setCourseId(courseId);
-        entity.setSettings(new HyperionCourseSettings(enabled, 10, false, 10, 1, 4, 20, 50, 30, false, false));
+        entity.setSettings(new HyperionCourseSettings(enabled, 10, false, 10, 1, 4, 20, 50, 30, false, false, false));
         return entity;
     }
 }
