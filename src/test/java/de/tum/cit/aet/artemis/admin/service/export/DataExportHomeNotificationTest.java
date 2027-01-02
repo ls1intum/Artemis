@@ -70,7 +70,8 @@ class DataExportHomeNotificationTest {
         service = new DataExportCreationService(directory, zip, mock(FileService.class), repository, mail, mock(DataExportExerciseCreationService.class),
                 mock(DataExportExamCreationService.class), mock(DataExportCommunicationDataService.class), mock(DataExportScienceEventService.class),
                 mock(DataExportIrisService.class), mock(DataExportLearnerProfileService.class), mock(DataExportCompetencyProgressService.class),
-                mock(DataExportTutorialGroupService.class), mock(DataExportPresentationAssessmentService.class), resources, temporary, home);
+                mock(DataExportTutorialGroupService.class), mock(DataExportPresentationAssessmentService.class), resources, temporary, home,
+                mock(DataExportLectureProgressService.class));
         ReflectionTestUtils.setField(service, "adminEmail", "admin@example.org");
         var user = new User();
         user.setId(7L);

@@ -1,4 +1,4 @@
-import { Service, computed, inject, signal } from '@angular/core';
+import { Service, computed, inject, linkedSignal, signal } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LearningPathApi } from 'app/openapi/api/learning-path-api';
 import { LearningPathNavigation } from 'app/openapi/model/learning-path-navigation';
@@ -16,7 +16,7 @@ export class LearningPathNavigationService {
     readonly learningPathNavigation = signal<LearningPathNavigation | undefined>(undefined);
     readonly currentLearningObject = computed(() => this.learningPathNavigation()?.currentLearningObject);
 
-    readonly isCurrentLearningObjectCompleted = signal<boolean>(false);
+    readonly isCurrentLearningObjectCompleted = linkedSignal(() => !!this.currentLearningObject()?.completed);
 
     async loadLearningPathNavigation(learningPathId: number): Promise<void> {
         try {

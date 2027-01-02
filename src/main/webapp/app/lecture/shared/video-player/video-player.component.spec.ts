@@ -154,6 +154,28 @@ describe('VideoPlayerComponent', () => {
         return val;
     }
 
+    it('starts an expanded recording on request and emits samples only while the video is playing without seeking', async () => {
+        setInputs('https://example.org/video.m3u8');
+        await render();
+        const play = vi.spyOn(videoElement, 'play').mockResolvedValue(undefined);
+        const sample = vi.fn();
+        component.playbackSample.subscribe(sample);
+        Object.defineProperty(videoElement, 'readyState', { value: 4 });
+        Object.defineProperty(videoElement, 'duration', { value: 105 });
+        fixture.componentRef.setInput('autoPlay', true);
+        fixture.detectChanges();
+        expect(play).toHaveBeenCalledOnce();
+        videoElement.currentTime = 31;
+        videoElement.dispatchEvent(new Event('timeupdate'));
+        expect(sample).not.toHaveBeenCalled();
+        Object.defineProperty(videoElement, 'paused', { value: false });
+        videoElement.dispatchEvent(new Event('timeupdate'));
+        expect(sample).toHaveBeenCalledExactlyOnceWith({ state: 'time', position: 31, duration: 105, rate: 1 });
+        Object.defineProperty(videoElement, 'seeking', { value: true });
+        videoElement.dispatchEvent(new Event('timeupdate'));
+        expect(sample).toHaveBeenCalledOnce();
+    });
+
     it('does not initialize hls.js when no videoUrl is provided', async () => {
         setInputs(undefined, []);
         await render();

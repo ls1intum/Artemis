@@ -48,6 +48,14 @@ class TumLiveServiceTest {
     }
 
     @Test
+    void thumbnailUsesOnlyTheConfiguredProviderAndValidatedWatchPath() {
+        var service = new TumLiveService(restClientBuilder, "https://live.example.edu/api/v2");
+        assertThat(service.thumbnail(WATCH_URL + "?t=10")).contains("https://live.example.edu/api/v2/streams/abc-course/12345/thumbs");
+        assertThat(service.thumbnail("https://other.example.edu/w/course/12345")).isEmpty();
+        assertThat(service.thumbnail("https://live.example.edu/w/../12345")).isEmpty();
+    }
+
+    @Test
     void lookUpPlaylist_validUrl_returnsPlaylist() {
         var playlist = "https://cdn.tum.live/playlist_12345.m3u8";
         var dto = new TumLivePlaylistDTO(new StreamDTO(playlist));

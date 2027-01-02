@@ -42,6 +42,7 @@ export class LearningPathLectureUnitComponent {
 
     readonly courseId = input.required<number>();
     readonly lectureUnitId = input.required<number>();
+    private fullyWatched = false;
     readonly isLoading = signal<boolean>(false);
     readonly lectureUnit = signal<LectureUnit | undefined>(undefined);
 
@@ -58,21 +59,35 @@ export class LearningPathLectureUnitComponent {
 
     async loadLectureUnit(lectureUnitId: number): Promise<void> {
         try {
+            this.lectureUnit.set(undefined);
+            this.fullyWatched = false;
             this.isLoading.set(true);
             const lectureUnit = await lastValueFrom(this.lectureUnitApi.getLectureUnitById(lectureUnitId));
-            this.lectureUnit.set(toLectureUnit(lectureUnit));
+            if (lectureUnitId === this.lectureUnitId()) {
+                this.lectureUnit.set(toLectureUnit(lectureUnit));
+            }
         } catch (error) {
             this.alertService.error(getErrorMessage(error));
         } finally {
-            this.isLoading.set(false);
+            if (lectureUnitId === this.lectureUnitId()) {
+                this.isLoading.set(false);
+            }
         }
+    }
+
+    updateVideoCompletion(watched: boolean): void {
+        this.fullyWatched = watched;
+        this.learningPathNavigationService.setCurrentLearningObjectCompletion(watched || !!this.lectureUnit()?.completed);
     }
 
     setLearningObjectCompletion(completionEvent: LectureUnitCompletionEvent): void {
         this.lectureUnitService.completeLectureUnit(this.lectureUnit()!.lecture!, completionEvent, () => {
+            if (this.lectureUnit()?.id !== completionEvent.lectureUnit.id) {
+                return;
+            }
             // Publish a new reference so the unit card reacts (zoneless change detection), then propagate to the navigation.
             this.lectureUnit.update((unit) => (unit ? cloneWith(unit, { completed: completionEvent.completed }) : unit));
-            this.learningPathNavigationService.setCurrentLearningObjectCompletion(completionEvent.completed);
+            this.learningPathNavigationService.setCurrentLearningObjectCompletion(completionEvent.completed || this.fullyWatched);
         });
     }
 }

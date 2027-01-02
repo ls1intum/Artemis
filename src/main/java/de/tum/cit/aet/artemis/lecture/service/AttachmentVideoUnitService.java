@@ -143,8 +143,16 @@ public class AttachmentVideoUnitService {
         boolean stagedStudentVersionHandedOver = false;
         boolean completed = false;
         try {
-            AppliedUpdate appliedUpdate = applyUpdate(existingAttachmentVideoUnit, updateUnitDTO, updateAttachment, updateFile, stagedStudentVersion != null, keepFilename,
-                    hiddenPages, pageOrder, originalCompetencyIds);
+            AppliedUpdate appliedUpdate;
+            try {
+                appliedUpdate = applyUpdate(existingAttachmentVideoUnit, updateUnitDTO, updateAttachment, updateFile, stagedStudentVersion != null, keepFilename, hiddenPages,
+                        pageOrder);
+            }
+            finally {
+                // A failed file operation can leave the unit and its new links saved. Read the persisted release dates after attachment processing.
+                competencyProgressApi
+                        .ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, existingAttachmentVideoUnit));
+            }
             AttachmentVideoUnit savedAttachmentVideoUnit = appliedUpdate.attachmentVideoUnit();
             // A submitted student version the update did not use is discarded below; the server regenerated the student version from the saved slides instead.
             if (stagedStudentVersion != null && appliedUpdate.usesSubmittedStudentVersion()) {
@@ -177,7 +185,7 @@ public class AttachmentVideoUnitService {
     }
 
     private AppliedUpdate applyUpdate(AttachmentVideoUnit existingAttachmentVideoUnit, AttachmentVideoUnitDTO updateUnitDTO, Attachment updateAttachment, MultipartFile updateFile,
-            boolean hasStudentVersionFile, boolean keepFilename, List<HiddenPageInfoDTO> hiddenPages, List<SlideOrderDTO> pageOrder, Set<Long> originalCompetencyIds) {
+            boolean hasStudentVersionFile, boolean keepFilename, List<HiddenPageInfoDTO> hiddenPages, List<SlideOrderDTO> pageOrder) {
         LectureContentUpdateSnapshot beforeSnapshot = buildSnapshot(existingAttachmentVideoUnit);
         existingAttachmentVideoUnit.setDescription(updateUnitDTO.description());
         existingAttachmentVideoUnit.setName(updateUnitDTO.name());
@@ -208,7 +216,12 @@ public class AttachmentVideoUnitService {
         AttachmentVideoUnit savedAttachmentVideoUnit = attachmentVideoUnitRepository.save(existingAttachmentVideoUnit);
         // The save does not write the video URL (see AttachmentVideoUnit#videoSource).
         if (videoSourceEdited) {
-            if (attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(savedAttachmentVideoUnit.getId(), formVideoSource, savedAttachmentVideoUnit.getVideoSource())) {
+            String newSource = savedAttachmentVideoUnit.getVideoSource();
+            boolean recordingChanged = lectureUnitService.recordingChanged(formVideoSource, newSource);
+            if (attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(savedAttachmentVideoUnit.getId(), formVideoSource, newSource, recordingChanged)) {
+                if (recordingChanged) {
+                    competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(savedAttachmentVideoUnit));
+                }
                 // A link to another video ends what Artemis uploaded to TUM.Live for the unit; deleting the unit no longer offers to delete it there.
                 tumLiveUploadService.forgetUploadUnlessShown(savedAttachmentVideoUnit.getId(), savedAttachmentVideoUnit.getVideoSource());
             }
@@ -216,8 +229,6 @@ public class AttachmentVideoUnitService {
                 attachmentVideoUnitRepository.findById(savedAttachmentVideoUnit.getId()).ifPresent(current -> savedAttachmentVideoUnit.setVideoSource(current.getVideoSource()));
             }
         }
-
-        competencyProgressApi.ifPresent(api -> api.updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(originalCompetencyIds, savedAttachmentVideoUnit));
 
         // Process attachment if provided
         if (updateAttachment != null) {

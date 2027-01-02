@@ -163,6 +163,8 @@ api/learner-profile-resources.ts
 api/learning-path-api.ts
 api/learning-path-resources.ts
 api/lecture-api.ts
+api/lecture-playback-api.ts
+api/lecture-playback-resources.ts
 api/lecture-resources.ts
 api/lecture-transcription-api.ts
 api/lecture-transcription-resources.ts
@@ -866,6 +868,9 @@ model/lecture-details-text-unit.ts
 model/lecture-details.ts
 model/lecture-for-overview.ts
 model/lecture-learning-statistics.ts
+model/lecture-playback-range.ts
+model/lecture-playback-unit.ts
+model/lecture-playback.ts
 model/lecture-reference.ts
 model/lecture-search-course.ts
 model/lecture-search-lecture-unit.ts
@@ -881,6 +886,8 @@ model/lecture-unit-for-competency.ts
 model/lecture-unit-for-learning-path-node-details.ts
 model/lecture-unit-get-lecture-unit-by-id200response.ts
 model/lecture-unit-material-versions.ts
+model/lecture-unit-progress-update.ts
+model/lecture-unit-progress.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts
 model/lecture-unit.ts
@@ -959,6 +966,7 @@ model/new-plagiarism-case-course-notification.ts
 model/new-plagiarism-case-payload.ts
 model/new-post-course-notification.ts
 model/new-post-payload.ts
+model/next-lecture.ts
 model/notification-channel-option.ts
 model/nullable-course-notification.ts
 model/one-to-one-chat-creation.ts

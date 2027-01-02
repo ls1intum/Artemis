@@ -68,9 +68,11 @@ public class CourseHomeResource {
     @GetMapping("courses/{courseId}/home")
     @EnforceAtLeastStudent
     public ResponseEntity<CourseHomeDTO> get(@PathVariable long courseId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable Instant since) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable Instant since,
+            @RequestParam(required = false) @Nullable Long exerciseUnitId) {
         Instant asOf = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        return ResponseEntity.ok(authorization.readWithCourseMembership(courseId, () -> home.load(courseId, users.getUserWithAuthorities(), new CourseHomeQueryDTO(since), asOf)));
+        return ResponseEntity.ok(
+                authorization.readWithCourseMembership(courseId, () -> home.load(courseId, users.getUserWithAuthorities(), new CourseHomeQueryDTO(since, exerciseUnitId), asOf)));
     }
 
     @GetMapping("courses/{courseId}/home/teaching-team")

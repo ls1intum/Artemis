@@ -2,7 +2,7 @@
 id: adaptive-learning
 title: Adaptive Learning
 sidebar_label: Adaptive Learning
-last_reviewed: 2026-12-03
+last_reviewed: 2027-01-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -55,14 +55,40 @@ By completing lectures and exercises, students gain mastery of a competency — 
 
 A prerequisite is a competency that students are expected to have already mastered before the course. Instructors select competencies from previous courses they taught as a prerequisite, or create new ones.
 
-Competencies measure two metrics for each student:
-The progress starts at 0% and increases with every completed lecture unit and with the achieved score in exercises linked to the competency. The growth is linear, e.g. completing half of the lecture units and scoring 50% in all linked exercises results in 50% progress.
-The mastery is a weighted metric and is influenced by the following heuristics:
+**Progress** combines exercise scores and lecture units. Artemis calculates the share of available exercise
+points earned and the share of linked lecture units completed. It weights those two percentages by the number
+of exercises and lecture units respectively. A partially watched recording can contribute part of a unit.
+
+**Mastery** is progress multiplied by confidence, capped at 100%. The following factors influence confidence.
 
 * The mastery increases when the latest scores of the student are higher than the average score of all linked exercises and vice versa.
 * The mastery increases when the student proportionally achieved more points in exercises marked as hard compared to the distribution of points in the competency and vice versa.
 * A similar measurement applies to easy exercises, where the mastery is decreased for achieving proportionally more points in easy exercises.
 * If the student quickly solves programming exercises with a score of at least 80% based on the amount of pushes, the mastery increases. There is no decrease in mastery for slower students!
+
+### How Lecture Units Count
+
+Each linked unit counts once per student. An existing completion takes precedence even if the student
+has watched only part of the recording or has no saved viewing history.
+
+| Unit | Completion checkmark | Contribution to progress |
+|---|---|---|
+| Reading, slide deck or online resource | Empty | None |
+| Reading, slide deck or online resource | Checked | One unit |
+| Recording | Empty | The share watched, or zero if there is no saved history |
+| Recording | Checked | One unit, regardless of viewing history |
+
+For example, a student who completed a reading and watched 40% of a recording has 70% progress if those
+are the only two linked items. Checking the recording raises progress to 100%. Unchecking it restores 70%.
+Clearing the history with the recording unchecked leaves 50% from the reading.
+
+Artemis uses the same contribution when it applies link relevance to calculate confidence.
+A student can reach your mastery threshold before finishing a recording. The learning path counts the
+recording as finished once the student watches all sections or marks the unit complete. Neither changes
+the student’s grade.
+
+See [the student view](/student/progress-analytics/adaptive-learning#competencies) and
+[what happens when you replace a recording](/instructor/lectures/lectures#attachment-video-unit).
 
 ### Manage Competencies
 
@@ -87,8 +113,9 @@ The current average mastery shown on this page can be used as a basis for defini
 In a course exercise, switch to **Advanced** mode and link the competencies the exercise assesses. Students’ scores count toward progress in each linked competency. You can use mastery to decide which competencies to revisit in class.
 For example, if students score well on reading class diagrams but struggle to draw their own, give them more practice drawing one.
 
-Link a lecture unit to the competencies it teaches so students can revisit the material from each competency page. Completing the unit counts toward progress in each linked competency.
-Artemis uses progress to calculate mastery. The relevance you select for each link helps determine how strongly the activity influences mastery.
+Link a lecture unit to the competencies it teaches so students can revisit it from each competency page.
+The relevance you select for each link influences confidence and therefore mastery. Changing relevance alone
+leaves the ordinary progress percentage unchanged.
 
 Select a relevance in the row to link the competency. Choose **Low** for a brief connection, **Medium** for a supporting role, or **High** for a main focus. Choose **Not linked** to remove the link. The icon beside each name shows its learning level.
 

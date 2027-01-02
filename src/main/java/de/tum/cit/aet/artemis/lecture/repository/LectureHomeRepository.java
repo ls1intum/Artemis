@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.lecture.repository;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -57,6 +58,36 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
             ) m
             GROUP BY m.lectureId, m.title
             """;
+
+    record Recording(long lectureId, String lectureTitle, long unitId, @Nullable String title, String source, String revision, double position, double duration, byte[] coverage) {
+    }
+
+    // One student and one course. Never load a lecture graph, a playlist or the other students' history.
+    @Query("""
+            SELECT l.id, l.title, u.id, u.name, u.videoSource, p.mediaRevision, p.positionSeconds, p.durationSeconds, p.coverage
+            FROM LectureUnitProgress p
+                JOIN AttachmentVideoUnit u ON u.id = p.lectureUnitId
+                JOIN u.lecture l
+                LEFT JOIN u.attachment a
+            WHERE p.userId = :userId AND l.course.id = :courseId AND NOT l.isTutorialLecture
+                AND u.videoSource IS NOT NULL AND p.positionSeconds > 0 AND p.positionSeconds < p.durationSeconds - 1
+                AND (u.releaseDate IS NULL OR u.releaseDate < :asOf) AND (a.releaseDate IS NULL OR a.releaseDate < :asOf)
+                AND NOT EXISTS (SELECT 1 FROM LectureUnitCompletion c WHERE c.user.id = :userId AND c.lectureUnit = u)
+            ORDER BY p.updatedAt DESC, p.id DESC
+            """)
+    List<Recording> findRecordingsToResume(long courseId, long userId, ZonedDateTime asOf);
+
+    record ExerciseSession(long lectureId, String lectureTitle, long unitId, String title, long exerciseId) {
+    }
+
+    // The browser supplies only an untrusted unit ID. Reuse Home's course, release, team and LTI checks.
+    @Query("""
+            SELECT l.id, l.title, u.id, e.title, e.id
+            """ + BASE + """
+                AND NOT l.isTutorialLecture AND u.id = :exerciseUnitId AND e.id IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM LectureUnitCompletion c WHERE c.user.id = :userId AND c.lectureUnit = u)
+            """)
+    Optional<ExerciseSession> findExerciseToResume(long courseId, long userId, ZonedDateTime asOf, long exerciseUnitId);
 
     interface Item {
 

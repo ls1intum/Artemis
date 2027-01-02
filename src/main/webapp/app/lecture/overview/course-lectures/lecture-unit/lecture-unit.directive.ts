@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { LectureUnit } from 'app/lecture/shared/entities/lecture-unit/lectureUnit.model';
 import { computed, input, output } from '@angular/core';
 import { Directive } from '@angular/core';
@@ -6,6 +7,8 @@ import { LectureDeepLink } from 'app/lecture/overview/course-lectures/lecture-de
 
 @Directive()
 export class LectureUnitDirective<T extends LectureUnit> {
+    readonly playback = input<LecturePlaybackService | null>(null);
+    readonly inPlayback = computed(() => !!this.playback()?.active() && this.playback()?.current()?.id === this.lectureUnit().id);
     courseId = input.required<number>();
     lectureUnit = input.required<T>();
     readonly deepLink = input<LectureDeepLink | undefined>(undefined);

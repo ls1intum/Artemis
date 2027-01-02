@@ -56,6 +56,6 @@ public final class LearningObjectFactory {
             return new LearningPathExerciseRowDTO(competency.getId(), link.getWeight(), exercise.getId(), exercise.getTitle(), exercise.getReleaseDate(), exercise.getDueDate(),
                     exercise.isExamExercise(), exercise.getMaxPoints(), exercise.getDifficulty(), exercise.getIncludedInOverallScore(), exercise.getAssessmentType());
         }).toList();
-        return RecommendableCompetencyDTO.of(row, List.of(), exercises);
+        return RecommendableCompetencyDTO.of(row, List.of(), java.util.Set.of(), exercises);
     }
 }

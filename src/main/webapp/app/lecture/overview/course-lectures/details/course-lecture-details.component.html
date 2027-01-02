@@ -1,24 +1,32 @@
-@if (isLoading()) {
+@let opening = playback?.openingLecture();
+@if (opening || isLoading()) {
     <div class="flex justify-center">
         <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
     </div>
 }
-@if (lecture(); as lecture) {
+@if (!opening && lecture(); as lecture) {
     <div class="flex flex-col h-full overflow-hidden">
         <!--
             The page's own title bar. `page-top-bar` holds it to the same height as the shell's title bars, so the
             lecture page reads like the other student pages; the start and end dates sit with the description instead.
             `px-*` rather than `p-*`, so the !important spacing of `p-*` does not overrule the class's vertical padding.
         -->
-        <div class="page-top-bar bg-(--module-bg) rounded px-4 shell-divider-b flex items-center gap-4">
-            @if (isSidebarCollapsed()) {
-                <jhi-course-sidebar-toggle-button [isCollapsed]="isSidebarCollapsed()" (toggleSidebar)="toggleSidebar()" />
-            }
-            <h5 class="mb-0 truncate">
-                <fa-icon class="me-2" [icon]="faChalkboardTeacher" />
-                {{ lecture.title }}
-            </h5>
-        </div>
+        @if (!focused()) {
+            <div class="page-top-bar bg-(--module-bg) rounded px-4 shell-divider-b flex items-center gap-4">
+                @if (isSidebarCollapsed()) {
+                    <jhi-course-sidebar-toggle-button [isCollapsed]="isSidebarCollapsed()" (toggleSidebar)="toggleSidebar()" />
+                }
+                <h5 class="mb-0 truncate">
+                    <fa-icon class="me-2" [icon]="faChalkboardTeacher" />
+                    {{ lecture.title }}
+                </h5>
+                @if (playback?.entries()?.[0]; as first) {
+                    <button tumAetUiButton type="button" class="ms-auto" size="small" data-testid="playback-start" (click)="playback!.start(first.id)">
+                        {{ 'artemisApp.lecture.playback.start' | artemisTranslate }}
+                    </button>
+                }
+            </div>
+        }
 
         <!--
             Same split as the exercise page: the lecture content on the left, communication and Iris as panels on the
@@ -29,63 +37,80 @@
             class="flex-1 overflow-hidden!"
             [useViewportWidthForCollapse]="true"
             storageKey="lecture-details-split"
-            [collapsedStateStorageKey]="courseId() === undefined ? undefined : 'course-side-panel-collapsed-' + courseId()"
+            [collapsedStateStorageKey]="focused() || courseId() === undefined ? undefined : 'course-side-panel-collapsed-' + courseId()"
         >
             <ng-template jhiPanel [label]="'artemisApp.courseOverview.lectureDetails.lectureContent'" [icon]="faChalkboardTeacher">
-                <!-- Above the description rather than inside it, so the dates still show for a lecture without one. -->
-                <div class="flex flex-row flex-wrap gap-2 mb-2">
-                    @for (informationBoxData of informationBoxData(); track informationBoxData.title) {
-                        <jhi-information-box [informationBoxData]="informationBoxData">
-                            <ng-container contentComponent>
-                                @if (informationBoxData.content.type === 'dateTime') {
-                                    <span contentComponent>{{ informationBoxData.content.value | artemisDate }}</span>
-                                }
-                            </ng-container>
-                        </jhi-information-box>
-                    }
-                </div>
-                @if (lecture.description) {
-                    <div class="flex flex-wrap mb-2 mt-2 items-baseline">
-                        <div class="w-auto">
-                            <h3 class="text-lg!" jhiTranslate="artemisApp.courseOverview.lectureDetails.description"></h3>
-                        </div>
-                    </div>
-                    <div class="flex flex-wrap mb-2 markdown-preview">
-                        <div class="w-full markdown-preview" [jhiMarkdown]="lecture.description"></div>
-                    </div>
-                }
-                <!-- LECTURE UNITS START-->
-                @if (lecture.lectureUnits) {
-                    <div class="flex flex-wrap mb-2 mt-2 items-center gap-4">
-                        <div class="w-auto">
-                            <h3 class="mb-0 text-lg!" jhiTranslate="artemisApp.courseOverview.lectureDetails.lectureUnits"></h3>
-                        </div>
-                        @if (hasPdfLectureUnit()) {
-                            <button
-                                tumAetUiButton
-                                severity="secondary"
-                                variant="solid"
-                                size="small"
-                                type="button"
-                                id="downloadButton"
-                                class="w-auto"
-                                (click)="downloadMergedFiles()"
-                                jhiTranslate="artemisApp.courseOverview.lectureDetails.downloadMergedPdf"
-                            ></button>
+                @if (!focused()) {
+                    <!-- Above the description rather than inside it, so the dates still show for a lecture without one. -->
+                    <div class="flex flex-row flex-wrap gap-2 mb-2">
+                        @for (informationBoxData of informationBoxData(); track informationBoxData.title) {
+                            <jhi-information-box [informationBoxData]="informationBoxData">
+                                <ng-container contentComponent>
+                                    @if (informationBoxData.content.type === 'dateTime') {
+                                        <span contentComponent>{{ informationBoxData.content.value | artemisDate }}</span>
+                                    }
+                                </ng-container>
+                            </jhi-information-box>
                         }
                     </div>
+                    @if (lecture.description) {
+                        <div class="flex flex-wrap mb-2 mt-2 items-baseline">
+                            <div class="w-auto">
+                                <h3 class="text-lg!" jhiTranslate="artemisApp.courseOverview.lectureDetails.description"></h3>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap mb-2 markdown-preview">
+                            <div class="w-full markdown-preview" [jhiMarkdown]="lecture.description"></div>
+                        </div>
+                    }
+                    <!-- LECTURE UNITS START-->
+                    @if (lecture.lectureUnits) {
+                        <div class="flex flex-wrap mb-2 mt-2 items-center gap-4">
+                            <div class="w-auto">
+                                <h3 class="mb-0 text-lg!" jhiTranslate="artemisApp.courseOverview.lectureDetails.lectureUnits"></h3>
+                            </div>
+                            @if (hasPdfLectureUnit()) {
+                                <button
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="solid"
+                                    size="small"
+                                    type="button"
+                                    id="downloadButton"
+                                    class="w-auto"
+                                    (click)="downloadMergedFiles()"
+                                    jhiTranslate="artemisApp.courseOverview.lectureDetails.downloadMergedPdf"
+                                ></button>
+                            }
+                        </div>
+                    }
                 }
-                @for (lectureUnit of lectureUnits(); track lectureUnit.id) {
-                    <div class="flex flex-wrap m-0 mt-4!" [attr.data-unit-id]="lectureUnit.id">
-                        <div class="min-w-0 flex-1 p-0">
+                @for (lectureUnit of displayedUnits(); track unitKey(lectureUnit)) {
+                    <div class="flex flex-wrap m-0" [class]="focused() ? 'h-full' : 'mt-4!'" [attr.data-unit-id]="lectureUnit.id">
+                        <div class="min-w-0 flex-1 p-0" [class.h-full]="!!focused()">
                             @switch (lectureUnit.type) {
                                 @case (LectureUnitType.EXERCISE) {
                                     <jhi-exercise-unit [exerciseUnit]="lectureUnit" [course]="lecture.course!" />
+                                    @if (playback?.entry(lectureUnit.id); as entry) {
+                                        <button
+                                            tumAetUiButton
+                                            type="button"
+                                            size="small"
+                                            severity="secondary"
+                                            variant="text"
+                                            data-testid="playback-exercise"
+                                            (click)="playback!.start(entry.id)"
+                                        >
+                                            {{ 'artemisApp.lecture.playback.open' | artemisTranslate }}
+                                        </button>
+                                    }
                                 }
                                 @case (LectureUnitType.ATTACHMENT_VIDEO) {
                                     <jhi-attachment-video-unit
                                         [courseId]="courseId()!"
                                         [lectureUnit]="lectureUnit"
+                                        [playback]="playback"
+                                        [playbackContext]="lecture.isTutorialLecture || playback?.viaLti() ? 'inline' : undefined"
                                         [deepLink]="deepLink()"
                                         [irisSettings]="irisSettings()"
                                         [contextsProvider]="contextsProvider"
@@ -93,12 +118,36 @@
                                     />
                                 }
                                 @case (LectureUnitType.TEXT) {
-                                    <jhi-text-unit [courseId]="courseId()!" [lectureUnit]="lectureUnit" [deepLink]="deepLink()" (onCompletion)="completeLectureUnit($event)" />
+                                    <jhi-text-unit
+                                        [courseId]="courseId()!"
+                                        [lectureUnit]="lectureUnit"
+                                        [playback]="playback"
+                                        [deepLink]="deepLink()"
+                                        (onCompletion)="completeLectureUnit($event)"
+                                    />
                                 }
                                 @case (LectureUnitType.ONLINE) {
-                                    <jhi-online-unit [courseId]="courseId()!" [lectureUnit]="lectureUnit" [deepLink]="deepLink()" (onCompletion)="completeLectureUnit($event)" />
+                                    <jhi-online-unit
+                                        [courseId]="courseId()!"
+                                        [lectureUnit]="lectureUnit"
+                                        [playback]="playback"
+                                        [deepLink]="deepLink()"
+                                        (onCompletion)="completeLectureUnit($event)"
+                                    />
                                 }
                                 @default {}
+                            }
+                            @if (focused() && lectureUnit.type === LectureUnitType.TEXT && lectureUnit.completed === false) {
+                                <button
+                                    tumAetUiButton
+                                    type="button"
+                                    class="mt-4"
+                                    size="small"
+                                    data-testid="playback-read"
+                                    (click)="completeLectureUnit({ lectureUnit, completed: true }, true)"
+                                >
+                                    {{ 'artemisApp.lecture.playback.read' | artemisTranslate }}
+                                </button>
                             }
                         </div>
                     </div>
@@ -126,7 +175,7 @@
             }
 
             @if (showDiscussion()) {
-                <ng-template jhiPanel [label]="'artemisApp.communication.label'" [icon]="faComment">
+                <ng-template jhiPanel [startsCollapsed]="!!focused() && !showIris()" [label]="'artemisApp.communication.label'" [icon]="faComment">
                     <jhi-discussion-section [lecture]="lecture" [embedded]="true" />
                 </ng-template>
             }

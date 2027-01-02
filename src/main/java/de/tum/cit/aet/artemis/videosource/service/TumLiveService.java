@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.lecture.dto.TumLivePlaylistDTO;
 import de.tum.cit.aet.artemis.videosource.config.TumLiveEnabled;
@@ -38,7 +39,10 @@ public class TumLiveService {
     /** The host of the configured TUM Live API, accepted as a watch page host too (a self-hosted or test instance). */
     private final String apiHost;
 
+    private final String apiBaseUrl;
+
     public TumLiveService(RestClient.Builder restClientBuilder, @Value("${artemis.tum-live.api-base-url:#{null}}") String tumLiveApiBaseUrl) {
+        this.apiBaseUrl = tumLiveApiBaseUrl;
         if (tumLiveApiBaseUrl == null || tumLiveApiBaseUrl.isBlank()) {
             log.warn(
                     "TUM Live API base URL is not configured. TUM Live integration will be disabled and transcription generation will not work. Please set 'artemis.tum-live.api-base-url' in your configuration.");
@@ -108,6 +112,19 @@ public class TumLiveService {
      */
     public boolean isTumLiveUrl(String videoUrl) {
         return extractCourseSlugAndStreamId(videoUrl) != null;
+    }
+
+    /**
+     * @param videoUrl the watch page of a recording
+     * @return the thumbnail on the configured server, without contacting it during a Home request
+     */
+    public Optional<String> thumbnail(String videoUrl) {
+        if (apiHost == null) {
+            return Optional.empty();
+        }
+        return findWatchPage(videoUrl).filter(stream -> !stream.courseSlug().equals("..") && !stream.courseSlug().equals("."))
+                .map(stream -> UriComponentsBuilder.fromUriString(apiBaseUrl).userInfo(null).replaceQuery(null).fragment(null)
+                        .pathSegment("streams", stream.courseSlug(), stream.streamId(), "thumbs").build().encode().toUriString());
     }
 
     /**

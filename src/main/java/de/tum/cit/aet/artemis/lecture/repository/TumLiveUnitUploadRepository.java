@@ -124,6 +124,13 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
     void updateVideoSource(@Param("lectureUnitId") long lectureUnitId, @Param("videoSource") String videoSource);
 
     @Modifying
+    @Query("""
+            DELETE FROM LectureUnitProgress p
+            WHERE p.lectureUnitId = :lectureUnitId
+            """)
+    void deleteRecordingHistory(long lectureUnitId);
+
+    @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO tum_live_recording_cleanup (course_id, integration_id, grant_id, external_ref, stream_id, next_attempt_at)
                 VALUES (:courseId, :integrationId, :grantId, :externalRef, :streamId, :nextAttemptAt)
@@ -270,6 +277,9 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
             return false;
         }
         updateVideoSource(lectureUnitId, newVideoSource);
+        if (!newVideoSource.equals(videoSource)) {
+            deleteRecordingHistory(lectureUnitId);
+        }
         if (upload.getCurrentRef() != null) {
             insertCleanup(upload.getCourseId(), upload.getIntegrationId(), upload.getCurrentGrantId(), upload.getCurrentRef(), upload.getCurrentStreamId(),
                     now.plus(TumLiveRecordingCleanup.SHOWN_LECTURE_DELAY));

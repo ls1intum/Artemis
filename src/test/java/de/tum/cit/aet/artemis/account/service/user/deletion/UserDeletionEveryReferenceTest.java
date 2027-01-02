@@ -313,6 +313,8 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.COMPETENCY_PROGRESS, userId, values("competency_id", competencyId));
         seed(UserDeletionReferencePolicy.COURSE_HOME_VISIT, userId, values("course_id", courseId, "first_seen_at", now, "last_seen_at", now, "variant_cursor", 0));
         seed(UserDeletionReferencePolicy.LECTURE_PROGRESS, userId, values("lecture_unit_id", lectureUnitId));
+        seed(UserDeletionReferencePolicy.LECTURE_PLAYBACK, userId, values("lecture_unit_id", lectureUnitId, "media_revision", "revision", "position_seconds", 8, "duration_seconds",
+                120, "cursor_version", 1, "coverage", new byte[] { 1 }, "updated_at", now));
         seed(UserDeletionReferencePolicy.LEARNING_PATH, userId, values("course_id", courseId, "progress", 0));
         seed(UserDeletionReferencePolicy.SCIENCE_COURSE_CONSENT, userId, values("course_id", courseId, "active", true, "created_by", "test", "created_date", now));
         seed(UserDeletionReferencePolicy.LEARNER_PROFILE, userId, values("feedback_detail", 2, "feedback_formality", 2, "has_setup_feedback_preferences", false));

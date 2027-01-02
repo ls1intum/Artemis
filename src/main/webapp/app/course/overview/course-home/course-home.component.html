@@ -27,6 +27,70 @@
         }
         <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)] gap-6">
             <div class="min-w-0 flex flex-col gap-6">
+                @if (data.resume; as session) {
+                    @if (playback && !playback.viaLti()) {
+                        <tumaet-ui-card data-testid="home-resume">
+                            <section class="relative grid items-center gap-4 sm:grid-cols-[minmax(12rem,42%)_minmax(0,1fr)]" aria-labelledby="home-resume-heading">
+                                <div class="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-primary/10 text-primary" aria-hidden="true">
+                                    @if (session.exerciseId) {
+                                        <fa-icon [icon]="exerciseIcon" size="3x" />
+                                    } @else {
+                                        @if (session.thumbnail && failedPreview() !== session.thumbnail) {
+                                            <img
+                                                [ngSrc]="session.thumbnail"
+                                                priority
+                                                fill
+                                                alt=""
+                                                class="object-cover"
+                                                referrerpolicy="no-referrer"
+                                                (error)="failedPreview.set(session.thumbnail)"
+                                            />
+                                        } @else {
+                                            <fa-icon [icon]="filmIcon" size="5x" class="absolute opacity-20" />
+                                        }
+                                        <span class="relative flex size-14 items-center justify-center rounded-full bg-primary text-primary-contrast shadow-lg">
+                                            <fa-icon [icon]="playIcon" size="xl" class="ms-1" />
+                                        </span>
+                                        <span class="absolute bottom-2 end-2 rounded bg-surface-raised px-2 py-1 text-xs text-color tabular-nums">{{
+                                            formatDuration(session.duration!)
+                                        }}</span>
+                                    }
+                                </div>
+                                <div class="min-w-0">
+                                    <p class="mb-1 text-sm text-muted-color wrap-anywhere">{{ session.lectureTitle }}</p>
+                                    <h2 id="home-resume-heading" class="mb-2 text-lg font-semibold wrap-anywhere">
+                                        {{ session.title || ('artemisApp.courseHome.recording' | artemisTranslate) }}
+                                    </h2>
+                                    @if (!session.exerciseId) {
+                                        @let percent = watchedPercentage(session.watchedSeconds, session.duration);
+                                        <tumaet-ui-progress-bar
+                                            [value]="percent"
+                                            [showValue]="false"
+                                            size="small"
+                                            [ariaLabel]="'artemisApp.courseHome.continueWatching' | artemisTranslate"
+                                        />
+                                        <p class="mt-1 mb-0 text-xs text-muted-color tabular-nums">
+                                            {{ 'artemisApp.lecture.playback.watched' | artemisTranslate: { percent } }}
+                                        </p>
+                                    }
+                                    <button
+                                        tumAetUiButton
+                                        type="button"
+                                        class="static! mt-3 after:absolute after:inset-0"
+                                        data-testid="home-resume-open"
+                                        aria-describedby="home-resume-heading"
+                                        (click)="playback.resumeFromHome(data.course.id, session)"
+                                    >
+                                        {{
+                                            (session.exerciseId ? 'artemisApp.courseHome.continueExercise' : 'artemisApp.courseHome.continueAt')
+                                                | artemisTranslate: { time: formatTimestamp(session.position ?? 0) }
+                                        }}
+                                    </button>
+                                </div>
+                            </section>
+                        </tumaet-ui-card>
+                    }
+                }
                 <tumaet-ui-card data-testid="home-welcome">
                     <h2 class="text-lg font-semibold mb-3">{{ welcomeKeys()?.title | artemisTranslate: welcomeParams() }}</h2>
                     <p class="leading-relaxed max-w-prose mb-0" data-testid="home-welcome-body">{{ aiMessage() || (welcomeKeys()?.body | artemisTranslate: welcomeParams()) }}</p>

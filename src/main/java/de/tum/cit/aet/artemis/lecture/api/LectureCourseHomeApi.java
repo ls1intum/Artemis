@@ -3,9 +3,11 @@ package de.tum.cit.aet.artemis.lecture.api;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.BitSet;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.PageRequest;
@@ -20,7 +22,9 @@ import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.course.dto.home.CourseHomeTargetDTO;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.dto.LectureCourseHomeDTO;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressRowDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureHomeRepository;
+import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
 
 @Controller
 @Lazy
@@ -31,9 +35,42 @@ public class LectureCourseHomeApi extends AbstractLectureApi {
 
     private final AuthorizationCheckService authorization;
 
-    public LectureCourseHomeApi(LectureHomeRepository lectures, AuthorizationCheckService authorization) {
+    private final VideoSourceResolverService videos;
+
+    public LectureCourseHomeApi(LectureHomeRepository lectures, AuthorizationCheckService authorization, VideoSourceResolverService videos) {
         this.lectures = lectures;
         this.authorization = authorization;
+        this.videos = videos;
+    }
+
+    /**
+     * @param courseId       course currently open
+     * @param user           authenticated viewer
+     * @param asOf           server time for this snapshot
+     * @param exerciseUnitId last exercise opened from this lecture player, if any
+     * @return the accessible exercise or the latest unfinished recording
+     */
+    public CourseHomeDTO.@Nullable ResumeDTO resume(long courseId, User user, Instant asOf, @Nullable Long exerciseUnitId) {
+        if (!authorization.isAtLeastStudentInCourse(courseId)) {
+            throw new AccessForbiddenException("course", courseId);
+        }
+        var now = asOf.atZone(ZoneOffset.UTC);
+        if (exerciseUnitId != null) {
+            var exercise = lectures.findExerciseToResume(courseId, user.getId(), now, exerciseUnitId);
+            if (exercise.isPresent()) {
+                var row = exercise.get();
+                return new CourseHomeDTO.ResumeDTO(row.lectureId(), row.lectureTitle(), row.unitId(), row.title(), row.exerciseId(), null, null, null, null);
+            }
+        }
+        // A replay can leave a cursor in a fully watched recording. Check coverage before selecting the first match.
+        for (var row : lectures.findRecordingsToResume(courseId, user.getId(), now)) {
+            double watched = LectureUnitProgressRowDTO.watchedSeconds(BitSet.valueOf(row.coverage()), row.duration());
+            if (watched < row.duration() && row.revision().equals(videos.mediaRevision(row.source()))) {
+                return new CourseHomeDTO.ResumeDTO(row.lectureId(), row.lectureTitle(), row.unitId(), row.title(), null, videos.thumbnail(row.source()), row.position(),
+                        row.duration(), watched);
+            }
+        }
+        return null;
     }
 
     /**

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.artemis.communication.dto.CourseHomeQuestionsDTO;
 import de.tum.cit.aet.artemis.communication.service.CourseHomeCommunicationService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeSectionStatus;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
+import de.tum.cit.aet.artemis.course.dto.home.CourseHomeDTO;
 import de.tum.cit.aet.artemis.exam.api.ExamCourseHomeApi;
 import de.tum.cit.aet.artemis.exam.dto.ExamCourseHomeDTO;
 import de.tum.cit.aet.artemis.iris.api.IrisCourseHomeApi;
@@ -45,6 +47,16 @@ public class CourseHomeSectionsService {
         this.lectureApi = lectureApi;
         this.examApi = examApi;
         this.irisApi = irisApi;
+    }
+
+    /** Read private playback only for the rendered page, never for the generated welcome. */
+    CourseHomeDTO.@Nullable ResumeDTO resume(long courseId, User user, Instant now, @Nullable Long exerciseUnitId) {
+        try {
+            return lectureApi.map(api -> api.resume(courseId, user, now, exerciseUnitId)).orElse(null);
+        }
+        catch (DataAccessException ex) {
+            return null;
+        }
     }
 
     /**

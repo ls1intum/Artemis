@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.videosource.api;
 
+import java.util.Optional;
+
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Controller;
@@ -32,6 +34,14 @@ public class TumLiveApi implements AbstractApi {
      */
     public TumLivePlaylistLookup lookUpPlaylist(String videoUrl) {
         return tumLiveService.lookUpPlaylist(videoUrl);
+    }
+
+    /**
+     * @param source the TUM.Live watch page
+     * @return its preview on the configured TUM.Live server
+     */
+    public Optional<String> thumbnail(String source) {
+        return tumLiveService.thumbnail(source);
     }
 
     /**

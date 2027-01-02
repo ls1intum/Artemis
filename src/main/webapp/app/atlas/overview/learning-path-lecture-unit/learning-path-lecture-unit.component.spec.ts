@@ -94,7 +94,14 @@ describe('LearningPathLectureUnitComponent', () => {
                     imports: [TextUnitComponent, AttachmentVideoUnitComponent, ExerciseUnitComponent, OnlineUnitComponent, DiscussionSectionComponent, TranslateDirective],
                 },
                 add: {
-                    imports: [MockComponent(DiscussionSectionComponent), MockDirective(TranslateDirective)],
+                    imports: [
+                        MockComponent(DiscussionSectionComponent),
+                        MockComponent(AttachmentVideoUnitComponent),
+                        MockComponent(TextUnitComponent),
+                        MockComponent(ExerciseUnitComponent),
+                        MockComponent(OnlineUnitComponent),
+                        MockDirective(TranslateDirective),
+                    ],
                 },
             })
             .compileComponents();
@@ -118,6 +125,33 @@ describe('LearningPathLectureUnitComponent', () => {
         expect(component).toBeTruthy();
         expect(component.lectureUnitId()).toBe(learningPathId);
         expect(component.isCommunicationEnabled()).toBeFalsy();
+    });
+
+    it('keeps partially watched videos pending unless the unit is checked off', () => {
+        component.lectureUnit.set({ ...lectureUnit, completed: false });
+        component.updateVideoCompletion(false);
+        expect(setLearningObjectCompletionSpy).toHaveBeenLastCalledWith(false);
+        component.updateVideoCompletion(true);
+        expect(setLearningObjectCompletionSpy).toHaveBeenLastCalledWith(true);
+        component.lectureUnit.set({ ...lectureUnit, completed: true });
+        component.updateVideoCompletion(false);
+        expect(setLearningObjectCompletionSpy).toHaveBeenLastCalledWith(true);
+    });
+
+    it('keeps a fully watched unit finished after unchecking and drops coverage on navigation', async () => {
+        vi.spyOn(lectureUnitService, 'completeLectureUnit').mockImplementation((_lecture, _event, success) => success?.());
+        fixture.detectChanges();
+        await fixture.whenStable();
+        component.updateVideoCompletion(true);
+        component.setLearningObjectCompletion({ completed: false, lectureUnit });
+        expect(setLearningObjectCompletionSpy).toHaveBeenLastCalledWith(true);
+
+        getLectureUnitByIdSpy.mockReturnValue(of({ ...generatedLectureUnit, id: 2 }));
+        fixture.componentRef.setInput('lectureUnitId', 2);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        component.setLearningObjectCompletion({ completed: false, lectureUnit: component.lectureUnit()! });
+        expect(setLearningObjectCompletionSpy).toHaveBeenLastCalledWith(false);
     });
 
     it('should get lecture unit', async () => {

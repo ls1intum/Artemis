@@ -2,7 +2,7 @@
 id: lectures
 title: Lectures
 sidebar_label: Lectures
-last_reviewed: 2026-11-06
+last_reviewed: 2027-01-02
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -12,11 +12,20 @@ import lectureOverviewCurrent from '../assets/lectures/lecture-overview-current.
 import lectureOverviewPast from '../assets/lectures/lecture-overview-past.png';
 import lectureDetails from '../assets/lectures/lecture-details.png';
 import lectureCombinedView from '../assets/lectures/lecture-combined-view.png';
+import lecturePlayer from '../assets/lectures/lecture-player.png';
+import lectureSlides from '../assets/lectures/lecture-slides.png';
+import lecturePlayerPhone from '../assets/lectures/lecture-player-phone.png';
+import lectureResume from '../assets/lectures/lecture-resume.png';
+import lectureLiveQuiz from '../assets/lectures/lecture-live-quiz.png';
+import lectureQuizResult from '../assets/lectures/lecture-quiz-result.png';
+import lectureResult from '../assets/lectures/lecture-result.png';
+import lectureNext from '../assets/lectures/lecture-next.png';
 import trailerStudent from './assets/trailer-student.mp4';
 
 ## Overview
 
-You can find published lectures of a course by clicking on the tab labeled *Lectures*.
+Open **Lectures** in your course and choose a lecture. You can [work through the units in order](#work-through-a-lecture)
+or [resume a recording](#resume-a-recording) where you left off.
 
 This one-minute trailer shows how you find a lecture, work through its units and ask Iris about what you are viewing:
 
@@ -55,7 +64,8 @@ Students see all released lecture units on the lecture details page.
 Clicking on a unit opens its contents.
 If a unit is linked to a competency, expanding the unit reveals the associated competency information.
 
-Students complete lecture units automatically (e.g., when they are opened) or manually by clicking the checkbox.
+Use the checkmark on a unit to mark it complete or undo completion. On a recording, the checkmark and
+the percentage watched are independent. See [how each affects your competency progress](#competencies).
 
 ### Unit Types
 
@@ -63,8 +73,88 @@ Lectures can be divided into lecture units, which can be of the following types:
 
 - **Text unit:** A text with markup.
 - **Exercise unit:** An exercise from the same course.
-- **Attachment Video unit:** A file that the student may download and an embedded video stream or video from an external source. Students complete this unit when they download the attachment.
+- An **attachment video unit** can contain slides, a recording or both. Downloading a slide-only unit marks it
+  complete. If the slides accompany a supported recording, downloading them leaves the checkmark unchanged,
+  even when you download all the lecture slides together.
 - **Online unit:** A link to an external website. Students complete this unit once they navigate to the external website.
+
+### Work through a Lecture
+
+Choose **Start lecture** to begin with the first available unit, **Play** to start a recording or
+**Open in lecture** to join the sequence at an exercise. The player requests fullscreen. If your browser
+blocks it, the player fills the window. Choose **Back to lecture** to return to the list.
+
+<Image src={lecturePlayer} alt="A programming recording with Slides off, the current transcript line highlighted below the video and Iris on the right."
+       size={ImageSize.large} caption="Select a line in the transcript to replay that part of the recording." />
+
+**Auto-next** is on by default. When a recording ends or you choose **Mark as read** on a text unit,
+the player waits eight seconds before opening the next available unit. Select the countdown to continue
+immediately or **Stay here** to cancel it. Switch off **Auto-next** to move at your own pace.
+
+**Previous unit** and **Next unit** let you move between units without changing their checkmarks.
+You open links and downloads yourself.
+
+After the last unit, the same countdown can take you to the next scheduled lecture. With **Auto-next** off,
+choose **Start lecture** when you are ready. If the next unit or lecture has an announced release time,
+the player shows it in your time zone and waits. Choose **Refresh** to check again.
+Once the item becomes available, choose **Next unit** or **Start lecture** to continue.
+Your instructor sets the [order and release dates](/instructor/lectures/lectures#set-the-playback-order).
+
+<Image src={lectureNext} alt="The final reading names Algorithms and Complexity as the next lecture and offers Stay here and Next in 8s."
+       size={ImageSize.large} caption="Check the name of the next lecture before continuing." />
+
+#### Quizzes and programming exercises
+
+The player shows the quiz details first. Choose **Open quiz** only when you are ready, because opening a live
+quiz can start your attempt. A new practice result or the end of a live quiz can start the countdown.
+In the online programming editor, a new full-score result can start it once your changes are committed.
+Choose **Stay here** to review feedback. Editing your code also cancels the countdown.
+
+<details>
+<summary>Where do I see the quiz timer and the next release date?</summary>
+
+<Image src={lectureLiveQuiz} alt="An active Java quiz with its own timer. The lecture bar shows that the next unit opens on January 8."
+       size={ImageSize.large} caption="Time left applies to your quiz. The date above it tells you when the next unit opens." />
+
+</details>
+
+<details>
+<summary>How do I review feedback before moving on?</summary>
+
+<Image src={lectureQuizResult} alt="The graded practice answers show a score of 100% and a countdown to the Java exercise."
+       size={ImageSize.large} caption="Choose Stay here to compare your answers with the solution." />
+
+<Image src={lectureResult} alt="The online code editor shows a full score and an eight-second countdown to the next reading."
+       size={ImageSize.large} caption="Choose Stay here to review the code and test results before you continue." />
+
+</details>
+
+### Resume a Recording
+
+From [course Home](/student/getting-started/courses#continue-a-lecture), select the preview to resume your most recent unfinished recording in a regular lecture. You can also return to a lecture exercise there.
+
+Artemis saves your position in supported TUM.Live and YouTube recordings as you watch and when you pause.
+The same lecture unit resumes where you left off in **Lectures**, **Competencies** and **Learning Path**,
+including on another device signed in to your account. This also works when **Auto-next** opens the recording.
+
+On the lecture page, the resume button shows the saved time. Choose **Start over** to replay from the
+beginning and keep your watched sections. A finished recording starts from the beginning the next time you play it.
+
+<Image src={lectureResume} alt="The recording shows About 50% watched, Clear history, Start over and Resume at 0:27."
+       size={ImageSize.medium} caption="The percentage estimates how much you watched. Resume takes you back to your saved position." />
+
+The percentage next to **Clear history** counts each ten-second section once if you play past its midpoint.
+The last section may be shorter. For example, watching the first 27 seconds of a one-minute video shows
+**About 50% watched** and **Resume at 0:27**. Skipped sections earn no credit. A link to a particular
+moment opens there. With external players that do not report playback, use **Next unit** to continue.
+
+If the player cannot load your viewing history, you can still watch. Choose **Refresh** in the warning
+to resume tracking. If you have already started watching, the video keeps playing from its current position.
+
+**Clear history** removes your saved position and watched sections for this unit. Playing it again starts a new
+history. You can inspect the saved values in your [personal data export](/student/tools-reference/exports#lecture-playback).
+Your instructor can see the resulting competency progress in a course archive. Your playback position and watched
+sections stay out of that archive.
 
 ## Viewing an Attachment Video Unit
 
@@ -83,21 +173,30 @@ from the one in a recording of the same lecture.
 
 ### Video and Transcript
 
-The unit plays its video on the page. Where a transcript exists, it fills a column beside the video: the line
-being spoken is highlighted as the recording plays, and clicking any line jumps the video to that moment.
+During playback, the transcript appears below the video when available. The current line is highlighted.
+Click any line to jump to that moment.
 **Search transcript...** above the column finds a word in it, with **Previous result** and **Next result** moving
-between the hits and **Clear search** ending it. Drag the divider between video and transcript to change how they
-share the width, and double-click it to put it back. A unit whose transcript is still being generated shows the video
-without one.
+between the hits and **Clear search** ending it.
 
 ### Combined View / Fullscreen
 
-If Iris is enabled for your course, you can open a unit with a PDF or a video in a combined view / fullscreen, except in tutorial lectures. It puts the material across
-the window with Iris beside it. When the unit has both video and slides, they are stacked, and you can drag the divider
-to give either one more room.
+Slides start hidden. Switch on **Slides** to see a recording’s PDF. Iris appears on the right when available.
 
-The chat in this view uses the lecture containing the open unit as its topic, so its topic selector is hidden. Separately,
-Iris receives the current slide page and, after you have played the video, its current moment with each question. This
+<Image src={lectureSlides} alt="The Slides switch is on. The PDF viewer sits between the video and Iris."
+       size={ImageSize.large} caption="Switch off Slides to give the video more room." />
+
+<details>
+<summary>How do I see slides and Iris on a phone?</summary>
+
+On a narrow screen, scroll below the transcript to read the slides. Use the tabs to switch between the lecture and Iris.
+
+<Image src={lecturePlayerPhone} alt="The phone layout stacks the video, transcript and PDF under the Lecture content and Iris tabs."
+       size={ImageSize.small} caption="Choose Lecture content to return to the recording." />
+
+</details>
+
+A citation can also open a combined view with the recording above the slides. In this view you can drag the divider
+to give either one more room. Iris receives the current slide page and, after you have played the video, its current moment with each question. This
 lets you ask about what you are viewing without naming the page or time. See
 [Iris](/student/learning-content/iris#asking-about-what-you-are-viewing) for more about this viewing context.
 
@@ -124,5 +223,8 @@ content no longer exists.
 
 ## Competencies
 
-Instructors can create competencies, which are desired learning objectives, and link lecture units to them.
-See the [Adaptive Learning](/student/progress-analytics/adaptive-learning) documentation for more information.
+If a recording is linked to a competency, watching half of it counts as half a unit. Marking it complete
+gives full credit, for example after you study the transcript. Removing the checkmark restores the watched
+share. Clearing history removes that share and leaves any checkmark in place. Your grades stay the same.
+
+See [how this affects your progress and learning path](/student/progress-analytics/adaptive-learning#competencies).

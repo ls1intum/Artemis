@@ -75,6 +75,16 @@ public class CompetencyProgressApi extends AbstractAtlasApi {
         return progress;
     }
 
+    /**
+     * Recalculate linked competencies after the playback transaction commits.
+     *
+     * @param unitId unit whose coverage changed
+     * @param userId learner who watched the recording
+     */
+    public void refreshPlayback(long unitId, long userId) {
+        competencyProgressService.refreshPlaybackAsync(unitId, userId);
+    }
+
     public void updateProgressByLearningObjectForUsersAsync(LearningObject learningObject, Set<User> users) {
         competencyProgressService.updateProgressByLearningObjectForUsersAsync(learningObject, users);
     }

@@ -62,7 +62,7 @@ class LearningPathRecommendationServiceTest {
         objects = mock(LearningObjectService.class);
         progress = mock(CompetencyProgressTestRepository.class);
         relations = mock(de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository.class);
-        service = new LearningPathRecommendationService(relations, objects, progress, null, null, null, null);
+        service = new LearningPathRecommendationService(relations, objects, progress, null, null, null, null, java.util.Optional.empty());
     }
 
     @ParameterizedTest

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.dto;
 
 import java.util.List;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -40,14 +41,15 @@ public record CompetencyLearningObjectsDTO(CompetencyMasteryDTO competency, List
     /**
      * @param competency   the competency with the progress of the user
      * @param lectureUnits the lecture units of the competency with the completion of the user
+     * @param watched      the units for which the entire recording was played
      * @param exercises    the exercises of the competency
      * @return the competency with its learning objects
      */
-    public static CompetencyLearningObjectsDTO of(CompetencyMasteryDTO competency, List<LinkedLectureUnitDTO> lectureUnits, List<LinkedExerciseDTO> exercises) {
+    public static CompetencyLearningObjectsDTO of(CompetencyMasteryDTO competency, List<LinkedLectureUnitDTO> lectureUnits, Set<Long> watched, List<LinkedExerciseDTO> exercises) {
         return new CompetencyLearningObjectsDTO(competency,
                 lectureUnits.stream()
                         .map(unit -> new RecommendableUnitDTO(new LearningObjectDTO(unit.id(), LearningObjectType.LECTURE, unit.name(), unit.isVisibleToStudents()), unit.weight(),
-                                unit.completed()))
+                                unit.completed() || watched.contains(unit.id())))
                         .toList(),
                 exercises.stream()
                         .map(exercise -> new RecommendableExerciseDTO(

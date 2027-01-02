@@ -43,6 +43,11 @@ export class TextUnitComponent extends LectureUnitDirective<TextUnit> {
 
     /** Opens the text on its own page inside Artemis, where only the main navbar and the footer remain around it. */
     handleIsolatedView() {
+        const id = this.lectureUnit().id;
+        if (id && this.playback()?.entry(id)) {
+            this.playback()?.start(id);
+            return;
+        }
         const lectureId = this.lectureId();
         if (lectureId === undefined) {
             return;

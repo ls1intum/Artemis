@@ -145,6 +145,7 @@ class CourseHomeServiceTest {
 
         var page = home.load(COURSE, user, new CourseHomeQueryDTO(null), NOW);
         var fingerprint = page.welcome().contextFingerprint();
+        assertThat(page.resume()).isNull();
         assertThat(page.irisSessions().status()).isEqualTo(CourseHomeSectionStatus.UNAVAILABLE);
         assertThat(page.sections()).containsEntry("lectures", CourseHomeSectionStatus.UNAVAILABLE).containsEntry("exams", CourseHomeSectionStatus.UNAVAILABLE);
         assertThat(home.loadWelcome(COURSE, user, NOW, fingerprint).welcome().contextFingerprint()).isEqualTo(fingerprint);

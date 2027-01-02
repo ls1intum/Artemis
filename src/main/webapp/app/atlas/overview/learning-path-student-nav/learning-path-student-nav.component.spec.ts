@@ -64,6 +64,7 @@ describe('LearningPathStudentNavComponent', () => {
                         isLoading: vi.fn(),
                         learningPathNavigation: vi.fn(),
                         currentLearningObject: vi.fn(),
+                        isCurrentLearningObjectCompleted: vi.fn().mockReturnValue(false),
                         loadLearningPathNavigation: vi.fn(),
                         loadRelativeLearningPathNavigation: vi.fn(),
                         completeLearningPath: vi.fn(),

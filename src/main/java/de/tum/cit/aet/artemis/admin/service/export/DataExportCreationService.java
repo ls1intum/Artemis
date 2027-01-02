@@ -72,6 +72,8 @@ public class DataExportCreationService {
 
     private final DataExportCourseHomeService dataExportCourseHomeService;
 
+    private final DataExportLectureProgressService dataExportLectureProgressService;
+
     private final DataExportLearnerProfileService dataExportLearnerProfileService;
 
     private final DataExportCompetencyProgressService dataExportCompetencyProgressService;
@@ -90,7 +92,8 @@ public class DataExportCreationService {
             DataExportScienceEventService dataExportScienceEventService, DataExportIrisService dataExportIrisService,
             DataExportLearnerProfileService dataExportLearnerProfileService, DataExportCompetencyProgressService dataExportCompetencyProgressService,
             DataExportTutorialGroupService dataExportTutorialGroupService, DataExportPresentationAssessmentService dataExportPresentationAssessmentService,
-            ResourceLoaderService resourceLoaderService, TempFileUtilService tempFileUtilService, DataExportCourseHomeService dataExportCourseHomeService) {
+            ResourceLoaderService resourceLoaderService, TempFileUtilService tempFileUtilService, DataExportCourseHomeService dataExportCourseHomeService,
+            DataExportLectureProgressService dataExportLectureProgressService) {
         this.zipFileService = zipFileService;
         this.fileService = fileService;
         this.dataExportRepository = dataExportRepository;
@@ -101,6 +104,7 @@ public class DataExportCreationService {
         this.dataExportScienceEventService = dataExportScienceEventService;
         this.dataExportIrisService = dataExportIrisService;
         this.dataExportCourseHomeService = dataExportCourseHomeService;
+        this.dataExportLectureProgressService = dataExportLectureProgressService;
         this.dataExportLearnerProfileService = dataExportLearnerProfileService;
         this.dataExportCompetencyProgressService = dataExportCompetencyProgressService;
         this.dataExportTutorialGroupService = dataExportTutorialGroupService;
@@ -131,6 +135,7 @@ public class DataExportCreationService {
         dataExportTutorialGroupService.createTutorialGroupExport(userId, workingDirectory);
         dataExportPresentationAssessmentService.createPresentationAssessmentExport(userId, workingDirectory);
         dataExportCourseHomeService.createCourseHomeExport(userId, workingDirectory);
+        dataExportLectureProgressService.createLectureProgressExport(userId, workingDirectory);
         addGeneralUserInformation(user, workingDirectory);
         addReadmeFile(workingDirectory);
         var dataExportPath = createDataExportZipFile(user.getLogin(), workingDirectory);

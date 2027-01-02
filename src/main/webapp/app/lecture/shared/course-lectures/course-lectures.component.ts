@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Component, OnDestroy, OnInit, computed, effect, inject, linkedSignal, signal } from '@angular/core';
@@ -49,6 +50,7 @@ const DEFAULT_SHOW_ALWAYS: SidebarItemShowAlways = {
     imports: [SidebarComponent, CourseSidebarToggleButtonComponent, RouterOutlet, TranslateDirective],
 })
 export class CourseLecturesComponent implements OnInit, OnDestroy, SidebarView {
+    private readonly playback = inject(LecturePlaybackService, { optional: true });
     private readonly breakpoints = inject(BreakpointObserver);
     private courseStorageService = inject(CourseStorageService);
     private route = inject(ActivatedRoute);
@@ -87,7 +89,7 @@ export class CourseLecturesComponent implements OnInit, OnDestroy, SidebarView {
         computation: (lecture) => !!lecture,
     });
     protected readonly showSidebarToggle = computed(() => !this.narrow() || !!this.activeLectureDetails()?.lecture());
-    readonly isCollapsed = computed(() => (this.narrow() ? this.mobileCollapsed() : this.desktopCollapsed()));
+    readonly isCollapsed = computed(() => this.playback?.active() || (this.narrow() ? this.mobileCollapsed() : this.desktopCollapsed()));
     readonly pageTitle = signal<string>('');
     isMultiLaunch = false;
     multiLaunchLectureIDs: number[] = [];

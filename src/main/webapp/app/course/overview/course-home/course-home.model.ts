@@ -59,6 +59,17 @@ export interface CourseHomeGeneratedWelcome {
     source: 'AI' | 'FALLBACK';
 }
 export interface CourseHome {
+    resume?: {
+        lectureId: number;
+        lectureTitle: string;
+        unitId: number;
+        title?: string;
+        exerciseId?: number;
+        thumbnail?: string;
+        position?: number;
+        duration?: number;
+        watchedSeconds?: number;
+    };
     asOf: string;
     nextRefreshAt?: string;
     sections: Record<'lectures' | 'exams' | 'faq', CourseHomeSectionStatus>;

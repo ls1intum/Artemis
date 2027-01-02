@@ -15,7 +15,14 @@ import de.tum.cit.aet.artemis.iris.dto.IrisCourseHomeSessionsDTO;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseHomeDTO(Instant asOf, VisitDTO visit, CourseInfoDTO course, CourseAvailableTabsDTO capabilities, ProgressDTO progress, CourseHomeWelcomeDTO welcome,
         @Nullable ItemDTO nextStep, List<ItemDTO> updates, @Nullable ItemDTO announcement, List<ItemDTO> faqs, CourseHomeTeachingTeamDTO teachingTeam,
-        CourseHomeQuestionsDTO questions, IrisCourseHomeSessionsDTO irisSessions, java.util.Map<String, CourseHomeSectionStatus> sections, @Nullable Instant nextRefreshAt) {
+        CourseHomeQuestionsDTO questions, IrisCourseHomeSessionsDTO irisSessions, java.util.Map<String, CourseHomeSectionStatus> sections, @Nullable Instant nextRefreshAt,
+        @Nullable ResumeDTO resume) {
+
+    /** One authorized lecture destination. Only a recording has a playhead and watched time. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record ResumeDTO(long lectureId, String lectureTitle, long unitId, @Nullable String title, @Nullable Long exerciseId, @Nullable String thumbnail,
+            @Nullable Double position, @Nullable Double duration, @Nullable Double watchedSeconds) {
+    }
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record VisitDTO(boolean firstVisit, @Nullable Instant previousVisitAt, Instant snapshotAt, long variantCursor, Instant newSince) {

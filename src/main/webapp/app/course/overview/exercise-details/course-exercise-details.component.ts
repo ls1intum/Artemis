@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
@@ -79,6 +80,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     private exerciseService = inject(ExerciseService);
     private participationWebsocketService = inject(ParticipationWebsocketService);
     private participationService = inject(ParticipationService);
+    private readonly playback = inject(LecturePlaybackService, { optional: true });
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private profileService = inject(ProfileService);
@@ -98,7 +100,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     protected readonly restartPractice = () => this.splitPanel()?.restartPractice() ?? false;
     protected readonly isSidebarCollapsed = signal(false);
     private readonly sidebarToggle = signal<(() => void) | undefined>(undefined);
-    protected readonly showSidebarToggle = computed(() => !!this.sidebarToggle());
+    protected readonly showSidebarToggle = computed(() => !this.playback?.active() && !!this.sidebarToggle());
     protected readonly toggleSidebar = () => this.sidebarToggle()?.();
 
     readonly athenaEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATHENA);

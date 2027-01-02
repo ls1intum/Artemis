@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.artemis.lecture.domain.event.LectureUnitContentChangedEven
 import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
+import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
 
 @Conditional(LectureEnabled.class)
 @Lazy
@@ -51,6 +53,8 @@ public class LectureUnitService {
     private final LectureUnitCompletionRepository lectureUnitCompletionRepository;
 
     private final FileService fileService;
+
+    private final VideoSourceResolverService videoSourceResolver;
 
     private final Optional<CompetencyProgressApi> competencyProgressApi;
 
@@ -67,7 +71,8 @@ public class LectureUnitService {
     public LectureUnitService(LectureUnitRepository lectureUnitRepository, LectureRepository lectureRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository,
             FileService fileService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<CourseCompetencyApi> courseCompetencyApi,
             Optional<CompetencyRepositoryApi> competencyRepositoryApi, Optional<CompetencyRelationApi> competencyRelationApi,
-            Optional<LectureContentProcessingApi> contentProcessingApi, ApplicationEventPublisher applicationEventPublisher) {
+            Optional<LectureContentProcessingApi> contentProcessingApi, ApplicationEventPublisher applicationEventPublisher, VideoSourceResolverService videoSourceResolver) {
+        this.videoSourceResolver = videoSourceResolver;
         this.lectureUnitRepository = lectureUnitRepository;
         this.lectureRepository = lectureRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
@@ -78,6 +83,11 @@ public class LectureUnitService {
         this.competencyRelationApi = competencyRelationApi;
         this.contentProcessingApi = contentProcessingApi;
         this.applicationEventPublisher = applicationEventPublisher;
+    }
+
+    /** A link or start-time edit may still refer to the same recording and keep its viewing history. */
+    boolean recordingChanged(String previousSource, String newSource) {
+        return !Objects.equals(videoSourceResolver.mediaRevision(previousSource), videoSourceResolver.mediaRevision(newSource));
     }
 
     /**
@@ -114,8 +124,9 @@ public class LectureUnitService {
      */
     public <T extends LectureUnit> void setCompletedForAllLectureUnits(List<T> lectureUnits, @NonNull User user) {
         var existingCompletion = lectureUnitCompletionRepository.findByLectureUnitsAndUserId(lectureUnits, user.getId());
-        // make lectureUnits modifiable
+        // Downloading the merged slides cannot complete a recording. Students can still check it off explicitly.
         List<LectureUnit> completedLectureUnits = new ArrayList<>(lectureUnits);
+        completedLectureUnits.removeIf(unit -> unit instanceof AttachmentVideoUnit video && videoSourceResolver.isSupportedSource(video.getVideoSource()));
 
         // remove existing completions
         if (!existingCompletion.isEmpty()) {

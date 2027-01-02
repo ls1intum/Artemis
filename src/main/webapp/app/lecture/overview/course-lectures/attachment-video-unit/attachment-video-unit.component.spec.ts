@@ -9,6 +9,7 @@ import { By } from '@angular/platform-browser';
 import { MockComponent, MockProvider } from 'ng-mocks';
 import { PdfViewerComponent } from 'app/lecture/shared/pdf-viewer/pdf-viewer.component';
 import { provideHttpClient } from '@angular/common/http';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ScienceService } from 'app/foundation/science/science.service';
@@ -123,6 +124,58 @@ describe('AttachmentVideoUnitComponent', () => {
     afterEach(() => {
         httpMock.verify();
         vi.restoreAllMocks();
+    });
+
+    it('keeps history for a combined view opened by a citation without starting Auto-next', () => {
+        const history = { sample: vi.fn().mockReturnValue(true), flush: vi.fn(), resumeAt: () => undefined };
+        const playback = { active: () => false, entry: () => ({ history }), start: vi.fn(), finish: vi.fn() };
+        fixture.componentRef.setInput('playback', playback);
+        component['onFullscreenChange'](true);
+        component['onPlaybackSample']({ state: 'play', position: 18, rate: 1, duration: 30 });
+        component['onPlaybackSample']({ state: 'end', position: 30, rate: 1, duration: 30 });
+        component['onFullscreenChange'](false);
+        expect(history.sample).toHaveBeenCalledTimes(2);
+        expect(history.flush).toHaveBeenCalledOnce();
+        expect(playback.start).not.toHaveBeenCalled();
+        expect(playback.finish).not.toHaveBeenCalled();
+    });
+
+    it('enters playback on inline play, starts without slides and finishes only after a real end', () => {
+        const active = signal(false);
+        const history = { sample: vi.fn().mockReturnValue(false), resumeAt: () => 37 };
+        const playback = {
+            active,
+            current: () => ({ id: 1 }),
+            entry: () => ({ history }),
+            slides: signal(false),
+            startFromBeginning: signal(false),
+            playOnLoad: signal(false),
+            start: vi.fn(() => active.set(true)),
+            finish: vi.fn(),
+            replaying: vi.fn(),
+        };
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, videoSource: 'https://tum.live/w/course/123' });
+        fixture.componentRef.setInput('playback', playback);
+        expect(component.videoInitialTimestamp()).toBe(37);
+        const sample = { position: 37, duration: 62, rate: 1 };
+        component['onPlaybackSample']({ ...sample, state: 'play' });
+        expect(playback.start).toHaveBeenCalledExactlyOnceWith(1, false, false);
+        expect(component.playOnLoad()).toBe(true);
+        component['onPlaybackSample']({ ...sample, state: 'pause' });
+        expect(component.playOnLoad()).toBe(false);
+        expect(component.slidesVisible()).toBe(false);
+        playback.slides.set(true);
+        expect(component.slidesVisible()).toBe(true);
+        playback.startFromBeginning.set(true);
+        expect(component.videoInitialTimestamp()).toBe(0);
+        component['onPlaybackSample']({ ...sample, state: 'seek' });
+        expect(playback.replaying).toHaveBeenCalledTimes(2);
+        expect(playback.finish).not.toHaveBeenCalled();
+        history.sample.mockReturnValue(true);
+        component['onPlaybackSample']({ ...sample, state: 'end', position: 62 });
+        expect(playback.finish).toHaveBeenCalledExactlyOnceWith(1);
+        fixture.destroy();
+        expect(playback.startFromBeginning()).toBe(false);
     });
 
     it('should initialize', () => {
@@ -259,6 +312,23 @@ describe('AttachmentVideoUnitComponent', () => {
         expect(component.getFileName()).toBe('test.pdf');
     });
 
+    it.each([undefined, 'https://example.com/video.mp4'])('offers one download for a non-PDF attachment during playback with source %s', (videoSource) => {
+        const entry = { id: 1 };
+        const playback = { active: () => true, current: () => entry, entry: () => entry, playOnLoad: signal(false), startFromBeginning: signal(false), slides: signal(false) };
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, videoSource, attachment: { ...attachmentVideoUnit.attachment, link: '/path/timings.csv' } });
+        fixture.componentRef.setInput('playback', playback);
+        fixture.detectChanges();
+
+        if (videoSource) {
+            expectPlaylistRequest(1, null);
+        }
+        const downloads = fixture.nativeElement.querySelectorAll('#view-isolated-button, [data-testid="playback-download"]');
+        expect(downloads).toHaveLength(1);
+        const download = vi.spyOn(fileService, 'downloadFileByAttachmentName');
+        downloads[0].click();
+        expect(download).toHaveBeenCalledOnce();
+    });
+
     it('should handle download', () => {
         const createStudentLinkSpy = vi.spyOn(fileService, 'createStudentLink');
         const downloadFileSpy = vi.spyOn(fileService, 'downloadFileByAttachmentName');
@@ -351,6 +421,127 @@ describe('AttachmentVideoUnitComponent', () => {
         component.handleDownload();
 
         expect(scienceLogSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('tracks a video in a competency without entering the lecture sequence or completing it by downloading slides', async () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'competency');
+        const complete = vi.spyOn(component.onCompletion, 'emit');
+        const coverage = vi.spyOn(component.coverageChange, 'emit');
+        component.handleDownload();
+        expect(complete).not.toHaveBeenCalled();
+        component.toggleCollapse(false);
+        httpMock
+            .expectOne('/api/lecture/lectures/8/playback')
+            .flush({ units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 12, duration: 60, watchedSeconds: 10, version: 1 } }] });
+        expect(component.youtubeVideoId()).toBe('abcd1234XYZ');
+        expect(component.videoInitialTimestamp()).toBe(12);
+        component['onPlaybackSample']({ state: 'play', position: 12, rate: 1, duration: 60 });
+        component['onPlaybackSample']({ state: 'pause', position: 12.25, rate: 1, duration: 60 });
+        const write = httpMock.expectOne('/api/lecture/lectures/8/lecture-units/1/progress');
+        expect(write.request.body).toMatchObject({ mediaRevision: 'v1', version: 1, finalCheckpoint: true });
+        write.flush({ position: 12.25, duration: 60, watchedSeconds: 20, version: 2 });
+        await vi.waitFor(() => expect(coverage).toHaveBeenCalledExactlyOnceWith(false));
+        expect(complete).not.toHaveBeenCalled();
+    });
+
+    it('lets a student recover from a failed history lookup and keeps unsaved intervals on reopening', async () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'competency');
+        const lookup = '/api/lecture/lectures/8/playback';
+        const save = '/api/lecture/lectures/8/lecture-units/1/progress';
+        const failed = { status: 503, statusText: 'Unavailable' };
+        const data = { units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 12, duration: 60, watchedSeconds: 10, version: 1 } }] };
+        fixture.detectChanges();
+        component.lectureUnitCard()!.toggleCollapse();
+        const request = httpMock.expectOne(lookup);
+        expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        request.flush(null, failed);
+        fixture.detectChanges();
+        const retry = fixture.nativeElement.querySelector('[data-testid="history-reload"]');
+        expect(retry).toBeTruthy();
+        const player = fixture.nativeElement.querySelector('jhi-youtube-player');
+        expect(player).toBeTruthy();
+        retry.click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('jhi-youtube-player')).toBe(player);
+        expect(retry.disabled).toBe(true);
+        httpMock.expectOne(lookup).flush(data);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('jhi-youtube-player')).toBe(player);
+        expect(fixture.nativeElement.querySelector('[data-testid="history-reload"]')).toBeNull();
+        expect(component.videoInitialTimestamp()).toBe(12);
+        component['onPlaybackSample']({ state: 'play', position: 12, rate: 1, duration: 60 });
+        component['onPlaybackSample']({ state: 'pause', position: 12.25, rate: 1, duration: 60 });
+        httpMock.expectOne(save).flush(null, failed);
+        await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(true));
+        component.toggleCollapse(true);
+        httpMock.expectOne(save).flush(null, failed);
+        await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(true));
+        component.toggleCollapse(false);
+        httpMock.expectOne(lookup).flush(data);
+        expect(component.videoInitialTimestamp()).toBe(12.25);
+        const pending = httpMock.expectOne(save);
+        expect(pending.request.body.ranges).toEqual([{ start: 12, end: 12.25 }]);
+        pending.flush({ position: 12.25, duration: 60, watchedSeconds: 10, version: 2 });
+        await vi.waitFor(() => expect(component['embeddedHistory']()?.failed()).toBe(false));
+    });
+
+    it('tracks standalone tutorial and LTI recordings without starting a sequence', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'inline');
+        const start = vi.fn();
+        fixture.componentRef.setInput('playback', { start, entry: () => undefined, active: () => false });
+        component.toggleCollapse(false);
+        httpMock.expectOne('/api/lecture/lectures/8/playback').flush({ units: [{ unitId: 1, mediaRevision: 'v1' }] });
+        component['onPlaybackSample']({ state: 'play', position: 0, rate: 1, duration: 60 });
+        component['onPlaybackSample']({ state: 'pause', position: 0.25, rate: 1, duration: 60 });
+        httpMock.expectOne('/api/lecture/lectures/8/lecture-units/1/progress').flush({ position: 0.25, duration: 60, watchedSeconds: 0, version: 1 });
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('finishes a learning path history refresh even if the card collapses during the request', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'learningPath');
+        fixture.detectChanges();
+        const api = '/api/lecture/lectures/8/playback';
+        component.toggleCollapse(false);
+        httpMock.expectOne(api).flush(null, { status: 503, statusText: 'Unavailable' });
+        component['reloadHistory']();
+        component.toggleCollapse(true);
+        httpMock.expectOne(api).flush({ units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 15, duration: 60, watchedSeconds: 10, version: 1 } }] });
+        component.toggleCollapse(false);
+        expect(component['loadingHistory']()).toBe(false);
+        expect(component.videoInitialTimestamp()).toBe(15);
+    });
+
+    it('reports full path coverage before the student expands the recording', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'learningPath');
+        const coverage = vi.spyOn(component.coverageChange, 'emit');
+        fixture.detectChanges();
+        httpMock
+            .expectOne('/api/lecture/lectures/8/playback')
+            .flush({ units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 60, duration: 60, watchedSeconds: 60, version: 1 } }] });
+        expect(coverage).toHaveBeenCalledExactlyOnceWith(true);
+        component.toggleCollapse(false);
+        httpMock.expectNone('/api/lecture/lectures/8/playback');
+    });
+
+    it('checks a private TUM.Live host before completing a collapsed card on download', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://video.example.org/w/lecture/1234' });
+        const complete = vi.spyOn(component.onCompletion, 'emit');
+        component.handleDownload();
+        httpMock.expectOne('/api/lecture/lectures/8/playback').flush({ units: [{ unitId: 1, mediaRevision: 'v1' }] });
+        expect(complete).not.toHaveBeenCalled();
+    });
+
+    it('keeps download completion for slides alongside an unsupported iframe', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://player.vimeo.com/video/1234' });
+        const complete = vi.spyOn(component.onCompletion, 'emit');
+        component.handleDownload();
+        httpMock.expectOne('/api/lecture/lectures/8/playback').flush({ units: [{ unitId: 1 }] });
+        expect(complete).toHaveBeenCalledOnce();
     });
 
     it('should toggle completion', () => {

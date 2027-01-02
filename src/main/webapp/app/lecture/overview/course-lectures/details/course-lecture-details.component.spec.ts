@@ -367,6 +367,16 @@ describe('CourseLectureDetailsComponent', () => {
         expect(irisPanelInput()).toBeTruthy();
     });
 
+    it('keeps the Iris panel collapsed during playback for students who declined AI', async () => {
+        Object.defineProperty(courseLecturesDetailsComponent, 'focused', { value: signal(1) });
+        const accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
+        accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.NO_AI } as User);
+        courseLecturesDetailsComponent.irisSettings.set({ settings: { enabled: true } } as any);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(irisPanelInput()).toBe(true);
+    });
+
     it('should open the iris panel expanded for a user who accepted AI', async () => {
         const accountService = TestBed.inject(AccountService) as unknown as MockAccountService;
         accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
@@ -593,6 +603,22 @@ describe('CourseLectureDetailsComponent', () => {
             expect(courseLecturesDetailsComponent.irisEnabled).toBe(true);
             expect(irisSpy).toHaveBeenCalledWith(course.id);
             expect(courseLecturesDetailsComponent.irisSettings()).toBe(irisSettings);
+        });
+
+        it('leaves a service outage alert to the global HTTP handler', async () => {
+            const alerts = TestBed.inject(AlertService);
+            const addAlert = vi.spyOn(alerts, 'addAlert');
+            const handled = vi.spyOn(alerts, 'showsHttpErrorAlert').mockReturnValue(true);
+            const failure = new HttpErrorResponse({ status: 503, error: { title: 'Service unavailable' } });
+            vi.spyOn(lectureService, 'findWithDetails').mockReturnValue(throwError(() => failure));
+
+            courseLecturesDetailsComponent.ngOnInit();
+            fixture.changeDetectorRef.detectChanges();
+            await fixture.whenStable();
+
+            expect(handled).toHaveBeenCalledWith(failure);
+            expect(addAlert).not.toHaveBeenCalled();
+            expect(courseLecturesDetailsComponent.isLoading()).toBe(false);
         });
 
         it('should report an error via the alert service when loading fails', async () => {

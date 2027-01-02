@@ -1,6 +1,10 @@
 {
     "artemisApp": {
         "courseHome": {
+            "continueAt": "Weiter bei {{time}}",
+            "continueWatching": "Weiterschauen",
+            "continueExercise": "Aufgabe fortsetzen",
+            "recording": "Vorlesungsaufzeichnung",
             "title": "Startseite",
             "loading": "Dein Kursüberblick wird geladen…",
             "error": "Dein Kursüberblick konnte nicht geladen werden. Bitte versuche es erneut.",

@@ -1,7 +1,8 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { QuizAnswerSelection } from 'app/quiz/shared/util/quiz-answer-selection';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component, ElementRef, OnDestroy, OnInit, effect, inject, input, output, signal, viewChild, viewChildren } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, effect, inject, input, output, signal, viewChild, viewChildren } from '@angular/core';
 import { ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
 import dayjs from 'dayjs/esm';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -93,6 +94,8 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     private websocketService = inject(WebsocketService);
     private durationFromSecondsPipe = inject(ArtemisDurationFromSecondsPipe);
     private quizExerciseService = inject(QuizExerciseService);
+    private readonly playback = inject(LecturePlaybackService, { optional: true });
+    private readonly destroyRef = inject(DestroyRef);
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private alertService = inject(AlertService);
@@ -144,6 +147,7 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     disconnected = false;
     readonly unsavedChanges = signal(false);
 
+    private activeLiveQuiz?: number;
     readonly showingResult = signal(false);
     readonly viewingExistingPracticeResult = signal(false);
     readonly userScore = signal<number>(0);
@@ -251,6 +255,10 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     }
 
     ngOnInit() {
+        this.playback?.guardExercise(this.destroyRef, () => {
+            const liveAttempt = this.mode() === 'live' && !this.waitingForQuizStart() && !this.quizExercise()?.quizEnded;
+            return !this.isSubmitting() && (this.showingResult() || !!this.submission()?.submitted || (!liveAttempt && !this.unsavedChanges() && !this.hasAnyAnswer()));
+        });
         // set correct mode
         this.routeAndDataSubscription = combineLatest([
             this.route.data,
@@ -353,6 +361,9 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
      * can take the quiz again with a fresh submission.
      */
     restartPractice(): void {
+        if (this.playback?.current()?.exerciseId === this.quizId) {
+            this.playback?.replaying();
+        }
         this.runningTimeouts.forEach((timeout) => clearTimeout(timeout));
         this.runningTimeouts = [];
         this.showingResult.set(false);
@@ -682,6 +693,9 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     updateParticipationFromServer(participation: StudentParticipation) {
         if (participation) {
             this.applyQuizFull(participation.exercise as QuizExercise);
+            if (this.mode() === 'live' && !this.quizExercise().quizEnded) {
+                this.activeLiveQuiz = this.quizId;
+            }
         }
 
         // apply submission if it exists
@@ -783,6 +797,9 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
     private emitLiveQuizResult(participation: StudentParticipation): void {
         if (this.mode() === 'live' && participation?.submissions?.some((submission) => submission.results?.length)) {
             this.liveQuizResultParticipation.emit(participation);
+            if (!this.isSubmitting() && this.activeLiveQuiz === this.quizId && (participation.exercise as QuizExercise)?.quizEnded && this.submission().submitted) {
+                this.finishLectureQuiz();
+            }
         }
     }
 
@@ -846,6 +863,14 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
         this.shortAnswerQuestionComponents().forEach((shortAnswerQuestionComponent) => {
             shortAnswerQuestionComponent.watchCollection();
         });
+    }
+
+    private finishLectureQuiz(): void {
+        const entry = this.playback?.current();
+        const submission = this.submission();
+        if (entry?.exerciseId === this.quizId && this.quizExercise()?.id === this.quizId && !this.quizExercise().exerciseGroup && !this.viewingExistingPracticeResult()) {
+            this.playback?.finish(entry.id, () => !this.destroyRef.destroyed && this.showingResult() && this.submission() === submission && !this.isSubmitting());
+        }
     }
 
     /**
@@ -1052,9 +1077,16 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
                     quizSubmission.submittedAnswers = this.submission().submittedAnswers;
                     this.quizSubmissionApi.saveOrSubmitForLiveMode(this.quizId, toQuizSubmissionFromLiveClient(quizSubmission), true).subscribe({
                         next: (savedSubmission) => {
-                            this.submission.set(toQuizSubmission(savedSubmission));
                             this.isSubmitting.set(false);
                             this.unsavedChanges.set(false);
+                            // The graded participation can arrive over the socket before this acknowledgement.
+                            if (this.showingResult() && this.submission().id === savedSubmission.id) {
+                                if (this.activeLiveQuiz === this.quizId) {
+                                    this.finishLectureQuiz();
+                                }
+                                return;
+                            }
+                            this.submission.set(toQuizSubmission(savedSubmission));
                             this.updateSubmissionTime();
                             this.applySubmission();
                             this.syncSubmitState();
@@ -1090,6 +1122,9 @@ export class QuizParticipationComponent extends QuizParticipationBase implements
         }
         this.applySubmission();
         this.showResult(result);
+        if (this.mode() === 'practice') {
+            this.finishLectureQuiz();
+        }
         // Re-sync after the (submitted) submission and result are applied, so the surrounding exercise header
         // immediately reflects the finished attempt (submit button -> "Start Practice Mode") without waiting for
         // the next UI interval tick.

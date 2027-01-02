@@ -2,13 +2,15 @@
 id: courses
 title: Courses
 sidebar_label: Courses
-last_reviewed: 2026-12-24
+last_reviewed: 2027-01-02
 ---
 
 import Image, { ImageSize } from '../../../src/components/Image/Image';
 
 import homeOrientation from './assets/course-home/home-orientation.png';
 import homeUpdates from './assets/course-home/home-updates.png';
+import continueVideo from './assets/course-home/continue-video.png';
+import continueExercise from './assets/course-home/continue-exercise.png';
 
 import courseEnrollmentImg from '../assets/courses/course-enrollment.png';
 
@@ -51,6 +53,24 @@ Opening a course takes you to **Home**. On your first visit, you can meet the te
     size={ImageSize.large}
     caption="Home on a first visit to an example course"
 />
+
+### Continue a lecture
+
+On **Home**, look for your most recent unfinished TUM.Live or YouTube recording from a regular lecture.
+Select the preview or **Continue at** to open the [lecture player](/student/learning-content/lectures#resume-a-recording)
+in fullscreen. The time on the button is where you will resume. The bar counts the sections you watched, so
+skipping ahead moves the time without filling the bar. Finishing the recording, checking it off or clearing its
+history removes it from **Home**.
+
+<Image src={continueVideo} alt="The lecture preview shows about 50% watched and a Continue at 0:27 button." size={ImageSize.medium} />
+
+If you last worked on an exercise in the lecture player, choose **Continue exercise** to reopen it in
+fullscreen in the same browser. You still choose when to start a quiz or submit work.
+If the unit is no longer available, refresh **Home** to see what you can continue.
+
+<Image src={continueExercise} alt="Continue exercise reopens Sorting Algorithms in Java in the lecture player." size={ImageSize.medium} />
+
+### Course activity
 
 **Your submitted work** counts the exercises available to you and the ones you have submitted. Alternative variants count as one task. This describes submissions, not how well you have mastered the material; use feedback and the course's learning objectives to reflect on your understanding. An ended course can still have unfinished work.
 

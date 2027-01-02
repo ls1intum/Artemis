@@ -24,6 +24,8 @@ import { LectureUnitCompletionEvent } from 'app/lecture/overview/course-lectures
 import { LectureUnitService } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
+import { CourseCompetencyApi } from 'app/openapi/api/course-competency-api';
+import type { CompetencyProgress as UpdatedProgress } from 'app/openapi/model/competency-progress';
 import { Subscription, combineLatest } from 'rxjs';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -76,6 +78,8 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     private courseCompetencyService = inject(CourseCompetencyService);
     private lectureUnitService = inject(LectureUnitService);
     private readonly scienceService = inject(ScienceService);
+    private readonly competencyApi = inject(CourseCompetencyApi);
+    private videoRefresh?: Subscription;
 
     competencyId?: number;
     course?: Course;
@@ -113,6 +117,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         this.paramsSubscription?.unsubscribe();
+        this.videoRefresh?.unsubscribe();
     }
 
     private loadData() {
@@ -184,6 +189,35 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
         return this.mastery >= 100;
     }
 
+    refreshVideoProgress(): void {
+        const courseId = this.courseId();
+        const competencyId = this.competencyId;
+        if (!courseId || !competencyId || this.competency()?.course?.isAtLeastTutor) {
+            return;
+        }
+        // The asynchronous update for other competencies may still be running.
+        this.videoRefresh?.unsubscribe();
+        this.videoRefresh = this.competencyApi.recalculateCompetencyStudentProgress(courseId, competencyId).subscribe({
+            next: (progress) => {
+                if (progress && this.competencyId === competencyId && this.courseId() === courseId) {
+                    this.publishProgress(progress);
+                }
+            },
+            error: (error: HttpErrorResponse) => onError(this.alertService, error),
+        });
+    }
+
+    private publishProgress(progress: UpdatedProgress): void {
+        const updated: CompetencyProgress = {
+            progress: progress.progress,
+            confidence: progress.confidence,
+            confidenceReason: progress.confidenceReason && ConfidenceReason[progress.confidenceReason],
+        };
+        this.competencyProgress.set(updated);
+        this.competency.update((competency) => (competency ? hydrate(Object.create(Object.getPrototypeOf(competency)), competency, { userProgress: [updated] }) : competency));
+        this.showFireworksIfMastered();
+    }
+
     completeLectureUnit(event: LectureUnitCompletionEvent): void {
         if (!event.lectureUnit.lecture || !event.lectureUnit.visibleToStudents || event.lectureUnit.completed === event.completed) {
             return;
@@ -196,16 +230,8 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
             (progress) => {
                 this.publishLectureUnitCompletion(event.lectureUnit.id!, event.completed);
                 if (progress) {
-                    const updated: CompetencyProgress = {
-                        progress: progress.progress,
-                        confidence: progress.confidence,
-                        confidenceReason: progress.confidenceReason && ConfidenceReason[progress.confidenceReason],
-                    };
-                    this.competencyProgress.set(updated);
-                    this.competency.update((competency) =>
-                        competency ? hydrate(Object.create(Object.getPrototypeOf(competency)), competency, { userProgress: [updated] }) : competency,
-                    );
-                    this.showFireworksIfMastered();
+                    this.videoRefresh?.unsubscribe();
+                    this.publishProgress(progress);
                 }
             },
             this.competencyId,

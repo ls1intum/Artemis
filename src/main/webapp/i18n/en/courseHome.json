@@ -1,6 +1,10 @@
 {
     "artemisApp": {
         "courseHome": {
+            "continueAt": "Continue at {{time}}",
+            "continueWatching": "Continue watching",
+            "continueExercise": "Continue exercise",
+            "recording": "Lecture recording",
             "title": "Home",
             "loading": "Loading your course overview…",
             "error": "Your course overview could not be loaded. Please try again.",

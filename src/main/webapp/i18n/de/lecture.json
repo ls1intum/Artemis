@@ -1,6 +1,38 @@
 {
     "artemisApp": {
         "lecture": {
+            "playback": {
+                "openQuiz": "Quiz öffnen",
+                "quizHint": "Prüfe die Quizdetails, bevor du beginnst. Beim Öffnen eines Live-Quiz kann dein Versuch starten.",
+                "back": "Zurück zur Vorlesung",
+                "position": "Einheit {{index}} von {{total}}",
+                "historyUnavailable": "Dein Wiedergabeverlauf ist nicht verfügbar. Du kannst weiterschauen. Aktualisiere den Verlauf, um den Fortschritt wieder zu speichern.",
+                "saveFailed": "Position konnte nicht gespeichert werden",
+                "slides": "Folien",
+                "autoplay": "Automatisch weiter",
+                "previous": "Vorherige Einheit",
+                "changed": "Die Reihenfolge kann sich geändert haben. Prüfe die nächste Einheit.",
+                "nextRelease": "Nächste Einheit verfügbar ab {{date}} ({{zone}})",
+                "lectureRelease": "Nächste Vorlesung verfügbar ab {{date}} ({{zone}})",
+                "upNext": "Als Nächstes · {{title}}",
+                "stay": "Hier bleiben",
+                "next": "Nächste Einheit",
+                "countdown": "Weiter in {{seconds}} s",
+                "nextLecture": "Nächste Vorlesung · {{title}}",
+                "last": "Letzte Einheit",
+                "start": "Vorlesung starten",
+                "open": "In Vorlesung öffnen",
+                "read": "Als gelesen markieren",
+                "watched": "Etwa {{percent}} % angesehen",
+                "private": "Wenn du den Verlauf löschst, kann dein Kompetenzfortschritt sinken. Deine Häkchen und Noten bleiben erhalten.",
+                "clear": "Verlauf löschen",
+                "restart": "Von vorne",
+                "resume": "Weiter ab {{time}}",
+                "play": "Abspielen",
+                "announcementHint": "Studierende sehen den Freigabezeitpunkt in der Vorlesung. Titel und Inhalt bleiben bis zur Freigabe verborgen.",
+                "hideRelease": "Freigabezeitpunkt ausblenden",
+                "announce": "Freigabezeitpunkt ankündigen"
+            },
             "home": {
                 "title": "Vorlesungen",
                 "createLabel": "Vorlesung erstellen",

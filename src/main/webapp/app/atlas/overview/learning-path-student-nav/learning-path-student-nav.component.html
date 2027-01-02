@@ -32,6 +32,9 @@
                 [tumAetUiPopoverTrigger]="navOverviewPopover"
             >
                 @if (currentLearningObject()) {
+                    @if (currentCompleted()) {
+                        <fa-icon [icon]="faCheckCircle" class="me-1 text-state-success" data-testid="learning-path-unit-complete" />
+                    }
                     @if (currentLearningObject()?.repeatedTest) {
                         <span
                             class="w-full px-2 font-bold md:w-auto"

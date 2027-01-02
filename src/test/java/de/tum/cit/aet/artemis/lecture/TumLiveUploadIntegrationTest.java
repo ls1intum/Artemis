@@ -461,7 +461,7 @@ class TumLiveUploadIntegrationTest extends AbstractSpringIntegrationIndependentT
         var goCast = mock(GocastBindingApi.class);
         when(goCast.findStreamId(watchPage)).thenReturn(Optional.of(streamId));
         var uploadService = new TumLiveUploadService(mock(TumLiveUnitUploadRepository.class), batch, attachmentVideoUnitRepository, Optional.of(goCast), Optional.empty(),
-                new LocalDataProviderService(), Duration.ofHours(6));
+                Optional.empty(), new LocalDataProviderService(), Duration.ofHours(6));
 
         uploadService.processCleanups();
 
@@ -556,7 +556,7 @@ class TumLiveUploadIntegrationTest extends AbstractSpringIntegrationIndependentT
     void reservesAnUploadAndForwardsItsBytes() {
         var goCast = mock(GocastBindingApi.class);
         when(goCast.findUploadConnection(lecture.getCourse().getId())).thenReturn(Optional.of(new GocastUploadConnectionDTO(17, 23, "algo")));
-        var uploadService = new TumLiveUploadService(uploadRepository, cleanupRepository, attachmentVideoUnitRepository, Optional.of(goCast), Optional.empty(),
+        var uploadService = new TumLiveUploadService(uploadRepository, cleanupRepository, attachmentVideoUnitRepository, Optional.of(goCast), Optional.empty(), Optional.empty(),
                 new LocalDataProviderService(), Duration.ofHours(6));
         assertThat(uploadService.isUploadAvailable(courseId())).isTrue();
         String ref = uploadService.start(unit);

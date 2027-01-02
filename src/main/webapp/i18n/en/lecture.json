@@ -1,6 +1,38 @@
 {
     "artemisApp": {
         "lecture": {
+            "playback": {
+                "openQuiz": "Open quiz",
+                "quizHint": "Check the quiz details before you begin. Opening a live quiz can start your attempt.",
+                "back": "Back to lecture",
+                "position": "Unit {{index}} of {{total}}",
+                "historyUnavailable": "Viewing history is unavailable. You can keep watching. Refresh to save progress again.",
+                "saveFailed": "Could not save your position",
+                "slides": "Slides",
+                "autoplay": "Auto-next",
+                "previous": "Previous unit",
+                "changed": "The sequence may have changed. Check the next unit.",
+                "nextRelease": "Next unit available {{date}} ({{zone}})",
+                "lectureRelease": "Next lecture available {{date}} ({{zone}})",
+                "upNext": "Up next · {{title}}",
+                "stay": "Stay here",
+                "next": "Next unit",
+                "countdown": "Next in {{seconds}}s",
+                "nextLecture": "Next lecture · {{title}}",
+                "last": "Last unit",
+                "start": "Start lecture",
+                "open": "Open in lecture",
+                "read": "Mark as read",
+                "watched": "About {{percent}}% watched",
+                "private": "Clearing your history may lower your competency progress. Your checkmarks and grades stay the same.",
+                "clear": "Clear history",
+                "restart": "Start over",
+                "resume": "Resume at {{time}}",
+                "play": "Play",
+                "announcementHint": "Students will see the release date in the lecture player. The title and content stay hidden until release.",
+                "hideRelease": "Hide release date",
+                "announce": "Announce release date"
+            },
             "home": {
                 "title": "Lectures",
                 "createLabel": "Create Lecture",

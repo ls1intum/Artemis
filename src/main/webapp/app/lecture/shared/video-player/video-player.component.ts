@@ -1,3 +1,4 @@
+import type { PlaybackSample } from '../playback/watch-history';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { resizeVideoColumn, syncVideoTranscriptHeight } from '../video-transcript-layout.util';
 import { AfterViewInit, Component, ElementRef, OnDestroy, effect, input, output, signal, viewChild } from '@angular/core';
@@ -51,6 +52,8 @@ export class VideoPlayerComponent implements AfterViewInit, OnDestroy {
 
     /** Emitted when the video cannot be played at all, so callers stop waiting for a position it will never reach. */
     playerFailed = output<void>();
+    readonly playbackSample = output<PlaybackSample>();
+    readonly autoPlay = input(false);
 
     /** The HLS.js instance */
     private hls: Hls | undefined = undefined;
@@ -132,6 +135,12 @@ export class VideoPlayerComponent implements AfterViewInit, OnDestroy {
 
     constructor() {
         effect(() => {
+            const video = this.videoRef()?.nativeElement;
+            if (this.autoPlay() && video?.readyState && video.paused) {
+                void video.play().catch(() => undefined);
+            }
+        });
+        effect(() => {
             if (!this.viewReady()) {
                 return;
             }
@@ -202,6 +211,9 @@ export class VideoPlayerComponent implements AfterViewInit, OnDestroy {
 
         // Listen to timeupdate events to sync transcript
         this.timeupdateHandler = () => {
+            if (!videoElement.paused && !videoElement.seeking) {
+                this.reportPlayback('time');
+            }
             this.updateCurrentSegment(videoElement.currentTime);
         };
         videoElement.addEventListener('timeupdate', this.timeupdateHandler);
@@ -435,6 +447,13 @@ export class VideoPlayerComponent implements AfterViewInit, OnDestroy {
     /** The pointer moving over the video, focus or a key press may mean a native menu is open, so keep the transcript still for a moment. */
     protected onVideoInteraction(): void {
         this.transcriptScrollDeferredUntil = Date.now() + TRANSCRIPT_SCROLL_DEFER_MS;
+    }
+
+    protected reportPlayback(state: PlaybackSample['state']): void {
+        const video = this.videoRef()?.nativeElement;
+        if (video) {
+            this.playbackSample.emit({ state, position: video.currentTime, duration: video.duration, rate: video.playbackRate });
+        }
     }
 
     /** Playing, pausing, seeking or changing the speed means no native menu is open any more. */

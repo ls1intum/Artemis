@@ -61,6 +61,8 @@ export class UpdatingResultComponent implements OnInit, OnDestroy {
     readonly onParticipationChange = output<void>();
 
     readonly result = signal<Result | undefined>(undefined);
+    /** Remains available after the pending state clears so late results can be matched to the last build. */
+    readonly latestBuildSubmissionId = signal<number | undefined>(undefined);
     readonly isBuilding = signal(false);
     readonly isQueued = signal(false);
     readonly estimatedCompletionDate = signal<dayjs.Dayjs | undefined>(undefined);
@@ -211,11 +213,17 @@ export class UpdatingResultComponent implements OnInit, OnDestroy {
         // shared service state.
         this.tearDownSubmissionSubscription();
         const participationId = this.participation().id!;
+        this.latestBuildSubmissionId.set(undefined);
         this.submissionSubscription = this.submissionService
             .getLatestPendingSubmissionByParticipationId(participationId, this.exercise(), this.personalParticipation())
             .pipe(
                 filter(({ submission }) => this.shouldUpdateSubmissionState(submission)),
-                tap(({ submissionState, buildTimingInfo, submission }) => this.updateSubmissionState(submissionState, buildTimingInfo, submission?.submissionDate)),
+                tap(({ submissionState, buildTimingInfo, submission }) => {
+                    if (submission?.id) {
+                        this.latestBuildSubmissionId.update((id) => Math.max(id ?? 0, submission.id!));
+                    }
+                    this.updateSubmissionState(submissionState, buildTimingInfo, submission?.submissionDate);
+                }),
             )
             .subscribe();
         this.submissionParticipationId = participationId;

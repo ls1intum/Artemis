@@ -1,3 +1,4 @@
+import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
 import { Component, ElementRef, OnDestroy, OnInit, TemplateRef, inject, input, output, signal, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { outputFromObservable, toObservable } from '@angular/core/rxjs-interop';
@@ -89,10 +90,14 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
     private readonly lectureService = inject(LectureService);
     private readonly alertService = inject(AlertService);
     protected readonly lectureUnitService = inject(LectureUnitService);
+    private readonly playbackApi = inject(LecturePlaybackApi);
     private readonly lectureUnitApi = inject(LectureUnitApi);
     private readonly attachmentVideoUnitService = inject(AttachmentVideoUnitService);
     private readonly tumLiveUploadService = inject(TumLiveUploadService);
     private readonly websocketService = inject(WebsocketService);
+
+    protected readonly announced = signal<number[] | undefined>(undefined);
+    protected readonly savingAnnouncement = signal<number | undefined>(undefined);
 
     protected readonly faTrash = faTrash;
     protected readonly faPencilAlt = faPencilAlt;
@@ -150,6 +155,7 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
      * before the newer one's change, would land second and replace the fresher maps with its stale snapshot.
      */
     private loadSequence = 0;
+    private announcementRevision = 0;
 
     ngOnInit(): void {
         this.resolvedLectureId = this.lectureId() ?? Number(this.activatedRoute?.parent?.snapshot.paramMap.get('lectureId'));
@@ -159,6 +165,26 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
             this.loadData();
             this.subscribeToProcessingStateUpdates(this.resolvedLectureId);
         }
+    }
+
+    protected toggleAnnouncement(id: number): void {
+        const announce = !this.announced()?.includes(id);
+        this.savingAnnouncement.set(id);
+        this.playbackApi
+            .setLectureUnitReleaseAnnouncement(this.resolvedLectureId!, id, announce)
+            .pipe(finalize(() => this.savingAnnouncement.set(undefined)))
+            .subscribe(() => {
+                this.announcementRevision++;
+                this.announced.update((ids) => {
+                    const updated = new Set(ids);
+                    if (announce) {
+                        updated.add(id);
+                    } else {
+                        updated.delete(id);
+                    }
+                    return [...updated];
+                });
+            });
     }
 
     ngOnDestroy(): void {
@@ -192,6 +218,16 @@ export class LectureUnitManagementComponent implements OnInit, OnDestroy {
                         return; // superseded by a newer load
                     }
                     this.lecture.set(lecture);
+                    if (lecture?.isAtLeastEditor && !lecture.isTutorialLecture) {
+                        const revision = this.announcementRevision;
+                        this.playbackApi.getLecturePlayback(this.resolvedLectureId!).subscribe((data) => {
+                            if (sequence === this.loadSequence && revision === this.announcementRevision) {
+                                this.announced.set(data.announcedUnitIds ?? []);
+                            }
+                        });
+                    } else {
+                        this.announced.set(undefined);
+                    }
                     this.loadTumLiveUploads(lecture?.course?.id);
                     if (lecture?.lectureUnits) {
                         this.lectureUnits.set(lecture.lectureUnits);

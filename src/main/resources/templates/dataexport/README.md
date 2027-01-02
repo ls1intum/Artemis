@@ -79,6 +79,14 @@ If competency-based learning is enabled:
 - Confidence levels
 - Last modification timestamps
 
+### Lecture playback (`lecture_unit_progress.csv`)
+For each recording with saved progress, this file lists the unit ID, recording revision, playback position, duration, and last update.
+Artemis estimates watched time in ten-second intervals. The final interval ends with the recording and may be shorter.
+The ranges use seconds from the start of the recording. For example, 10–30 represents two adjacent intervals.
+Replaying an interval counts it once. The saved playback position keeps its original precision.
+Watched sections count proportionally toward linked competencies unless you have marked the unit complete.
+Clearing history removes the video contribution without changing checkmarks or grades.
+
 ### Science Events (`science_events.csv`)
 If science/analytics tracking is enabled:
 - Learning events (opening lectures, exercises, etc.)

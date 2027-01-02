@@ -13,6 +13,17 @@
     storageKey="exercise-details-split"
     [collapsedStateStorageKey]="showEditorPanel() ? undefined : 'course-side-panel-collapsed-' + courseId()"
 >
+    @if (awaitingQuizStart()) {
+        <ng-template jhiPanel [label]="editorLabelKey()" [icon]="getIcon(exercise().type)">
+            <div class="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-4 text-center">
+                <h3 class="text-lg">{{ exercise().title }}</h3>
+                <span>{{ 'artemisApp.lecture.playback.quizHint' | artemisTranslate }}</span>
+                <button tumAetUiButton type="button" data-testid="playback-open-quiz" (click)="openedQuiz.set(exercise().id)">
+                    {{ 'artemisApp.lecture.playback.openQuiz' | artemisTranslate }}
+                </button>
+            </div>
+        </ng-template>
+    }
     @if (showEditorPanel()) {
         <ng-template jhiPanel [label]="editorLabelKey()" [icon]="getIcon(exercise().type)">
             @if (usesRouterOutlet()) {

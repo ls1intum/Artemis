@@ -3,7 +3,7 @@ id: lectures
 title: Lectures
 sidebar_label: Lectures
 slug: lectures
-last_reviewed: 2026-11-05
+last_reviewed: 2027-01-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -18,6 +18,7 @@ import processedLectureUnits from './assets/lectures/processed-lecture-units.png
 import importLecture from './assets/lectures/import-lecture.png';
 import unitsManagementEmpty from './assets/lectures/units-management-empty.png';
 import unitsManagement from './assets/lectures/units-management.png';
+import unitReleaseAnnouncement from './assets/lectures/unit-release-announcement.png';
 import createAttachmentVideoUnit from './assets/lectures/create-attachment-video-unit.png';
 import viewAttachmentUnit from './assets/lectures/view-attachment-unit.png';
 import createExerciseUnit from './assets/lectures/create-exercise-unit.png';
@@ -98,6 +99,28 @@ automatic processing. The buttons on the right view, edit and delete it. Drag an
 
 <Image src={unitsManagement} alt="Units Management" size={ImageSize.large} caption={"Content of a lecture"}></Image>
 
+### Set the Playback Order
+
+Drag the units into the order students should follow. The [lecture player](/student/learning-content/lectures#work-through-a-lecture)
+keeps readings and exercises in the sequence. With **Auto-next** on, students have eight seconds to cancel
+before the next unit opens. They can also turn off **Auto-next**.
+
+To continue across lectures, give each regular lecture a date. Artemis uses the start date, or the end date
+if the start date is missing. Tutorials and undated lectures are outside this sequence. After the last unit,
+the same countdown can open the first available unit of the next scheduled lecture.
+
+### Announce a Release Date
+
+By default, the player skips unreleased units. Choose **Announce release date** beside a future unit’s
+release time to stop the sequence there and show students when it opens. The title and content stay hidden.
+Choose **Hide release date** to withdraw the announcement without changing the release time.
+
+<Image src={unitReleaseAnnouncement} alt="The text unit Reviewing time complexity has an Announce release date button beside its future release time."
+       size={ImageSize.large} caption="Announce the date while keeping the reading hidden." />
+
+If the next scheduled lecture has no available units, the player can show the first announced release time
+from that lecture. Students can check again with **Refresh** and choose when to continue after release.
+
 ### Edit an Item in Place
 
 In the lecture editor, the pencil of an item opens its form right below it. The item is marked **Editing**, the other
@@ -156,10 +179,19 @@ Students see all released lecture units on the lecture details page. Clicking on
 
 ### Attachment Video Unit
 
-An attachment video unit consists of a name, file, an embedded video link, and optionally a description, a release date and a transcription.
-Artemis can convert the website link from common video sources to an embeddable URL: paste it under **Video page link** and
-select **Use as video URL**.
-Students complete this unit when they watch the video for at least five minutes and download the attachment.
+An attachment video unit can contain a file, a recording or both. To embed a supported recording,
+paste its link under **Video page link** and select **Use as video URL**. Students can turn on **Slides**
+in the player. When available, Iris opens on the right and the transcript appears below the video.
+
+Downloading a slide-only unit marks it complete. For a supported TUM.Live or YouTube recording, students
+earn [competency progress as they watch](/instructor/analytics/adaptive-learning#how-lecture-units-count).
+Downloading its slides leaves the completion checkmark unchanged. Students can return to an unfinished
+recording or exercise in a regular lecture from [course Home](/student/getting-started/courses#continue-a-lecture).
+A missing preview image does not prevent playback.
+
+Replacing a recording removes the saved positions and watched sections for that unit. Existing checkmarks
+remain in place. Replacing only the slides or changing the start time of the same recording preserves viewing history.
+
 When a unit is edited, the form shows its current file with its version. **Open** shows the file, and **Replace file**
 chooses a new file that becomes the next version: in the lecture editor right away, on the unit's own edit page when
 you save the unit. Slides hidden in the current file are not hidden in the new one.
@@ -223,8 +255,10 @@ The following video shows how to observe the effects of hidden pages on the Stud
 ### Exercise Unit
 
 An exercise can be added as a unit to a lecture.
-For the exercise unit, Artemis uses the title, release date, etc. of the exercise itself.
-Students complete this unit when they participate in the exercise.
+The exercise supplies its title and release date. Students choose when to start a quiz. A new practice
+result, the end of a live quiz or a new full-score result in the online programming editor can start the
+countdown to the next item. Students can stay to review their feedback. The player leaves assessment
+and grading rules unchanged.
 
 <Image src={createExerciseUnit} alt="Create Exercise Unit" size={ImageSize.large} caption={"Exercise Unit Creation"}></Image>
 
@@ -238,14 +272,15 @@ Students complete this unit once they navigate to the external website.
 
 ### Text Unit
 
-A text unit consists of a name, some rich-text content and optionally a release date. Students complete this unit as soon as they open it.
+A text unit consists of a name, some rich-text content and optionally a release date. Students can choose **Mark as read** in the lecture player or use the completion checkmark in the list.
 
 <Image src={createTextUnit} alt="Create Text Unit" size={ImageSize.large} caption={"Text Unit Creation"}></Image>
 
 ## Competencies
 
-Instructors can create competencies, which are desired learning objectives, and link lecture units to them.
-See [Adaptive Learning](/instructor/analytics/adaptive-learning) for more information.
+Link a unit to the competencies it teaches. If students watched a recording before you linked it,
+their saved viewing history can count toward the new link. The [course archive](/instructor/course-management/exports#archive-a-course)
+includes the resulting competency progress. See [how lecture units count](/instructor/analytics/adaptive-learning#how-lecture-units-count).
 
 ## Lecture Series
 

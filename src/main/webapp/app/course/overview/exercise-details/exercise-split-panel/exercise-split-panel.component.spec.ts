@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -79,12 +80,15 @@ describe('ExerciseSplitPanelComponent', () => {
     let fixture: ComponentFixture<ExerciseSplitPanelComponent>;
     let component: ExerciseSplitPanelComponent;
     let accountService: MockAccountService;
+    const current = signal<{ exerciseId: number } | undefined>(undefined);
 
     beforeEach(async () => {
+        current.set(undefined);
         vi.stubGlobal('ResizeObserver', ResizeObserverMock);
         await TestBed.configureTestingModule({
             imports: [ExerciseSplitPanelComponent],
             providers: [
+                { provide: LecturePlaybackService, useValue: { current } },
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
                 { provide: Router, useValue: { navigate: vi.fn(), lastSuccessfulNavigation: signal(null) } },
@@ -232,6 +236,28 @@ describe('ExerciseSplitPanelComponent', () => {
         fixture.componentRef.setInput('studentParticipation', { id: 6 } as StudentParticipation);
         fixture.detectChanges();
         expect(navigateSpy).toHaveBeenCalledWith(['programming-exercises', 1, 'code-editor', 6], expect.anything());
+    });
+
+    it('keeps the explicit start on reload when the lecture session is gone', () => {
+        const route = TestBed.inject(ActivatedRoute);
+        Object.defineProperty(route, 'snapshot', { value: { queryParamMap: convertToParamMap({ lecturePlayback: 'true' }) }, configurable: true });
+        fixture.componentRef.setInput('exercise', { id: 7, type: ExerciseType.QUIZ } as Exercise);
+        fixture.detectChanges();
+        expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+        expect(component.showEditorPanel()).toBe(false);
+        expect(component.canSubmit()).toBe(false);
+    });
+
+    it('requires an explicit action before entering a live quiz from a lecture', () => {
+        current.set({ exerciseId: 7 });
+        fixture.componentRef.setInput('exercise', { id: 7, type: ExerciseType.QUIZ } as Exercise);
+        fixture.detectChanges();
+        const router = TestBed.inject(Router);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(component.showEditorPanel()).toBe(false);
+        component['openedQuiz'].set(7);
+        fixture.detectChanges();
+        expect(router.navigate).toHaveBeenCalledWith(['quiz-exercises', 7, 'live'], expect.anything());
     });
 
     describe('quiz practice navigation', () => {

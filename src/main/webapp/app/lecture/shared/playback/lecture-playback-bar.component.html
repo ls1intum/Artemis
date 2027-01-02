@@ -1,0 +1,96 @@
+@if (playback.current(); as unit) {
+    <button
+        type="button"
+        tumAetUiButton
+        size="small"
+        severity="secondary"
+        variant="text"
+        data-testid="playback-exit"
+        (click)="playback.exit()"
+        [attr.aria-label]="'artemisApp.lecture.playback.back' | artemisTranslate"
+    >
+        <fa-icon [icon]="back" /><span class="hidden lg:inline">{{ 'artemisApp.lecture.playback.back' | artemisTranslate }}</span>
+    </button>
+    <div class="min-w-24 flex-1 truncate max-sm:basis-[75%]" aria-live="polite">
+        <span class="text-xs text-muted-color me-2">{{
+            'artemisApp.lecture.playback.position' | artemisTranslate: { index: playback.index() + 1, total: playback.entries().length }
+        }}</span>
+        <strong>{{ unit.title }}</strong>
+    </div>
+    @if (unit.history?.failed()) {
+        <output class="text-state-danger text-xs">{{ 'artemisApp.lecture.playback.saveFailed' | artemisTranslate }}</output>
+    }
+    @if (playback.hasSlides()) {
+        <label class="flex items-center gap-2" for="playback-slides">
+            {{ 'artemisApp.lecture.playback.slides' | artemisTranslate }}
+            <tumaet-ui-toggle-switch inputId="playback-slides" [ngModel]="playback.slides()" (ngModelChange)="playback.slides.set($event)" />
+        </label>
+    }
+    <label class="flex items-center gap-2" for="playback-autoplay">
+        {{ 'artemisApp.lecture.playback.autoplay' | artemisTranslate }}
+        <tumaet-ui-toggle-switch inputId="playback-autoplay" [ngModel]="playback.autoplay()" (ngModelChange)="playback.autoplay.set($event); playback.stay()" />
+    </label>
+    <button
+        type="button"
+        tumAetUiButton
+        severity="secondary"
+        variant="outlined"
+        size="small"
+        data-testid="playback-previous"
+        [disabled]="!playback.index() || playback.transitioning()"
+        [attr.aria-label]="'artemisApp.lecture.playback.previous' | artemisTranslate"
+        (click)="playback.advance(-1)"
+    >
+        <fa-icon [icon]="previous" />
+    </button>
+    @if (playback.changed()) {
+        <output class="text-xs">{{ 'artemisApp.lecture.playback.changed' | artemisTranslate }}</output>
+    }
+    @if (playback.releaseDate(); as date) {
+        <output>{{
+            (unit.nextReleaseDate ? 'artemisApp.lecture.playback.nextRelease' : 'artemisApp.lecture.playback.lectureRelease')
+                | artemisTranslate: { date: (date | artemisDate), zone }
+        }}</output>
+        <button
+            type="button"
+            tumAetUiButton
+            size="small"
+            severity="secondary"
+            variant="text"
+            data-testid="playback-refresh"
+            [disabled]="playback.transitioning()"
+            (click)="playback.advance()"
+        >
+            {{ 'global.form.refresh' | artemisTranslate }}
+        </button>
+    } @else if (playback.next() ?? playback.nextLecture(); as following) {
+        @if (playback.nextLecture() || playback.finished()) {
+            <output class="max-w-56 truncate xl:max-w-96">{{
+                (playback.nextLecture() ? 'artemisApp.lecture.playback.nextLecture' : 'artemisApp.lecture.playback.upNext') | artemisTranslate: { title: following.title }
+            }}</output>
+        }
+        @if (playback.seconds()) {
+            <button type="button" tumAetUiButton size="small" severity="secondary" variant="outlined" data-testid="playback-stay" (click)="playback.stay()">
+                {{ 'artemisApp.lecture.playback.stay' | artemisTranslate }}
+            </button>
+        }
+        <button
+            type="button"
+            tumAetUiButton
+            size="small"
+            [attr.data-testid]="playback.nextLecture() ? 'playback-next-lecture' : 'playback-next'"
+            [disabled]="playback.transitioning()"
+            [title]="following.title ?? ''"
+            (click)="playback.advance()"
+        >
+            @if (playback.seconds()) {
+                {{ 'artemisApp.lecture.playback.countdown' | artemisTranslate: { seconds: playback.seconds() } }}
+            } @else {
+                {{ (playback.nextLecture() ? 'artemisApp.lecture.playback.start' : 'artemisApp.lecture.playback.next') | artemisTranslate }}
+            }
+            <fa-icon [icon]="next" />
+        </button>
+    } @else {
+        <span class="text-muted-color">{{ 'artemisApp.lecture.playback.last' | artemisTranslate }}</span>
+    }
+}

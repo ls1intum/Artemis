@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, ChildrenOutletContexts, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -76,6 +77,7 @@ import { ComprehensionCheckPanelComponent } from 'app/metis/overview/comprehensi
     ],
 })
 export class ExerciseSplitPanelComponent {
+    protected readonly playback = inject(LecturePlaybackService, { optional: true });
     private readonly chatService = inject(IrisChatService);
     private readonly accountService = inject(AccountService);
     private readonly router = inject(Router);
@@ -162,6 +164,9 @@ export class ExerciseSplitPanelComponent {
      * navigable target exists yet.
      */
     private readonly navigationTargetKey = computed(() => {
+        if (this.awaitingQuizStart()) {
+            return undefined;
+        }
         const exercise = this.exercise();
         if (!exercise?.id) {
             return undefined;
@@ -227,7 +232,24 @@ export class ExerciseSplitPanelComponent {
         return segments ? ['/courses', this.courseId(), 'exercises', ...segments] : undefined;
     });
 
+    // The usual bare exercise link immediately opens the live quiz, which may start a timed participation.
+    // Entering from the previous lecture unit must first stop at the exercise details.
+    protected readonly openedQuiz = signal<number | undefined>(undefined);
+    protected readonly awaitingQuizStart = computed(() => {
+        const exercise = this.exercise();
+        // Bare and child quiz URLs reuse this component. Re-evaluate the child after every successful navigation.
+        const hasChild = this.router.lastSuccessfulNavigation() && !!this.route.firstChild;
+        return (
+            exercise.type === ExerciseType.QUIZ &&
+            !!exercise.id &&
+            (this.playback?.current()?.exerciseId === exercise.id || this.route.snapshot?.queryParamMap.get('lecturePlayback') === 'true') &&
+            this.openedQuiz() !== exercise.id &&
+            !hasChild
+        );
+    });
+
     readonly showEditorPanel = computed(() => {
+        if (this.awaitingQuizStart()) return false;
         if (this.learningPathMode()) return false;
         const type = this.exercise().type;
         if (type === ExerciseType.QUIZ) return true;
@@ -377,7 +399,7 @@ export class ExerciseSplitPanelComponent {
         // Practice mode on an ended quiz: submittable even before a participation exists.
         // Checked before the guard below, which would short-circuit to false without one.
         if (this.participationMode() === 'practice' && this._quizEnded()) {
-            return true;
+            return !this.awaitingQuizStart();
         }
 
         // Guard: prevents accessing exercise() before inputs are bound (NG0950).
@@ -390,7 +412,7 @@ export class ExerciseSplitPanelComponent {
         const type = this.exercise().type;
         if (type === ExerciseType.QUIZ) {
             // Quiz manages participation internally; check if a batch is started or the student triggered start
-            return quizBatchStarted || quizHasStarted;
+            return !this.awaitingQuizStart() && (quizBatchStarted || quizHasStarted);
         }
         if (!studentParticipation) return false;
         const canSubmitExercise = this._submissionComponent()?.canSubmitExercise;

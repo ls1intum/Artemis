@@ -72,6 +72,7 @@ import de.tum.cit.aet.artemis.admin.service.export.DataExportExamCreationService
 import de.tum.cit.aet.artemis.admin.service.export.DataExportExerciseCreationService;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportIrisService;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportLearnerProfileService;
+import de.tum.cit.aet.artemis.admin.service.export.DataExportLectureProgressService;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportPresentationAssessmentService;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportScienceEventService;
 import de.tum.cit.aet.artemis.admin.service.export.DataExportTutorialGroupService;
@@ -322,7 +323,8 @@ class MailLoggingSafetyTest {
                 mock(DataExportExerciseCreationService.class), mock(DataExportExamCreationService.class), mock(DataExportCommunicationDataService.class),
                 mock(DataExportScienceEventService.class), mock(DataExportIrisService.class), mock(DataExportLearnerProfileService.class),
                 mock(DataExportCompetencyProgressService.class), mock(DataExportTutorialGroupService.class), mock(DataExportPresentationAssessmentService.class),
-                mock(ResourceLoaderService.class), mock(TempFileUtilService.class), mock(de.tum.cit.aet.artemis.admin.service.export.DataExportCourseHomeService.class));
+                mock(ResourceLoaderService.class), mock(TempFileUtilService.class), mock(de.tum.cit.aet.artemis.admin.service.export.DataExportCourseHomeService.class),
+                mock(DataExportLectureProgressService.class));
         var user = new User();
         user.setLogin(LOGIN);
         user.setEmail(EMAIL);

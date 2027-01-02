@@ -147,14 +147,14 @@ class CompetencyProgressServiceTest {
         when(courseCompetencyRepository.findMasteryLectureUnits(Set.of(COMPETENCY_ID), users))
                 .thenReturn(List.of(new MasteryLectureUnitDTO(COMPETENCY_ID, USER_ID, 9L, 0.5, true)));
 
-        var input = CompetencyMasteryInputs.load(courseCompetencyRepository, Set.of(COMPETENCY_ID), users).get(COMPETENCY_ID).get(USER_ID);
+        var input = CompetencyMasteryInputs.load(courseCompetencyRepository, Optional.empty(), Set.of(COMPETENCY_ID), users).get(COMPETENCY_ID).get(USER_ID);
 
         assertThat(input.exercises()).extracting(info -> info.lastModifiedDate()).containsExactlyInAnyOrder(modified, modified, completion.toInstant());
         assertThat(input.exercises()).filteredOn(info -> info.exerciseId() == 1).singleElement().satisfies(info -> {
             assertThat(info.lastPoints()).isEqualTo(2.6);
             assertThat(info.submissionCount()).isEqualTo(4);
         });
-        assertThat(input.lectureUnits()).extracting(info -> info.completed()).containsExactly(true);
+        assertThat(input.lectureUnits()).extracting(info -> info.fraction()).containsExactly(1.0);
     }
 
     @Test
@@ -395,6 +395,15 @@ class CompetencyProgressServiceTest {
 
         assertThat(result.getProgress()).isEqualTo(80.0);
         verify(learningPathRepository, never()).refreshProgress(anyLong(), any());
+    }
+
+    @Test
+    void recomputesVideoProgressForACheckpointInsideTheReuseWindow() {
+        when(competencyProgressRepository.findProgressForRefresh(Set.of(COMPETENCY_ID), Set.of(USER_ID))).thenReturn(List.of(prior(Instant.now())));
+        when(courseCompetencyRepository.findCompetencyIdsWithRecording(Set.of(COMPETENCY_ID))).thenReturn(Set.of(COMPETENCY_ID));
+        when(courseCompetencyRepository.findMasteryLectureUnits(Set.of(COMPETENCY_ID), Set.of(USER_ID)))
+                .thenReturn(List.of(new MasteryLectureUnitDTO(COMPETENCY_ID, USER_ID, 9L, 1, false)));
+        assertThat(competencyProgressService.updateCompetencyProgress(competency, user).getProgress()).isZero();
     }
 
     @Test

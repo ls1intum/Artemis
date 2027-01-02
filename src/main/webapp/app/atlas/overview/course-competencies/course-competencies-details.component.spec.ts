@@ -17,7 +17,7 @@ import { CompetencyRingsComponent } from 'app/atlas/shared/competency-rings/comp
 import { SidePanelComponent } from 'app/shared-ui/side-panel/side-panel.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Competency, CompetencyExerciseLink, CompetencyLectureUnitLink, CompetencyProgress } from 'app/atlas/shared/entities/competency.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
@@ -191,6 +191,17 @@ describe('CourseCompetenciesDetails', () => {
         fixture.changeDetectorRef.detectChanges();
         const badge = fixture.debugElement.query(By.css('#date-badge')).componentInstance as TumAetUiTagComponent;
         expect(badge.severity()).toBe(expectedBadge);
+    });
+
+    it('refreshes the open ring after playback without changing the completion checkmark', () => {
+        component.courseId.set(12);
+        component.competencyId = 31;
+        component.refreshVideoProgress();
+        const refresh = TestBed.inject(HttpTestingController).expectOne('/api/atlas/courses/12/course-competencies/31/student-progress');
+        expect(refresh.request.method).toBe('PUT');
+        refresh.flush({ progress: 50, confidence: 1 });
+        expect(component.progress).toBe(50);
+        expect(component.mastery).toBe(50);
     });
 
     it('should update progress after lecture unit completion', () => {

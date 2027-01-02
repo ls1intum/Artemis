@@ -1,3 +1,4 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { type MockInstance, beforeEach, describe, expect, it, vi, afterEach as vitestAfterEach } from 'vitest';
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -145,6 +146,8 @@ const quizExerciseUnreleased: QuizExercise = {
 // Single setupTestBed for all tests in this file
 
 describe('QuizParticipationComponent - live mode', () => {
+    const finish = vi.fn();
+    const guardExercise = vi.fn();
     let fixture: ComponentFixture<QuizParticipationComponent>;
     let component: QuizParticipationComponent;
     let participationSpy: MockInstance;
@@ -167,6 +170,7 @@ describe('QuizParticipationComponent - live mode', () => {
                 MockComponent(ButtonComponent),
             ],
             providers: [
+                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 1 }), finish, replaying: vi.fn(), guardExercise } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 QuizParticipationApi,
@@ -287,7 +291,26 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(component.unsavedChanges()).toBe(latestFails);
     });
 
+    it('waits for the live submission response when the result reaches the quiz first', () => {
+        finish.mockClear();
+        fixture.detectChanges();
+        component.remainingTimeSeconds.set(10);
+        component.selectedAnswerOptions().set(2, [{ id: 1, invalid: false }]);
+        component.submitExercise();
+        const req = httpMock.expectOne('/api/quiz/exercises/1/submissions/live?submit=true');
+        const websocket = TestBed.inject(WebsocketService) as WebsocketService & Pick<MockWebsocketService, 'emit'>;
+        websocket.emit('/user/topic/exercise/1/participation', {
+            exercise: { ...quizExercise, quizEnded: true },
+            submissions: [{ id: 7, submitted: true, submittedAnswers: [], results: [{ id: 8, score: 80 }] }],
+        });
+        expect(component.showingResult()).toBe(true);
+        req.flush({ id: 7, submitted: true, submittedAnswers: [], submissionDate: now.toISOString() });
+        expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+        expect(finish.mock.calls[0][1]()).toBe(true);
+    });
+
     it('submits live answers and emits the confirmed submission once', () => {
+        finish.mockClear();
         fixture.detectChanges();
         component.remainingTimeSeconds.set(10);
         component.selectedAnswerOptions().set(2, [{ id: 1, invalid: false }]);
@@ -302,18 +325,38 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(component.isSubmitting()).toBe(false);
         expect(component.unsavedChanges()).toBe(false);
         expect(emitted).toEqual([expect.objectContaining({ id: 7, submitted: true })]);
+        expect(finish).not.toHaveBeenCalled();
+    });
+
+    it('keeps an old live result open when entering a quiz after its end', () => {
+        finish.mockClear();
+        participationSpy.mockReturnValueOnce(
+            of(
+                asGeneratedParticipation({
+                    exercise: { ...quizExercise, quizEnded: true } as QuizExercise,
+                    submissions: [{ id: 7, submitted: true, results: [{ id: 8, score: 80 }] }],
+                }),
+            ),
+        );
+        fixture.detectChanges();
+        expect(component.showingResult()).toBe(true);
+        expect(finish).not.toHaveBeenCalled();
     });
 
     it('updates a waiting batch from websocket channels and displays its result', () => {
+        finish.mockClear();
         const waitingQuiz = { ...quizExercise, quizMode: QuizMode.BATCHED, quizQuestions: [], quizBatches: [{ id: 9, started: false }], quizStarted: false };
         participationSpy.mockReturnValueOnce(of(asGeneratedParticipation({ exercise: waitingQuiz })));
         fixture.detectChanges();
         expect(component.waitingForQuizStart()).toBe(true);
+        const canLeave = guardExercise.mock.lastCall![1];
+        expect(canLeave()).toBe(true);
         const websocket = TestBed.inject(WebsocketService) as WebsocketService & Pick<MockWebsocketService, 'emit'>;
         const started = { ...quizExercise, quizMode: QuizMode.BATCHED, quizBatches: [{ id: 9, started: true, startTime: now }], quizStarted: true };
         websocket.emit('/topic/courses/1/quizExercises/9', started);
         expect(component.waitingForQuizStart()).toBe(false);
         expect(component.quizExercise().quizQuestions).toHaveLength(3);
+        expect(canLeave()).toBe(false);
         const received: StudentParticipation[] = [];
         component.liveQuizResultParticipation.subscribe((participation) => received.push(participation));
         websocket.emit('/user/topic/exercise/1/participation', {
@@ -324,6 +367,9 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(component.result()?.id).toBe(8);
         expect(received).toHaveLength(1);
         expect(received[0].submissions?.[0].id).toBe(7);
+        expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+        expect(finish.mock.calls[0][1]()).toBe(true);
+        expect(canLeave()).toBe(true);
     });
 
     it.each([false, true])('joins a password-protected batch and starts only when ready=%s', (started) => {
@@ -952,6 +998,19 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(emitted).toEqual([LiveQuizParticipationStatus.PARTICIPATING, undefined]);
     });
 
+    it('offers the next unit only for a new practice result and cancels on another attempt', () => {
+        component.quizId = 1;
+        component.mode.set('practice');
+        component.quizExercise.set({ id: 1, quizQuestions: [] } as unknown as QuizExercise);
+        finish.mockClear();
+        component.onSubmitPracticeOrPreviewSuccess({ score: 0, submission: {} as QuizSubmission });
+        expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+        const safeToLeave = finish.mock.calls[0][1];
+        expect(safeToLeave()).toBe(true);
+        component.showingResult.set(false);
+        expect(safeToLeave()).toBe(false);
+    });
+
     it('should emit the practice participation with its result after a practice submission', () => {
         component.mode.set('practice');
         component.quizExercise.set({ id: 1, quizQuestions: [] } as unknown as QuizExercise);
@@ -970,6 +1029,8 @@ describe('QuizParticipationComponent - live mode', () => {
     });
 
     it('should not emit a practice participation in preview mode', () => {
+        component.quizId = 1;
+        finish.mockClear();
         component.mode.set('preview');
         component.quizExercise.set({ id: 1, quizQuestions: [] } as unknown as QuizExercise);
         const participation = { id: 7, exercise: { id: 1, quizQuestions: [] } } as unknown as StudentParticipation;
@@ -981,6 +1042,7 @@ describe('QuizParticipationComponent - live mode', () => {
         component.onSubmitPracticeOrPreviewSuccess(result);
 
         expect(emitted).toBe(false);
+        expect(finish).not.toHaveBeenCalled();
     });
 
     it('should show missed deadline message and hide quiz UI when quiz ended and student did not submit', () => {

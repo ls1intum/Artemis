@@ -1,5 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgOptimizedImage } from '@angular/common';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
+import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
+import { faFilm } from '@fortawesome/free-solid-svg-icons/faFilm';
+import { formatTimestamp } from 'app/iris/shared/entities/iris-point-out.model';
+import { watchedPercentage } from 'app/lecture/shared/playback/watch-history';
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -33,6 +40,8 @@ import { CourseHomeTeachingTeamComponent } from './course-home-teaching-team.com
     styleUrl: './course-home.component.css',
     imports: [
         RouterLink,
+        NgOptimizedImage,
+        FaIconComponent,
         ArtemisDatePipe,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
@@ -47,6 +56,7 @@ import { CourseHomeTeachingTeamComponent } from './course-home-teaching-team.com
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CourseHomeComponent {
+    protected readonly playback = inject(LecturePlaybackService, { optional: true });
     private readonly api = inject(CourseHomeService);
     private readonly tabs = inject(CourseTabRefreshService);
     private readonly notifications = inject(CourseNotificationWebsocketService);
@@ -64,6 +74,13 @@ export class CourseHomeComponent {
     private readonly consent = computed(() => `${this.account.userIdentity()?.selectedLLMUsage}:${this.account.userIdentity()?.selectedLLMUsageTimestamp?.valueOf()}`);
 
     readonly home = signal<CourseHome | undefined>(undefined);
+    protected readonly formatTimestamp = formatTimestamp;
+    protected readonly formatDuration = (duration: number) => formatTimestamp(Math.round(duration));
+    protected readonly watchedPercentage = watchedPercentage;
+    protected readonly playIcon = faPlay;
+    protected readonly exerciseIcon = faPenToSquare;
+    protected readonly filmIcon = faFilm;
+    protected readonly failedPreview = signal<string | undefined>(undefined);
     protected readonly loading = signal(true);
     protected readonly failed = signal(false);
     protected readonly refreshFailed = signal(false);

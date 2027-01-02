@@ -7,5 +7,9 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CourseHomeQueryDTO(@Nullable Instant since) {
+public record CourseHomeQueryDTO(@Nullable Instant since, @Nullable Long exerciseUnitId) {
+
+    public CourseHomeQueryDTO(@Nullable Instant since) {
+        this(since, null);
+    }
 }

@@ -1,3 +1,5 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
+import { LecturePlaybackBarComponent } from 'app/lecture/shared/playback/lecture-playback-bar.component';
 import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -47,6 +49,7 @@ import { CourseTabRefreshService } from 'app/course/overview/services/course-tab
     templateUrl: './course-overview.component.html',
     styleUrls: ['./course-overview.css', '../../shared/course-base-container/course-base-container.component.css', './course-overview.component.css'],
     imports: [
+        LecturePlaybackBarComponent,
         CdkScrollable,
         NgClass,
         RouterOutlet,
@@ -58,9 +61,10 @@ import { CourseTabRefreshService } from 'app/course/overview/services/course-tab
         TumAetUiButtonDirective,
         TumAetUiDialogComponent,
     ],
-    providers: [CourseConversationsService, ScienceService],
+    providers: [LecturePlaybackService, CourseConversationsService, ScienceService],
 })
 export class CourseOverviewComponent extends BaseCourseContainerComponent implements OnInit, OnDestroy, AfterViewInit {
+    protected readonly playback = inject(LecturePlaybackService);
     private alertService = inject(AlertService);
     private examParticipationService = inject(ExamParticipationService);
     private sidebarItemService = inject(CourseSidebarItemService);

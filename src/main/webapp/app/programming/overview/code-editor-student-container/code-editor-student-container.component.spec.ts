@@ -1,3 +1,9 @@
+import { LecturePlaybackService } from 'app/lecture/shared/playback/lecture-playback.service';
+import { UpdatingResultComponent } from 'app/exercise/result/updating-result/updating-result.component';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
+import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CodeEditorStudentContainerComponent } from 'app/programming/overview/code-editor-student-container/code-editor-student-container.component';
@@ -22,6 +28,7 @@ describe('CodeEditorStudentContainerComponent', () => {
     let programmingExerciseParticipationService: ProgrammingExerciseParticipationService;
     let submissionPolicyService: SubmissionPolicyService;
     let routeData: Record<string, unknown>;
+    const finish = vi.fn();
 
     const studentParticipation: ProgrammingExerciseStudentParticipation = {
         id: 21,
@@ -32,6 +39,7 @@ describe('CodeEditorStudentContainerComponent', () => {
         routeData = {};
         TestBed.configureTestingModule({
             providers: [
+                { provide: LecturePlaybackService, useValue: { current: () => ({ id: 8, exerciseId: 42 }), finish, replaying: vi.fn(), guardExercise: vi.fn() } },
                 { provide: ResultService, useClass: MockResultService },
                 { provide: ProgrammingExerciseParticipationService, useClass: MockProgrammingExerciseParticipationService },
                 {
@@ -64,6 +72,62 @@ describe('CodeEditorStudentContainerComponent', () => {
         beforeEach(() => {
             vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(of(studentParticipation));
             vi.spyOn(submissionPolicyService, 'getSubmissionPolicyOfProgrammingExercise').mockReturnValue(of(undefined));
+        });
+
+        it('ignores a cached full score while a newer loaded submission is still pending', async () => {
+            vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(
+                of({ ...studentParticipation, submissions: [{ id: 101 }] }),
+            );
+            vi.spyOn(comp, 'getNumberOfSubmissionsForSubmissionPolicy').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            finish.mockClear();
+            const cached: Result = {
+                assessmentType: AssessmentType.AUTOMATIC,
+                completionDate: dayjs(),
+                rated: true,
+                score: 100,
+                submission: { id: 100, type: SubmissionType.MANUAL, participation: { id: 21 } },
+            };
+            comp.receivedNewResult({ result: () => cached } as UpdatingResultComponent);
+            await Promise.resolve();
+            expect(finish).not.toHaveBeenCalled();
+        });
+
+        it('matches only a new full-score build and keeps checking the editor while counting down', async () => {
+            vi.spyOn(comp, 'getNumberOfSubmissionsForSubmissionPolicy').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            let clean = true;
+            const canLeave = () => clean;
+            Object.defineProperty(comp, 'codeEditorContainer', { value: () => ({ canDeactivate: canLeave, hasCleanRepositoryState: canLeave }) });
+            const result = (submission: number, score: number, participationId = 21): Result => ({
+                id: submission,
+                assessmentType: AssessmentType.AUTOMATIC,
+                completionDate: dayjs(),
+                rated: true,
+                score,
+                submission: { id: submission, type: SubmissionType.MANUAL, participation: { id: participationId } },
+            });
+            const received = signal(result(1, 80));
+            const building = signal(false);
+            const build = { result: received, isBuilding: building, isQueued: signal(false), latestBuildSubmissionId: signal(2) } as unknown as UpdatingResultComponent;
+            finish.mockClear();
+            comp.receivedNewResult(build);
+            received.set(result(2, 100, 99));
+            comp.receivedNewResult(build);
+            await Promise.resolve();
+            expect(finish).not.toHaveBeenCalled();
+            received.set(result(2, 100));
+            comp.receivedNewResult(build);
+            comp.receivedNewResult(build);
+            await Promise.resolve();
+            expect(finish).toHaveBeenCalledExactlyOnceWith(8, expect.any(Function));
+            const safe = finish.mock.calls[0][1];
+            expect(safe()).toBe(true);
+            clean = false;
+            expect(safe()).toBe(false);
+            clean = true;
+            building.set(true);
+            expect(safe()).toBe(false);
         });
 
         it('should leave out the instructions and the navbar when the exercise page shows them next to the editor', () => {
