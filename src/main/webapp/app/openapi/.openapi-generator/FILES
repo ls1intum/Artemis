@@ -24,6 +24,8 @@ api/admin-standardized-competency-api.ts
 api/admin-standardized-competency-resources.ts
 api/admin-system-notification-api.ts
 api/admin-system-notification-resources.ts
+api/admin-user-api.ts
+api/admin-user-resources.ts
 api/agent-token-api.ts
 api/agent-token-resources.ts
 api/answer-message-api.ts
@@ -181,6 +183,8 @@ api/multipart.ts
 api/one-to-one-chat-api.ts
 api/online-unit-api.ts
 api/online-unit-resources.ts
+api/organization-api.ts
+api/organization-resources.ts
 api/participant-score-api.ts
 api/participant-score-resources.ts
 api/participation-api.ts
@@ -342,6 +346,9 @@ model/bonus-strategy.ts
 model/bonus.ts
 model/build-config-advanced-settings.ts
 model/build-time-window.ts
+model/bulk-user-deletion-impact-request.ts
+model/bulk-user-deletion-impact.ts
+model/bulk-user-deletion-request.ts
 model/calendar-event-type.ts
 model/calendar-event.ts
 model/calendar-subscription-filter-option.ts
@@ -855,6 +862,7 @@ model/locked-submission-result.ts
 model/lti-platform-configuration-update.ts
 model/lti-platform-configuration.ts
 model/lti13authentication-response.ts
+model/managed-user.ts
 model/math-diagnostic.ts
 model/math-mode.ts
 model/metis-answer-request.ts
@@ -946,9 +954,11 @@ model/participation-submission.ts
 model/participation-update.ts
 model/participation-with-exercise.ts
 model/participation.ts
+model/passkey-admin.ts
 model/passkey.ts
 model/password-change.ts
 model/pending-email-change.ts
+model/permanent-user-deletion-request.ts
 model/phase.ts
 model/placement-type.ts
 model/plagiarism-answer-post-create-request.ts
@@ -1414,8 +1424,17 @@ model/user-course-notification-seen-request.ts
 model/user-course-notification-setting-preset.ts
 model/user-course-notification-status-type.ts
 model/user-course-notification-status-update-request.ts
+model/user-course-role.ts
+model/user-deletion-action.ts
+model/user-deletion-confirmation.ts
+model/user-deletion-data-category.ts
+model/user-deletion-impact-category.ts
+model/user-deletion-impact.ts
+model/user-deletion-result-status.ts
+model/user-deletion-result.ts
 model/user-for-detail.ts
 model/user-for-registration.ts
+model/user-initialization.ts
 model/user-name-and-login.ts
 model/user-name-ref.ts
 model/user-name.ts

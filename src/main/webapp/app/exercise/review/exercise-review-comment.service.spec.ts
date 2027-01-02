@@ -110,6 +110,56 @@ describe('ExerciseReviewCommentService', () => {
         expect(service.threads()).toEqual([]);
     });
 
+    describe('review feedback when navigating between exercises', () => {
+        const comment = { contentType: UserCommentContentContentTypeEnum.User, text: 'Clarify the fare' };
+        const operations = [
+            ['delete', () => service.deleteCommentInContext(9), 'deleteFailed'],
+            ['reply', () => service.createReplyInContext(7, comment), 'saveFailed'],
+            ['edit', () => service.updateCommentInContext(9, comment), 'saveFailed'],
+            ['inline fix', () => service.markInlineFixAppliedInContext(9), 'saveFailed'],
+            ['resolve', () => service.toggleResolvedInContext(7, true), 'resolveFailed'],
+            ['resolve group', () => service.toggleGroupResolvedInContext(3, true), 'resolveFailed'],
+        ] as const;
+
+        it.each(operations)('keeps the active feedback ready when a %s request fails', (_, change, error) => {
+            service.setExercise(1);
+            service.reloadThreads();
+            httpMock.expectOne('/api/exercise/exercises/1/review-threads').flush([{ id: 7, comments: [{ id: 9 }] }]);
+            service.toggleThreadFeedbackSelection(7);
+            change();
+            httpMock.expectOne((req) => req.url.startsWith('/api/exercise/exercises/1/review-')).flush('failed', { status: 500, statusText: 'Server Error' });
+
+            expect(service.threadLoadState()).toBe('ready');
+            expect(service.isThreadSelectedAsFeedback(7)).toBe(true);
+            expect(service.selectedFeedbackThreads()).toEqual([{ id: 7, comments: [{ id: 9 }] }]);
+            expect(alertServiceMock.error).toHaveBeenCalledWith('artemisApp.review.' + error);
+        });
+
+        it.each(operations)('ignores a late %s result or error while loading the next exercise', (_, change) => {
+            service.setExercise(1);
+            change();
+            change();
+            const [success, failure] = httpMock.match((req) => req.url.startsWith('/api/exercise/exercises/1/review-'));
+            service.setExercise(2);
+            service.reloadThreads();
+            success.flush({});
+            failure.flush('failed', { status: 500, statusText: 'Server Error' });
+
+            expect(service.threadLoadState()).toBe('loading');
+            expect(service.threads()).toEqual([]);
+            expect(alertServiceMock.error).not.toHaveBeenCalled();
+            httpMock.expectOne('/api/exercise/exercises/2/review-threads').flush([{ id: 8 }]);
+            expect(service.threadLoadState()).toBe('ready');
+            expect(service.threads()).toEqual([{ id: 8 }]);
+        });
+
+        it('does not send feedback changes before the editor has an exercise', () => {
+            for (const [, change] of operations) change();
+            expect(service.threadLoadState()).toBe('idle');
+            httpMock.expectNone(() => true);
+        });
+    });
+
     it('reloadThreads should load and store threads for active exercise', () => {
         service.setExercise(2);
 
@@ -143,6 +193,7 @@ describe('ExerciseReviewCommentService', () => {
         const req = httpMock.expectOne('/api/exercise/exercises/2/review-threads');
         req.flush('failed', { status: 500, statusText: 'Server Error' });
 
+        expect(service.threadLoadState()).toBe('failed');
         expect(service.threads()).toEqual([]);
         expect(service.selectedFeedbackThreadIds()).toEqual([99]);
         service.reloadThreads();

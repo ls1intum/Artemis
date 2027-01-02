@@ -1,7 +1,7 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LtiInitializerModalComponent } from 'app/course/overview/exercise-details/lti-initializer/lti-initializer-modal.component';
-import { UserService } from 'app/account/user/shared/user.service';
+import { UserApi } from 'app/openapi/api/user-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AccountService } from 'app/core/auth/account.service';
@@ -12,7 +12,7 @@ import { AccountService } from 'app/core/auth/account.service';
     imports: [LtiInitializerModalComponent],
 })
 export class LtiInitializerComponent implements OnInit {
-    private userService = inject(UserService);
+    private readonly userApi = inject(UserApi);
     private alertService = inject(AlertService);
     private router = inject(Router);
     private activatedRoute = inject(ActivatedRoute);
@@ -26,8 +26,7 @@ export class LtiInitializerComponent implements OnInit {
     ngOnInit() {
         this.activatedRoute.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((queryParams) => {
             if (queryParams['initialize'] !== undefined) {
-                this.userService.initializeLTIUser().subscribe((res) => {
-                    const password = res.body?.password;
+                this.userApi.initializeUser().subscribe(({ password }) => {
                     if (!password) {
                         this.alertService.info('artemisApp.lti.initializationError');
                         void this.router.navigate([], {

@@ -398,7 +398,7 @@
                 "refinePrompt": "What should be changed?",
                 "generateDraft": "Generate draft",
                 "generationAssistance": "Generate Draft Problem Statement",
-                "refinementAssistance": "Refine Problem Statement",
+                "refinementAssistance": "Refine problem statement",
                 "generateDraftDescription": "Use this field to draft the exercise brief or refine the current statement. Your input drives both the Problem Statement and the Learning Objectives. Be concrete about requirements, concepts, and constraints.",
                 "yourRequirements": "Your Requirements",
                 "examplePlaceholder": "Example: Create a Java exercise about implementing a binary search tree with insert, delete, and search operations. Students should demonstrate understanding of tree traversal and recursive algorithms.",
@@ -952,7 +952,7 @@
                 }
             },
             "artemisIntelligence": {
-                "title": "Artemis Intelligence",
+                "title": "AI tools",
                 "consistencyCheckAlert": {
                     "title": "Consistency Check Result",
                     "improvement": "Suggestion for improvement",

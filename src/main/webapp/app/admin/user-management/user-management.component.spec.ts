@@ -6,7 +6,7 @@ import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'v
 import { CredentialRevocationConfirmationService } from 'app/account/shared/credential-revocation-confirmation.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subscription, of } from 'rxjs';
-import { HttpHeaders, HttpParams, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormControl, FormGroup } from '@angular/forms';
@@ -33,7 +33,9 @@ import { MockCourseManagementService } from 'test/helpers/mocks/service/mock-cou
 import { Course } from 'app/course/shared/entities/course.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 
@@ -247,15 +249,16 @@ describe('UserManagementComponent', () => {
             fixture.detectChanges();
             await vi.advanceTimersByTimeAsync(1000);
 
-            const activateSpy = vi.spyOn(userService, 'activate').mockReturnValue(of(new HttpResponse<User>({ status: 200 })));
             await component.setActive(testUser, true);
+            const request = httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/123/activate' });
+            expect(request.request.body).toBeNull();
+            request.flush({ id: 123, login: 'user', activated: true });
             await vi.advanceTimersByTimeAsync(1000);
 
-            expect(userService.activate).toHaveBeenCalledWith(testUser.id);
             // Query is called multiple times due to initialization and reload
             expect(userService.query).toHaveBeenCalled();
             expect(component.users()[0]).toEqual(expect.objectContaining({ id: 123 }));
-            expect(activateSpy).toHaveBeenCalledOnce();
+            expect(testUser.activated).toBe(true);
 
             vi.useRealTimers();
         });
@@ -266,7 +269,7 @@ describe('UserManagementComponent', () => {
             // Deactivating revokes every credential of the account, so a dismissal has to leave the account alone entirely.
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             vi.spyOn(confirmation, 'confirm').mockResolvedValue(false);
-            const deactivateSpy = vi.spyOn(userService, 'deactivate');
+            const deactivateSpy = vi.spyOn(TestBed.inject(AdminUserApi), 'deactivateUser');
             const user = { id: 7, activated: true } as User;
 
             await component.setActive(user, false);
@@ -279,7 +282,7 @@ describe('UserManagementComponent', () => {
             // Activating deletes nothing.
             const confirmation = TestBed.inject(CredentialRevocationConfirmationService);
             const confirmSpy = vi.spyOn(confirmation, 'confirm');
-            vi.spyOn(userService, 'activate').mockReturnValue(of(new HttpResponse<User>({ body: { id: 7, activated: true } as User })));
+            vi.spyOn(TestBed.inject(AdminUserApi), 'activateUser').mockReturnValue(of({ id: 7, login: 'user', activated: true }));
             // setActive reloads the list once the request answers, and the reload reads the search form. This component
             // was never initialised here, so without stubbing the reload it throws after the test body has finished -
             // which surfaces as an unhandled error rather than a failing assertion, and fails the whole vitest run.
@@ -310,15 +313,16 @@ describe('UserManagementComponent', () => {
             fixture.detectChanges();
             await vi.advanceTimersByTimeAsync(1000);
 
-            const deactivateSpy = vi.spyOn(userService, 'deactivate').mockReturnValue(of(new HttpResponse<User>({ status: 200 })));
             await component.setActive(testUser, false);
+            const request = httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/123/deactivate' });
+            expect(request.request.body).toBeNull();
+            request.flush({ id: 123, login: 'user', activated: false });
             await vi.advanceTimersByTimeAsync(1000);
 
-            expect(userService.deactivate).toHaveBeenCalledWith(testUser.id);
             // Query is called multiple times due to initialization and reload
             expect(userService.query).toHaveBeenCalled();
             expect(component.users()[0]).toEqual(expect.objectContaining({ id: 123 }));
-            expect(deactivateSpy).toHaveBeenCalledOnce();
+            expect(testUser.activated).toBe(false);
 
             vi.useRealTimers();
         });
@@ -375,7 +379,7 @@ describe('UserManagementComponent', () => {
     it('should load the current deletion impact before allowing permanent deletion', () => {
         component.deleteUser('test');
 
-        const request = httpMock.expectOne('api/account/admin/users/deletion-impact');
+        const request = httpMock.expectOne('/api/account/admin/users/deletion-impact');
         expect(request.request.method).toBe('QUERY');
         expect(request.request.body).toEqual({ logins: ['test'] });
         request.flush({
@@ -494,8 +498,8 @@ describe('UserManagementComponent', () => {
         component.deactivateInstead();
 
         // One request per previewed user, and the dialog only closes once all of them answered.
-        httpMock.expectOne({ method: 'PATCH', url: 'api/account/admin/users/1/deactivate' }).flush({});
-        httpMock.expectOne({ method: 'PATCH', url: 'api/account/admin/users/2/deactivate' }).flush({});
+        httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/1/deactivate' }).flush({});
+        httpMock.expectOne({ method: 'PATCH', url: '/api/account/admin/users/2/deactivate' }).flush({});
 
         expect(component.deletionLoading()).toBeFalsy();
         expect(component.deletionDialogVisible()).toBeFalsy();
@@ -509,7 +513,7 @@ describe('UserManagementComponent', () => {
         component.deactivateInstead();
 
         expect(component.deletionLoading()).toBeFalsy();
-        httpMock.expectNone({ method: 'PATCH', url: 'api/account/admin/users/1/deactivate' });
+        httpMock.expectNone({ method: 'PATCH', url: '/api/account/admin/users/1/deactivate' });
     });
 
     it('should re-preview only users whose deletion plan changed', () => {
@@ -523,7 +527,7 @@ describe('UserManagementComponent', () => {
         component.selectedUsers.set([firstUser, secondUser, thirdUser]);
 
         component.deleteAllSelectedUsers();
-        const initialImpactRequest = httpMock.expectOne('api/account/admin/users/deletion-impact');
+        const initialImpactRequest = httpMock.expectOne('/api/account/admin/users/deletion-impact');
         initialImpactRequest.flush({
             users: [
                 { userId: 41, login: 'first', impactFingerprint: 'first-fingerprint', totalAffectedObjects: 2, categories: [] },
@@ -536,7 +540,7 @@ describe('UserManagementComponent', () => {
         component.deletionConfirmation.set('3');
 
         component.confirmPermanentDeletion();
-        const deletionRequest = httpMock.expectOne('api/account/admin/users');
+        const deletionRequest = httpMock.expectOne('/api/account/admin/users');
         expect(deletionRequest.request.method).toBe('DELETE');
         expect(deletionRequest.request.body).toEqual({
             users: [
@@ -546,12 +550,12 @@ describe('UserManagementComponent', () => {
             ],
         });
         deletionRequest.flush([
-            { userId: 41, login: 'first', status: 'DELETED' },
-            { userId: 42, login: 'second', status: 'PLAN_CHANGED' },
-            { userId: 43, login: 'third', status: 'FAILED' },
+            { userId: 41, login: 'first', status: 'DELETED', reason: null },
+            { userId: 42, login: 'second', status: 'PLAN_CHANGED', reason: 'impactChanged' },
+            { userId: null, login: 'third', status: 'FAILED', reason: 'deletionFailed' },
         ]);
 
-        const refreshedImpactRequest = httpMock.expectOne('api/account/admin/users/deletion-impact');
+        const refreshedImpactRequest = httpMock.expectOne('/api/account/admin/users/deletion-impact');
         expect(refreshedImpactRequest.request.method).toBe('QUERY');
         expect(refreshedImpactRequest.request.body).toEqual({ logins: ['second'] });
         refreshedImpactRequest.flush({
@@ -564,6 +568,37 @@ describe('UserManagementComponent', () => {
         expect(component.permanentDeletionConfirmationExpected()).toBe('second');
         expect(component.selectedUsers().map((user) => user.login)).toEqual(['second']);
         expect(broadcastSpy).toHaveBeenCalledWith({ name: 'userListModification', content: 'Deleted users' });
+    });
+
+    it('should warn about a user that could not be deleted and load the list again', () => {
+        const warningSpy = vi.spyOn(TestBed.inject(AlertService), 'warning');
+        const broadcastSpy = vi.spyOn(eventManager, 'broadcast');
+        component.deleteUser('grading-bot');
+        httpMock.expectOne('/api/account/admin/users/deletion-impact').flush({
+            users: [{ userId: 7, login: 'grading-bot', impactFingerprint: 'fingerprint', totalAffectedObjects: 1, categories: [] }],
+            totalAffectedObjects: 1,
+            categories: [],
+        });
+        component.deletionConfirmation.set('grading-bot');
+
+        component.confirmPermanentDeletion();
+        httpMock.expectOne({ method: 'DELETE', url: '/api/account/admin/users' }).flush([{ userId: 7, login: 'grading-bot', status: 'FORBIDDEN', reason: 'protectedUser' }]);
+
+        expect(warningSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.userManagement.permanentDeletion.partialFailure');
+        expect(component.deletionDialogVisible()).toBe(false);
+        expect(component.deletionLoading()).toBe(false);
+        expect(broadcastSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should show an error and no deletion dialog when the server refuses the preview', () => {
+        const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+
+        component.deleteUser('admin');
+        httpMock.expectOne('/api/account/admin/users/deletion-impact').flush({ status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+        expect(errorSpy).toHaveBeenCalledOnce();
+        expect(component.deletionDialogVisible()).toBe(false);
+        expect(component.deletionLoading()).toBe(false);
     });
 
     it('should call initFilters on initialization', () => {
@@ -683,7 +718,7 @@ describe('UserManagementComponent', () => {
 
         component.deleteAllSelectedUsers();
 
-        const request = httpMock.expectOne('api/account/admin/users/deletion-impact');
+        const request = httpMock.expectOne('/api/account/admin/users/deletion-impact');
         expect(request.request.method).toBe('QUERY');
         expect(request.request.body).toEqual({ logins: ['1', '2'] });
         request.flush({ users: [], totalAffectedObjects: 0, categories: [] });
@@ -870,31 +905,15 @@ describe('UserManagementComponent', () => {
         expect(component.selectedUsers()).toEqual([]);
     });
 
-    it('should adjust options with filters', () => {
-        let httpParams = new HttpParams();
-        component.filters.set(new UserFilter());
+    it('should update a user from LDAP without a body and load the list again', () => {
+        const loadAllSpy = vi.spyOn(component, 'loadAll').mockImplementation(() => undefined);
 
-        httpParams = httpParams.append('authorities', 'NO_AUTHORITY').append('origins', '').append('registrationNumbers', '').append('status', '');
-        component.filters().noAuthority = true;
+        component.ldapSync(17);
 
-        expect(component.filters().adjustOptions(new HttpParams())).toEqual(httpParams);
-
-        component.filters().noAuthority = false;
-        httpParams = new HttpParams().append('authorities', '').append('origins', '').append('registrationNumbers', '').append('status', '');
-        expect(component.filters().adjustOptions(new HttpParams())).toEqual(httpParams);
-
-        httpParams = new HttpParams().append('authorities', '').append('origins', '').append('registrationNumbers', '').append('status', '');
-        expect(component.filters().adjustOptions(new HttpParams())).toEqual(httpParams);
-
-        component.filters().registrationNumberFilter.add(RegistrationNumberFilter.WITH_REG_NO);
-        httpParams = new HttpParams().append('authorities', '').append('origins', '').append('registrationNumbers', 'WITH_REG_NO').append('status', '');
-        expect(component.filters().adjustOptions(new HttpParams())).toEqual(httpParams);
-
-        component.filters().originFilter.add(OriginFilter.INTERNAL);
-        component.filters().authorityFilter.add(AuthorityFilter.ADMIN);
-        component.filters().statusFilter.add(StatusFilter.ACTIVATED);
-        httpParams = new HttpParams().append('authorities', 'ADMIN').append('origins', 'INTERNAL').append('registrationNumbers', 'WITH_REG_NO').append('status', 'ACTIVATED');
-        expect(component.filters().adjustOptions(new HttpParams())).toEqual(httpParams);
+        const request = httpMock.expectOne({ method: 'PUT', url: '/api/account/admin/users/17/sync-ldap' });
+        expect(request.request.body).toBeNull();
+        request.flush({ id: 17, login: 'user' });
+        expect(loadAllSpy).toHaveBeenCalledOnce();
     });
 });
 

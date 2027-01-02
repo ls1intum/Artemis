@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { LtiInitializerComponent } from 'app/course/overview/exercise-details/lti-initializer/lti-initializer.component';
-import { UserService } from 'app/account/user/shared/user.service';
-import { MockUserService } from 'test/helpers/mocks/service/mock-user.service';
+import { UserApi } from 'app/openapi/api/user-api';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
@@ -16,12 +15,12 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 describe('LtiInitializerComponent', () => {
     let comp: LtiInitializerComponent;
     let fixture: ComponentFixture<LtiInitializerComponent>;
-    let userService: UserService;
+    let userApi: UserApi;
     let activatedRoute: ActivatedRoute;
     let alertService: AlertService;
     let router: Router;
 
-    let initializeLTIUserStub: ReturnType<typeof vi.spyOn>;
+    let initializeUserStub: ReturnType<typeof vi.spyOn>;
     let infoSpy: ReturnType<typeof vi.spyOn>;
     let navigateSpy: ReturnType<typeof vi.spyOn>;
 
@@ -30,7 +29,7 @@ describe('LtiInitializerComponent', () => {
             imports: [LtiInitializerComponent],
             providers: [
                 MockProvider(AlertService),
-                { provide: UserService, useClass: MockUserService },
+                MockProvider(UserApi),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute({}) },
                 { provide: Router, useClass: MockRouter },
                 { provide: AccountService, useClass: MockAccountService },
@@ -40,12 +39,12 @@ describe('LtiInitializerComponent', () => {
         await TestBed.compileComponents();
         fixture = TestBed.createComponent(LtiInitializerComponent);
         comp = fixture.componentInstance;
-        userService = TestBed.inject(UserService);
+        userApi = TestBed.inject(UserApi);
         activatedRoute = TestBed.inject(ActivatedRoute);
         alertService = TestBed.inject(AlertService);
         router = TestBed.inject(Router);
 
-        initializeLTIUserStub = vi.spyOn(userService, 'initializeLTIUser');
+        initializeUserStub = vi.spyOn(userApi, 'initializeUser');
         infoSpy = vi.spyOn(alertService, 'info');
         navigateSpy = vi.spyOn(router, 'navigate');
     });
@@ -56,7 +55,7 @@ describe('LtiInitializerComponent', () => {
 
     it('should not initialize without flag', () => {
         comp.ngOnInit();
-        expect(initializeLTIUserStub).not.toHaveBeenCalled();
+        expect(initializeUserStub).not.toHaveBeenCalled();
         expect(infoSpy).not.toHaveBeenCalled();
         expect(navigateSpy).not.toHaveBeenCalled();
         expect(comp.showLtiModal()).toBe(false);
@@ -65,10 +64,10 @@ describe('LtiInitializerComponent', () => {
     it('should initialize and display with flag', () => {
         const returnedPassword = 'ThisIsARandomPassword';
         activatedRoute.queryParams = of({ initialize: '' });
-        initializeLTIUserStub.mockReturnValue(of({ body: { password: returnedPassword } }));
+        initializeUserStub.mockReturnValue(of({ password: returnedPassword }));
 
         comp.ngOnInit();
-        expect(initializeLTIUserStub).toHaveBeenCalledOnce();
+        expect(initializeUserStub).toHaveBeenCalledOnce();
         expect(infoSpy).not.toHaveBeenCalled();
         expect(navigateSpy).not.toHaveBeenCalled();
         expect(comp.showLtiModal()).toBe(true);
@@ -76,10 +75,10 @@ describe('LtiInitializerComponent', () => {
 
     it('should end initialization without password', () => {
         (activatedRoute as MockActivatedRoute).setParameters({ initialize: '' });
-        initializeLTIUserStub.mockReturnValue(of({ body: { password: undefined } }));
+        initializeUserStub.mockReturnValue(of({}));
 
         comp.ngOnInit();
-        expect(initializeLTIUserStub).toHaveBeenCalledOnce();
+        expect(initializeUserStub).toHaveBeenCalledOnce();
         expect(infoSpy).toHaveBeenCalledOnce();
         expect(navigateSpy).toHaveBeenCalledOnce();
         expect(comp.showLtiModal()).toBe(false);
