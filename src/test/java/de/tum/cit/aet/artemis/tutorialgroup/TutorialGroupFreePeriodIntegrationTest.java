@@ -16,6 +16,9 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.web.client.HttpClientErrorException;
 
 import de.tum.cit.aet.artemis.core.domain.Language;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
+import de.tum.cit.aet.artemis.notification.dto.payload.TutorialGroupSessionCancelledPayloadDTO;
+import de.tum.cit.aet.artemis.notification.dto.payload.TutorialGroupSessionReactivatedPayloadDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
@@ -37,6 +40,12 @@ class TutorialGroupFreePeriodIntegrationTest extends AbstractTutorialGroupIntegr
         this.exampleTutorialGroupId = tutorialGroupUtilService.createTutorialGroup(exampleCourseId, generateRandomTitle(), "LoremIpsum1", 10, false, "LoremIpsum1",
                 Language.ENGLISH.name(), userRepository.findOneByLogin(testPrefix + "tutor1").orElseThrow(), Set.of()).getId();
     }
+
+    private static final LocalDateTime UPCOMING_FIRST_MONDAY = LocalDateTime.of(2099, 1, 12, 0, 0);
+
+    private static final LocalDateTime UPCOMING_SECOND_MONDAY = LocalDateTime.of(2099, 1, 19, 0, 0);
+
+    private static final LocalDateTime UPCOMING_THIRD_MONDAY = LocalDateTime.of(2099, 1, 26, 0, 0);
 
     private static final String TEST_PREFIX = "tutorialgroupfreeperiod";
 
@@ -506,6 +515,89 @@ class TutorialGroupFreePeriodIntegrationTest extends AbstractTutorialGroupIntegr
 
         // cleanup
         tutorialGroupSessionRepository.deleteById(session.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void create_shouldNotifyEachGroupOnceWithAllUpcomingSessions() throws Exception {
+        TutorialGroup group = createTutorialGroupWithStudent();
+        TutorialGroup otherGroup = createTutorialGroupWithStudent();
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), FIRST_AUGUST_MONDAY_00_00);
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_SECOND_MONDAY);
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_FIRST_MONDAY);
+        buildAndSaveExampleIndividualTutorialGroupSession(otherGroup.getId(), UPCOMING_SECOND_MONDAY);
+        var sessionCancelledByTutor = buildAndSaveExampleIndividualTutorialGroupSession(otherGroup.getId(), UPCOMING_FIRST_MONDAY);
+        sessionCancelledByTutor.setStatus(TutorialGroupSessionStatus.CANCELLED);
+        tutorialGroupSessionRepository.save(sessionCancelledByTutor);
+
+        createHoliday(FIRST_AUGUST_MONDAY_00_00, UPCOMING_THIRD_MONDAY, "  Semester break ");
+
+        assertThat(notificationsOf(TEST_PREFIX + "student1")).extracting(CourseNotificationDTO::payload).containsExactlyInAnyOrder(
+                new TutorialGroupSessionCancelledPayloadDTO(group.getTitle(), group.getId(), "12.01.2099 10:00 EET, 19.01.2099 10:00 EET", "Semester break"),
+                new TutorialGroupSessionCancelledPayloadDTO(otherGroup.getTitle(), otherGroup.getId(), "19.01.2099 10:00 EET", "Semester break"));
+        assertThat(notificationsOf(TEST_PREFIX + "tutor1")).as("not a student of the group").isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void update_shorterFreePeriod_shouldNotifyOnlyAboutReleasedSessions() throws Exception {
+        TutorialGroup group = createTutorialGroupWithStudent();
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_FIRST_MONDAY);
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_SECOND_MONDAY);
+        long periodId = createHoliday(UPCOMING_FIRST_MONDAY, UPCOMING_THIRD_MONDAY, "Holiday");
+
+        request.putWithResponseBody(getTutorialGroupFreePeriodsPath(periodId), createTutorialGroupFreePeriodDTO(UPCOMING_FIRST_MONDAY, UPCOMING_SECOND_MONDAY, "Holiday"),
+                TutorialGroupFreePeriodDTO.class, HttpStatus.OK);
+
+        assertThat(notificationsOf(TEST_PREFIX + "student1")).extracting(CourseNotificationDTO::payload).containsExactlyInAnyOrder(
+                new TutorialGroupSessionCancelledPayloadDTO(group.getTitle(), group.getId(), "12.01.2099 10:00 EET, 19.01.2099 10:00 EET", "Holiday"),
+                new TutorialGroupSessionReactivatedPayloadDTO(group.getTitle(), group.getId(), "19.01.2099 10:00 EET"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void update_movedFreePeriod_shouldNotNotifyAboutSessionsThatStayCancelled() throws Exception {
+        TutorialGroup group = createTutorialGroupWithStudent();
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_FIRST_MONDAY);
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_SECOND_MONDAY);
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_THIRD_MONDAY);
+        long periodId = createHoliday(UPCOMING_FIRST_MONDAY, UPCOMING_THIRD_MONDAY, "Holiday");
+
+        request.putWithResponseBody(getTutorialGroupFreePeriodsPath(periodId),
+                createTutorialGroupFreePeriodDTO(UPCOMING_SECOND_MONDAY, UPCOMING_THIRD_MONDAY.plusDays(1), " Another holiday "), TutorialGroupFreePeriodDTO.class, HttpStatus.OK);
+
+        assertThat(notificationsOf(TEST_PREFIX + "student1")).extracting(CourseNotificationDTO::payload).containsExactlyInAnyOrder(
+                new TutorialGroupSessionCancelledPayloadDTO(group.getTitle(), group.getId(), "12.01.2099 10:00 EET, 19.01.2099 10:00 EET", "Holiday"),
+                new TutorialGroupSessionReactivatedPayloadDTO(group.getTitle(), group.getId(), "12.01.2099 10:00 EET"),
+                new TutorialGroupSessionCancelledPayloadDTO(group.getTitle(), group.getId(), "26.01.2099 10:00 EET", "Another holiday"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateOnlyReasonAndDelete_shouldNotifyOnlyAboutTheDeletion() throws Exception {
+        TutorialGroup group = createTutorialGroupWithStudent();
+        buildAndSaveExampleIndividualTutorialGroupSession(group.getId(), UPCOMING_FIRST_MONDAY);
+        long periodId = createHoliday(UPCOMING_FIRST_MONDAY, UPCOMING_SECOND_MONDAY, "Holiday");
+        var cancelledPayload = new TutorialGroupSessionCancelledPayloadDTO(group.getTitle(), group.getId(), "12.01.2099 10:00 EET", "Holiday");
+
+        request.putWithResponseBody(getTutorialGroupFreePeriodsPath(periodId), createTutorialGroupFreePeriodDTO(UPCOMING_FIRST_MONDAY, UPCOMING_SECOND_MONDAY, "Another holiday"),
+                TutorialGroupFreePeriodDTO.class, HttpStatus.OK);
+        assertThat(notificationsOf(TEST_PREFIX + "student1")).extracting(CourseNotificationDTO::payload).containsExactly(cancelledPayload);
+
+        request.delete(getTutorialGroupFreePeriodsPath(periodId), HttpStatus.NO_CONTENT);
+        assertThat(notificationsOf(TEST_PREFIX + "student1")).extracting(CourseNotificationDTO::payload).containsExactlyInAnyOrder(cancelledPayload,
+                new TutorialGroupSessionReactivatedPayloadDTO(group.getTitle(), group.getId(), "12.01.2099 10:00 EET"));
+    }
+
+    private TutorialGroup createTutorialGroupWithStudent() {
+        return tutorialGroupUtilService.createTutorialGroup(exampleCourseId, generateRandomTitle(), "LoremIpsum1", 10, false, "LoremIpsum1", Language.ENGLISH.name(),
+                userRepository.findOneByLogin(testPrefix + "tutor1").orElseThrow(), Set.of(userRepository.findOneByLogin(testPrefix + "student1").orElseThrow()));
+    }
+
+    private long createHoliday(LocalDateTime start, LocalDateTime end, String reason) throws Exception {
+        return request
+                .postWithResponseBody(getTutorialGroupFreePeriodsPath(), createTutorialGroupFreePeriodDTO(start, end, reason), TutorialGroupFreePeriodDTO.class, HttpStatus.CREATED)
+                .id();
     }
 
     private TutorialGroupFreePeriodRequestDTO createTutorialGroupFreePeriodDTO(LocalDateTime startDate, LocalDateTime endDate, String reason) {

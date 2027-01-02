@@ -149,6 +149,15 @@ describe('HolidayDialogComponent', () => {
         });
     });
 
+    it('should say that sessions take place again only when a saved holiday is edited', async () => {
+        await open();
+        expect(query('holiday-released-sessions-hint')).toBeNull();
+
+        fixture.componentRef.setInput('holiday', holidayOf('2025-12-16T23:00:00', '2025-12-31T22:59:00', 'Christmas holidays'));
+        await open();
+        expect(query('holiday-released-sessions-hint')).not.toBeNull();
+    });
+
     it('should load the whole span of the holiday being edited, not just its first day', async () => {
         fixture.componentRef.setInput('holiday', holidayOf('2025-12-16T23:00:00', '2025-12-31T22:59:00', 'Christmas holidays'));
         await open();

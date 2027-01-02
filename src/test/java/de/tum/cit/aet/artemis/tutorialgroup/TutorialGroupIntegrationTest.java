@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.core.dto.StudentDTO;
 import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
 import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
@@ -87,9 +86,6 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
     private TutorialGroup firstCourseTutorialGroup2;
 
     private TutorialGroupSession firstCourseTutorialGroupTwoSession;
-
-    @Autowired
-    private CourseNotificationTestRepository courseNotificationRepository;
 
     @Autowired
     private OneToOneChatTestRepository oneToOneChatRepository;
@@ -1280,6 +1276,9 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
                     .containsExactly(firstCourseTutorialGroupTwoSession.getId());
             assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup2)).hasSize(1);
             assertThat(tutorialGroupTestRepository.getTutorialGroupChannel(firstCourseTutorialGroup2.getId())).isPresent();
+            assertThat(notificationsOf(FIRST_COURSE_TUTOR1_LOGIN)).singleElement()
+                    .satisfies(notification -> assertThat(notification.notificationType()).isEqualTo("tutorialGroupDeletedNotification"));
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).isEmpty();
         }
 
         @Test

@@ -25684,7 +25684,9 @@ components:
           tutorialGroupUnassignedNotification: '#/components/schemas/TutorialGroupUnassignedCourseNotification',
           irisResponseNeedsReviewNotification: '#/components/schemas/IrisResponseNeedsReviewCourseNotification',
           atlasCompetencyUpdateNotification: '#/components/schemas/AtlasCompetencyUpdateCourseNotification',
-          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification'}
+          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification',
+          tutorialGroupSessionCancelledNotification: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification',
+          tutorialGroupSessionReactivatedNotification: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
       oneOf:
       - {$ref: '#/components/schemas/NewPostCourseNotification'}
       - {$ref: '#/components/schemas/NewAnswerCourseNotification'}
@@ -25714,6 +25716,8 @@ components:
       - {$ref: '#/components/schemas/IrisResponseNeedsReviewCourseNotification'}
       - {$ref: '#/components/schemas/AtlasCompetencyUpdateCourseNotification'}
       - {$ref: '#/components/schemas/IrisResponseCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
     CourseNotificationPage:
       type: object
       properties:
@@ -25921,6 +25925,19 @@ components:
         groupTitle: {type: string}
         groupId: {type: integer, format: int64}
         moderatorName: {type: string}
+    TutorialGroupSessionCancelledPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        sessionDates: {type: string}
+        notificationText: {type: string}
+    TutorialGroupSessionReactivatedPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        sessionDates: {type: string}
     TutorialGroupUnassignedPayload:
       type: object
       properties:
@@ -30140,6 +30157,54 @@ components:
           readOnly: true
       required: [category, courseId, creationDate, notificationId, notificationType,
         status]
+    TutorialGroupSessionCancelledCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupSessionCancelledNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupSessionCancelledPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    TutorialGroupSessionReactivatedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupSessionReactivatedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupSessionReactivatedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NullableCourseNotification:
       discriminator:
         propertyName: notificationType
@@ -30170,7 +30235,9 @@ components:
           tutorialGroupUnassignedNotification: '#/components/schemas/TutorialGroupUnassignedCourseNotification',
           irisResponseNeedsReviewNotification: '#/components/schemas/IrisResponseNeedsReviewCourseNotification',
           atlasCompetencyUpdateNotification: '#/components/schemas/AtlasCompetencyUpdateCourseNotification',
-          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification'}
+          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification',
+          tutorialGroupSessionCancelledNotification: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification',
+          tutorialGroupSessionReactivatedNotification: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
       oneOf:
       - {$ref: '#/components/schemas/NewPostCourseNotification'}
       - {$ref: '#/components/schemas/NewAnswerCourseNotification'}
@@ -30200,6 +30267,8 @@ components:
       - {$ref: '#/components/schemas/IrisResponseNeedsReviewCourseNotification'}
       - {$ref: '#/components/schemas/AtlasCompetencyUpdateCourseNotification'}
       - {$ref: '#/components/schemas/IrisResponseCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
       - {type: 'null'}
     CourseNotificationParameter:
       oneOf:

@@ -302,7 +302,7 @@
                                                 [attr.aria-label]="activateSessionButtonTooltipLabel()"
                                                 tumAetUiTooltipPlacement="left"
                                                 data-testid="activate-session-button"
-                                                (click)="activateTutorialGroupSession(session.id)"
+                                                (click)="confirmSessionActivation(session.id)"
                                             >
                                                 <fa-icon [icon]="faCirclePlay" aria-hidden="true" />
                                             </button>
@@ -317,7 +317,7 @@
                                                 [attr.aria-label]="cancelSessionButtonTooltipLabel()"
                                                 tumAetUiTooltipPlacement="left"
                                                 data-testid="cancel-session-button"
-                                                (click)="cancelTutorialGroupSession(session.id)"
+                                                (click)="confirmSessionCancellation(session.id)"
                                             >
                                                 <fa-icon [icon]="faBan" aria-hidden="true" />
                                             </button>
@@ -356,3 +356,4 @@
 </div>
 <tumaet-ui-confirm-dialog />
 <jhi-tutorial-session-create-or-edit-modal (onUpdate)="updateTutorialGroupSession($event)" (onCreate)="createTutorialGroupSession($event)" #sessionModal />
+<jhi-tutorial-session-cancel-modal (confirmed)="cancelTutorialGroupSession($event.tutorialGroupSessionId, $event.explanation)" #cancelSessionModal />
