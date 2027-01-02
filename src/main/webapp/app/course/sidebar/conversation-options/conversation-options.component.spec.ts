@@ -203,7 +203,10 @@ examples.forEach((conversation) => {
             fixture.detectChanges();
             await vi.advanceTimersByTimeAsync(301);
             const dialogService = TestBed.inject(TumAetUiDialogService);
-            const openDialogSpy = vi.spyOn(dialogService, 'open').mockReturnValue({ onClose: of(undefined) } as unknown as TumAetUiDialogRef);
+            const openDialogSpy = vi.spyOn(dialogService, 'open').mockReturnValue({
+                onClose: of(undefined),
+                componentInstance: { changesWerePerformed: () => false },
+            } as unknown as TumAetUiDialogRef);
             fixture.detectChanges();
 
             const dialogOpenButton = openMenuAndFind('.setting');

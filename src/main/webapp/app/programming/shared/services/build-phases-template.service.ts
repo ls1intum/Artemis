@@ -1,8 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { BuildPlanPhases } from 'app/programming/shared/entities/build-plan-phases.model';
+import { BuildPhase } from 'app/programming/shared/entities/build-plan-phases.model';
 import { ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { Observable } from 'rxjs';
+
+/** The template image is stored on new plans. Containers with an empty image use the runtime fallback. */
+export interface BuildPhasesTemplate {
+    phases?: BuildPhase[];
+    dockerImage?: string;
+    fallbackDockerImage?: string;
+}
 
 @Service()
 export class BuildPhasesTemplateService {
@@ -20,9 +27,9 @@ export class BuildPhasesTemplateService {
      * @param sequentialRuns whether the sequential runs template should be used
      * @return an observable that emits the fetched build plan template once
      */
-    getTemplate(examMode: boolean, language: ProgrammingLanguage, projectType?: ProjectType, staticAnalysis?: boolean, sequentialRuns?: boolean): Observable<BuildPlanPhases> {
+    getTemplate(examMode: boolean, language: ProgrammingLanguage, projectType?: ProjectType, staticAnalysis?: boolean, sequentialRuns?: boolean): Observable<BuildPhasesTemplate> {
         const uriWithParams = this.buildURIWithParams(examMode, language, projectType, staticAnalysis, sequentialRuns);
-        return this.http.get<BuildPlanPhases>(`${this.resourceUrl}/${uriWithParams.uri}`, { params: uriWithParams.params });
+        return this.http.get<BuildPhasesTemplate>(`${this.resourceUrl}/${uriWithParams.uri}`, { params: uriWithParams.params });
     }
 
     private buildURIWithParams(

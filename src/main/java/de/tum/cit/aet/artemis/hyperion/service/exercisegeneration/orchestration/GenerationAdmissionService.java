@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionGenerationCapacityHealthIndicator;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationInputDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
@@ -87,6 +88,28 @@ public class GenerationAdmissionService {
             String jobId = jobService.startJob(user, run.source(), run.prompt(), request.mode(), run.budgetReservationId(), run.sourceBrief(), run.settings(), run.input());
             log.info("Started authoring job {} ({}) for exercise {}", jobId, request.mode(), exerciseId);
             return jobId;
+        }
+        catch (RuntimeException failure) {
+            release(run);
+            throw failure;
+        }
+    }
+
+    /**
+     * @param user       authorized instructor
+     * @param exerciseId draft exercise
+     * @param request    adaptation instructions
+     * @param scope      allowed changes
+     * @return job ID for the owner-only comparison
+     */
+    public String startRefinement(User user, long exerciseId, ExerciseGenerationRequestDTO request, ExerciseRefinementScope scope) {
+        if (request.mode() != GenerationMode.ADAPT
+                || (request.prompt() == null || request.prompt().isBlank()) && (request.selectedFeedbackThreadIds() == null || request.selectedFeedbackThreadIds().isEmpty())) {
+            throw new BadRequestAlertException("Describe the change or select feedback to address.", ENTITY_NAME, "refinementInstructionsRequired");
+        }
+        ReservedRun run = reserve(user, exerciseId, request, false);
+        try {
+            return jobService.startRefinement(run, scope);
         }
         catch (RuntimeException failure) {
             release(run);

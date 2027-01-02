@@ -145,6 +145,7 @@ class DistributedDataSurfaceTest {
     private static final List<String> ROOTS_BY_NAME = List.of("de.tum.cit.aet.artemis.atlas.service.CompetencyOrchestrationService$RunInfo",
             "de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationCancelHooks$CancelRequest",
             "de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobReplayStore$JobUsage",
+            "de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationRefinements$Pending",
             "de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.HyperionGenerationBudgetService$TokenBudgetReservation",
             "de.tum.cit.aet.artemis.aiworker.service.WorkerRegistryService$Presence", "de.tum.cit.aet.artemis.iris.service.pyris.IrisCommandCoordinationService$AckMessage");
 

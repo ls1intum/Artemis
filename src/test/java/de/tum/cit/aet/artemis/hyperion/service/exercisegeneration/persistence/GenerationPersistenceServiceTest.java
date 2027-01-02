@@ -83,8 +83,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCaseType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseCreationScheduleService;
@@ -92,6 +94,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipati
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
@@ -112,6 +115,8 @@ class GenerationPersistenceServiceTest {
     private ProgrammingExerciseParticipationService participationService;
 
     private ContinuousIntegrationTriggerService continuousIntegrationTriggerService;
+
+    private TestRepositoryPushService testPushService;
 
     private ProgrammingSubmissionService programmingSubmissionService;
 
@@ -158,6 +163,7 @@ class GenerationPersistenceServiceTest {
         repositoryService = mock(RepositoryService.class);
         participationService = mock(ProgrammingExerciseParticipationService.class);
         continuousIntegrationTriggerService = mock(ContinuousIntegrationTriggerService.class);
+        testPushService = mock(TestRepositoryPushService.class);
         programmingSubmissionService = mock(ProgrammingSubmissionService.class);
         exerciseVersionService = mock(ExerciseVersionService.class);
         testCaseRepository = mock(ProgrammingExerciseTestCaseTestRepository.class);
@@ -210,8 +216,8 @@ class GenerationPersistenceServiceTest {
     /** Builds the service with a shrunken test-case sync wait, so the build-completion wait runs without sleeping. */
     private GenerationPersistenceService newService(Duration testCaseSyncTimeout) throws Exception {
         GenerationPersistenceService mockedGitBoundary = Mockito.spy(new GenerationPersistenceService("main", gitService, repositoryService, participationService,
-                continuousIntegrationTriggerService, programmingSubmissionService, exerciseVersionService, testCaseRepository, resultRepository, programmingExerciseRepository,
-                programmingExerciseTaskService, programmingExerciseCreationScheduleService,
+                continuousIntegrationTriggerService, testPushService, programmingSubmissionService, exerciseVersionService, testCaseRepository, resultRepository,
+                programmingExerciseRepository, programmingExerciseTaskService, programmingExerciseCreationScheduleService,
                 new ProblemStatementMetadataUpdateService(programmingExerciseRepository, programmingExerciseTaskService), tempFileUtilService, testCaseSyncTimeout,
                 Duration.ofMillis(5), buildConfigRepository, liveSaves, new GenerationRequestService(buildConfigRepository, mock(), mock(), images)));
         org.mockito.Mockito.doNothing().when(mockedGitBoundary).verifyGitIndexMatchesWorkingTree(any());
@@ -492,6 +498,10 @@ class GenerationPersistenceServiceTest {
         GenerationOutcome outcome = outcomeWith(Map.of("Template.java", "t"), Map.of("Solution.java", "s"), Map.of("Test.java", "x"), "new statement");
         exerciseProblemStatement.set("old statement");
 
+        var testsSubmission = new ProgrammingSubmission();
+        testsSubmission.setId(83L);
+        when(testPushService.recordPush(any())).thenReturn(41L);
+        when(programmingSubmissionService.createSolutionParticipationSubmissionWithTypeTest(1L, "hash-tests")).thenReturn(testsSubmission);
         GenerationPersistenceService.PersistResult persistResult = service.persist(exercise, user, outcome, "old statement", null, "job-1", () -> true);
 
         InOrder order = Mockito.inOrder(gitService, resultRepository, programmingSubmissionService, exerciseVersionService);
@@ -509,7 +519,7 @@ class GenerationPersistenceServiceTest {
         order.verify(exerciseVersionService).createExerciseVersionOrThrow(exercise, user,
                 Map.of(RepositoryType.TEMPLATE, "hash-template", RepositoryType.SOLUTION, "hash-solution", RepositoryType.TESTS, "hash-tests"));
         verify(programmingSubmissionService).createSolutionParticipationSubmissionWithTypeTest(1L, "hash-tests");
-        verify(continuousIntegrationTriggerService).triggerRestrictedBuild(solutionParticipation, "hash-tests", RepositoryType.TESTS);
+        verify(continuousIntegrationTriggerService).triggerTestBuild(solutionParticipation, "hash-tests", new TestPushBuildContext(41L, 83L), true);
         verify(programmingExerciseRepository).updateProblemStatementAndTitleIfUnchanged(1L, "new statement", null, "old statement", null);
 
         assertThat(persistResult.prePersistHeads()).containsEntry(RepositoryType.TEMPLATE, "pre-template").containsEntry(RepositoryType.SOLUTION, "pre-solution")
@@ -1054,6 +1064,24 @@ class GenerationPersistenceServiceTest {
     }
 
     @Test
+    void approvalCannotOverwriteGradingChangedWhileARevisionWasOpen() {
+        var test = new ProgrammingExerciseTestCase().testName("behaviourTest").weight(1.0).visibility(Visibility.ALWAYS).active(true);
+        when(testCaseRepository.findByExerciseId(1L)).thenReturn(Set.of(test));
+        String plan = "{\"tests\":[{\"name\":\"behaviourTest\",\"seam\":\"S1\",\"seamWeightTier\":3,\"visibility\":\"ALWAYS\"}]}";
+        var proposal = outcomeWithPlan(Map.of(), Map.of(), Map.of("Test.java", "tests"), "new statement", plan);
+        when(proposal.seedGrading()).thenReturn(GenerationGrading.Snapshot.of(Set.of(test)));
+        test.setWeight(2.0);
+        Runnable beforeMutation = mock(Runnable.class);
+
+        assertThatThrownBy(
+                () -> service.persist(exercise, user, proposal, exercise.getProblemStatement(), exercise.getTitle(), "job-1", GenerationMode.ADAPT, () -> true, beforeMutation))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Grading changed");
+        Mockito.verifyNoInteractions(beforeMutation, gitService, repositoryService, exerciseVersionService);
+        verify(testCaseRepository, never()).saveAll(any());
+        assertThat(test.getWeight()).isEqualTo(2.0);
+    }
+
+    @Test
     void gradingOnlySaveInvalidatesPriorUndoAndRestoresOriginalGrading() {
         ProgrammingExerciseTestCase behaviour = new ProgrammingExerciseTestCase().testName("behaviourTest").weight(1.0).visibility(Visibility.ALWAYS).active(true);
         when(testCaseRepository.findByExerciseId(1L)).thenReturn(Set.of(behaviour));
@@ -1419,7 +1447,8 @@ class GenerationPersistenceServiceTest {
         var binary = new WorkspaceFile("solution/src/main/resources/fixture.bin", bytes, false);
         var source = new WorkspaceFile("solution/src/Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8), false);
         var candidate = new WorkspaceSnapshot(List.of(binary, source));
-        var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of()));
+        var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of()),
+                GenerationGrading.Snapshot.EMPTY);
         var output = new GenerationOutput(candidate, new VerificationResult(true, true, true, 1, List.of()), candidate.sha256(), SpecFidelityReport.empty(), "CONVERGED", null,
                 GenerationOutput.AccountingState.INCOMPLETE, "default");
         GenerationOutcome outcome = ReflectionTestUtils.invokeMethod(GenerationOutcome.class, "received", output, seed, false);
@@ -1449,7 +1478,7 @@ class GenerationPersistenceServiceTest {
         var oldFile = new WorkspaceFile("solution/src/main/resources/old-solution.bin", oldBytes, false);
         var wrapper = new WorkspaceFile("solution/gradle/wrapper/gradle-wrapper.jar", wrapperBytes, false);
         var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(oldFile, wrapper)).forMode(de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief.Mode.GENERATE),
-                Map.of(), new GradingContext(false, Set.of(), Set.of()));
+                Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY);
         var source = new WorkspaceFile("solution/src/Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8), false);
         var candidate = new WorkspaceSnapshot(List.of(wrapper, source));
         var output = new GenerationOutput(candidate, new VerificationResult(true, true, true, 1, List.of()), candidate.sha256(), SpecFidelityReport.empty(), "CONVERGED", null,

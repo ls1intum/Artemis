@@ -4488,6 +4488,82 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/account/users/select-llm-usage:
+    put:
+      tags: [user]
+      summary: Save which AI features the current user wants to use
+      description: Saves the choice together with the current time. The user can change
+        it at any time.
+      operationId: User_setSelectedLLMUsageToTimestampAndEnum
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SelectedLLMUsage'}
+        required: true
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The body is missing or names an unknown choice.}
+  /api/account/profile-picture:
+    put:
+      tags: [account]
+      summary: Replace the profile picture of the own account
+      operationId: Account_updateProfilePicture
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+              required: [file]
+        required: true
+      responses:
+        '200':
+          description: The user with the address of the new picture.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: 'The file is missing, is not a PNG or JPEG image, or
+            is larger than 0.1 MB. The previous picture stays.'}
+    delete:
+      tags: [account]
+      summary: Remove the profile picture of the own account
+      description: Does nothing if the account has no picture.
+      operationId: Account_removeProfilePicture
+      responses:
+        '200': {description: The response has no body.}
+  /api/account/basic-information:
+    put:
+      tags: [account]
+      summary: Save the basic information of the own account
+      description: 'Replaces the first name, the last name and the language together,
+        so a value that is left out is removed. If Artemis manages the account, a
+        new email address is only requested: a link goes to the new address and, if
+        the account has one, to the current address, and the address changes once
+        every link is confirmed. If such an account has an address, a request without
+        one fails with status 400 and saves nothing. If the account is managed outside
+        Artemis, a new address is saved at once, and a request without one keeps the
+        current address. With SAML2 sign-in only the language is replaced and the
+        email address is ignored. All other values are always ignored.'
+      operationId: Account_saveAccount
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/User'}
+        required: true
+      responses:
+        '200':
+          description: The values are saved. The body contains the email change that
+            waits for confirmation, if there is one.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BasicInformationUpdateResult'}
+        '400': {description: 'A value is invalid, the email address belongs to another
+            account, or the email address cannot be changed now.'}
+        '401': {description: The email address cannot be changed until the user signs
+            in again.}
+        '403': {description: The account is managed outside Artemis and registration
+            is switched off.}
   /api/videosource/courses/{courseId}/binding/refresh:
     post:
       tags: [gocast-integration]
@@ -5995,6 +6071,50 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/IrisMessageResponse'}
+  /api/hyperion/programming-exercises/{exerciseId}/refinements/{scope}:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_refineExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: scope
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ExerciseRefinementScope'}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExerciseGenerationRequest'}
+        required: true
+      responses:
+        '202':
+          description: Accepted the scoped adaptation for verification.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseGenerationJobStart'}
+  /api/hyperion/programming-exercises/{exerciseId}/refinements/jobs/{jobId}/approve/{digest}:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_approveRefinement
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+      - name: digest
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '202': {description: Approval accepted for the guarded save.}
+        '409': {description: The specified proposal is no longer available for approval.}
   /api/hyperion/programming-exercises/{exerciseId}/generation/variants:
     post:
       tags: [hyperion-programming-variant]
@@ -9271,6 +9391,23 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ComplaintResponse'}
+  /api/account/pending-email-change/resend:
+    post:
+      tags: [account]
+      summary: Send the confirmation links of the email change again
+      description: Sends a new link to the new address and, if the account has one,
+        to the current address. The earlier links and confirmations no longer count,
+        and the time to confirm starts again.
+      operationId: Account_resendPendingEmailChange
+      responses:
+        '200':
+          description: The email change with its new dates.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingEmailChange'}
+        '400': {description: 'No email change waits for confirmation, or the links
+            cannot be sent now.'}
+        '401': {description: The links cannot be sent until the user signs in again.}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions/{sessionId}/cancel:
     patch:
       tags: [tutorial-group-session]
@@ -11785,6 +11922,26 @@ paths:
         schema: {type: string}
       responses:
         '200': {description: OK}
+  /api/hyperion/programming-exercises/{exerciseId}/refinements/jobs/{jobId}/preview:
+    get:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_getRefinementPreview
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: jobId
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The pending proposal for this instructor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExerciseRefinementPreview'}
+        '404': {description: No pending proposal is available to this instructor.}
   /api/hyperion/programming-exercises/{exerciseId}/generation/runs/{runId}:
     get:
       tags: [hyperion-authoring-run]
@@ -13951,6 +14108,27 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamConductionCounts'}
+  /api/exam/courses/{courseId}/exams/{examId}/solutions:
+    get:
+      tags: [exam]
+      operationId: Exam_getPracticeExamSolutionGroups
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PracticeExamSolutionGroup'}
   /api/exam/courses/{courseId}/exams/{examId}/scores:
     get:
       tags: [exam]
@@ -16845,6 +17023,25 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/WorkerStatus'}
+  /api/account/pending-email-change:
+    get:
+      tags: [account]
+      summary: Get the email change of the own account that waits for confirmation
+      operationId: Account_getPendingEmailChange
+      responses:
+        '200':
+          description: The email change that waits for confirmation.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingEmailChange'}
+        '204': {description: No email change waits for confirmation.}
+    delete:
+      tags: [account]
+      summary: Cancel the email change of the own account
+      description: Does nothing if no email change waits for confirmation.
+      operationId: Account_cancelPendingEmailChange
+      responses:
+        '200': {description: The response has no body.}
   /api/videosource/courses/{courseId}/binding:
     delete:
       tags: [gocast-integration]
@@ -21887,6 +22084,89 @@ components:
           uniqueItems: true
         course: {$ref: '#/components/schemas/CourseForBonus'}
         exam: {$ref: '#/components/schemas/ExamForBonus'}
+    AiSelectionDecision:
+      type: string
+      enum: [NO_AI, LOCAL_AI, CLOUD_AI]
+    SelectedLLMUsage:
+      type: object
+      properties:
+        selection: {$ref: '#/components/schemas/AiSelectionDecision'}
+      required: [selection]
+    CourseAccessRights:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/CourseRole'}
+          uniqueItems: true
+    CourseRole:
+      type: string
+      enum: [STUDENT, TEACHING_ASSISTANT, EDITOR, INSTRUCTOR]
+    Organization:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        shortName: {type: string}
+        url: {type: string}
+        description: {type: string}
+        emailPattern: {type: string}
+        logoUrl: {type: string}
+        numberOfUsers: {type: integer, format: int64}
+        numberOfCourses: {type: integer, format: int64}
+    User:
+      type: object
+      properties:
+        createdBy: {type: string}
+        createdDate: {type: string, format: date-time}
+        lastModifiedBy: {type: string}
+        lastModifiedDate: {type: string, format: date-time}
+        id: {type: integer, format: int64}
+        login: {type: string, maxLength: 50, minLength: 4, pattern: '^[_''.@A-Za-z0-9-]*$'}
+        name: {type: string, maxLength: 101, minLength: 0}
+        firstName: {type: string, maxLength: 50, minLength: 0}
+        lastName: {type: string, maxLength: 50, minLength: 0}
+        email: {type: string, format: email, maxLength: 100, minLength: 5}
+        visibleRegistrationNumber: {type: string}
+        imageUrl: {type: string, maxLength: 256, minLength: 0}
+        activated: {type: boolean}
+        langKey: {type: string, maxLength: 6, minLength: 2}
+        internal: {type: boolean}
+        authorities:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        courseRoles:
+          type: array
+          items: {$ref: '#/components/schemas/CourseAccessRights'}
+        organizations:
+          type: array
+          items: {$ref: '#/components/schemas/Organization'}
+          uniqueItems: true
+        vcsAccessTokenExpiryDate: {type: string, format: date-time}
+        askToSetupPasskey: {type: boolean}
+        selectedLLMUsageTimestamp: {type: string, format: date-time}
+        selectedLLMUsage: {$ref: '#/components/schemas/AiSelectionDecision'}
+        testUser: {type: boolean}
+        passkeySuperAdminApproved: {type: boolean}
+        loggedInWithPasskey: {type: boolean}
+        isTestUser: {type: boolean}
+      required: [login]
+    BasicInformationUpdateResult:
+      type: object
+      properties:
+        pendingEmailChange: {$ref: '#/components/schemas/PendingEmailChange'}
+    PendingEmailChange:
+      type: object
+      properties:
+        newEmail: {type: string}
+        requestedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        currentAddressConfirmed: {type: boolean}
+        newAddressConfirmed: {type: boolean}
+      required: [currentAddressConfirmed, expiresAt, newAddressConfirmed, newEmail,
+        requestedAt]
     GocastBindingConnectionStatus:
       type: string
       enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
@@ -22645,6 +22925,33 @@ components:
         hintText: {type: string}
         level: {type: string}
         clientMessageId: {type: string}
+    ExerciseRefinementScope:
+      type: string
+      enum: [STATEMENT, TESTS, EXERCISE]
+    ExerciseGenerationRequest:
+      type: object
+      properties:
+        mode: {$ref: '#/components/schemas/GenerationMode'}
+        prompt: {type: string, maxLength: 8000, minLength: 0}
+        selectedFeedbackThreadIds:
+          type: array
+          items: {type: integer, format: int64}
+          maxItems: 25
+          minItems: 0
+        effortProfile: {type: string, maxLength: 64, minLength: 0}
+        maxTokens: {type: integer, format: int64, exclusiveMinimum: 0}
+        maxJobDuration: {type: string, format: duration}
+      required: [mode]
+    GenerationMode:
+      type: string
+      enum: [GENERATE, ADAPT]
+    ExerciseGenerationJobStart:
+      type: object
+      properties:
+        jobId: {type: string}
+        exerciseId: {type: integer, format: int64}
+        sourceExerciseId: {type: integer, format: int64}
+      required: [jobId]
     CreateExerciseVariantGroup:
       type: object
       properties:
@@ -22676,13 +22983,6 @@ components:
         type: {$ref: '#/components/schemas/PlacementType'}
         existingGroupId: {type: integer, format: int64}
         newGroup: {$ref: '#/components/schemas/CreateExerciseVariantGroup'}
-    ExerciseGenerationJobStart:
-      type: object
-      properties:
-        jobId: {type: string}
-        exerciseId: {type: integer, format: int64}
-        sourceExerciseId: {type: integer, format: int64}
-      required: [jobId]
     ExerciseGenerationRevertResult:
       type: object
       description: Result of reverting the last Hyperion generation or adaptation
@@ -22696,23 +22996,6 @@ components:
         completedAt: {type: string, format: date-time, description: Server time after
             the revert completed}
       required: [completedAt, fullyReverted, revertedRepositories]
-    ExerciseGenerationRequest:
-      type: object
-      properties:
-        mode: {$ref: '#/components/schemas/GenerationMode'}
-        prompt: {type: string, maxLength: 8000, minLength: 0}
-        selectedFeedbackThreadIds:
-          type: array
-          items: {type: integer, format: int64}
-          maxItems: 25
-          minItems: 0
-        effortProfile: {type: string, maxLength: 64, minLength: 0}
-        maxTokens: {type: integer, format: int64, exclusiveMinimum: 0}
-        maxJobDuration: {type: string, format: duration}
-      required: [mode]
-    GenerationMode:
-      type: string
-      enum: [GENERATE, ADAPT]
     CodeGenerationRequest:
       type: object
       properties:
@@ -25859,6 +26142,7 @@ components:
         rated: {type: boolean}
         successful: {type: boolean}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        hasComplaint: {type: boolean}
         codeIssueCount: {type: integer, format: int32}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
@@ -26140,6 +26424,26 @@ components:
             type: array
             items: {$ref: '#/components/schemas/StepOutput'}
         request: {$ref: '#/components/schemas/VariantGenerationRequest'}
+    ExerciseRefinementChange:
+      type: object
+      properties:
+        path: {type: string}
+        before: {type: string}
+        after: {type: string}
+      required: [path]
+    ExerciseRefinementPreview:
+      type: object
+      properties:
+        jobId: {type: string}
+        digest: {type: string}
+        scope: {$ref: '#/components/schemas/ExerciseRefinementScope'}
+        expiresAt: {type: string, format: date-time}
+        testCount: {type: integer, format: int32}
+        reviewFindings: {type: integer, format: int32}
+        changes:
+          type: array
+          items: {$ref: '#/components/schemas/ExerciseRefinementChange'}
+      required: [changes, digest, expiresAt, jobId, reviewFindings, scope, testCount]
     AuthoringRun:
       type: object
       properties:
@@ -27926,6 +28230,22 @@ components:
         numberOfExamsStarted: {type: integer, format: int64}
         numberOfExamsSubmitted: {type: integer, format: int64}
       required: [numberOfExamsStarted, numberOfExamsSubmitted, numberOfGeneratedStudentExams]
+    PracticeExamSolutionExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        programming: {type: boolean}
+      required: [id, programming]
+    PracticeExamSolutionGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        exercises:
+          type: array
+          items: {$ref: '#/components/schemas/PracticeExamSolutionExercise'}
+      required: [exercises, id]
     ExamScores:
       type: object
       properties:

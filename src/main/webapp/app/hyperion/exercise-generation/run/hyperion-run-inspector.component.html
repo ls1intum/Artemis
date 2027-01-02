@@ -23,6 +23,10 @@
         (cancelRequested)="cancel($event)"
     />
 
+    @if (awaitingApproval() && jobId(); as proposalJobId) {
+        <jhi-hyperion-refinement-preview [exerciseId]="exerciseId()" [jobId]="proposalJobId" (cancelled)="cancel($event)" />
+    }
+
     @if (ownedByCaller() && runInput(); as context) {
         <jhi-hyperion-run-input [context]="context" [adapting]="adapting()" [collapsed]="true" />
     }

@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
@@ -101,6 +102,17 @@ class CGenerationAdapterTest {
     }
 
     @Test
+    void rejectsAnUnsuccessfulCBuildEvenIfTheReportClaimsAllTestsPassed() throws IOException {
+        InteractiveSandbox sandbox = mock();
+        when(sandbox.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(1, "", "", false));
+        when(sandbox.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(""));
+        var verifier = new DraftVerifier(sandbox, "session", () -> false, GenerationBuildTool.GCC);
+        var result = verifier.verify(draft(SOLUTION, STARTER, EXAMPLES));
+        assertThat(result.mechanicallyVerified()).isFalse();
+        assertThat(result.report()).contains("exit code");
+    }
+
+    @Test
     void replacesTheSampleAndBindsEachExampleOnce() throws IOException {
         var draft = draft(SOLUTION, STARTER, EXAMPLES);
         assertThat(draft.tests()).containsExactlyInAnyOrder("test_next", "test_zero");
@@ -139,6 +151,22 @@ class CGenerationAdapterTest {
     }
 
     @Test
+    void bindsAnExtraGradingCaseWithoutChangingTheOriginalSuite() throws IOException {
+        DraftVerifier verifier = mock();
+        when(verifier.verify(any())).thenReturn(new VerificationResult(true, true, true, 2, List.of()));
+        var tools = new CAuthoringTools(CAuthoringTools.projectFiles(PythonFixture.template("c/gcc")), verifier, mock(), new JsonMapper());
+        tools.submit("Add one.", List.of(new GradedDraft.Task("Increment", "Print the successor.", List.of("test_next", "test_zero"))), SOLUTION, STARTER, EXAMPLES);
+        var probe = new ReviewProbe(List.of(new ReviewProbe.Example("test_negative", "-2", "-1")), "main.c", 4, "return 0;").resolve(tools.draft(), GenerationBuildTool.GCC);
+        assertThat(probe.path()).isEqualTo("solution/main.c");
+        var sample = probe.examples().getFirst();
+        assertThat(sample.canAdd(GenerationBuildTool.GCC)).isTrue();
+        var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_next"));
+        assertThat(new String(tools.reviewTests(List.of(sample)).content(), java.nio.charset.StandardCharsets.UTF_8)).contains("test_negative").doesNotContain("test_zero");
+        assertThat(repaired.tests()).containsAll(tools.draft().tests()).contains("test_negative");
+        assertThat(tools.draft().tests()).doesNotContain("test_negative");
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "AI_WORKER_C_TEST_IMAGE", matches = "sha256:[a-f0-9]{64}")
     @ResourceLock(SandboxTestPolicy.SANDBOX_RESOURCE)
     void qualifiesThenGradesInOneOfflineContainerAndRejectsCompilationErrorsAndCrashes() throws IOException {
@@ -152,12 +180,23 @@ class CGenerationAdapterTest {
             String session = environment.createSession();
             try {
                 var verifier = new DraftVerifier(environment, session, () -> false, GenerationBuildTool.GCC);
+                var mismatch = verifier.verify(draft(SOLUTION.replace("n + 1", "n + 2"), STARTER, EXAMPLES));
+                assertThat(mismatch.mechanicallyVerified()).isFalse();
+                assertThat(mismatch.report()).contains("test_next", "Output mismatch for '4'", "Expected '5', got '6'");
                 assertThat(verifier.verify(draft("invalid", STARTER, EXAMPLES)).mechanicallyVerified()).isFalse();
                 assertThat(verifier.verify(draft(SOLUTION, "invalid", EXAMPLES)).mechanicallyVerified()).isFalse();
                 assertThat(verifier.verify(draft(SOLUTION, "int main(void) { return 1; }", EXAMPLES)).mechanicallyVerified()).isFalse();
                 assertThat(verifier.verify(draft(SOLUTION, SOLUTION, EXAMPLES)).mechanicallyVerified()).isFalse();
                 var result = verifier.verify(draft(SOLUTION, STARTER, EXAMPLES));
                 assertThat(result.mechanicallyVerified()).as(result.report()).isTrue();
+                var tools = new CAuthoringTools(CAuthoringTools.projectFiles(PythonFixture.template("c/gcc")), verifier, mock(), new JsonMapper());
+                tools.submit("Add one.", List.of(new GradedDraft.Task("Increment", "Print the successor.", List.of("test_next", "test_zero"))), SOLUTION, STARTER, EXAMPLES);
+                var sample = new ReviewProbe.Example("test_negative", "-2", "-1");
+                var probe = new ReviewProbe(List.of(sample), "solution/main.c", 4, SOLUTION.lines().toList().get(3).replace("n + 1", "n < 0 ? 0 : n + 1"));
+                assertThat(probe.evaluate(tools, verifier).result()).isEqualTo(ReviewProbe.Result.SURVIVED);
+                var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_next"));
+                assertThat(verifier.verify(repaired).mechanicallyVerified()).isTrue();
+                assertThat(verifier.review(probe.changeSolution(repaired))).singleElement().satisfies(failure -> assertThat(failure.testName()).isEqualTo(sample.name()));
             }
             finally {
                 environment.destroySession(session);

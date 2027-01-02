@@ -15,11 +15,12 @@ import dayjs from 'dayjs/esm';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
 import { TranslateService } from '@ngx-translate/core';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 
 describe('TeamParticipationTableComponent', () => {
@@ -348,5 +349,48 @@ describe('TeamParticipationTableComponent', () => {
         expect(submissions).toHaveLength(1);
         expect(submissions[0]?.id).toBe(submission4.id);
         expect(submissions.some((submission) => submission.results?.some((result) => result.assessmentType === AssessmentType.AUTOMATIC_ATHENA))).toBe(false);
+    });
+});
+
+describe('TeamParticipationTableComponent rows', () => {
+    it('should flag only the assessment that has a complaint', async () => {
+        await TestBed.configureTestingModule({
+            imports: [TeamParticipationTableComponent],
+            providers: [
+                provideRouter([]),
+                LocalStorageService,
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: TeamService, useClass: MockTeamService },
+                { provide: AccountService, useClass: MockAccountService },
+            ],
+        }).compileComponents();
+        const course = { id: 1 } as Course;
+        const teamExercise = (id: number, title: string, hasComplaint: boolean) =>
+            ({
+                id,
+                title,
+                type: ExerciseType.TEXT,
+                teams: [mockTeam],
+                course,
+                studentParticipations: [{ id, submissions: [{ id, submitted: true, results: [{ id, completionDate: dayjs(), hasComplaint }] }] }],
+            }) as Exercise;
+        const exercises = [teamExercise(1, 'Disputed', true), teamExercise(2, 'Undisputed', false)];
+        vi.spyOn(TestBed.inject(TeamService), 'findCourseWithExercisesAndParticipationsForTeam').mockReturnValue(of({ ...course, exercises }));
+
+        const fixture = TestBed.createComponent(TeamParticipationTableComponent);
+        fixture.componentRef.setInput('course', course);
+        fixture.componentRef.setInput('exercise', exercises[0]);
+        fixture.componentRef.setInput('team', mockTeam);
+        fixture.componentRef.setInput('isTeamOwner', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const rows = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('tbody tr'));
+        const flagged = rows.map((row) => [row.querySelector('a')?.textContent?.trim(), !!row.querySelector('[data-icon="flag"]')]);
+        expect(flagged).toEqual([
+            ['Disputed', true],
+            ['Undisputed', false],
+        ]);
     });
 });

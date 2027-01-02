@@ -513,6 +513,21 @@ public class ExamAccessService {
         checkCourseId(courseId, storedCourseId);
     }
 
+    /**
+     * Checks course ownership and the same publication date as the individual example solution endpoints.
+     * The caller must enforce the course role.
+     *
+     * @param courseId the course id from the request
+     * @param examId   the exam id from the request
+     */
+    public void checkPracticeExamSolutionsPublishedElseThrow(long courseId, long examId) {
+        var access = examRepository.findPracticeExamSolutionAccessById(examId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, examId));
+        checkCourseId(courseId, access.courseId());
+        if (access.examMode().isReal() || !Exercise.isExampleSolutionPublished(access.exampleSolutionPublicationDate())) {
+            throw new AccessForbiddenException("No published practice exam solutions are available");
+        }
+    }
+
     private void checkExamBelongsToCourseElseThrow(Long courseId, Exam exam) {
         checkCourseId(courseId, exam.getCourse().getId());
     }

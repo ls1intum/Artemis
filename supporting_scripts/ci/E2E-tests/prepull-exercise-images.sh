@@ -25,8 +25,9 @@ set -euo pipefail
 # Images to provision, with the language whose exercises need them. Only the languages the E2E suite
 # actually creates exercises for are listed — pulling every language in application.yml would cost
 # several gigabytes for images no test builds in.
+JAVA_IMAGE="ls1tum/artemis-maven-template:java25-10"
 IMAGES=(
-    "ls1tum/artemis-maven-template:java25-9" # java default (also the default exercise language)
+    "$JAVA_IMAGE"
     "ls1tum/artemis-c-minimal-docker:1.0.0"   # c default
     "ls1tum/artemis-fact-minimal-docker:1.1.0" # c, fact project type
     "ls1tum/artemis-python-docker:v1.1.0"     # python default
@@ -37,7 +38,7 @@ REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CONFIG_FILE="${REPO_ROOT}/src/main/resources/config/application.yml"
 
 MAX_ATTEMPTS=2
-# Cold pulls of all four images together took 30 seconds on the CI runner, the Maven image 11 of them,
+# Cold pulls of the original four images together took 30 seconds on the CI runner, the Maven image 11 of them,
 # so this cap carries a large multiple of the real cost while keeping the worst case bounded: two
 # attempts for all images together, so a stalled registry costs about 4 minutes before the step reports
 # why rather than hanging until the job timeout. An unreachable proxy fails the pull after a ten second probe.
@@ -121,6 +122,9 @@ for image in "${IMAGES[@]}"; do
         exit 1
     fi
 done
+
+# LocalCI derives this tag from the Java default checked above for the Gradle exercises using the E2E mirror.
+IMAGES+=("${JAVA_IMAGE}-gradle")
 
 # Docker Hub images are pulled through the registry proxy only, never from Docker Hub itself, and each
 # attempt is bounded, so a stalled pull turns into a non-zero exit that the retries can act on. The helper

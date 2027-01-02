@@ -33,6 +33,8 @@ class GenerationProgressEmitter implements GenerationProgressSink {
 
     private final GenerationActivityTracker activityTracker = new GenerationActivityTracker();
 
+    private GenerationActivity lastActivity = new GenerationActivity(null, 0, 0, false, 0, 0, 0);
+
     GenerationProgressEmitter(BiPredicate<ExerciseGenerationEventDTO, Boolean> recordEvent, Consumer<ExerciseGenerationEventDTO> send,
             Supplier<@Nullable ExerciseGenerationLiveUsageDTO> liveUsage) {
         this.recordEvent = recordEvent;
@@ -47,8 +49,16 @@ class GenerationProgressEmitter implements GenerationProgressSink {
 
     @Override
     public void activity(String message, GenerationActivity activity) {
+        lastActivity = activity;
         emit(ExerciseGenerationEventDTO.activity(message, new ExerciseGenerationActivityDTO(activity.step(), activity.attempt(), activity.turn(), activity.waitingOnModel(),
                 activity.modelCalls(), activity.toolCalls(), activity.filesWritten())).withLiveUsage(liveUsage.get()));
+    }
+
+    void awaitingApproval() {
+        // Approval is a review step. Keep the stored phase enum readable by older nodes and preserve the worker counters.
+        var last = lastActivity;
+        activity("Check the proposed changes before saving.",
+                new GenerationActivity("approval", last.attempt(), last.turn(), false, last.modelCalls(), last.toolCalls(), last.filesWritten()));
     }
 
     void progress(String message) {

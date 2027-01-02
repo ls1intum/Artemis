@@ -53,6 +53,7 @@ public class GenerationRepositoryRevertService {
     public RepositoryRevertResult revert(ProgrammingExercise exercise, ExerciseGenerationBaseline baseline, String repositoryBranch, BooleanSupplier stillOwnsMutationSlot) {
         List<RepositoryType> reverted = new ArrayList<>();
         boolean mutationAttempted = false;
+        boolean testsChanged = false;
         for (RepositoryType repositoryType : REVERT_ORDER) {
             String head = baseline.headFor(repositoryType);
             LocalVCRepositoryUri uri = exercise.getRepositoryURI(repositoryType);
@@ -62,16 +63,17 @@ public class GenerationRepositoryRevertService {
             if (!stillOwnsMutationSlot.getAsBoolean()) {
                 log.error("Stopped reverting generated changes for exercise {} because this node lost the exercise mutation slot before resetting {}", exercise.getId(),
                         repositoryType);
-                return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
+                return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted, testsChanged);
             }
             var resetResult = revertRepository(exercise.getId(), repositoryType, uri, head, baseline.expectedCurrentHeadFor(repositoryType), repositoryBranch);
             mutationAttempted |= resetResult.mutationAttempted();
             if (!resetResult.successful()) {
-                return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
+                return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted, testsChanged);
             }
+            testsChanged |= repositoryType == RepositoryType.TESTS && resetResult.mutationAttempted();
             reverted.add(repositoryType);
         }
-        return new RepositoryRevertResult(true, List.copyOf(reverted), mutationAttempted);
+        return new RepositoryRevertResult(true, List.copyOf(reverted), mutationAttempted, testsChanged);
     }
 
     /**
@@ -158,6 +160,6 @@ public class GenerationRepositoryRevertService {
     private record RepositoryResetResult(boolean successful, boolean mutationAttempted) {
     }
 
-    public record RepositoryRevertResult(boolean fullyReverted, List<RepositoryType> revertedRepositories, boolean mutationAttempted) {
+    public record RepositoryRevertResult(boolean fullyReverted, List<RepositoryType> revertedRepositories, boolean mutationAttempted, boolean testsChanged) {
     }
 }

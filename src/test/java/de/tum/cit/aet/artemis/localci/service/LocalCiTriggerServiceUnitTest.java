@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,10 +15,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 import de.tum.cit.aet.artemis.localci.service.ci.BulkTriggerThrottle;
+import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.Dispatch;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 
 /**
  * Unit tests for guards in {@link LocalCITriggerService} that do not need a Spring context.
@@ -33,7 +42,47 @@ class LocalCiTriggerServiceUnitTest {
     }
 
     private static LocalCITriggerService serviceWithBulkTriggerSettings(int maxBuildSlotSharePercent, int maxWaitMinutes) {
-        return new LocalCITriggerService(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, maxBuildSlotSharePercent, maxWaitMinutes);
+        return new LocalCITriggerService(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, maxBuildSlotSharePercent,
+                maxWaitMinutes);
+    }
+
+    @Test
+    void testPushDistinguishesUnavailableCommitsFromFailedDispatch() {
+        var git = mock(GitService.class);
+        var history = mock(TestRepositoryPushService.class);
+        var trigger = new LocalCITriggerService(null, null, null, null, git, null, null, null, null, null, null, null, null, null, history, null, null, 0, 0);
+        var participation = mock(SolutionProgrammingExerciseParticipation.class);
+        var context = new TestPushBuildContext(2L, 3L);
+        when(history.request(context, RepositoryType.SOLUTION, 0, "abc", null)).thenReturn(7L, 8L);
+        when(git.getLastCommitHash(participation.getVcsRepositoryUri())).thenReturn(null).thenThrow(new IllegalStateException("Repository unavailable"));
+
+        trigger.triggerTestBuild(participation, "abc", context, false);
+        verify(history).dispatched(7L, Dispatch.SKIPPED);
+
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> trigger.triggerTestBuild(participation, "abc", context, false))
+                .withMessage("Repository unavailable");
+        verify(history).dispatched(8L, Dispatch.FAILED);
+    }
+
+    @Test
+    void editorRequestKeepsTheResolvedTestsRevisionEvenWhenTheAssignmentIsMissing() {
+        var git = mock(GitService.class);
+        var history = mock(TestRepositoryPushService.class);
+        var trigger = new LocalCITriggerService(null, null, null, null, git, null, null, null, null, null, null, null, null, null, history, null, null, 0, 0);
+        var participation = mock(SolutionProgrammingExerciseParticipation.class);
+        var exercise = mock(ProgrammingExercise.class);
+        var tests = mock(LocalVCRepositoryUri.class);
+        when(participation.getProgrammingExerciseElseThrow()).thenReturn(exercise);
+        when(exercise.getVcsTestRepositoryUri()).thenReturn(tests);
+        when(git.getLastCommitHash(tests)).thenReturn("resolved");
+        var context = new TestPushBuildContext(2L, 3L);
+        when(history.request(context, RepositoryType.SOLUTION, 0, "resolved", null)).thenReturn(7L);
+
+        trigger.triggerTestBuild(participation, null, context, false);
+
+        verify(git).getLastCommitHash(tests);
+        verify(history).request(context, RepositoryType.SOLUTION, 0, "resolved", null);
+        verify(history).dispatched(7L, Dispatch.SKIPPED);
     }
 
     @Test

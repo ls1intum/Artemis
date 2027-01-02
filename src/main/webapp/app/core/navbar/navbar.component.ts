@@ -374,6 +374,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         unit_management: 'artemisApp.lectureUnit.home.title',
         exams: 'artemisApp.examManagement.title',
         exercise_groups: 'artemisApp.examManagement.exerciseGroups',
+        solutions: 'artemisApp.examManagement.solutions',
         quiz_pool: 'artemisApp.examManagement.quizPool',
         students: 'artemisApp.course.students',
         tutors: 'artemisApp.course.tutors',

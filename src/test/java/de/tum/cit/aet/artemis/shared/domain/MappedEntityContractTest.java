@@ -126,6 +126,9 @@ class MappedEntityContractTest extends AbstractSpringIntegrationIndependentTest 
             if (timeline instanceof Exercise exercise) {
                 exercise.setTitle("Mapped timeline");
                 exercise.setCourse(course);
+                if (exercise instanceof ProgrammingExercise programmingExercise) {
+                    programmingExercise.generateAndSetProjectKey();
+                }
             }
             else if (timeline instanceof ExerciseVariantGroup group) {
                 group.setTitle("Mapped timeline");

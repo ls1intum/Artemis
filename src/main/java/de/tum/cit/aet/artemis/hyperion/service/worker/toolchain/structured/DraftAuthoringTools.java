@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import de.tum.cit.aet.artemis.aiworker.api.SandboxUnavailableException;
@@ -27,13 +28,15 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
 
     private Set<String> requiredTests = Set.of();
 
+    private Function<ReviewProbe.Addition, GradedDraft> extend;
+
     private int turn;
+
+    private GradedDraft draft = new GradedDraft(new WorkspaceSnapshot(List.of()), Set.of(), Set.of());
 
     private boolean terminated;
 
     private boolean vetoed;
-
-    private WorkspaceSnapshot candidate = new WorkspaceSnapshot(List.of());
 
     private VerificationResult verification = new VerificationResult(false, false, false, 0, List.of("No exercise was submitted."));
 
@@ -43,11 +46,18 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
         this.observer = observer;
     }
 
+    abstract WorkspaceFile reviewTests(List<ReviewProbe.Example> cases);
+
     final void preserveTests(Set<String> names) {
         requiredTests = names;
     }
 
-    final String verify(Supplier<GradedDraft> submission) {
+    final GradedDraft extend(ReviewProbe.Addition addition) {
+        return extend.apply(addition);
+    }
+
+    final String verify(Supplier<GradedDraft> submission, Function<ReviewProbe.Addition, GradedDraft> extendSubmission) {
+        extend = extendSubmission;
         vetoed = true;
         GradedDraft draft;
         try {
@@ -60,8 +70,8 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
             verification = new VerificationResult(false, false, false, 0, List.of(rejection.getMessage()));
             return verification.report();
         }
-        candidate = draft.snapshot();
-        for (var file : candidate.files()) {
+        this.draft = draft;
+        for (var file : draft.snapshot().files()) {
             if (!scaffolding.contains(file)) {
                 String text = new String(file.content(), StandardCharsets.UTF_8);
                 var change = new GenerationProgress.FileChange(file.path(), "write", turn, Instant.now(), text);
@@ -102,8 +112,12 @@ abstract class DraftAuthoringTools implements SubmitVetoAware, TurnAware {
         return terminated;
     }
 
+    GradedDraft draft() {
+        return draft;
+    }
+
     WorkspaceSnapshot candidate() {
-        return candidate;
+        return draft.snapshot();
     }
 
     VerificationResult verification() {
