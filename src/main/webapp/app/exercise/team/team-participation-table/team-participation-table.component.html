@@ -70,7 +70,7 @@
             <fa-icon [icon]="faFolderOpen" class="me-1" />
             {{ 'artemisApp.exerciseAssessmentDashboard.' + assessmentAction(cell.data.submission) + 'Assessment' | artemisTranslate }}
         </button>
-        @if (cell.data.submission?.result?.hasComplaint) {
+        @if (getFirstResultWithComplaint(cell.data.submission)) {
             <fa-icon [icon]="faFlag" [tumAetUiTooltip]="'artemisApp.team.detail.participationsTable.complaintOrMoreFeedbackRequest' | artemisTranslate" />
         }
     </div>

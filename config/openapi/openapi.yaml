@@ -25947,6 +25947,7 @@ components:
         rated: {type: boolean}
         successful: {type: boolean}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        hasComplaint: {type: boolean}
         codeIssueCount: {type: integer, format: int32}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}

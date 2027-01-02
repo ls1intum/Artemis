@@ -17,6 +17,7 @@ export interface ResultOverview {
     rated?: boolean;
     successful?: boolean;
     assessmentType?: AssessmentType;
+    hasComplaint?: boolean;
     codeIssueCount?: number;
     testCaseCount?: number;
     passedTestCaseCount?: number;
