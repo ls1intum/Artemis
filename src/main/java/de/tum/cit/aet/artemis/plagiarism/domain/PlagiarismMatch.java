@@ -16,18 +16,19 @@ public class PlagiarismMatch {
     /**
      * Index of the first element of submission A that is part of this match.
      */
-    @Column(name = "start_a")
+    @Column(name = "start_a", nullable = false)
     private int startA;
 
     /**
      * Index of the first element of submission B that is part of this match.
      */
-    @Column(name = "start_b")
+    @Column(name = "start_b", nullable = false)
     private int startB;
 
     /**
      * Length of the sequence of identical elements, beginning at startA and startB, respectively.
      */
+    @Column(name = "length", nullable = false)
     private int length;
 
     public int getStartA() {
