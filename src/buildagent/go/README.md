@@ -102,35 +102,7 @@ Each spare starts one Gradle daemon on an empty offline project. Preparation nev
 
 With both settings enabled, verification of an exercise takes priority over warming another container. The agent remembers the latest exercise key for each profile. If its verified state is available, the agent copies it into a fresh stopped container before starting the daemon. A mismatch or expired state prevents adoption. The spare is single-use, even on cancellation. Other jobs can restore their own copies without waiting for a spare. Images ending in `-gradle` use the configuration in the image.
 
-Run `go test -count=1 -race -tags=integration -run '^TestPrewarmPreparedExercise set `ARTEMIS_GRADLE_PREWARM_TEST_IMAGE` to a local grading image containing the current Gradle distribution and run `go test -count=1 -race -tags=integration -run '^TestSingleUsePrewarmedGradle$' ./internal/runner`. To test the earlier commands with either older image, also set `ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER` to the absolute path of the matching template directory containing `gradlew` and `gradle/wrapper`. The test checks the grading daemon PID, cold fallback with an empty pool or a changed CPU quota, and disposal. When updating a template, verify the generated scripts and all three wrapper files before updating the fingerprints in `internal/runner/prewarm_profile.go`.
-
-## Compatibility tests
-
-The runtime targets the Docker runner and distributed data schema 3 with standalone Redis or Valkey. Atomic claims touch several keys in different hash slots, so the agent rejects Redis Cluster and Sentinel configurations. It waits for the core to initialize the schema.
-
-Keep the Java agent for builds on Kubernetes. The Go agent also has these limits:
-
-- Git runs without the environment of the agent. It uses no proxy and trusts only the certificate authorities in the image.
-- The LocalVC URL must not redirect, because the agent does not send its credentials to another address.
-- A build fails if its test names and static analysis findings contain more than 64 MiB of text in total. Text that is repeated for several entries counts each time.
-
-Automatic image cleanup by free disk space needs the data directory of Docker mounted at the same path.
-
-Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. From the repository root, run
-
-```sh
-./gradlew -Pprod -Pwar bootBuildAgentWar verifyBuildAgentWarResources
-classes="$(mktemp -d)"
-unzip -q build/role-wars/Artemis-buildagent.war 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$classes"
-export ARTEMIS_TEST_CLASSPATH="$classes/WEB-INF/classes:$classes/WEB-INF/lib/*"
-(cd src/buildagent/go && go vet -tags=integration ./... && go test -count=1 -race -tags=integration ./...)
-rm -rf "$classes"
-```
-
-The tests use the Java codec, a real Redisson peer with a disposable Valkey instance, and the repository's JUnit and static analysis reports. The fixtures in `internal/redisson/wire/testdata` are synthetic. When a record, enum or serializer changes, check both message directions before updating the fixtures.
-
-The [fault lab](internal/faultlab/README.md) runs complete Go and Java agents while Docker, the data store or LocalVC fails. It does not run in CI.
- ./internal/gradle` with Docker and the regular Java template image to test the combination. It checks both grading phases, compares feedback, verifies cleanup and submits to a different exercise.
+Run `go test -count=1 -race -tags=integration -run '^TestPrewarmPreparedExercise$' ./internal/gradle` with Docker and the regular Java template image to test the combination. It checks both grading phases, compares feedback, verifies cleanup and submits to a different exercise.
 
 To run the offline Docker test, set `ARTEMIS_GRADLE_PREWARM_TEST_IMAGE` to a local grading image containing the current Gradle distribution and run `go test -count=1 -race -tags=integration -run '^TestSingleUsePrewarmedGradle$' ./internal/runner`. To test the earlier commands with either older image, also set `ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER` to the absolute path of the matching template directory containing `gradlew` and `gradle/wrapper`. The test checks the grading daemon PID, cold fallback with an empty pool or a changed CPU quota, and disposal. When updating a template, verify the generated scripts and all three wrapper files before updating the fingerprints in `internal/runner/prewarm_profile.go`.
 
