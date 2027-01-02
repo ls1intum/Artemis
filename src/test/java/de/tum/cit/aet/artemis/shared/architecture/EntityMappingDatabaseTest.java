@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -47,11 +48,16 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * the database, but Hibernate only acts on them when it creates the schema itself. Artemis creates it with Liquibase, so a
  * claim without a matching changeset stays unnoticed: Hibernate does not check it either, and the row that contradicts it
  * is stored.
+ * <p>
+ * The same goes for indexes, so this test also checks that every foreign key has one and that no index repeats another one.
  *
  * @see EntityOwnershipDatabaseTest
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest {
+
+    /** #15435 adds the index for this key together with the rule that the database deletes the session of a deleted post. */
+    private static final Set<String> FOREIGN_KEYS_WITHOUT_AN_INDEX = Set.of("iris_session.post_id");
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -72,11 +78,20 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
     /**
      * What the database enforces for one table, with all names in lower case.
      *
-     * @param requiredColumns the columns that are {@code NOT NULL}
-     * @param uniqueColumns   the column sets of the primary key and the unique indexes that cover all rows
-     * @param foreignKeys     the foreign keys, as {@link #describe(Set, String)} writes them
+     * @param requiredColumns   the columns that are {@code NOT NULL}
+     * @param uniqueColumns     the column sets of the primary key and the unique indexes that cover all rows
+     * @param foreignKeys       the foreign keys, as {@link #describe(Set, String)} writes them
+     * @param foreignKeyColumns the first column of each foreign key, also of those that the entity maps as a plain id
+     * @param indexes           the indexes that cover all rows
      */
-    private record MigratedTable(Set<String> requiredColumns, Set<Set<String>> uniqueColumns, Set<String> foreignKeys) {
+    private record MigratedTable(Set<String> requiredColumns, Set<Set<String>> uniqueColumns, Set<String> foreignKeys, Set<String> foreignKeyColumns, List<Index> indexes) {
+    }
+
+    private record Index(String name, boolean unique, List<String> columns) {
+
+        boolean startsWith(List<String> otherColumns) {
+            return columns.size() >= otherColumns.size() && columns.subList(0, otherColumns.size()).equals(otherColumns);
+        }
     }
 
     @BeforeAll
@@ -140,6 +155,41 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
     }
 
     /**
+     * PostgreSQL does not create an index for a foreign key. Without one, it reads the whole table whenever a referenced row is deleted.
+     */
+    @Test
+    void everyForeignKeyHasAnIndexInTheDatabase() {
+        Set<String> missing = new TreeSet<>();
+        for (Table table : mappedTables) {
+            for (String column : migrated(table).foreignKeyColumns()) {
+                if (migrated(table).indexes().stream().noneMatch(index -> index.startsWith(List.of(column)))) {
+                    missing.add(nameOf(table) + "." + column);
+                }
+            }
+        }
+        missing.removeAll(FOREIGN_KEYS_WITHOUT_AN_INDEX);
+
+        assertThat(missing).as("""
+                No index starts with these foreign keys. Add one in a Liquibase changelog.""").isEmpty();
+    }
+
+    @Test
+    void noIndexRepeatsTheStartOfAnotherOne() {
+        Set<String> repeated = new TreeSet<>();
+        for (Table table : mappedTables) {
+            List<Index> indexes = migrated(table).indexes();
+            for (Index index : indexes) {
+                indexes.stream().filter(other -> !index.unique() && !other.equals(index) && other.startsWith(index.columns()))
+                        .forEach(other -> repeated.add(nameOf(table) + "." + index.name() + " by " + other.name()));
+            }
+        }
+
+        assertThat(repeated).as("""
+                Another index starts with the same columns and serves the same queries, so these only cost time on every \
+                write. Drop them in a Liquibase changelog.""").isEmpty();
+    }
+
+    /**
      * Reads the mapping the way Hibernate reads it to create a schema. The running session factory no longer knows the tables.
      */
     private void readMappedTables() {
@@ -180,25 +230,35 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
                 }
             }
         }
-        Map<String, Set<String>> uniqueColumns = new HashMap<>();
-        try (ResultSet indexes = database.getIndexInfo(connection.getCatalog(), connection.getSchema(), table, true, true)) {
-            while (indexes.next()) {
+        Map<String, Index> indexes = new HashMap<>();
+        // the rows are ordered by index and by the position of the column in it
+        try (ResultSet indexColumns = database.getIndexInfo(connection.getCatalog(), connection.getSchema(), table, false, true)) {
+            while (indexColumns.next()) {
+                String name = indexColumns.getString("INDEX_NAME");
                 // an index with a condition does not cover all rows
-                if (indexes.getString("COLUMN_NAME") != null && indexes.getString("FILTER_CONDITION") == null) {
-                    uniqueColumns.computeIfAbsent(indexes.getString("INDEX_NAME"), _ -> new TreeSet<>()).add(lower(indexes.getString("COLUMN_NAME")));
+                if (name != null && indexColumns.getString("FILTER_CONDITION") == null) {
+                    boolean unique = !indexColumns.getBoolean("NON_UNIQUE");
+                    // MySQL has no name for an expression
+                    String column = Objects.requireNonNullElse(indexColumns.getString("COLUMN_NAME"), "(expression)");
+                    indexes.computeIfAbsent(name, _ -> new Index(name, unique, new ArrayList<>())).columns().add(lower(column));
                 }
             }
         }
+        Set<Set<String>> uniqueColumns = indexes.values().stream().filter(Index::unique).map(index -> Set.copyOf(index.columns())).collect(Collectors.toSet());
         Map<String, Set<String>> keyColumns = new HashMap<>();
         Map<String, String> keyTargets = new HashMap<>();
+        Set<String> foreignKeyColumns = new HashSet<>();
         try (ResultSet keys = database.getImportedKeys(connection.getCatalog(), connection.getSchema(), table)) {
             while (keys.next()) {
                 keyColumns.computeIfAbsent(keys.getString("FK_NAME"), _ -> new TreeSet<>()).add(lower(keys.getString("FKCOLUMN_NAME")));
                 keyTargets.put(keys.getString("FK_NAME"), lower(keys.getString("PKTABLE_NAME")));
+                if (keys.getShort("KEY_SEQ") == 1) {
+                    foreignKeyColumns.add(lower(keys.getString("FKCOLUMN_NAME")));
+                }
             }
         }
         Set<String> foreignKeys = keyColumns.entrySet().stream().map(key -> describe(key.getValue(), keyTargets.get(key.getKey()))).collect(Collectors.toSet());
-        return new MigratedTable(requiredColumns, new HashSet<>(uniqueColumns.values()), foreignKeys);
+        return new MigratedTable(requiredColumns, uniqueColumns, foreignKeys, foreignKeyColumns, List.copyOf(indexes.values()));
     }
 
     private static Stream<Set<String>> uniqueColumnsOf(Table table) {
