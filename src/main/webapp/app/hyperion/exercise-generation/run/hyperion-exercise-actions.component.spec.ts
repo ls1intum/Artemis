@@ -180,6 +180,32 @@ describe('HyperionExerciseActionsComponent', () => {
         expect(navigate).toHaveBeenCalledWith(['/course-management', 1, 'programming-exercises', 42, 'code-editor', expect.anything(), -1], { info: { exerciseId: 42, action } });
     });
 
+    it.each([true, false])('passes the latest completed run before opening a fresh editor (list=%s)', async (listRow) => {
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        service.getStatus.mockReturnValue(of({ jobId: 'saved', running: false, ownedByCaller: false }));
+        fixture.componentRef.setInput('listRow', listRow);
+        await render();
+        expect(service.getStatus).toHaveBeenCalledTimes(listRow ? 0 : 1);
+        fixture.componentInstance['openEditor']('check');
+        expect(service.getStatus).toHaveBeenCalledExactlyOnceWith(42);
+        expect(navigate).toHaveBeenCalledWith(expect.any(Array), { info: { exerciseId: 42, action: 'check', completedJobId: 'saved' } });
+    });
+
+    it.each(['running', 'failed', 'changed'])('does not open the editor when the selected row is %s', async (state) => {
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        const status = new Subject<{ running: boolean }>();
+        service.getStatus.mockReturnValue(status);
+        fixture.componentRef.setInput('listRow', true);
+        await render();
+        fixture.componentInstance['openEditor']('refine');
+        if (state === 'changed') fixture.componentRef.setInput('exercise', exercise(43));
+        if (state === 'failed') status.error(new Error('Unavailable'));
+        else status.next({ running: state === 'running' });
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(warning).toHaveBeenCalledTimes(state === 'changed' ? 0 : 1);
+    });
+
     describe('on-demand AI variant preflight', () => {
         beforeEach(() => {
             fixture.componentRef.setInput('listRow', true);

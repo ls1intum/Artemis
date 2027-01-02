@@ -3,5 +3,6 @@ export class HyperionEditorAction {
     constructor(
         readonly exerciseId: number,
         readonly action: 'adapt' | 'refine' | 'check',
+        readonly completedJobId?: string,
     ) {}
 }

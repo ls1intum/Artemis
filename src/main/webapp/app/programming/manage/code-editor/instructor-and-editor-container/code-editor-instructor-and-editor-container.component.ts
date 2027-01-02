@@ -256,6 +256,10 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         super();
         const requested = this.reviewRouter.currentNavigation()?.extras.info;
         if (requested instanceof HyperionEditorAction) {
+            // The editor fetches its contents after this save. Reloading for it would discard the transient action.
+            if (requested.completedJobId) {
+                this.appliedGenerationRefresh = { exerciseId: requested.exerciseId, jobId: requested.completedJobId };
+            }
             const pending = effect(() => {
                 const exercise = this.exercise();
                 const actions = this.aiActions();

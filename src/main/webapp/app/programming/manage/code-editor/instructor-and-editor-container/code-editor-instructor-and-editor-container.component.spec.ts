@@ -230,6 +230,25 @@ async function configureTestBed(additionalProviders: Provider[] = [], renderTemp
 }
 
 describe('AI tools navigation', () => {
+    it('opens the editor on a known saved draft without losing the action to a reload, but refreshes for a new save', async () => {
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine', 'saved') } });
+        await configureTestBed([{ provide: Router, useValue: router }]);
+        const comp = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent).componentInstance;
+        const reload = vi.spyOn(comp as any, 'reloadEditor').mockImplementation(() => undefined);
+        const openRefinement = vi.fn();
+        internals(comp).aiActions = signal({ openRefinement, close: vi.fn() });
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        comp.exercise.set(createMockExercise({ isAtLeastEditor: true }));
+        TestBed.inject(HyperionGenerationActivityFacade).generationCompleted.next({ jobId: 'saved', mode: 'GENERATE', liveExerciseChanged: true });
+        TestBed.tick();
+        expect(reload).not.toHaveBeenCalled();
+        expect(openRefinement).toHaveBeenCalledOnce();
+
+        TestBed.inject(HyperionGenerationActivityFacade).generationCompleted.next({ jobId: 'later', mode: 'ADAPT', liveExerciseChanged: true });
+        expect(reload).toHaveBeenCalledOnce();
+    });
+
     it.each([true, false])('opens refinement once only with editor access (editor=%s)', async (isAtLeastEditor) => {
         const router = new MockRouter();
         router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine') } });

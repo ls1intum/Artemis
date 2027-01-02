@@ -120,8 +120,22 @@ export class HyperionExerciseActionsComponent {
     protected openEditor(action: HyperionEditorAction['action']): void {
         const id = this.exercise().id;
         if (!id || !this.exercise().isAtLeastEditor) return;
-        void this.router.navigate(['/course-management', this.courseId(), 'programming-exercises', id, 'code-editor', RepositoryType.TEMPLATE, -1], {
-            info: new HyperionEditorAction(id, action),
+
+        // A list row knows only the caller's runs. Check the latest save on click, including another editor's work.
+        const current = this.status();
+        const status = current === undefined && usesCanonicalProblemStatementSync(this.exercise(), this.generationEnabled) ? this.service.getStatus(id) : of(current);
+        status.pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: (run) => {
+                if (this.exercise().id !== id || !this.exercise().isAtLeastEditor) return;
+                if (run?.running) {
+                    this.alertService.warning('artemisApp.review.adaptExercise.runInProgress');
+                    return;
+                }
+                void this.router.navigate(['/course-management', this.courseId(), 'programming-exercises', id, 'code-editor', RepositoryType.TEMPLATE, -1], {
+                    info: new HyperionEditorAction(id, action, run?.jobId),
+                });
+            },
+            error: () => this.alertService.warning('artemisApp.hyperion.generation.run.statusUnavailable'),
         });
     }
 
