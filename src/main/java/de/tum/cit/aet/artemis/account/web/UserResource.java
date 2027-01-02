@@ -32,6 +32,9 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing users.
@@ -121,6 +124,9 @@ public class UserResource {
      */
     @PutMapping("users/select-llm-usage")
     @EnforceAtLeastStudent
+    @Operation(summary = "Save which AI features the current user wants to use", description = "Saves the choice together with the current time. The user can change it at any time.")
+    @ApiResponse(responseCode = "200", description = "The response has no body.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The body is missing or names an unknown choice.", content = @Content)
     public ResponseEntity<Void> setSelectedLLMUsageToTimestampAndEnum(@RequestBody @NotNull SelectedLLMUsageDTO selectedLLMUsageDTO) {
         User user = userRepository.getUser();
         ZonedDateTime hasSelectedTimestamp = ZonedDateTime.now();

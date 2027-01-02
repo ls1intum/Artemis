@@ -154,6 +154,40 @@ examples.forEach((activeConversation) => {
             }
         });
 
+        it('should submit only the selected users when a group was selected before switching to individual mode', async () => {
+            if (isChannelDTO(activeConversation)) {
+                selectMode('group');
+                fixture.changeDetectorRef.detectChanges();
+                fixture.debugElement.nativeElement.querySelector('#allTutors').click();
+                selectMode('individual');
+                fixture.changeDetectorRef.detectChanges();
+                setValidIndividualModeFormValues();
+
+                await clickSubmitButton(true, {
+                    selectedUsers: [{ id: 1, name: 'test' } as UserPublicInfoDTO],
+                    addAllStudents: false,
+                    addAllTutors: false,
+                    addAllInstructors: false,
+                });
+            }
+        });
+
+        it('should submit only the selected group when users were selected before switching to group mode', async () => {
+            if (isChannelDTO(activeConversation)) {
+                setValidIndividualModeFormValues();
+                selectMode('group');
+                fixture.changeDetectorRef.detectChanges();
+                fixture.debugElement.nativeElement.querySelector('#allTutors').click();
+
+                await clickSubmitButton(true, {
+                    selectedUsers: [],
+                    addAllStudents: false,
+                    addAllTutors: true,
+                    addAllInstructors: false,
+                });
+            }
+        });
+
         function selectMode(mode: 'individual' | 'group') {
             const buttons = fixture.debugElement.queryAll(By.css('[data-testid="add-users-mode-select"] button'));
             buttons[mode === 'individual' ? 0 : 1].nativeElement.click();

@@ -540,7 +540,7 @@ public class FileResource {
         }
 
         if (markAsCompleted) {
-            unitApi.setCompletedForAllLectureUnits(lectureAttachments, user, true);
+            unitApi.setCompletedForAllLectureUnits(lectureAttachments, user);
         }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).body(file.get());
     }
@@ -559,7 +559,7 @@ public class FileResource {
         log.debug("REST request to complete the lecture units of the merged pdf file for a lecture with id : {}", lectureId);
         LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
         User user = userRepository.getUserWithCourseRolesAndAuthorities();
-        unitApi.setCompletedForAllLectureUnits(findUnitsOfMergedPdfElseThrow(lectureId, user), user, true);
+        unitApi.setCompletedForAllLectureUnits(findUnitsOfMergedPdfElseThrow(lectureId, user), user);
         return ResponseEntity.ok().build();
     }
 

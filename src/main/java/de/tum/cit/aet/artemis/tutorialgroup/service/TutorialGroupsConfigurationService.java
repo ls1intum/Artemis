@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.tutorialgroup.service;
 
 import java.util.ArrayList;
-import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -9,7 +8,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
-import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupFreePeriod;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupFreePeriodRepository;
@@ -65,14 +63,13 @@ public class TutorialGroupsConfigurationService {
     public void onTimeZoneUpdate(Course course) {
         // ToDo: Think about smarter way to handle time zone change then just deleting the entities
 
-        Set<TutorialGroupFreePeriod> tutorialGroupFreePeriods = this.tutorialGroupFreePeriodRepository.findAllByTutorialGroupsConfigurationCourseId(course.getId());
         // Read before deleting: the schedules are the only input the regeneration below needs, and they are untouched
         // by the deletes.
         var schedules = tutorialGroupScheduleRepository.getAllByTutorialGroupCourse(course);
 
         // delete all sessions and tutorial free periods of course
         tutorialGroupSessionRepository.deleteByTutorialGroupCourse(course);
-        tutorialGroupFreePeriodRepository.deleteAll(tutorialGroupFreePeriods);
+        tutorialGroupFreePeriodRepository.deleteAllByCourseId(course.getId());
 
         // recreate schedules sessions with new time zone
         var newSessions = new ArrayList<TutorialGroupSession>();

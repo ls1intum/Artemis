@@ -157,6 +157,22 @@ describe('TeamsImportFromFileFormComponent', () => {
         });
     });
 
+    it('should report team names with the same short name instead of passing the teams on', async () => {
+        const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+        const teamsChangedSpy = vi.fn();
+        comp.teamsChanged.subscribe(teamsChangedSpy);
+        const students = [
+            { teamName: 'Red Team', username: 'student1' },
+            { teamName: 'Red-Team', username: 'student2' },
+        ];
+        comp.importFile = new File([''], 'file.json', { type: 'application/json' });
+
+        await comp.onFileLoadImport({ result: JSON.stringify(students) } as FileReader);
+
+        expect(teamsChangedSpy).not.toHaveBeenCalled();
+        expect(alertSpy).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('artemisApp.team.teamName.duplicateShortName'));
+    });
+
     describe('convertTeams', () => {
         beforeEach(() => {
             resetComponent();

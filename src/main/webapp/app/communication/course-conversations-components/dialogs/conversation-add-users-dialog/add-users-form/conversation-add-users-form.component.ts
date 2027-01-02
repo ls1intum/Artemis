@@ -97,6 +97,14 @@ export class ConversationAddUsersFormComponent implements OnInit {
     }
 
     submitForm() {
-        this.formSubmitted.emit(deepClone(this.form.value));
+        const { selectedUsers, addAllStudents, addAllTutors, addAllInstructors } = this.form.value;
+        const isGroupMode = this.mode === 'group';
+        // the form keeps the selection of the hidden mode, which must not be submitted
+        this.formSubmitted.emit({
+            selectedUsers: isGroupMode ? [] : deepClone(selectedUsers),
+            addAllStudents: isGroupMode && addAllStudents,
+            addAllTutors: isGroupMode && addAllTutors,
+            addAllInstructors: isGroupMode && addAllInstructors,
+        });
     }
 }

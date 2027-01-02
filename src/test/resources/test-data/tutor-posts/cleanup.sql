@@ -1,0 +1,16 @@
+DELETE FROM tutorial_group WHERE id = -801;
+DELETE FROM llm_token_usage_trace WHERE id BETWEEN -803 AND -801;
+DELETE FROM iris_json_message_content WHERE id BETWEEN -806 AND -804;
+DELETE FROM iris_text_message_content WHERE id BETWEEN -803 AND -801;
+DELETE FROM iris_message_content WHERE id BETWEEN -806 AND -801;
+DELETE FROM iris_message WHERE id BETWEEN -803 AND -801;
+DELETE FROM iris_session WHERE id BETWEEN -803 AND -801;
+DELETE FROM post WHERE id IN (-801, -802);
+DELETE FROM conversation WHERE id IN (-801, -802);
+DELETE FROM plagiarism_submission WHERE id = -801;
+DELETE FROM plagiarism_comparison WHERE id = -801;
+DELETE FROM plagiarism_result WHERE id = -801;
+DELETE FROM plagiarism_case WHERE id = -801;
+DELETE FROM exercise WHERE id = -801;
+DELETE FROM course WHERE id IN (-801, -802);
+DELETE FROM jhi_user WHERE id IN (-801, -802);

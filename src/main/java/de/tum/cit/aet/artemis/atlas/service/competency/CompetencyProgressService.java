@@ -955,15 +955,6 @@ public class CompetencyProgressService {
     }
 
     /**
-     * Deletes all progress for the given competency.
-     *
-     * @param competencyId The id of the competency for which to delete the progress
-     */
-    public void deleteProgressForCompetency(long competencyId) {
-        competencyProgressRepository.deleteAllByCompetencyId(competencyId);
-    }
-
-    /**
      * Gets the progress for the whole course.
      *
      * @param competencyId     The id of the competency for which to get the progress

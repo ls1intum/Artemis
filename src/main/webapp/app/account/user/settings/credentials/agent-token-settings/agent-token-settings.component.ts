@@ -14,8 +14,9 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
-import { AgentTokenApiService } from './services/agent-token-api.service';
-import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
+import { AgentTokenApi } from 'app/openapi/api/agent-token-api';
+import { AgentToken } from 'app/openapi/model/agent-token';
+import { firstValueFrom } from 'rxjs';
 
 import { CreateAgentTokenDialogComponent } from './create-agent-token-dialog.component';
 import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.component';
@@ -41,7 +42,7 @@ import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.compone
     ],
 })
 export class AgentTokenSettingsComponent {
-    private readonly api = inject(AgentTokenApiService);
+    private readonly agentTokenApi = inject(AgentTokenApi);
     private readonly alertService = inject(AlertService);
 
     readonly faCircleExclamation = faCircleExclamation;
@@ -54,13 +55,13 @@ export class AgentTokenSettingsComponent {
     readonly mcpCommand = `claude mcp add --transport http artemis "${this.mcpUrl}" --header "Authorization: Bearer $ARTEMIS_TOKEN"`;
     readonly mcpDocumentationUrl = 'https://docs.artemis.tum.de/instructor/integrations/coding-agents#connect-through-mcp';
 
-    readonly tokensResource = resource({ loader: () => this.api.getTokens() });
-    readonly selectedToken = signal<AgentTokenDTO | undefined>(undefined);
+    readonly tokensResource = resource({ loader: () => firstValueFrom(this.agentTokenApi.getAgentTokens()) });
+    readonly selectedToken = signal<AgentToken | undefined>(undefined);
     readonly creating = signal(false);
 
     async revokeToken(tokenId: number) {
         try {
-            await this.api.revokeToken(tokenId);
+            await firstValueFrom(this.agentTokenApi.revokeAgentToken(tokenId));
             this.alertService.success('artemisApp.userSettings.agentTokens.revokeSuccess');
             this.tokensResource.reload();
         } catch {

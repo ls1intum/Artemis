@@ -10,8 +10,8 @@ import { faPencil } from '@fortawesome/free-solid-svg-icons/faPencil';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
-import { PasskeyDTO } from 'app/account/user/settings/credentials/passkey-settings/dto/passkey.dto';
-import { PasskeySettingsApiService } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings-api.service';
+import { PasskeyApi } from 'app/openapi/api/passkey-api';
+import { Passkey } from 'app/openapi/model/passkey';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -28,8 +28,9 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
+import { firstValueFrom } from 'rxjs';
 
-export interface DisplayedPasskey extends PasskeyDTO {
+export interface DisplayedPasskey extends Passkey {
     isEditingLabel?: boolean;
     labelBeforeEdit?: string;
 }
@@ -58,7 +59,7 @@ export class PasskeySettingsComponent {
     protected readonly alertService = inject(AlertService);
     protected readonly webauthnService = inject(WebauthnService);
     private readonly accountService = inject(AccountService);
-    private readonly passkeySettingsApiService = inject(PasskeySettingsApiService);
+    private readonly passkeyApi = inject(PasskeyApi);
     private readonly deleteDialogService = inject(DeleteDialogService);
 
     protected readonly faCircleExclamation = faCircleExclamation;
@@ -98,7 +99,7 @@ export class PasskeySettingsComponent {
         passkey.isEditingLabel = false;
 
         try {
-            passkey = await this.passkeySettingsApiService.updatePasskeyLabel(passkey.credentialId, passkey);
+            passkey = await firstValueFrom(this.passkeyApi.updatePasskeyLabel(passkey.credentialId, passkey));
         } catch (error) {
             this.alertService.addErrorAlert('artemisApp.userSettings.passkeySettingsPage.error.save');
             passkey.label = passkey.labelBeforeEdit ?? '';
@@ -110,7 +111,7 @@ export class PasskeySettingsComponent {
         passkey.label = passkey.labelBeforeEdit ?? '';
     }
 
-    confirmDeletePasskey(passkey: PasskeyDTO) {
+    confirmDeletePasskey(passkey: Passkey) {
         this.deleteDialogService.openDeleteDialog({
             deleteQuestion: 'artemisApp.userSettings.passkeySettingsPage.deletePasskeyQuestion',
             translateValues: {},
@@ -121,10 +122,10 @@ export class PasskeySettingsComponent {
         });
     }
 
-    async deletePasskey(passkey: PasskeyDTO) {
+    async deletePasskey(passkey: Passkey) {
         this.isDeletingPasskey.set(true);
         try {
-            await this.passkeySettingsApiService.deletePasskey(passkey.credentialId);
+            await firstValueFrom(this.passkeyApi.deletePasskey(passkey.credentialId));
             this.reloadRegisteredPasskeys();
         } catch (error) {
             this.alertService.addErrorAlert('artemisApp.userSettings.passkeySettingsPage.error.delete');
@@ -139,7 +140,7 @@ export class PasskeySettingsComponent {
     }
 
     private async loadPasskeys(userId: number): Promise<DisplayedPasskey[]> {
-        const passkeys = await this.passkeySettingsApiService.getRegisteredPasskeys();
+        const passkeys = await firstValueFrom(this.passkeyApi.getPasskeys());
         if (passkeys.length === 0) {
             this.accountService.userIdentity.update((user) =>
                 user?.id === userId && !user.askToSetupPasskey ? cloneWith(user, { askToSetupPasskey: true, internal: user.internal ?? false }) : user,

@@ -258,7 +258,6 @@ class CourseConfigurationUpdateIntegrationTest extends AbstractSpringIntegration
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void allowedComplaintsReportsRemainingAllowanceAndRejectsTeamWithoutMembership() throws Exception {
         course.setMaxComplaints(3);
-        course.setMaxTeamComplaints(null);
         course.setMaxComplaintTimeDays(7);
         courseRepository.save(course);
         String url = "/api/course/courses/" + course.getId() + "/allowed-complaints";

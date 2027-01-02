@@ -2186,10 +2186,14 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolStudentPractice'}
         required: true
       responses:
-        '204': {description: No Content}
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/settings:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -2224,6 +2228,68 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: HyperionQuizQuestionPool_editQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolEdit'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
+    delete:
+      tags: [hyperion-quiz-question-pool]
+      operationId: HyperionQuizQuestionPool_deleteQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: HyperionQuizQuestionPool_updateQuizQuestionPoolReviewed
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolReviewed'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/review:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -4488,6 +4554,208 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/admin/privacy-statement:
+    put:
+      tags: [admin-privacy-statement]
+      summary: Save the privacy statement
+      description: Replaces the whole text in the language of the body, or creates
+        it if there is none. The body needs a text, the type and the language.
+      operationId: AdminPrivacyStatement_updatePrivacyStatement
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        required: true
+      responses:
+        '200':
+          description: The saved privacy statement.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        '400': {description: 'The text is blank, or the body is missing or names an
+            unknown type or language.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the privacy statement cannot be written.}
+  /api/admin/imprint:
+    put:
+      tags: [admin-imprint]
+      summary: Save the imprint
+      description: Replaces the whole text in the language of the body, or creates
+        it if there is none. The body needs a text, the type and the language.
+      operationId: AdminImprint_updateImprint
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Imprint'}
+        required: true
+      responses:
+        '200':
+          description: The saved imprint.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Imprint'}
+        '400': {description: 'The text is blank, or the body is missing or names an
+            unknown type or language.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the imprint cannot be written.}
+  /api/account/users/select-llm-usage:
+    put:
+      tags: [user]
+      summary: Save which AI features the current user wants to use
+      description: Saves the choice together with the current time. The user can change
+        it at any time.
+      operationId: User_setSelectedLLMUsageToTimestampAndEnum
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SelectedLLMUsage'}
+        required: true
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The body is missing or names an unknown choice.}
+  /api/account/student-git-token:
+    get:
+      tags: [account]
+      summary: Get the own Git token for a participation
+      operationId: Account_getStudentGitToken
+      parameters:
+      - name: participationId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The token as plain text.
+          content:
+            text/plain:
+              schema: {type: string}
+        '400': {description: The ID of the participation is missing or is not a number.}
+        '401': {description: 'The credentials of the account changed after this sign-in,
+            so the user must sign in again.'}
+        '403': {description: The participation belongs to somebody else.}
+        '404': {description: 'There is no such programming participation, or the user
+            has no token for it yet.'}
+    put:
+      tags: [account]
+      summary: Create the own Git token for a participation
+      operationId: Account_createStudentGitToken
+      parameters:
+      - name: participationId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The new token as plain text.
+          content:
+            text/plain:
+              schema: {type: string}
+        '400': {description: The ID of the participation is missing or is not a number.}
+        '401': {description: 'The credentials of the account changed after this sign-in,
+            so the user must sign in again.'}
+        '403': {description: The participation belongs to somebody else.}
+        '404': {description: There is no such programming participation.}
+        '409': {description: The user already has a token for this participation.}
+  /api/account/profile-picture:
+    put:
+      tags: [account]
+      summary: Replace the profile picture of the own account
+      operationId: Account_updateProfilePicture
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+              required: [file]
+        required: true
+      responses:
+        '200':
+          description: The user with the address of the new picture.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {description: 'The file is missing, is not a PNG or JPEG image, or
+            is larger than 0.1 MB. The previous picture stays.'}
+    delete:
+      tags: [account]
+      summary: Remove the profile picture of the own account
+      description: Does nothing if the account has no picture.
+      operationId: Account_removeProfilePicture
+      responses:
+        '200': {description: The response has no body.}
+  /api/account/passkeys/{passkeyId}:
+    put:
+      tags: [passkey]
+      summary: Rename a passkey of the own account
+      description: Only the label of the body is used, all other values are ignored.
+      operationId: Passkey_updatePasskeyLabel
+      parameters:
+      - name: passkeyId
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Passkey'}
+        required: true
+      responses:
+        '200':
+          description: The passkey with its new label.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Passkey'}
+        '400': {description: The ID in the path is not Base64url.}
+        '404': {description: The user has no such passkey.}
+    delete:
+      tags: [passkey]
+      summary: Delete a passkey of the own account
+      operationId: Passkey_deletePasskey
+      parameters:
+      - name: passkeyId
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '204': {description: The passkey is deleted.}
+        '400': {description: The ID in the path is not Base64url.}
+        '404': {description: The user has no such passkey.}
+  /api/account/basic-information:
+    put:
+      tags: [account]
+      summary: Save the basic information of the own account
+      description: 'Replaces the first name, the last name and the language together,
+        so a value that is left out is removed. If Artemis manages the account, a
+        new email address is only requested: a link goes to the new address and, if
+        the account has one, to the current address, and the address changes once
+        every link is confirmed. If such an account has an address, a request without
+        one fails with status 400 and saves nothing. If the account is managed outside
+        Artemis, a new address is saved at once, and a request without one keeps the
+        current address. With SAML2 sign-in only the language is replaced and the
+        email address is ignored. All other values are always ignored.'
+      operationId: Account_saveAccount
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/User'}
+        required: true
+      responses:
+        '200':
+          description: The values are saved. The body contains the email change that
+            waits for confirmation, if there is one.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BasicInformationUpdateResult'}
+        '400': {description: 'A value is invalid, the email address belongs to another
+            account, or the email address cannot be changed now.'}
+        '401': {description: The email address cannot be changed until the user signs
+            in again.}
+        '403': {description: The account is managed outside Artemis and registration
+            is switched off.}
   /api/videosource/courses/{courseId}/binding/refresh:
     post:
       tags: [gocast-integration]
@@ -6177,6 +6445,30 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolSelection'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/revert:
+    post:
+      tags: [hyperion-quiz-question-pool]
+      operationId: HyperionQuizQuestionPool_revertQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolRevert'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/build:
     post:
       tags: [hyperion-quiz-question-pool]
@@ -9315,6 +9607,118 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ComplaintResponse'}
+  /api/account/tool-token:
+    post:
+      tags: [token]
+      summary: Create a token for a tool
+      description: The token is valid for at most one day and ends with the session
+        of this request.
+      operationId: Token_convertCookieToToolToken
+      parameters:
+      - name: tool
+        in: query
+        description: The tool that will use the token.
+        required: true
+        schema: {$ref: '#/components/schemas/ToolTokenType'}
+      - name: as-cookie
+        in: query
+        description: Whether the token also replaces the login cookie.
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: The token as plain text.
+          content:
+            text/plain:
+              schema: {type: string}
+        '400': {description: The tool is missing or unknown.}
+        '401': {description: 'The request has no valid session, or the credentials
+            of the account changed after this sign-in, so the user must sign in again.'}
+  /api/account/revoke-credentials:
+    post:
+      tags: [account]
+      summary: Revoke credentials of the own account
+      description: Deletes every credential of the selected kinds. The password stays.
+        Accounts that are managed outside Artemis can use it too.
+      operationId: Account_revokeCredentials
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CredentialRevocationChoice'}
+        required: true
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: The request selects no kind of credential.}
+  /api/account/pending-email-change/resend:
+    post:
+      tags: [account]
+      summary: Send the confirmation links of the email change again
+      description: Sends a new link to the new address and, if the account has one,
+        to the current address. The earlier links and confirmations no longer count,
+        and the time to confirm starts again.
+      operationId: Account_resendPendingEmailChange
+      responses:
+        '200':
+          description: The email change with its new dates.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingEmailChange'}
+        '400': {description: 'No email change waits for confirmation, or the links
+            cannot be sent now.'}
+        '401': {description: The links cannot be sent until the user signs in again.}
+  /api/account/change-password:
+    post:
+      tags: [account]
+      summary: Change the password of the own account
+      description: Ends every other session of the account and cancels an email change
+        that waits for confirmation. Agent tokens created before the change stop working.
+        Passkeys, SSH keys and Git tokens stay unless the request selects them.
+      operationId: Account_changePassword
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PasswordChange'}
+        required: true
+      responses:
+        '200': {description: The response has no body.}
+        '400': {description: 'The current password is wrong, or the new password is
+            too short or too long.'}
+        '403': {description: The account is managed outside Artemis.}
+  /api/account/agent-tokens:
+    get:
+      tags: [agent-token]
+      summary: List the agent tokens of the own account
+      description: Contains every token that has not been revoked, also those that
+        no longer work, for example because they have expired.
+      operationId: AgentToken_getAgentTokens
+      responses:
+        '200':
+          description: The tokens without their secrets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AgentToken'}
+    post:
+      tags: [agent-token]
+      summary: Create an agent token
+      operationId: AgentToken_createAgentToken
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateAgentToken'}
+        required: true
+      responses:
+        '201':
+          description: The token with its secret, which no other response contains.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedAgentToken'}
+        '400': {description: 'The name, a scope or the lifetime is invalid, or the
+            user has too many tokens.'}
+        '403': {description: 'The user is an administrator or is neither an instructor
+            nor an editor of any course, or the credentials of the account changed
+            after this sign-in.'}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions/{sessionId}/cancel:
     patch:
       tags: [tutorial-group-session]
@@ -11953,6 +12357,21 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/ExerciseGenerationEffortProfile'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/setup-material:
+    get:
+      tags: [hyperion-quiz-question-pool]
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolSetupMaterial
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolSetupMaterial'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/selection-candidates:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -14558,6 +14977,50 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/UpcomingExam'}
+  /api/core/public/privacy-statement:
+    get:
+      tags: [public-privacy-statement]
+      summary: Get the privacy statement
+      description: Needs no login. If there is no privacy statement in the requested
+        language, the response contains the one in the other language.
+      operationId: PublicPrivacyStatement_getPrivacyStatement
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The privacy statement.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        '400': {description: 'The language is missing or not supported, or there is
+            no privacy statement in any language.'}
+        '500': {description: The file of the privacy statement cannot be read.}
+  /api/core/public/imprint:
+    get:
+      tags: [public-imprint]
+      summary: Get the imprint
+      description: Needs no login. If there is no imprint in the requested language,
+        the response contains the one in the other language.
+      operationId: PublicImprint_getImprint
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The imprint.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Imprint'}
+        '400': {description: 'The language is missing or not supported, or there is
+            no imprint in any language.'}
+        '500': {description: The file of the imprint cannot be read.}
   /api/communication/saved-posts:
     get:
       tags: [saved-post]
@@ -16930,6 +17393,118 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/WorkerStatus'}
+  /api/admin/privacy-statement-for-update:
+    get:
+      tags: [admin-privacy-statement]
+      summary: Get the privacy statement for editing
+      description: Unlike the public endpoint, it never returns the privacy statement
+        in the other language.
+      operationId: AdminPrivacyStatement_getPrivacyStatementForUpdate
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The privacy statement, without a text if there is none in this
+            language.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatement'}
+        '400': {description: The language is missing or not supported.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the privacy statement cannot be read.}
+  /api/admin/imprint-for-update:
+    get:
+      tags: [admin-imprint]
+      summary: Get the imprint for editing
+      description: Unlike the public endpoint, it never returns the imprint in the
+        other language.
+      operationId: AdminImprint_getImprintForUpdate
+      parameters:
+      - name: language
+        in: query
+        description: The short name of the language, en or de.
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The imprint, without a text if there is none in this language.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Imprint'}
+        '400': {description: The language is missing or not supported.}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '500': {description: The file of the imprint cannot be read.}
+  /api/account/sessions:
+    get:
+      tags: [user-session]
+      summary: List the active sessions of the own account
+      operationId: UserSession_getSessions
+      responses:
+        '200':
+          description: The sessions, the latest sign-in first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserSession'}
+    delete:
+      tags: [user-session]
+      summary: End all sessions of the own account
+      description: Ends the session of this request too.
+      operationId: UserSession_endAllSessions
+      responses:
+        '204': {description: The sessions have ended.}
+  /api/account/pending-email-change:
+    get:
+      tags: [account]
+      summary: Get the email change of the own account that waits for confirmation
+      operationId: Account_getPendingEmailChange
+      responses:
+        '200':
+          description: The email change that waits for confirmation.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingEmailChange'}
+        '204': {description: No email change waits for confirmation.}
+    delete:
+      tags: [account]
+      summary: Cancel the email change of the own account
+      description: Does nothing if no email change waits for confirmation.
+      operationId: Account_cancelPendingEmailChange
+      responses:
+        '200': {description: The response has no body.}
+  /api/account/passkeys/user:
+    get:
+      tags: [passkey]
+      summary: List the passkeys of the own account
+      operationId: Passkey_getPasskeys
+      responses:
+        '200':
+          description: The passkeys.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Passkey'}
+  /api/account/agent-token-scopes:
+    get:
+      tags: [agent-token]
+      summary: List the scopes an agent token can have
+      operationId: AgentToken_getAgentTokenScopes
+      responses:
+        '200':
+          description: The names of the scopes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {type: string}
   /api/videosource/courses/{courseId}/binding:
     delete:
       tags: [gocast-integration]
@@ -17143,21 +17718,6 @@ paths:
         in: path
         required: true
         schema: {type: string}
-      responses:
-        '200': {description: OK}
-  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
-    delete:
-      tags: [hyperion-quiz-question-pool]
-      operationId: HyperionQuizQuestionPool_deleteQuizQuestionPoolQuestion
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: questionId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
   /api/hyperion/admin/exercises/{exerciseId}/wedged-slot/{token}:
@@ -17397,6 +17957,41 @@ paths:
         '403': {description: 'The caller is not at least a student in the course and
             never decided for it, or the Science feature toggle is disabled.'}
         '404': {description: The course does not exist.}
+  /api/account/user-vcs-access-token:
+    delete:
+      tags: [account]
+      summary: Delete the personal Git token of the own account
+      description: Does nothing if the account has no such token. The personal token
+        is deprecated and cannot be created any more.
+      operationId: Account_deleteVcsAccessToken
+      responses:
+        '200': {description: The response has no body.}
+  /api/account/sessions/{sessionId}:
+    delete:
+      tags: [user-session]
+      summary: End a session of the own account
+      operationId: UserSession_endSession
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '204': {description: The session has ended.}
+        '404': {description: The user has no such active session.}
+  /api/account/agent-tokens/{tokenId}:
+    delete:
+      tags: [agent-token]
+      summary: Revoke an agent token
+      operationId: AgentToken_revokeAgentToken
+      parameters:
+      - name: tokenId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '204': {description: The token is revoked.}
+        '404': {description: 'The user has no such token, or it is already revoked.'}
   /api/lti/public/lti13/auth-login:
     post:
       tags: [lti]
@@ -20407,11 +21002,16 @@ components:
         effectiveRateLimit: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
         applicationRateLimitDefaults: {$ref: '#/components/schemas/IrisRateLimitConfiguration'}
       required: [applicationRateLimitDefaults, courseId, effectiveRateLimit, settings]
-    QuizQuestionPoolToggle:
+    QuizQuestionPoolStudentPractice:
       type: object
+      description: Whether students may practice using the quiz question pool of a
+        course
       properties:
-        enabled: {type: boolean, description: Whether to enable this setting for the
-            course}
+        enabled: {type: boolean, description: Whether students may practice using
+            the pool}
+        whenPoolComplete: {type: boolean, description: 'Whether setup asks, which
+            opens practice once the first pool is complete rather than by hand; false
+            when absent'}
       required: [enabled]
     HyperionCourseSettings:
       type: object
@@ -20446,6 +21046,10 @@ components:
         hardPercent: {type: integer, format: int32, description: 'Share of each lecture
             unit''s questions generated at the hard difficulty, in percent; the three
             shares add up to 100', maximum: 100, minimum: 0}
+        explanationsEnabled: {type: boolean, description: Whether students see the
+            explanations of the question and of every option in quizzes and practice;
+            the explanations are always generated. Omit on update to keep the current
+            value.}
         transcriptsEnabled: {type: boolean, description: 'Whether the material of
             a lecture unit with slides and a completed transcription also holds what
             the lecturer said, about one line per minute of speech attached to the
@@ -20459,20 +21063,47 @@ components:
             should check questions built on one against the slide. Applies to material
             numbered from then on and keeps the existing questions. Omit on update
             to keep the current value.'}
+        onlyReviewedQuestions: {type: boolean, description: 'Whether students get
+            only the questions an instructor marked as reviewed, in practice and in
+            quizzes created from the pool; unreviewed questions are held back while
+            it is on. Omit on update to keep the current value.'}
         studentPracticeEnabled: {type: boolean, description: Whether students may
             use Smart Quizzes in this course; ignored on update., readOnly: true}
+        openStudentPracticeWhenComplete: {type: boolean, description: 'Whether student
+            practice opens on its own once the course''s first pool is complete, as
+            setup asks; ignored on update.', readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
         multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerTenSlides, singleChoiceQuestionsPerTenSlides]
-    QuizQuestionPoolReview:
+    QuizQuestionPoolEdit:
       type: object
-      description: Whether an instructor excludes one quiz question pool item
+      description: An instructor's edit of one quiz question pool item; the question
+        keeps its type
       properties:
-        reviewState:
-          type: string
-          description: EXCLUDED to exclude the question from practice and quizzes,
-            PENDING to use it again
-          enum: [PENDING, EXCLUDED]
-      required: [reviewState]
+        title: {type: string, description: Question title, maxLength: 249, minLength: 0}
+        questionText: {type: string, description: Question text in Markdown, maxLength: 5000,
+          minLength: 0}
+        options:
+          type: array
+          description: The answer options in the order the question shows them
+          items: {$ref: '#/components/schemas/QuizQuestionPoolEditOption'}
+          maxItems: 4
+          minItems: 0
+        explanation: {type: string, description: Explanation of the question, maxLength: 2000,
+          minLength: 0}
+        version: {type: integer, format: int64, description: 'The version of the item
+            the edit was made on, as the item named it; the edit is refused when the
+            item changed since'}
+      required: [options, questionText, title, version]
+    QuizQuestionPoolEditOption:
+      type: object
+      description: One answer option of an instructor's edit of a quiz question pool
+        item
+      properties:
+        text: {type: string, description: Answer option text, maxLength: 2000, minLength: 0}
+        correct: {type: boolean, description: Whether this option is correct}
+        explanation: {type: string, description: Why the option is correct or wrong,
+          maxLength: 2000, minLength: 0}
+      required: [correct, text]
     GeneratedQuizAnswerOption:
       type: object
       description: One generated answer option
@@ -20538,11 +21169,16 @@ components:
             of the question}
         difficulty: {$ref: '#/components/schemas/QuizQuestionDifficulty', description: Difficulty
             band of the question}
-        reviewState:
-          type: string
-          description: Whether an instructor excluded the question; a question that
-            is not excluded is used
-          enum: [PENDING, EXCLUDED]
+        reviewState: {$ref: '#/components/schemas/QuizQuestionReviewState', description: 'Whether
+            an instructor excluded the question; a question that is not excluded is
+            used, while the course uses only reviewed questions only once it is reviewed'}
+        reviewedAt: {type: string, format: date-time, description: 'When an instructor
+            marked the question as reviewed, absent while it is not reviewed; excluding
+            or editing the question removes the mark'}
+        reviewerName: {type: string, description: 'Name of the instructor who marked
+            the question as reviewed, absent while it is not reviewed and when the
+            reviewer is unknown, as for an approval carried over from an earlier version
+            or after the reviewer''s account was deleted'}
         onFigureDescription: {type: boolean, description: 'Whether the question tests
             a line that describes a figure on a slide, which a language model wrote
             and reviewers should check against the slide'}
@@ -20552,8 +21188,61 @@ components:
         judgeModel: {type: string, description: Model that judged the question}
         updatedAt: {type: string, format: date-time, description: When the item last
             changed}
+        editedAt: {type: string, format: date-time, description: 'When the question
+            was last edited, absent while the question is as generated and accepted;
+            the question shown is the edited one'}
+        editorName: {type: string, description: 'Name of the editor or instructor
+            who saved the last edit, absent while the question is not edited and after
+            the editor''s account was deleted'}
+        materialChanged: {type: boolean, description: 'Whether the question was written
+            for an earlier version of its lecture unit''s material: the material changed
+            after an instructor edited or reviewed it and no edit or review mark confirmed
+            it since, or an edit was reverted to an original written for that material'}
+        lectureId: {type: integer, format: int64, description: Id of the lecture of
+            the question's lecture unit}
+        lectureTitle: {type: string, description: Title of the lecture of the question's
+            lecture unit}
+        testedPages:
+          type: array
+          description: The pages of the lecture unit's PDF that the question tests,
+            from 1, ascending; absent for a text unit or a unit without a stored PDF
+          items: {type: integer, format: int32}
+        slidesLink: {type: string, description: 'The link of the lecture unit''s stored
+            PDF, present when the question tests pages of it'}
+        slidesVersion: {type: integer, format: int32, description: 'The version of
+            the lecture unit''s stored PDF, present when the question tests pages
+            of it'}
+        version: {type: integer, format: int64, description: 'The version of the item,
+            which an edit names, so that the edit of a question that changed since
+            it was loaded is refused'}
       required: [competencies, difficulty, id, language, lectureUnitId, questionType,
-        reviewState, updatedAt]
+        reviewState, updatedAt, version]
+    QuizQuestionReviewState:
+      type: string
+      enum: [PENDING, EXCLUDED]
+    QuizQuestionPoolReviewed:
+      type: object
+      description: Whether an instructor marks one quiz question pool item as reviewed
+      properties:
+        reviewed: {type: boolean, description: 'true to mark the question as reviewed,
+            false to remove the mark'}
+        version: {type: integer, format: int64, description: 'The version of the item
+            the instructor reviewed; marking a question that changed since, such as
+            by an edit, is refused'}
+      required: [reviewed, version]
+    QuizQuestionPoolReview:
+      type: object
+      description: Whether an instructor excludes one quiz question pool item
+      properties:
+        reviewState: {$ref: '#/components/schemas/QuizQuestionReviewState', description: 'EXCLUDED
+            to exclude the question from practice and quizzes, PENDING to use it again'}
+      required: [reviewState]
+    QuizQuestionPoolToggle:
+      type: object
+      properties:
+        enabled: {type: boolean, description: Whether to enable this setting for the
+            course}
+      required: [enabled]
     QuizQuestionPoolLectureUnitRelevance:
       type: object
       description: Whether a lecture unit is excluded from quiz question generation
@@ -21972,6 +22661,117 @@ components:
           uniqueItems: true
         course: {$ref: '#/components/schemas/CourseForBonus'}
         exam: {$ref: '#/components/schemas/ExamForBonus'}
+    LegalDocumentType:
+      type: string
+      enum: [PRIVACY_STATEMENT, IMPRINT]
+    PrivacyStatement:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/LegalDocumentType'}
+        text: {type: string, description: 'The text in Markdown, left out if it is
+            empty'}
+        language: {$ref: '#/components/schemas/Language'}
+      required: [language, type]
+    Imprint:
+      type: object
+      properties:
+        type: {$ref: '#/components/schemas/LegalDocumentType'}
+        text: {type: string, description: 'The text in Markdown, left out if it is
+            empty'}
+        language: {$ref: '#/components/schemas/Language'}
+      required: [language, type]
+    AiSelectionDecision:
+      type: string
+      enum: [NO_AI, LOCAL_AI, CLOUD_AI]
+    SelectedLLMUsage:
+      type: object
+      properties:
+        selection: {$ref: '#/components/schemas/AiSelectionDecision'}
+      required: [selection]
+    CourseAccessRights:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/CourseRole'}
+          uniqueItems: true
+    CourseRole:
+      type: string
+      enum: [STUDENT, TEACHING_ASSISTANT, EDITOR, INSTRUCTOR]
+    Organization:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        shortName: {type: string}
+        url: {type: string}
+        description: {type: string}
+        emailPattern: {type: string}
+        logoUrl: {type: string}
+        numberOfUsers: {type: integer, format: int64}
+        numberOfCourses: {type: integer, format: int64}
+    User:
+      type: object
+      properties:
+        createdBy: {type: string}
+        createdDate: {type: string, format: date-time}
+        lastModifiedBy: {type: string}
+        lastModifiedDate: {type: string, format: date-time}
+        id: {type: integer, format: int64}
+        login: {type: string, maxLength: 50, minLength: 4, pattern: '^[_''.@A-Za-z0-9-]*$'}
+        name: {type: string, maxLength: 101, minLength: 0}
+        firstName: {type: string, maxLength: 50, minLength: 0}
+        lastName: {type: string, maxLength: 50, minLength: 0}
+        email: {type: string, format: email, maxLength: 100, minLength: 5}
+        visibleRegistrationNumber: {type: string}
+        imageUrl: {type: string, maxLength: 256, minLength: 0}
+        activated: {type: boolean}
+        langKey: {type: string, maxLength: 6, minLength: 2}
+        internal: {type: boolean}
+        authorities:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        courseRoles:
+          type: array
+          items: {$ref: '#/components/schemas/CourseAccessRights'}
+        organizations:
+          type: array
+          items: {$ref: '#/components/schemas/Organization'}
+          uniqueItems: true
+        vcsAccessTokenExpiryDate: {type: string, format: date-time}
+        askToSetupPasskey: {type: boolean}
+        selectedLLMUsageTimestamp: {type: string, format: date-time}
+        selectedLLMUsage: {$ref: '#/components/schemas/AiSelectionDecision'}
+        testUser: {type: boolean}
+        passkeySuperAdminApproved: {type: boolean}
+        loggedInWithPasskey: {type: boolean}
+        isTestUser: {type: boolean}
+      required: [login]
+    Passkey:
+      type: object
+      properties:
+        credentialId: {type: string}
+        label: {type: string, description: Left out if it is empty}
+        created: {type: string, format: date-time}
+        lastUsed: {type: string, format: date-time}
+        isSuperAdminApproved: {type: boolean}
+      required: [created, credentialId, isSuperAdminApproved, lastUsed]
+    BasicInformationUpdateResult:
+      type: object
+      properties:
+        pendingEmailChange: {$ref: '#/components/schemas/PendingEmailChange'}
+    PendingEmailChange:
+      type: object
+      properties:
+        newEmail: {type: string}
+        requestedAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        currentAddressConfirmed: {type: boolean}
+        newAddressConfirmed: {type: boolean}
+      required: [currentAddressConfirmed, expiresAt, newAddressConfirmed, newEmail,
+        requestedAt]
     GocastBindingConnectionStatus:
       type: string
       enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
@@ -22937,6 +23737,14 @@ components:
           description: Requested competencies for which the pool holds no eligible
             question
           items: {type: integer, format: int64}
+    QuizQuestionPoolRevert:
+      type: object
+      description: The version of an edited quiz question pool item to revert
+      properties:
+        version: {type: integer, format: int64, description: 'The version of the item
+            the instructor confirmed to revert; reverting a question that changed
+            since, such as by a second edit, is refused'}
+      required: [version]
     QuizQuestionPoolBuildStart:
       type: object
       description: Outcome of a request to build a course's quiz question pool
@@ -24599,6 +25407,51 @@ components:
       properties:
         id: {type: integer, format: int64}
         participation: {$ref: '#/components/schemas/ParticipationWithExercise'}
+    ToolTokenType:
+      type: string
+      enum: [SCORPIO]
+    CredentialRevocationChoice:
+      type: object
+      properties:
+        passkeys: {type: boolean}
+        sshKeys: {type: boolean}
+        gitTokens: {type: boolean}
+    PasswordChange:
+      type: object
+      properties:
+        currentPassword: {type: string}
+        newPassword: {type: string}
+        revokeCredentials: {$ref: '#/components/schemas/CredentialRevocationChoice'}
+      required: [currentPassword, newPassword]
+    CreateAgentToken:
+      type: object
+      properties:
+        name: {type: string, maxLength: 100, minLength: 0}
+        scopes:
+          type: array
+          items: {type: string, minLength: 1}
+          minItems: 1
+        expiresInDays: {type: integer, format: int32, exclusiveMinimum: 0}
+      required: [name, scopes]
+    AgentToken:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        tokenPrefix: {type: string}
+        scopes:
+          type: array
+          items: {type: string}
+        createdDate: {type: string, format: date-time}
+        expiryDate: {type: string, format: date-time}
+        lastUsedDate: {type: string, format: date-time}
+      required: [createdDate, expiryDate, id, name, scopes, tokenPrefix]
+    CreatedAgentToken:
+      type: object
+      properties:
+        token: {$ref: '#/components/schemas/AgentToken'}
+        secret: {type: string}
+      required: [secret, token]
     VerifyAnswerMessage:
       type: object
       properties:
@@ -25297,7 +26150,9 @@ components:
           tutorialGroupUnassignedNotification: '#/components/schemas/TutorialGroupUnassignedCourseNotification',
           irisResponseNeedsReviewNotification: '#/components/schemas/IrisResponseNeedsReviewCourseNotification',
           atlasCompetencyUpdateNotification: '#/components/schemas/AtlasCompetencyUpdateCourseNotification',
-          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification'}
+          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification',
+          tutorialGroupSessionCancelledNotification: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification',
+          tutorialGroupSessionReactivatedNotification: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
       oneOf:
       - {$ref: '#/components/schemas/NewPostCourseNotification'}
       - {$ref: '#/components/schemas/NewAnswerCourseNotification'}
@@ -25327,6 +26182,8 @@ components:
       - {$ref: '#/components/schemas/IrisResponseNeedsReviewCourseNotification'}
       - {$ref: '#/components/schemas/AtlasCompetencyUpdateCourseNotification'}
       - {$ref: '#/components/schemas/IrisResponseCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
     CourseNotificationPage:
       type: object
       properties:
@@ -25534,6 +26391,19 @@ components:
         groupTitle: {type: string}
         groupId: {type: integer, format: int64}
         moderatorName: {type: string}
+    TutorialGroupSessionCancelledPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        sessionDates: {type: string}
+        notificationText: {type: string}
+    TutorialGroupSessionReactivatedPayload:
+      type: object
+      properties:
+        groupTitle: {type: string}
+        groupId: {type: integer, format: int64}
+        sessionDates: {type: string}
     TutorialGroupUnassignedPayload:
       type: object
       properties:
@@ -25947,6 +26817,7 @@ components:
         rated: {type: boolean}
         successful: {type: boolean}
         assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        hasComplaint: {type: boolean}
         codeIssueCount: {type: integer, format: int32}
         testCaseCount: {type: integer, format: int32}
         passedTestCaseCount: {type: integer, format: int32}
@@ -26550,6 +27421,36 @@ components:
         name: {type: string}
         label: {type: string}
       required: [label, name]
+    QuizQuestionPoolSetupMaterial:
+      type: object
+      description: 'What the setup of Smart Quizzes finds in a course: its competencies
+        and the lecture units with material that no competency links'
+      properties:
+        competencyCount: {type: integer, format: int32, description: Competencies
+            of the course}
+        unitsWithMaterial: {type: integer, format: int32, description: 'Lecture units
+            of the course with material the pool can read: the content of a text unit,
+            the stored PDF or the transcript of an attachment video unit, linked to
+            a competency or not'}
+        unlinkedUnits:
+          type: array
+          description: The lecture units with material that no competency of the course
+            links, in the order of the course; absent when there are none
+          items: {$ref: '#/components/schemas/QuizQuestionPoolUnlinkedUnit'}
+      required: [competencyCount, unitsWithMaterial]
+    QuizQuestionPoolUnlinkedUnit:
+      type: object
+      description: A lecture unit with material that no competency of its course links
+      properties:
+        lectureUnitId: {type: integer, format: int64, description: Id of the lecture
+            unit}
+        name: {type: string, description: Name of the lecture unit}
+        lectureTitle: {type: string, description: Title of the lecture of the unit}
+        atlasReadable: {type: boolean, description: 'Whether the Atlas orchestrator
+            can link the unit to competencies: it reads the content of a text unit
+            and the description of an attachment video unit, but neither its PDF nor
+            its transcript'}
+      required: [lectureUnitId]
     QuizQuestionPoolSelectionCandidate:
       type: object
       description: A question a draw may take from the quiz question pool, under one
@@ -28941,6 +29842,14 @@ components:
         workload: {type: string}
         version: {type: integer, format: int32}
         profile: {type: string}
+    UserSession:
+      type: object
+      properties:
+        id: {type: string}
+        createdAt: {type: string, format: date-time}
+        clientName: {type: string}
+        current: {type: boolean}
+      required: [createdAt, current, id]
     PushNotificationUnregisterRequest:
       type: object
       description: Deprecated compatibility body; pass token and deviceType as query
@@ -28954,9 +29863,11 @@ components:
           - {type: 'null'}
     QuizQuestionPoolDeletion:
       type: object
-      description: The result of deleting quiz question pool items
+      description: The result of deleting questions of the quiz question pool
       properties:
-        deleted: {type: integer, format: int64, description: How many items were deleted}
+        deleted: {type: integer, format: int64, description: 'How many questions of
+            the pool were deleted, those the pool page lists; the pending, rejected,
+            failed and given-up items deleted with them are not counted'}
       required: [deleted]
     ExamRoomDeletionSummary:
       type: object
@@ -29720,6 +30631,54 @@ components:
           readOnly: true
       required: [category, courseId, creationDate, notificationId, notificationType,
         status]
+    TutorialGroupSessionCancelledCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupSessionCancelledNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupSessionCancelledPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
+    TutorialGroupSessionReactivatedCourseNotification:
+      type: object
+      properties:
+        notificationType:
+          type: string
+          enum: [tutorialGroupSessionReactivatedNotification]
+        notificationId: {type: integer, format: int64}
+        courseId: {type: integer, format: int64}
+        creationDate: {type: string, format: date-time}
+        category: {$ref: '#/components/schemas/CourseNotificationCategory'}
+        courseTitle: {type: string}
+        courseIconUrl: {type: string}
+        payload: {$ref: '#/components/schemas/TutorialGroupSessionReactivatedPayload'}
+        status: {$ref: '#/components/schemas/UserCourseNotificationStatusType'}
+        relativeWebAppUrl: {type: string}
+        parameters:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CourseNotificationParameter'}
+          deprecated: true
+          description: Legacy flat compatibility values, including a nullable courseIconUrl;
+            not a structured request payload
+          readOnly: true
+      required: [category, courseId, creationDate, notificationId, notificationType,
+        status]
     NullableCourseNotification:
       discriminator:
         propertyName: notificationType
@@ -29750,7 +30709,9 @@ components:
           tutorialGroupUnassignedNotification: '#/components/schemas/TutorialGroupUnassignedCourseNotification',
           irisResponseNeedsReviewNotification: '#/components/schemas/IrisResponseNeedsReviewCourseNotification',
           atlasCompetencyUpdateNotification: '#/components/schemas/AtlasCompetencyUpdateCourseNotification',
-          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification'}
+          irisResponseNotification: '#/components/schemas/IrisResponseCourseNotification',
+          tutorialGroupSessionCancelledNotification: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification',
+          tutorialGroupSessionReactivatedNotification: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
       oneOf:
       - {$ref: '#/components/schemas/NewPostCourseNotification'}
       - {$ref: '#/components/schemas/NewAnswerCourseNotification'}
@@ -29780,6 +30741,8 @@ components:
       - {$ref: '#/components/schemas/IrisResponseNeedsReviewCourseNotification'}
       - {$ref: '#/components/schemas/AtlasCompetencyUpdateCourseNotification'}
       - {$ref: '#/components/schemas/IrisResponseCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionCancelledCourseNotification'}
+      - {$ref: '#/components/schemas/TutorialGroupSessionReactivatedCourseNotification'}
       - {type: 'null'}
     CourseNotificationParameter:
       oneOf:

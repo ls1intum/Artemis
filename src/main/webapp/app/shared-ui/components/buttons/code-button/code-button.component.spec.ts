@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BreakpointObserver, BreakpointState } from '@angular/cdk/layout';
@@ -22,9 +22,14 @@ import { GetUserSshPublicKeyDTO } from 'app/account/user/settings/credentials/ss
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import dayjs from 'dayjs/esm';
-import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
-import { Mocked, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
+import { Mock, Mocked, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+
+const STUDENT_TOKEN_URL = '/api/account/student-git-token';
+const LOAD_STUDENT_TOKEN = `GET text ${STUDENT_TOKEN_URL}?participationId=7`;
+const CREATE_STUDENT_TOKEN = `PUT text ${STUDENT_TOKEN_URL}?participationId=7`;
+
 describe('CodeButtonComponent', () => {
     let fixture: ComponentFixture<CodeButtonComponent>;
     let component: CodeButtonComponent;
@@ -45,24 +50,27 @@ describe('CodeButtonComponent', () => {
     const user = Object.assign(new User(undefined, 'student', 'Student', 'Example', 'student@example.com'), { name: 'Student Example' });
 
     let theiaFeatureActive: boolean;
+    /** Answers the requests for the Git token of a student; the argument is the method, the type in which the answer is read, and the URL. */
+    let answerStudentTokenRequest: Mock<(request: string) => Observable<HttpResponse<string>>>;
     let profileInfo: ProfileInfo;
 
     beforeEach(async () => {
         mediumBreakpoint = new BehaviorSubject<BreakpointState>({ matches: false, breakpoints: {} });
         extraLargeBreakpoint = new BehaviorSubject<BreakpointState>({ matches: false, breakpoints: {} });
+        answerStudentTokenRequest = vi.fn();
+        const studentTokenInterceptor: HttpInterceptorFn = (request, next) =>
+            request.url.startsWith(STUDENT_TOKEN_URL) ? answerStudentTokenRequest(`${request.method} ${request.responseType} ${request.urlWithParams}`) : next(request);
         await TestBed.configureTestingModule({
             imports: [CodeButtonComponent],
             providers: [
                 provideRouter([{ path: 'course-management', component: CodeButtonComponent }]),
-                provideHttpClient(),
+                provideHttpClient(withInterceptors([studentTokenInterceptor])),
                 provideHttpClientTesting(),
                 { provide: TranslateService, useClass: MockTranslateService },
                 {
                     provide: AccountService,
                     useValue: {
                         identity: vi.fn(),
-                        getStudentGitToken: vi.fn(),
-                        createStudentGitToken: vi.fn(),
                     },
                 },
                 {
@@ -107,7 +115,7 @@ describe('CodeButtonComponent', () => {
         profileService.getProfileInfo.mockImplementation(() => profileInfo);
         profileService.isModuleFeatureActive.mockImplementation((feature) => feature === MODULE_FEATURE_THEIA && theiaFeatureActive);
         accountService.identity.mockResolvedValue(user);
-        accountService.getStudentGitToken.mockReturnValue(of(new HttpResponse({ body: vcsToken })));
+        answerStudentTokenRequest.mockReturnValue(of(new HttpResponse({ body: vcsToken })));
         ideSettingsService.loadIdePreferences.mockResolvedValue(new Map());
         programmingExerciseService.getTheiaConfig.mockReturnValue(of({ theiaImage }));
     });
@@ -150,7 +158,7 @@ describe('CodeButtonComponent', () => {
         createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { tokenType: 'student', participationId: 7 }, false);
 
         expect(accountService.identity).not.toHaveBeenCalled();
-        expect(accountService.getStudentGitToken).not.toHaveBeenCalled();
+        expect(answerStudentTokenRequest).not.toHaveBeenCalled();
         expect(ideSettingsService.loadIdePreferences).not.toHaveBeenCalled();
         expect(component['loadingState']()).toEqual({ status: 'idle' });
 
@@ -160,7 +168,7 @@ describe('CodeButtonComponent', () => {
         await fixture.whenStable();
 
         expect(accountService.identity).toHaveBeenCalledOnce();
-        expect(accountService.getStudentGitToken).toHaveBeenCalledExactlyOnceWith(7);
+        expect(answerStudentTokenRequest).toHaveBeenCalledExactlyOnceWith(LOAD_STUDENT_TOKEN);
         expect(ideSettingsService.loadIdePreferences).toHaveBeenCalledOnce();
     });
 
@@ -298,8 +306,7 @@ describe('CodeButtonComponent', () => {
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.getStudentGitToken).toHaveBeenCalledExactlyOnceWith(7);
-            expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
+            expect(answerStudentTokenRequest).toHaveBeenCalledExactlyOnceWith(LOAD_STUDENT_TOKEN);
             expect(programmingExerciseService.getStaffGitToken).not.toHaveBeenCalled();
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
@@ -308,13 +315,13 @@ describe('CodeButtonComponent', () => {
         });
 
         it('should create a student git token when none exists', async () => {
-            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            accountService.createStudentGitToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
+            answerStudentTokenRequest.mockImplementation((request) =>
+                request === CREATE_STUDENT_TOKEN ? of(new HttpResponse({ body: createdToken })) : throwError(() => new HttpErrorResponse({ status: 404 })),
+            );
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.getStudentGitToken).toHaveBeenCalledWith(7);
-            expect(accountService.createStudentGitToken).toHaveBeenCalledWith(7);
+            expect(answerStudentTokenRequest.mock.calls).toEqual([[LOAD_STUDENT_TOKEN], [CREATE_STUDENT_TOKEN]]);
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
                 authenticationMethodData: [
@@ -337,8 +344,7 @@ describe('CodeButtonComponent', () => {
                     expectedParticipationId,
                 );
                 expect(programmingExerciseService.createStaffGitToken).not.toHaveBeenCalled();
-                expect(accountService.getStudentGitToken).not.toHaveBeenCalled();
-                expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
+                expect(answerStudentTokenRequest).not.toHaveBeenCalled();
                 expect(component['loadingState']()).toMatchObject({
                     status: 'complete',
                     authenticationMethodData: [
@@ -377,7 +383,7 @@ describe('CodeButtonComponent', () => {
 
             expect(programmingExerciseService.getStaffGitToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.USER, undefined, 17);
             expect(programmingExerciseService.createStaffGitToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.USER, undefined, 17);
-            expect(accountService.getStudentGitToken).not.toHaveBeenCalled();
+            expect(answerStudentTokenRequest).not.toHaveBeenCalled();
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
                 authenticationMethodData: [
@@ -387,30 +393,31 @@ describe('CodeButtonComponent', () => {
         });
 
         it('should expose an error when a successful token response has no token in its body', async () => {
-            accountService.getStudentGitToken.mockReturnValue(of(new HttpResponse<string>({ body: null })));
+            answerStudentTokenRequest.mockReturnValue(of(new HttpResponse<string>({ body: null })));
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
+            expect(answerStudentTokenRequest).toHaveBeenCalledExactlyOnceWith(LOAD_STUDENT_TOKEN);
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
         it('should expose an error when a successful token creation response has no token in its body', async () => {
-            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            accountService.createStudentGitToken.mockReturnValue(of(new HttpResponse<string>({ body: null })));
+            answerStudentTokenRequest.mockImplementation((request) =>
+                request === CREATE_STUDENT_TOKEN ? of(new HttpResponse<string>({ body: null })) : throwError(() => new HttpErrorResponse({ status: 404 })),
+            );
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.createStudentGitToken).toHaveBeenCalledExactlyOnceWith(7);
+            expect(answerStudentTokenRequest.mock.calls).toEqual([[LOAD_STUDENT_TOKEN], [CREATE_STUDENT_TOKEN]]);
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
         it('should expose an error without creating a token when loading fails with a non-404 response', async () => {
-            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            answerStudentTokenRequest.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
+            expect(answerStudentTokenRequest).toHaveBeenCalledExactlyOnceWith(LOAD_STUDENT_TOKEN);
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
@@ -492,7 +499,7 @@ describe('CodeButtonComponent', () => {
                 sshCloneURLTemplate,
             };
             sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
-            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+            answerStudentTokenRequest.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
             createComponent(false);
             await fixture.whenStable();
 

@@ -208,7 +208,7 @@ public class AdminSystemNotificationResource {
     @DeleteMapping("system-notifications/{notificationId}")
     public ResponseEntity<Void> deleteSystemNotification(@PathVariable Long notificationId) {
         log.debug("REST request to delete SystemNotification : {}", notificationId);
-        systemNotificationRepository.deleteById(notificationId);
+        systemNotificationRepository.deleteNotification(notificationId);
         systemNotificationService.distributeActiveAndFutureNotificationsToClients();
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, notificationId.toString())).build();
     }

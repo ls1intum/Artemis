@@ -86,7 +86,8 @@ export class ConversationHeaderComponent implements OnInit, OnDestroy {
     MEMBERS = ConversationDetailTabs.MEMBERS;
 
     readonly course = signal<Course>(undefined!);
-    readonly activeConversation = signal<ConversationDTO | undefined>(undefined);
+    // The service updates the open conversation in place and publishes the same object again, so every emission counts as a change.
+    readonly activeConversation = signal<ConversationDTO | undefined>(undefined, { equal: () => false });
 
     readonly activeConversationAsChannel = signal<ChannelDTO | undefined>(undefined);
     readonly channelSubTypeReferenceTranslationKey = signal<string | undefined>(undefined);
@@ -184,7 +185,7 @@ export class ConversationHeaderComponent implements OnInit, OnDestroy {
         event.stopPropagation();
         const activeConversation = this.activeConversation();
         const selectedTab = this.getAsOneToOneChat(activeConversation) ? ConversationDetailTabs.INFO : tab;
-        const ref = this.dialogService.open(
+        const ref = this.dialogService.open<ConversationDetailDialogComponent>(
             ConversationDetailDialogComponent,
             cloneWith(defaultFirstLayerDialogOptions, {
                 ariaLabel:
@@ -207,7 +208,8 @@ export class ConversationHeaderComponent implements OnInit, OnDestroy {
 
         ref.onClose
             .pipe(
-                filter((result) => !!result),
+                // Escape and a click outside close the dialog without a result, even if it already saved changes.
+                filter((result) => !!result || ref.componentInstance.changesWerePerformed()),
                 takeUntil(this.ngUnsubscribe),
             )
             .subscribe(() => {

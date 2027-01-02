@@ -2,9 +2,8 @@ import { LegalDocumentFragmentDirective } from './legal-document-fragment.direct
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
-import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
-import { LegalDocumentService } from 'app/core/legal/legal-document.service';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { PublicImprintApi } from 'app/openapi/api/public-imprint-api';
 import { switchMap } from 'rxjs';
 
 @Component({
@@ -13,7 +12,7 @@ import { switchMap } from 'rxjs';
     imports: [MarkdownDirective],
 })
 export class ImprintComponent extends LegalDocumentFragmentDirective implements OnInit {
-    private readonly legalDocumentService = inject(LegalDocumentService);
+    private readonly publicImprintApi = inject(PublicImprintApi);
     private readonly languageHelper = inject(JhiLanguageHelper);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -26,7 +25,7 @@ export class ImprintComponent extends LegalDocumentFragmentDirective implements 
         // Update the view if the language was changed
         this.languageHelper.language
             .pipe(
-                switchMap((lang) => this.legalDocumentService.getImprint(lang as LegalDocumentLanguage)),
+                switchMap((lang) => this.publicImprintApi.getImprint(lang)),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe((imprint) => this.imprint.set(imprint.text));

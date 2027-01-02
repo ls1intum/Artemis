@@ -127,7 +127,7 @@ public class VariantPlacementService {
                     }
                     // The variant became ineligible between the check above and here — its quiz batch started while
                     // the group was being prepared. Nothing has joined yet, so the group goes with it.
-                    exerciseVariantGroupRepository.delete(group);
+                    exerciseVariantGroupRepository.deleteByIdAndCourseId(group.getId(), course.getId());
                     log.warn("Could not place variant exercise {} into the new variant group: {}", variant.getId(), raced.getMessage());
                     return List.of("FINALIZING: the variant was left ungrouped — " + QUIZ_NOT_EDITABLE_REASON);
                 }

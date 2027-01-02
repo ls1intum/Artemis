@@ -36,6 +36,9 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceSuperAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for public endpoints regarding the webauthn (Web Authentication) API, e.g. used for passkeys.
@@ -80,6 +83,8 @@ public class PasskeyResource {
      */
     @GetMapping("user")
     @EnforceAtLeastStudent
+    @Operation(summary = "List the passkeys of the own account")
+    @ApiResponse(responseCode = "200", description = "The passkeys.")
     public ResponseEntity<List<PasskeyDTO>> getPasskeys() {
         User user = userRepository.getUser();
         log.debug("Retrieving passkeys for user with id: {}", user.getId());
@@ -118,6 +123,10 @@ public class PasskeyResource {
      */
     @PutMapping("{passkeyId}")
     @EnforceAtLeastStudent
+    @Operation(summary = "Rename a passkey of the own account", description = "Only the label of the body is used, all other values are ignored.")
+    @ApiResponse(responseCode = "200", description = "The passkey with its new label.")
+    @ApiResponse(responseCode = "400", description = "The ID in the path is not Base64url.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user has no such passkey.", content = @Content)
     public ResponseEntity<PasskeyDTO> updatePasskeyLabel(@PathVariable("passkeyId") @Base64Url String credentialId, @RequestBody PasskeyDTO passkeyWithUpdatedLabel) {
         User currentUser = userRepository.getUser();
         log.debug("User with id {} is updating the label of a passkey", currentUser.getId());
@@ -151,19 +160,22 @@ public class PasskeyResource {
      */
     @DeleteMapping("{passkeyId}")
     @EnforceAtLeastStudent
+    @Operation(summary = "Delete a passkey of the own account")
+    @ApiResponse(responseCode = "204", description = "The passkey is deleted.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The ID in the path is not Base64url.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The user has no such passkey.", content = @Content)
     public ResponseEntity<Void> deletePasskey(@PathVariable("passkeyId") @Base64Url String credentialId) {
         User currentUser = userRepository.getUser();
         log.debug("User with id {} is deleting a passkey", currentUser.getId());
-        Optional<PasskeyCredential> credentialToBeDeleted = passkeyCredentialsRepository.findByCredentialId(credentialId);
+        Optional<Long> ownerId = passkeyCredentialsRepository.findUserIdByCredentialId(credentialId);
 
-        if (credentialToBeDeleted.isEmpty()) {
+        if (ownerId.isEmpty()) {
             return logAndReturnNotFound();
         }
 
-        boolean isUserAllowedToDeletePasskey = credentialToBeDeleted.get().getUser().getId().equals(currentUser.getId());
+        boolean isUserAllowedToDeletePasskey = ownerId.get().equals(currentUser.getId());
         if (!isUserAllowedToDeletePasskey) {
-            log.warn("User with id {} tried to delete passkey {} owned by user {}", currentUser.getId(), credentialToBeDeleted.get().getId(),
-                    credentialToBeDeleted.get().getUser().getId());
+            log.warn("User with id {} tried to delete a passkey owned by user {}", currentUser.getId(), ownerId.get());
             return ResponseEntity.notFound().build();
         }
 

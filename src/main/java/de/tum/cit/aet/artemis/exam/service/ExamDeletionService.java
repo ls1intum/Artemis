@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.repository.BonusRepository;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -35,9 +34,9 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
-import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.ExamUserFilesDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
@@ -193,10 +192,10 @@ public class ExamDeletionService {
                 EntityDeletionWeights.total(stepWeights), () -> auditDeletion(examId, userLogin), tracker -> {
                     var reporter = new DeletionStepReporter(tracker, stepWeights);
                     // The registrations disappear with the exam, but their files do not, so they have to be known before the deletion.
-                    List<ExamUser> examUsers = examUserRepository.findAllByExamId(examId);
+                    List<ExamUserFilesDTO> examUserFiles = examUserRepository.findFilesByExamId(examId);
                     deleteExam(examId, userLogin, reporter, participationCounts);
                     reporter.stepStartedAfterDeletion(EntityDeletionWeights.STEP_CLEANUP);
-                    deleteImagesOfExamUsers(examUsers, examId);
+                    deleteImagesOfExamUsers(examUserFiles, examId);
                     reporter.finishCurrentStep();
                 });
     }
@@ -205,13 +204,13 @@ public class ExamDeletionService {
      * Removes the signature and photo files of the registrations of a deleted exam. The exam is gone at this point, so a file that cannot be removed is logged and does not turn
      * the deletion into a failed one.
      */
-    private void deleteImagesOfExamUsers(List<ExamUser> examUsers, long examId) {
-        for (ExamUser examUser : examUsers) {
+    private void deleteImagesOfExamUsers(List<ExamUserFilesDTO> examUserFiles, long examId) {
+        for (ExamUserFilesDTO files : examUserFiles) {
             try {
-                examUserService.deleteAvailableExamUserImages(examUser);
+                examUserService.deleteAvailableExamUserImages(files);
             }
             catch (RuntimeException e) {
-                log.warn("Could not delete the image files of exam user {} of the deleted exam {}", examUser.getId(), examId, e);
+                log.warn("Could not delete the image files of exam user {} of the deleted exam {}", files.examUserId(), examId, e);
             }
         }
     }
@@ -305,7 +304,9 @@ public class ExamDeletionService {
         deleteExercises(exercises, true, reporter, participationCounts);
 
         reporter.stepStarted(EntityDeletionWeights.STEP_GRADING_SCALE);
-        deleteGradingScaleOfExam(exam);
+        // other exams can use the grades as their bonus, and the instructor was told that they lose it
+        bonusRepository.deleteAllFromExam(examId);
+        gradingScaleRepository.deleteByExamId(examId);
 
         reporter.stepStarted(EntityDeletionWeights.STEP_EXAM);
         searchableEntityWeaviateService.ifPresent(service -> service.deleteEntityAsync(SearchableEntitySchema.TypeValues.EXAM, examId));
@@ -350,14 +351,6 @@ public class ExamDeletionService {
             reporter.exercisesProcessed(deleted, total, nextTitle, completedWeight);
         }
         reporter.finishCurrentStep();
-    }
-
-    private void deleteGradingScaleOfExam(Exam exam) {
-        // other exams can use the grades as their bonus, and the instructor was told that they lose it
-        bonusRepository.deleteAllFromExam(exam.getId());
-        // delete exam grading scale if it exists
-        Optional<GradingScale> gradingScale = gradingScaleRepository.findByExamId(exam.getId());
-        gradingScale.ifPresent(gradingScaleRepository::delete);
     }
 
     /**
@@ -422,16 +415,16 @@ public class ExamDeletionService {
         // Delete exam users (seating, identity-check flags, and the student signature/photo image files). These are not
         // cascade-removed on a reset because the exam entity itself is kept, so they must be deleted explicitly. The file
         // deletion is best-effort per user so a single malformed stored path cannot abort the whole reset.
-        List<ExamUser> examUsers = examUserRepository.findAllByExamId(examId);
-        for (ExamUser examUser : examUsers) {
+        List<ExamUserFilesDTO> examUserFiles = examUserRepository.findFilesByExamId(examId);
+        for (ExamUserFilesDTO files : examUserFiles) {
             try {
-                examUserService.deleteAvailableExamUserImages(examUser);
+                examUserService.deleteAvailableExamUserImages(files);
             }
             catch (Exception e) {
-                log.warn("Could not schedule the image files of exam user {} (exam {}) for deletion", examUser.getId(), examId, e);
+                log.warn("Could not schedule the image files of exam user {} (exam {}) for deletion", files.examUserId(), examId, e);
             }
         }
-        examUserRepository.deleteAll(examUsers);
+        examUserRepository.deleteAllByExamId(examId);
 
         // Clear the cache for student exam exercise preparation status
         var studentExamExercisePreparationCache = cacheManager.getCache(EXAM_EXERCISE_START_STATUS);

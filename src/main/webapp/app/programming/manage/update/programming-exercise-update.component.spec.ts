@@ -4624,6 +4624,40 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             });
         });
 
+        it('can be saved after another editor renamed the exercise', async () => {
+            const initialize = vi.spyOn(TestBed.inject(ExerciseMetadataSyncService), 'initialize');
+            let usedTitles = ['Valid title', 'Title of another exercise'];
+            vi.spyOn(TestBed.inject(ExerciseService), 'getExistingExerciseDetailsInCourse').mockImplementation(() =>
+                of({ exerciseTitles: new Set(usedTitles), shortNames: new Set<string>() }),
+            );
+            await setUp('edit', Object.assign(validExercise(), { id: 42 }));
+            const titleInput = fixture.nativeElement.querySelector('#field_title') as HTMLInputElement;
+            const enterTitle = async (title: string) => {
+                titleInput.value = title;
+                titleInput.dispatchEvent(new Event('input'));
+                await update();
+            };
+            const titleError = () => titleInput.closest('jhi-title-channel-name')!.querySelector('[role="alert"]');
+            const isSaveDisabled = () => fixture.nativeElement.querySelector('#save-entity').getAttribute('aria-disabled');
+
+            usedTitles = ['Renamed title', 'Title of another exercise'];
+            initialize.mock.calls[0][0].setCurrentExercise!({ ...comp.programmingExercise, title: 'Renamed title' } as ProgrammingExercise);
+            await update();
+
+            expect(titleInput.value).toBe('Renamed title');
+            expect(comp.invalidReasons()).toEqual([]);
+            expect(isSaveDisabled()).toBe('false');
+
+            await enterTitle('Renamed titles');
+            await enterTitle('Renamed title');
+            expect(titleError()).toBeNull();
+            expect(isSaveDisabled()).toBe('false');
+
+            await enterTitle('Title of another exercise');
+            expect(titleError()).not.toBeNull();
+            expect(isSaveDisabled()).toBe('true');
+        });
+
         describe('a title that is too short', () => {
             const open = (path: 'new' | 'edit', title: string, simple: boolean) => {
                 const exercise = Object.assign(validExercise(), { title, releaseDate: dayjs() }, path === 'edit' ? { id: 42 } : { shortName: undefined });

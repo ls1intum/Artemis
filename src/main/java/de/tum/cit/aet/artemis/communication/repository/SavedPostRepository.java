@@ -8,9 +8,11 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
@@ -45,15 +47,51 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      */
     List<SavedPost> findSavedPostsByUserIdAndPostIdAndPostType(Long userId, Long postId, PostingType postType);
 
-    /***
-     * Get all saved posts by connected post/answer post id and posting type. Not cached.
+    /**
+     * Deletes the bookmarks of a user for a posting.
      *
-     * @param postId   of the bookmark
-     * @param postType of the bookmark
-     *
-     * @return List of all saved posts connected to the corresponding entity.
+     * @param userId   the user who saved the posting
+     * @param postId   the ID of the post or answer post
+     * @param postType whether the ID belongs to a post or an answer post
+     * @return the number of deleted bookmarks
      */
-    List<SavedPost> findSavedPostByPostIdAndPostType(Long postId, PostingType postType);
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM SavedPost savedPost
+            WHERE savedPost.user.id = :userId
+                AND savedPost.postId = :postId
+                AND savedPost.postType = :postType
+            """)
+    int deleteByUserIdAndPostIdAndPostType(@Param("userId") long userId, @Param("postId") long postId, @Param("postType") PostingType postType);
+
+    /**
+     * Deletes the bookmarks of all users for a posting.
+     *
+     * @param postId   the ID of the post or answer post
+     * @param postType whether the ID belongs to a post or an answer post
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM SavedPost savedPost
+            WHERE savedPost.postId = :postId
+                AND savedPost.postType = :postType
+            """)
+    void deleteAllByPostIdAndPostType(@Param("postId") long postId, @Param("postType") PostingType postType);
+
+    /**
+     * Deletes all bookmarks of a user.
+     *
+     * @param userId the user who saved the postings
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM SavedPost savedPost
+            WHERE savedPost.user.id = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
 
     record SavedKey(Long postId, PostingType type) {
     }
@@ -84,15 +122,6 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
             """)
     List<SavedPostDTO> findSavedPostsByUserIdAndStatusOrderByCompletedAtDescIdDesc(@Param("userId") long userId, @Param("status") SavedPostStatus status);
 
-    /***
-     * Query all SavedPosts for a certain user. Not cached.
-     *
-     * @param userId of the bookmarks
-     *
-     * @return List of saved posts of the given user.
-     */
-    List<SavedPost> findSavedPostsByUserId(Long userId);
-
     /**
      * Reads the user's bookmarks without fetching the owner.
      *
@@ -101,14 +130,19 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
      */
     List<SavedPostExportDTO> findAllForExportByUserId(long userId);
 
-    /***
-     * Query to get all SavedPosts that are completed before a certain cutoff date. E.g. for cleanup.
+    /**
+     * Deletes the bookmarks that were completed or archived before the given date.
      *
-     * @param cutoffDate the date from where to query the saved posts
-     *
-     * @return List of saved posts which were completed before the given date
+     * @param cutoffDate the date before which a bookmark must have been completed
+     * @return the number of deleted bookmarks
      */
-    List<SavedPost> findByCompletedAtBefore(ZonedDateTime cutoffDate);
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM SavedPost savedPost
+            WHERE savedPost.completedAt < :cutoffDate
+            """)
+    int deleteAllByCompletedAtBefore(@Param("cutoffDate") ZonedDateTime cutoffDate);
 
     /***
      * Saving should clear the cached queries for a given user
@@ -125,44 +159,31 @@ public interface SavedPostRepository extends ArtemisJpaRepository<SavedPost, Lon
     @Override
     <S extends SavedPost> S save(S savedPost);
 
-    /***
-     * Deleting should clear the cached queries for a given user
-     * The value "saved_post_type_POST" represents a post, given by the enum {{@link PostingType}}
-     * The value "saved_post_type_ANSWER" represents an answer post, given by the enum {{@link PostingType}}
-     * The value "saved_post_status_IN_PROGRESS" represents in progress, given by the enum {{@link SavedPostStatus}}
-     * The value "saved_post_status_COMPLETED" represents in completed, given by the enum {{@link SavedPostStatus}}
-     * The value "saved_post_status_ARCHIVED" represents in archived, given by the enum {{@link SavedPostStatus}}
+    /**
+     * Deletes the bookmarks of posts that do not exist anymore. No foreign key connects a bookmark with its post.
      *
-     * @param savedPost to delete
+     * @return the number of deleted bookmarks
      */
-    @Override
-    void delete(SavedPost savedPost);
-
-    /***
-     * Search for orphaned post references. This is used to find saved posts that do not have a post entity connected to them.
-     *
-     * @return List of saved posts that do not have a post entity connected to them
-     */
+    @Transactional // ok because of delete
+    @Modifying
     @Query("""
-            SELECT sp
-            FROM SavedPost sp
-                LEFT JOIN Post p ON sp.postId = p.id
-            WHERE sp.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.POST
-                AND p.id IS NULL
+            DELETE FROM SavedPost savedPost
+            WHERE savedPost.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.POST
+                AND NOT EXISTS (SELECT post.id FROM Post post WHERE post.id = savedPost.postId)
             """)
-    List<SavedPost> findOrphanedPostReferences();
+    int deleteAllWithoutPost();
 
-    /***
-     * Search for orphaned answer post references. This is used to find saved posts that do not have an answer post entity connected to them.
+    /**
+     * Deletes the bookmarks of answer posts that do not exist anymore. No foreign key connects a bookmark with its answer post.
      *
-     * @return List of saved posts that do not have an answer post entity connected to them
+     * @return the number of deleted bookmarks
      */
+    @Transactional // ok because of delete
+    @Modifying
     @Query("""
-            SELECT sp
-            FROM SavedPost sp
-                LEFT JOIN AnswerPost ap ON sp.postId = ap.id
-            WHERE sp.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.ANSWER
-                AND ap.id IS NULL
+            DELETE FROM SavedPost savedPost
+            WHERE savedPost.postType = de.tum.cit.aet.artemis.communication.domain.PostingType.ANSWER
+                AND NOT EXISTS (SELECT answerPost.id FROM AnswerPost answerPost WHERE answerPost.id = savedPost.postId)
             """)
-    List<SavedPost> findOrphanedAnswerReferences();
+    int deleteAllWithoutAnswerPost();
 }

@@ -118,25 +118,29 @@ public interface UserCourseNotificationSettingPresetRepository extends ArtemisJp
     @Override
     <S extends UserCourseNotificationSettingPreset> S save(S userCourseNotificationSettingPreset);
 
-    /***
-     * Deleting will clear the user's cached settings.
-     *
-     * @param userCourseNotificationSettingPreset to delete
-     */
-    @Transactional // Deleting Query
-    @Override
-    void delete(UserCourseNotificationSettingPreset userCourseNotificationSettingPreset);
-
     /**
-     * Find all course notification setting presets by user id.
+     * Deletes the presets of a user in all courses.
      *
-     * @param userId id to query for
-     * @return list of course notification setting presets for the user
+     * @param userId the ID of the user
      */
-    List<UserCourseNotificationSettingPreset> findAllByUserId(long userId);
-
-    // NOTE: We must clear all entries because we don't know which users had a preset for the course
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM UserCourseNotificationSettingPreset p
+            WHERE p.user.id = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
+
+    /**
+     * Deletes the presets of all users in a course.
+     *
+     * @param courseId the ID of the course
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM UserCourseNotificationSettingPreset p
+            WHERE p.course.id = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") long courseId);
 }

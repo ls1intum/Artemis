@@ -42,9 +42,9 @@ import de.tum.cit.aet.artemis.admin.repository.SecurityAuditEventRepository;
  * The periods are bound through {@link AuditEventRetentionProperties}, which validates them as positive, so a value that
  * would move the cutoff into the future and delete records written minutes ago fails startup rather than being applied.
  * <p>
- * Deletion goes through the entities rather than a bulk {@code DELETE}, because each log has an {@code @ElementCollection}
- * child table; the general log's foreign key is additionally {@code ON DELETE RESTRICT}, so a bulk delete of parent rows
- * would be rejected outright. That makes deletion comparatively expensive, which is why it is batched.
+ * Each batch is deleted with a query instead of loading the events. Hibernate first deletes the rows of the
+ * {@code @ElementCollection} child table for it, which the general log needs, because its foreign key is
+ * {@code ON DELETE RESTRICT}.
  */
 @Lazy
 @Service
@@ -92,10 +92,11 @@ public class AutomaticAuditEventCleanupService {
         int securityRetentionInDays = retentionProperties.securityRetentionPeriod();
         int applicationRetentionInDays = retentionProperties.applicationRetentionPeriod();
 
-        int deletedGeneral = pruneIsolated("general", generalRetentionInDays, persistenceAuditEventRepository::findExpiredIds, persistenceAuditEventRepository::deleteAllById);
-        int deletedSecurity = pruneIsolated("security", securityRetentionInDays, securityAuditEventRepository::findExpiredIds, securityAuditEventRepository::deleteAllById);
+        int deletedGeneral = pruneIsolated("general", generalRetentionInDays, persistenceAuditEventRepository::findExpiredIds,
+                persistenceAuditEventRepository::deleteAllByIdInBatch);
+        int deletedSecurity = pruneIsolated("security", securityRetentionInDays, securityAuditEventRepository::findExpiredIds, securityAuditEventRepository::deleteAllByIdInBatch);
         int deletedApplication = pruneIsolated("application", applicationRetentionInDays, applicationAuditEventRepository::findExpiredIds,
-                applicationAuditEventRepository::deleteAllById);
+                applicationAuditEventRepository::deleteAllByIdInBatch);
 
         if (deletedGeneral > 0 || deletedSecurity > 0 || deletedApplication > 0) {
             log.info(

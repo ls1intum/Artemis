@@ -13,7 +13,8 @@ import { AuthenticationMethodData, CodeButtonPopoverContentComponent, NonEmptyAr
 import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import dayjs from 'dayjs/esm';
 import { AccountService } from 'app/core/auth/account.service';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { HttpErrorResponse } from '@angular/common/http';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { Observable, firstValueFrom } from 'rxjs';
@@ -60,6 +61,7 @@ type CodeButtonLoadingState =
 })
 export class CodeButtonComponent {
     private readonly accountService = inject(AccountService);
+    private readonly accountApi = inject(AccountApi);
     private readonly profileService = inject(ProfileService);
     private readonly sshService = inject(SshService);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
@@ -384,10 +386,10 @@ export class CodeButtonComponent {
 
     private loadOrCreateStudentGitToken(participationId: number): Promise<string> {
         const loadRequest = () => {
-            return this.accountService.getStudentGitToken(participationId);
+            return this.accountApi.getStudentGitToken(participationId);
         };
         const createRequest = () => {
-            return this.accountService.createStudentGitToken(participationId);
+            return this.accountApi.createStudentGitToken(participationId);
         };
         return this.loadOrCreateToken(loadRequest, createRequest, 'student');
     }
@@ -399,19 +401,15 @@ export class CodeButtonComponent {
         participationId: number | undefined,
     ): Promise<string> {
         const loadRequest = () => {
-            return this.programmingExerciseService.getStaffGitToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId);
+            return this.programmingExerciseService.getStaffGitToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId).pipe(map((response) => response.body));
         };
         const createRequest = () => {
-            return this.programmingExerciseService.createStaffGitToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId);
+            return this.programmingExerciseService.createStaffGitToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId).pipe(map((response) => response.body));
         };
         return this.loadOrCreateToken(loadRequest, createRequest, 'staff');
     }
 
-    private async loadOrCreateToken(
-        loadRequest: () => Observable<HttpResponse<string>>,
-        createRequest: () => Observable<HttpResponse<string>>,
-        tokenType: 'student' | 'staff',
-    ): Promise<string> {
+    private async loadOrCreateToken(loadRequest: () => Observable<string | null>, createRequest: () => Observable<string | null>, tokenType: 'student' | 'staff'): Promise<string> {
         try {
             return await this.requestToken(loadRequest, 'fetch', tokenType);
         } catch (error) {
@@ -422,9 +420,8 @@ export class CodeButtonComponent {
         }
     }
 
-    private async requestToken(request: () => Observable<HttpResponse<string>>, operation: 'fetch' | 'create', tokenType: 'student' | 'staff'): Promise<string> {
-        const response = await firstValueFrom(request());
-        const token = response.body;
+    private async requestToken(request: () => Observable<string | null>, operation: 'fetch' | 'create', tokenType: 'student' | 'staff'): Promise<string> {
+        const token = await firstValueFrom(request());
         if (!token) {
             throw new Error(`Unexpected error during valid ${operation} ${tokenType} token request: Server did not return token in response body.`);
         }

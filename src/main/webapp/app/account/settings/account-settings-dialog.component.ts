@@ -6,7 +6,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
-import { PendingEmailChangeDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_TIMEOUT_MS, EMAIL_ALLOWED_URL, EmailAllowedResponse, emailAllowedRequestContext } from 'app/account/shared/email-allowed';
 import { EMAIL_NOT_ALLOWED_ERROR_KEY } from 'app/foundation/constants/error.constants';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -47,9 +47,9 @@ export class AccountSettingsDialogComponent {
 
     readonly visible = model(false);
     /** The request to change the email address that waits for confirmation, used to tell a new request from an unchanged one */
-    readonly pendingEmailChange = input<PendingEmailChangeDTO | undefined>(undefined);
+    readonly pendingEmailChange = input<PendingEmailChange | undefined>(undefined);
     /** Emits the request that a save created or replaced: the confirmation mails were sent and the email address stays the current one until both are confirmed */
-    readonly emailChangeRequested = output<PendingEmailChangeDTO>();
+    readonly emailChangeRequested = output<PendingEmailChange>();
     /** Indicates the email already exists error */
     readonly errorEmailExists = signal(false);
     /** Translation key of the error to show for any other failure, undefined when there is none */
@@ -137,7 +137,7 @@ export class AccountSettingsDialogComponent {
         const previousRequestTime = this.pendingEmailChange()?.requestedAt;
         this.accountService.save(userToSave).subscribe({
             next: (response) => {
-                const pendingEmailChange = response?.pendingEmailChange ?? undefined;
+                const pendingEmailChange = response.pendingEmailChange;
                 // Database reads round the initial Instant to milliseconds; distinct requests are at least a minute apart.
                 if (
                     pendingEmailChange !== undefined &&

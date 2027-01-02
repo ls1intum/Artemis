@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
@@ -261,6 +262,26 @@ class PlagiarismPostIntegrationTest extends AbstractSpringIntegrationLocalCILoca
         assertThat(answerPostRepository.findById(answer.getId())).as("the answers of the post are deleted with it").isEmpty();
         assertThat(reactionRepository.findById(reaction.getId())).as("the reactions of the post are deleted with it").isEmpty();
         assertThat(plagiarismCaseRepository.findById(plagiarismCase.getId())).as("the case stays").isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testDeleteCase_removesThePostWithAnswersAndReactions() throws Exception {
+        doNothing().when(singleUserNotificationService).notifyUserAboutNewPlagiarismCase(any(), any());
+        var plagiarismCase = createPlagiarismCase();
+        createPlagiarismPost(plagiarismCase, HttpStatus.CREATED);
+        var post = postRepository.findPostsByPlagiarismCaseId(plagiarismCase.getId()).getFirst();
+        // Several replies, because MySQL can skip rows when it cascades through siblings
+        var answers = IntStream.range(0, 3).mapToObj(ignored -> conversationUtilService.addThreadReplyWithReactionForUserToPost(TEST_PREFIX + "student1", post)).toList();
+
+        assertThat(plagiarismCaseRepository.deleteIfWithoutSubmissionsAndVerdict(plagiarismCase.getId())).isEqualTo(1);
+
+        assertThat(plagiarismCaseRepository.existsById(plagiarismCase.getId())).isFalse();
+        assertThat(postRepository.existsById(post.getId())).isFalse();
+        assertThat(answers).allSatisfy(answer -> {
+            assertThat(answerPostRepository.existsById(answer.getId())).isFalse();
+            assertThat(reactionRepository.findReactionsByAnswerPostId(answer.getId())).isEmpty();
+        });
     }
 
     @Test

@@ -135,7 +135,7 @@ class WeaviateOutboxDispatcherTest {
         assertThat(state.getEntityType()).isEqualTo(COURSE);
         assertThat(state.getEntityId()).isEqualTo(1L);
         assertThat(state.getContentHash()).isEqualTo(HASH);
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     @Test
@@ -151,7 +151,7 @@ class WeaviateOutboxDispatcherTest {
         assertThat(entry.getAttempts()).isEqualTo(1);
         assertThat(entry.getNextAttemptAt()).isAfter(before);
         verify(outboxRepository).save(entry);
-        verify(outboxRepository, never()).delete(any());
+        verify(outboxRepository, never()).deleteRow(anyLong());
         verify(syncStateRepository, never()).save(any());
 
         // Weaviate recovered: a later drain applies the same row and clears it.
@@ -160,7 +160,7 @@ class WeaviateOutboxDispatcherTest {
 
         dispatcher.drain();
 
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     @ParameterizedTest
@@ -175,7 +175,7 @@ class WeaviateOutboxDispatcherTest {
 
         assertThat(entry.getAttempts()).isEqualTo(1);
         verify(outboxRepository).save(entry);
-        verify(outboxRepository, never()).delete(entry);
+        verify(outboxRepository, never()).deleteRow(entry.getId());
         verify(syncStateRepository, never()).save(any());
         verify(syncStateRepository, never()).deleteByEntityTypeAndEntityId(anyString(), anyLong());
     }
@@ -192,7 +192,7 @@ class WeaviateOutboxDispatcherTest {
 
         assertThat(entry.getAttempts()).isEqualTo(1);
         verify(outboxRepository).save(entry);
-        verify(outboxRepository, never()).delete(entry);
+        verify(outboxRepository, never()).deleteRow(entry.getId());
         verify(syncStateRepository, never()).save(any());
         verify(syncStateRepository, never()).deleteByEntityTypeAndEntityId(anyString(), anyLong());
     }
@@ -217,7 +217,7 @@ class WeaviateOutboxDispatcherTest {
 
         assertThat(entry.getAttempts()).isEqualTo(1);
         verify(outboxRepository).save(entry);
-        verify(outboxRepository, never()).delete(entry);
+        verify(outboxRepository, never()).deleteRow(entry.getId());
         verify(outboxRepository, never()).deleteSupersededByEntity(anyString(), anyLong(), anyLong());
         verify(syncStateRepository, never()).save(any());
         verify(syncStateRepository, never()).deleteByEntityTypeAndEntityId(anyString(), anyLong());
@@ -240,8 +240,8 @@ class WeaviateOutboxDispatcherTest {
         InOrder inOrder = inOrder(searchableEntityWeaviateService);
         inOrder.verify(searchableEntityWeaviateService).applyOutboxEntry(older);
         inOrder.verify(searchableEntityWeaviateService).applyOutboxEntry(newer);
-        verify(outboxRepository).delete(older);
-        verify(outboxRepository).delete(newer);
+        verify(outboxRepository).deleteRow(older.getId());
+        verify(outboxRepository).deleteRow(newer.getId());
     }
 
     @Test
@@ -255,7 +255,7 @@ class WeaviateOutboxDispatcherTest {
         verify(searchableEntityWeaviateService).applyOutboxEntry(entry);
         verify(syncStateRepository).deleteByEntityTypeAndEntityId(COURSE, 1L);
         verify(syncStateRepository, never()).save(any());
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     /**
@@ -276,7 +276,7 @@ class WeaviateOutboxDispatcherTest {
         verify(searchableEntityWeaviateService).applyOutboxEntry(entry);
         verify(syncStateRepository, never()).findByEntityTypeAndEntityId(anyString(), anyLong());
         verify(syncStateRepository, never()).save(any());
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     @Test
@@ -289,7 +289,7 @@ class WeaviateOutboxDispatcherTest {
 
         verify(searchableEntityWeaviateService).applyOutboxEntry(entry);
         verify(syncStateRepository, never()).deleteByEntityTypeAndEntityId(anyString(), anyLong());
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     @Test
@@ -303,7 +303,7 @@ class WeaviateOutboxDispatcherTest {
         dispatcher.drain();
 
         verify(outboxRepository).deleteSupersededByEntity(COURSE, 42L, 10L);
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     @Test
@@ -316,7 +316,7 @@ class WeaviateOutboxDispatcherTest {
 
         verify(searchableEntityWeaviateService).applyOutboxEntry(entry);
         verify(outboxRepository, never()).deleteSupersededByEntity(anyString(), anyLong(), anyLong());
-        verify(outboxRepository).delete(entry);
+        verify(outboxRepository).deleteRow(entry.getId());
     }
 
     @Test
@@ -398,8 +398,8 @@ class WeaviateOutboxDispatcherTest {
         assertThat(weaviate).containsEntry(COURSE + ":1", "1").containsEntry(COURSE + ":2", "2");
         assertThat(table).isEmpty();
         assertThat(maximumConcurrentApplies.get()).isOne();
-        verify(outboxRepository).delete(first);
-        verify(outboxRepository).delete(second);
+        verify(outboxRepository).deleteRow(first.getId());
+        verify(outboxRepository).deleteRow(second.getId());
     }
 
     @Test
@@ -486,9 +486,10 @@ class WeaviateOutboxDispatcherTest {
         when(outboxRepository.findDueLiveForDispatch(any(), anyInt())).thenAnswer(invocation -> due(table, invocation.getArgument(0), invocation.getArgument(1), true));
         when(outboxRepository.findDueBackgroundForDispatch(any(), anyInt())).thenAnswer(invocation -> due(table, invocation.getArgument(0), invocation.getArgument(1), false));
         doAnswer(invocation -> {
-            table.remove(invocation.<WeaviateOutboxEntry>getArgument(0));
+            Long id = invocation.getArgument(0);
+            table.removeIf(entry -> id.equals(entry.getId()));
             return null;
-        }).when(outboxRepository).delete(any(WeaviateOutboxEntry.class));
+        }).when(outboxRepository).deleteRow(anyLong());
         doAnswer(invocation -> {
             String type = invocation.getArgument(0);
             Long entityId = invocation.getArgument(1);
@@ -789,7 +790,7 @@ class WeaviateOutboxDispatcherTest {
             return invocation.<List<String>>getArgument(0).stream().map(_ -> new float[] { 1f, 0f }).toList();
         }).when(embeddingClient).embedDocuments(any());
         // Weaviate applies the delete, but removing its outbox row fails (the database is briefly unavailable).
-        doThrow(new IllegalStateException("database unavailable")).when(outboxRepository).delete(courseDeletion);
+        doThrow(new IllegalStateException("database unavailable")).when(outboxRepository).deleteRow(courseDeletion.getId());
 
         dispatcher.drain();
 

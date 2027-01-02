@@ -11,7 +11,8 @@ import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { AgentTokenApiService } from './services/agent-token-api.service';
+import { AgentTokenApi } from 'app/openapi/api/agent-token-api';
+import { firstValueFrom } from 'rxjs';
 import { getAgentTokenScopeLabelKey } from './util/agent-token.util';
 
 @Component({
@@ -30,7 +31,7 @@ import { getAgentTokenScopeLabelKey } from './util/agent-token.util';
     ],
 })
 export class CreateAgentTokenDialogComponent {
-    private readonly api = inject(AgentTokenApiService);
+    private readonly agentTokenApi = inject(AgentTokenApi);
     private readonly alertService = inject(AlertService);
 
     readonly faCircleExclamation = faCircleExclamation;
@@ -38,7 +39,7 @@ export class CreateAgentTokenDialogComponent {
 
     readonly created = output<void>();
     readonly scopesResource = resource({
-        loader: async () => (await this.api.getScopes()).map((scope) => ({ scope, labelKey: getAgentTokenScopeLabelKey(scope) })),
+        loader: async () => (await firstValueFrom(this.agentTokenApi.getAgentTokenScopes())).map((scope) => ({ scope, labelKey: getAgentTokenScopeLabelKey(scope) })),
     });
     readonly createdSecret = signal<string | undefined>(undefined);
     readonly visible = model(false);
@@ -71,7 +72,9 @@ export class CreateAgentTokenDialogComponent {
         }
         this.isCreatingToken.set(true);
         try {
-            const created = await this.api.createToken({ name: this.tokenName().trim(), scopes: this.selectedScopes(), expiresInDays: this.lifetimeInDays() });
+            const created = await firstValueFrom(
+                this.agentTokenApi.createAgentToken({ name: this.tokenName().trim(), scopes: this.selectedScopes(), expiresInDays: this.lifetimeInDays() }),
+            );
             this.createdSecret.set(created.secret);
             this.alertService.success('artemisApp.userSettings.agentTokens.createSuccess');
             this.created.emit();

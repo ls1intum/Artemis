@@ -448,10 +448,6 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
 
     Integer countByConversationId(Long conversationId);
 
-    @Transactional // ok because of delete
-    @Modifying
-    void deleteAllByConversationId(Long conversationId);
-
     /**
      * Deletes all conversation participants (channel/conversation memberships and their read state) of every
      * conversation belonging to the given course. Used by the course reset to remove the per-user membership data while

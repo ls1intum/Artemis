@@ -75,9 +75,9 @@ class AutomaticAuditEventCleanupServiceTest {
     void nothingIsDeletedWhenNoLogHasExpiredEvents() {
         service.cleanup();
 
-        verify(persistenceAuditEventRepository, never()).deleteAllById(any());
-        verify(securityAuditEventRepository, never()).deleteAllById(any());
-        verify(applicationAuditEventRepository, never()).deleteAllById(any());
+        verify(persistenceAuditEventRepository, never()).deleteAllByIdInBatch(any());
+        verify(securityAuditEventRepository, never()).deleteAllByIdInBatch(any());
+        verify(applicationAuditEventRepository, never()).deleteAllByIdInBatch(any());
     }
 
     @Test
@@ -102,9 +102,9 @@ class AutomaticAuditEventCleanupServiceTest {
         assertThat(securityCutoff).isBefore(generalCutoff);
         assertThat(applicationCutoff).isBefore(generalCutoff);
 
-        verify(persistenceAuditEventRepository).deleteAllById(List.of(1L, 2L));
-        verify(securityAuditEventRepository).deleteAllById(List.of(3L));
-        verify(applicationAuditEventRepository).deleteAllById(List.of(4L, 5L, 6L));
+        verify(persistenceAuditEventRepository).deleteAllByIdInBatch(List.of(1L, 2L));
+        verify(securityAuditEventRepository).deleteAllByIdInBatch(List.of(3L));
+        verify(applicationAuditEventRepository).deleteAllByIdInBatch(List.of(4L, 5L, 6L));
     }
 
     @Test
@@ -113,9 +113,9 @@ class AutomaticAuditEventCleanupServiceTest {
 
         service.cleanup();
 
-        verify(securityAuditEventRepository).deleteAllById(List.of(42L));
-        verify(persistenceAuditEventRepository, never()).deleteAllById(any());
-        verify(applicationAuditEventRepository, never()).deleteAllById(any());
+        verify(securityAuditEventRepository).deleteAllByIdInBatch(List.of(42L));
+        verify(persistenceAuditEventRepository, never()).deleteAllByIdInBatch(any());
+        verify(applicationAuditEventRepository, never()).deleteAllByIdInBatch(any());
     }
 
     @Test
@@ -126,7 +126,7 @@ class AutomaticAuditEventCleanupServiceTest {
 
         service.cleanup();
 
-        verify(persistenceAuditEventRepository, times(maxBatches)).deleteAllById(List.of(1L));
+        verify(persistenceAuditEventRepository, times(maxBatches)).deleteAllByIdInBatch(List.of(1L));
     }
 
     @Test
@@ -148,8 +148,8 @@ class AutomaticAuditEventCleanupServiceTest {
 
         service.cleanup();
 
-        verify(securityAuditEventRepository).deleteAllById(List.of(7L));
-        verify(applicationAuditEventRepository).deleteAllById(List.of(8L));
+        verify(securityAuditEventRepository).deleteAllByIdInBatch(List.of(7L));
+        verify(applicationAuditEventRepository).deleteAllByIdInBatch(List.of(8L));
     }
 
     /**

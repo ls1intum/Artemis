@@ -445,7 +445,7 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
         long versionReadByDeletion = presentationAssessmentRepository.findByIdElseThrow(assessmentId).getVersion();
         long versionReadByUpdate = presentationAssessmentRepository.findByIdElseThrow(assessmentId).getVersion();
 
-        presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, versionReadByDeletion, instance);
+        presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, versionReadByDeletion, instance.getId());
         instance.setResultPoints(18.0);
         PresentationAssessmentInstance staleInstance = instance;
 
@@ -466,9 +466,8 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
 
         instance.setResultPoints(18.0);
         presentationAssessmentRepository.updateInstanceIfVersionMatches(courseId, assessmentId, versionReadByUpdate, instance, null);
-        PresentationAssessmentInstance updatedInstance = instance;
 
-        assertThatThrownBy(() -> presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, versionReadByDeletion, updatedInstance))
+        assertThatThrownBy(() -> presentationAssessmentRepository.deleteInstanceIfVersionMatches(courseId, assessmentId, versionReadByDeletion, instance.getId()))
                 .isInstanceOf(ConflictException.class);
         assertThat(presentationAssessmentInstanceRepository.findByIdElseThrow(instance.getId()).getResultPoints()).isEqualTo(18.0);
     }

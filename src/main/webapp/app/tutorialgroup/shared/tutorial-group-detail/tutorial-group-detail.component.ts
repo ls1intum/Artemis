@@ -45,6 +45,7 @@ import {
     TutorialSessionCreateOrEditModalComponent,
     UpdateTutorialGroupSessionData,
 } from 'app/tutorialgroup/manage/tutorial-group-session-create-or-edit-modal/tutorial-session-create-or-edit-modal.component';
+import { TutorialSessionCancelModalComponent } from 'app/tutorialgroup/manage/tutorial-group-session-cancel-modal/tutorial-session-cancel-modal.component';
 import { CreateOrUpdateTutorialGroupSessionRequest } from 'app/openapi/model/create-or-update-tutorial-group-session-request';
 
 interface TutorialGroupDetailSession {
@@ -64,6 +65,10 @@ export interface ModifyTutorialGroupSessionEvent {
     courseId: number;
     tutorialGroupId: number;
     tutorialGroupSessionId: number;
+}
+
+export interface CancelTutorialGroupSessionEvent extends ModifyTutorialGroupSessionEvent {
+    explanation?: string;
 }
 
 export interface UpdateTutorialGroupSessionEvent {
@@ -121,6 +126,7 @@ export enum TutorialGroupDetailAccessLevel {
         RouterLink,
         TumAetUiConfirmDialogComponent,
         TutorialSessionCreateOrEditModalComponent,
+        TutorialSessionCancelModalComponent,
         TumAetUiTooltipDirective,
         CourseSidebarToggleButtonComponent,
     ],
@@ -158,6 +164,7 @@ export class TutorialGroupDetailComponent {
     private attendancePercentage = computed<number | undefined>(() => this.tutorialGroup().attendancePercentage);
     private averageAttendance = computed<number | undefined>(() => this.tutorialGroup().averageAttendance);
     private sessionModal = viewChild.required<TutorialSessionCreateOrEditModalComponent>('sessionModal');
+    private cancelSessionModal = viewChild.required<TutorialSessionCancelModalComponent>('cancelSessionModal');
 
     tutorialGroup = input.required<TutorialGroupDetailData>();
     courseId = input.required<number>();
@@ -195,7 +202,7 @@ export class TutorialGroupDetailComponent {
     activateSessionButtonTooltipLabel = computed(() => this.computeActivateSessionButtonTooltipLabel());
     deleteSessionButtonTooltipLabel = computed(() => this.computeDeleteSessionButtonTooltipLabel());
     onDeleteSession = output<ModifyTutorialGroupSessionEvent>();
-    onCancelSession = output<ModifyTutorialGroupSessionEvent>();
+    onCancelSession = output<CancelTutorialGroupSessionEvent>();
     onUpdateSession = output<UpdateTutorialGroupSessionEvent>();
     onCreateSession = output<CreateTutorialGroupSessionEvent>();
     onActivateSession = output<ModifyTutorialGroupSessionEvent>();
@@ -257,7 +264,39 @@ export class TutorialGroupDetailComponent {
         }
     }
 
-    cancelTutorialGroupSession(sessionId: number) {
+    /** Cancelling an upcoming session notifies the registered students, so it asks first. A past session is cancelled directly. */
+    confirmSessionCancellation(sessionId: number) {
+        if (this.isUpcoming(sessionId)) {
+            this.cancelSessionModal().open(sessionId);
+        } else {
+            this.cancelTutorialGroupSession(sessionId);
+        }
+    }
+
+    /** Reactivating an upcoming session notifies the registered students, so it asks first. A past session is reactivated directly. */
+    confirmSessionActivation(sessionId: number) {
+        if (!this.isUpcoming(sessionId)) {
+            this.activateTutorialGroupSession(sessionId);
+            return;
+        }
+        const translationBase = 'artemisApp.pages.tutorialGroupDetail.confirmationDialog.activateSession';
+        this.confirmationService.confirm({
+            message: this.translateService.instant(`${translationBase}.message`),
+            header: this.translateService.instant(`${translationBase}.header`),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
+            acceptLabel: this.translateService.instant(`${translationBase}.acceptButtonLabel`),
+            acceptSeverity: 'success',
+            accept: () => {
+                this.activateTutorialGroupSession(sessionId);
+            },
+        });
+    }
+
+    private isUpcoming(sessionId: number): boolean {
+        return this.tutorialGroup().sessions.some((session) => session.id === sessionId && session.end.isAfter(dayjs()));
+    }
+
+    cancelTutorialGroupSession(sessionId: number, explanation?: string) {
         const courseId = this.courseId();
         if (!courseId) return;
         const tutorialGroupId = this.tutorialGroup().id;
@@ -265,6 +304,7 @@ export class TutorialGroupDetailComponent {
             courseId: courseId,
             tutorialGroupId: tutorialGroupId,
             tutorialGroupSessionId: sessionId,
+            explanation: explanation,
         });
     }
 

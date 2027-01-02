@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.communication.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +54,7 @@ class SavedPostServiceTest {
 
         testSavedPost = new SavedPost(testUser, testPost.getId(), PostingType.POST, SavedPostStatus.IN_PROGRESS, null);
 
-        when(userRepository.getUser()).thenReturn(testUser);
+        lenient().when(userRepository.getUser()).thenReturn(testUser);
     }
 
     @Test
@@ -76,20 +77,18 @@ class SavedPostServiceTest {
 
     @Test
     void shouldRemoveSavedPostWhenPostIsBookmarked() {
-        when(savedPostRepository.findSavedPostsByUserIdAndPostIdAndPostType(testUser.getId(), testPost.getId(), PostingType.POST)).thenReturn(List.of(testSavedPost));
+        when(userRepository.getUserIdElseThrow()).thenReturn(testUser.getId());
+        when(savedPostRepository.deleteByUserIdAndPostIdAndPostType(testUser.getId(), testPost.getId(), PostingType.POST)).thenReturn(1);
 
-        savedPostService.removeSavedPostForCurrentUser(testPost);
-
-        verify(savedPostRepository).delete(testSavedPost);
+        assertThat(savedPostService.removeSavedPostForCurrentUser(testPost)).isTrue();
     }
 
     @Test
-    void shouldNotRemoveSavedPostWhenPostIsNotBookmarked() {
-        when(savedPostRepository.findSavedPostsByUserIdAndPostIdAndPostType(testUser.getId(), testPost.getId(), PostingType.POST)).thenReturn(List.of());
+    void shouldReportWhenPostToRemoveIsNotBookmarked() {
+        when(userRepository.getUserIdElseThrow()).thenReturn(testUser.getId());
+        when(savedPostRepository.deleteByUserIdAndPostIdAndPostType(testUser.getId(), testPost.getId(), PostingType.POST)).thenReturn(0);
 
-        savedPostService.removeSavedPostForCurrentUser(testPost);
-
-        verify(savedPostRepository, never()).delete(any());
+        assertThat(savedPostService.removeSavedPostForCurrentUser(testPost)).isFalse();
     }
 
     @Test

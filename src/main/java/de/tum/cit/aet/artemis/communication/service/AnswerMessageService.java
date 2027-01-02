@@ -351,8 +351,7 @@ public class AnswerMessageService extends PostingService {
         searchableEntityWeaviateService.ifPresent(service -> service.deleteEntityAsync(SearchableEntitySchema.TypeValues.ANSWER_POST, answerMessageId));
 
         // Delete all connected saved posts
-        var savedPosts = savedPostRepository.findSavedPostByPostIdAndPostType(answerMessageId, PostingType.ANSWER);
-        savedPostRepository.deleteAll(savedPosts);
+        savedPostRepository.deleteAllByPostIdAndPostType(answerMessageId, PostingType.ANSWER);
 
         broadcastPostUpdate(updatedMessage, course.getId(), user.getId());
     }

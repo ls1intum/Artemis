@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Router } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
 import {
+    CancelTutorialGroupSessionEvent,
     CreateTutorialGroupSessionEvent,
     DeleteTutorialGroupEvent,
     ModifyTutorialGroupSessionEvent,
@@ -86,13 +87,13 @@ export class ManagementTutorialGroupDetailContainerComponent {
             });
     }
 
-    cancelSession(cancellationEvent: ModifyTutorialGroupSessionEvent) {
+    cancelSession(cancellationEvent: CancelTutorialGroupSessionEvent) {
         this.isActionLoading.set(true);
         const courseId = cancellationEvent.courseId;
         const tutorialGroupId = cancellationEvent.tutorialGroupId;
         const tutorialGroupSessionId = cancellationEvent.tutorialGroupSessionId;
         this.tutorialGroupSessionApiService
-            .cancelSession(courseId, tutorialGroupId, tutorialGroupSessionId)
+            .cancelSession(courseId, tutorialGroupId, tutorialGroupSessionId, cancellationEvent.explanation)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: () => {

@@ -211,10 +211,7 @@ public class UserSshPublicKeyService {
      * @throws AccessForbiddenException if the key does not belong to the user.
      */
     public void deleteUserSshPublicKey(Long userId, Long keyId) {
-        if (userSshPublicKeyRepository.existsByIdAndUserId(keyId, userId)) {
-            userSshPublicKeyRepository.deleteById(keyId);
-        }
-        else {
+        if (userSshPublicKeyRepository.deleteByIdAndUserId(keyId, userId) == 0) {
             throw new AccessForbiddenException("SSH key", keyId);
         }
     }

@@ -135,7 +135,7 @@ public class UserAiPreferenceService {
      * @param userId the account
      */
     public void clearDecision(long userId) {
-        userAiPreferenceRepository.findByUserId(userId).ifPresent(userAiPreferenceRepository::delete);
+        userAiPreferenceRepository.deleteByUserId(userId);
     }
 
     /**

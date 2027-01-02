@@ -4,10 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { AccountService } from 'app/core/auth/account.service';
-import { LegalDocumentService } from 'app/core/legal/legal-document.service';
-import { LegalDocumentLanguage } from 'app/admin/legal/legal-document.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { PublicPrivacyStatementApi } from 'app/openapi/api/public-privacy-statement-api';
 import { switchMap } from 'rxjs';
 
 @Component({
@@ -21,7 +20,7 @@ import { switchMap } from 'rxjs';
     imports: [TranslateDirective, RouterLink, MarkdownDirective],
 })
 export class PrivacyComponent extends LegalDocumentFragmentDirective implements OnInit {
-    private readonly legalDocumentService = inject(LegalDocumentService);
+    private readonly publicPrivacyStatementApi = inject(PublicPrivacyStatementApi);
     private readonly languageHelper = inject(JhiLanguageHelper);
     private readonly accountService = inject(AccountService);
     private readonly destroyRef = inject(DestroyRef);
@@ -37,7 +36,7 @@ export class PrivacyComponent extends LegalDocumentFragmentDirective implements 
         // Update the view if the language was changed
         this.languageHelper.language
             .pipe(
-                switchMap((lang) => this.legalDocumentService.getPrivacyStatement(lang as LegalDocumentLanguage)),
+                switchMap((lang) => this.publicPrivacyStatementApi.getPrivacyStatement(lang)),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe((statement) => this.privacyStatement.set(statement.text));

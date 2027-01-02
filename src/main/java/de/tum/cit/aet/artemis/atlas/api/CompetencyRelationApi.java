@@ -89,10 +89,6 @@ public class CompetencyRelationApi extends AbstractAtlasApi {
         competencyRelationRepository.deleteAllByCourseId(courseId);
     }
 
-    public void deleteAllExerciseLinks(Iterable<CompetencyExerciseLink> competencyExerciseLinks) {
-        competencyExerciseLinkRepository.deleteAll(competencyExerciseLinks);
-    }
-
     /**
      * Saves all exercise links, resolving detached competency references to managed entities.
      * <p>

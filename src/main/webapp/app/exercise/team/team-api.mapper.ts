@@ -55,7 +55,8 @@ export function toTeamImport(team: Team): TeamImport {
 export function teamFromResponse(dto: TeamResponse): Team {
     return hydrate(new Team(), dto, {
         owner: dto.owner && hydrate(new User(), dto.owner),
-        students: dto.students?.map((student) => hydrate(new User(), student)),
+        // the server leaves out the list of a team without students
+        students: dto.students?.map((student) => hydrate(new User(), student)) ?? [],
         createdDate: convertDateStringFromServer(dto.createdDate),
         lastModifiedDate: convertDateStringFromServer(dto.lastModifiedDate),
     });

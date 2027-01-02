@@ -38,7 +38,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
-import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyTitleDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalMap;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuild;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
@@ -54,6 +55,9 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
@@ -66,6 +70,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewStatusDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
@@ -74,8 +79,10 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepositor
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
+import de.tum.cit.aet.artemis.lecture.dto.LectureUnitSlideSourceDTO;
 
 class HyperionQuizQuestionPoolServiceTest {
 
@@ -146,12 +153,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void updateLectureUnitRelevance_deletesTheQuestionsOfAnExcludedUnitBeforeItStoresTheExclusion() {
-        Lecture lecture = new Lecture();
-        lecture.setCourse(course);
-        TextUnit unit = new TextUnit();
-        unit.setId(4L);
-        unit.setLecture(lecture);
-        when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
+        stubUnit4OfCourse(5L);
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(lectureUnitRepository.updateExcluded(eq(5L), eq(4L), eq(true), any())).thenReturn(1);
 
@@ -302,14 +304,8 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void selectQuestions_mapsTheDrawnItemsWithTheirNames() {
-        Competency competency = new Competency();
-        competency.setId(9L);
-        competency.setTitle("Arrays");
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
-        TextUnit unit = new TextUnit();
-        unit.setId(4L);
-        unit.setName("Arrays in Java");
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of(unit));
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of(new CompetencyTitleDTO(9L, "Arrays")));
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of(new LectureUnitSlideSourceDTO(4L, "Arrays in Java", 3L, null, null, null, null)));
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setId(11L);
         item.setCourse(course);
@@ -320,8 +316,10 @@ class HyperionQuizQuestionPoolServiceTest {
         item.setState(QuizQuestionPoolItemState.FILTERED);
         item.setAccepted(true);
         QuizQuestionPoolSelectionRequestDTO request = new QuizQuestionPoolSelectionRequestDTO(List.of(9L, 10L), null, 3, null, null);
-        when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(item), List.of(10L)));
+        when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(11L), List.of(10L)));
+        when(itemRepository.findDrawnItems(5L, List.of(11L))).thenReturn(List.of(row(item)));
         when(itemRepository.findCompetencyIdsPerItem(List.of(11L))).thenReturn(Map.of(11L, Set.of(9L)));
+        when(settingsService.getSettings(5L)).thenReturn(HyperionCourseSettings.defaultSettings());
 
         QuizQuestionPoolSelectionDTO selection = service.selectQuestions(5L, request);
 
@@ -332,6 +330,35 @@ class HyperionQuizQuestionPoolServiceTest {
             assertThat(question.competencies()).containsExactly(new QuizQuestionPoolCompetencyDTO(9L, "Arrays"));
             assertThat(question.lectureUnitName()).isEqualTo("Arrays in Java");
         });
+    }
+
+    @Test
+    void selectQuestions_leavesOutTheExplanationsUnlessTheCourseShowsThemToStudents() {
+        QuizQuestionPoolItem item = item(11L);
+        // the expected question is kept apart from the item, so that a selection that replaced the item's question would not change what the test expects
+        GeneratedQuizQuestionDTO original = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "Arrays", "What does new int[3] hold?",
+                List.of(new GeneratedQuizAnswerOptionDTO("Three zeros", true, "Think of defaults", "int elements start at 0."),
+                        new GeneratedQuizAnswerOptionDTO("Three nulls", false, null, "Only object arrays start with null.")),
+                null, "Arrays of a primitive type start with its default value.");
+        item.setQuestion(original);
+        QuizQuestionPoolSelectionRequestDTO request = new QuizQuestionPoolSelectionRequestDTO(List.of(9L), null, 1, null, null);
+        when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(11L), List.of()));
+        when(itemRepository.findDrawnItems(5L, List.of(11L))).thenReturn(List.of(row(item)));
+        HyperionCourseSettings hidden = HyperionCourseSettings.defaultSettings();
+        HyperionCourseSettings shown = new HyperionCourseSettings(hidden.poolGenerationEnabled(), hidden.singleChoiceQuestionsPerTenSlides(), hidden.multipleChoiceEnabled(),
+                hidden.multipleChoiceQuestionsPerTenSlides(), hidden.multipleChoiceMinCorrectOptions(), hidden.multipleChoiceMaxCorrectOptions(), hidden.easyPercent(),
+                hidden.mediumPercent(), hidden.hardPercent(), true, false, false);
+        when(settingsService.getSettings(5L)).thenReturn(hidden, shown);
+
+        GeneratedQuizQuestionDTO withoutExplanations = service.selectQuestions(5L, request).questions().getFirst().question();
+        GeneratedQuizQuestionDTO withExplanations = service.selectQuestions(5L, request).questions().getFirst().question();
+
+        assertThat(withoutExplanations.explanation()).isNull();
+        assertThat(withoutExplanations.options()).extracting(GeneratedQuizAnswerOptionDTO::explanation).containsOnlyNulls();
+        assertThat(withoutExplanations.options()).extracting(GeneratedQuizAnswerOptionDTO::text, GeneratedQuizAnswerOptionDTO::correct, GeneratedQuizAnswerOptionDTO::hint)
+                .containsExactly(tuple("Three zeros", true, "Think of defaults"), tuple("Three nulls", false, null));
+        assertThat(withExplanations).isEqualTo(original);
+        assertThat(item.getQuestion()).isEqualTo(original);
     }
 
     @Test
@@ -396,7 +423,7 @@ class HyperionQuizQuestionPoolServiceTest {
     @Test
     void updateLectureUnitRelevance_excludesTheUnitAndDropsItsItems() {
         stubUnit4OfCourse(5L);
-        when(courseRepository.findByIdElseThrow(5L)).thenReturn(course);
+        when(courseRepository.getReferenceById(5L)).thenReturn(course);
         when(buildService.tryStart(5L)).thenReturn("lease");
 
         service.updateLectureUnitRelevance(5L, 4L, true);
@@ -410,7 +437,7 @@ class HyperionQuizQuestionPoolServiceTest {
     void updateLectureUnitRelevance_refusesToExcludeOrIncludeWhileABuildRuns() {
         stubUnit4OfCourse(5L);
         when(buildService.tryStart(5L)).thenReturn(null);
-        when(courseRepository.findByIdElseThrow(5L)).thenReturn(course);
+        when(courseRepository.getReferenceById(5L)).thenReturn(course);
 
         assertThatThrownBy(() -> service.updateLectureUnitRelevance(5L, 4L, true)).isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> service.updateLectureUnitRelevance(5L, 4L, false)).isInstanceOf(ConflictException.class);
@@ -435,8 +462,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void updateLectureUnitRelevance_changesOnlyTheExclusionOfAnExistingRecord() {
-        TextUnit unit = unitOfCourse(4L, "Arrays in Java", 5L);
-        when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
+        stubUnit4OfCourse(5L);
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(lectureUnitRepository.updateExcluded(eq(5L), eq(4L), eq(true), any(ZonedDateTime.class))).thenReturn(1);
 
@@ -448,8 +474,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void updateLectureUnitRelevance_rejectsAUnitOfAnotherCourse() {
-        TextUnit unit = unitOfCourse(4L, "Arrays in Java", 6L);
-        when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
+        stubUnit4OfCourse(6L);
 
         assertThatThrownBy(() -> service.updateLectureUnitRelevance(5L, 4L, true)).isInstanceOf(EntityNotFoundException.class);
 
@@ -472,14 +497,8 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void getItems_mapsItemsWithTheirCompetencyTitlesAndLectureUnitNames() {
-        Competency competency = new Competency();
-        competency.setId(9L);
-        competency.setTitle("Arrays");
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
-        TextUnit unit = new TextUnit();
-        unit.setId(4L);
-        unit.setName("Arrays in Java");
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of(unit));
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of(new CompetencyTitleDTO(9L, "Arrays")));
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of(new LectureUnitSlideSourceDTO(4L, "Arrays in Java", 3L, null, null, null, null)));
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setId(1L);
         item.setCourse(course);
@@ -489,7 +508,7 @@ class HyperionQuizQuestionPoolServiceTest {
         item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
         item.setUpdatedAt(ZonedDateTime.now());
         when(itemRepository.findPoolPageForCourse(5L, List.of(9L, 11L), List.of(4L), PageRequest.of(0, 100)))
-                .thenReturn(new PageImpl<>(List.of(QuizQuestionPoolItemRowDTO.of(item)), PageRequest.of(0, 100), 1));
+                .thenReturn(new PageImpl<>(List.of(row(item)), PageRequest.of(0, 100), 1));
         when(itemRepository.findCompetencyIdsPerItem(List.of(1L))).thenReturn(Map.of(1L, Set.of(9L, 10L)));
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of(9L, 10L));
 
@@ -506,9 +525,9 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void getItems_marksTheQuestionsThatTestTheDescriptionOfAFigure() {
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of());
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of());
         List<QuizQuestionPoolItem> items = new ArrayList<>();
         for (List<String> testedLines : Arrays.asList(List.of("p3.1", "p11.i1"), List.of("p3.1", "p3.t1"), null)) {
             QuizQuestionPoolItem item = item(items.size() + 1L);
@@ -516,7 +535,7 @@ class HyperionQuizQuestionPoolServiceTest {
             items.add(item);
         }
         when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100)))
-                .thenReturn(new PageImpl<>(items.stream().map(QuizQuestionPoolItemRowDTO::of).toList(), PageRequest.of(0, 100), 3));
+                .thenReturn(new PageImpl<>(items.stream().map(HyperionQuizQuestionPoolServiceTest::row).toList(), PageRequest.of(0, 100), 3));
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 100);
 
@@ -524,13 +543,46 @@ class HyperionQuizQuestionPoolServiceTest {
     }
 
     @Test
+    void getItems_namesThePagesOfTheUnitsPdfThatAQuestionTestsAndWhereToLoadIt() {
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of());
+        when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of(new LectureUnitSlideSourceDTO(4L, "Loops", 3L, "Lecture 3", AttachmentType.FILE, "Loops.pdf", 2),
+                new LectureUnitSlideSourceDTO(6L, null, 3L, "Lecture 3", null, null, null), new LectureUnitSlideSourceDTO(8L, "Notes", 3L, "Lecture 3", null, null, null)));
+        QuizQuestionPoolItem onSlides = judgedItem(1L, true);
+        onSlides.setTestedLines(List.of("p53.2", "p50.5", "p53.i1", "p50.t2"));
+        QuizQuestionPoolItem withoutPdf = judgedItem(2L, true);
+        withoutPdf.setLectureUnitId(6L);
+        withoutPdf.setTestedLines(List.of("p1.1"));
+        QuizQuestionPoolItem onText = judgedItem(3L, true);
+        onText.setLectureUnitId(8L);
+        onText.setTestedLines(List.of("l3"));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100)))
+                .thenReturn(new PageImpl<>(Stream.of(onSlides, withoutPdf, onText).map(HyperionQuizQuestionPoolServiceTest::row).toList(), PageRequest.of(0, 100), 3));
+
+        List<QuizQuestionPoolItemDTO> items = service.getItems(5L, List.of(), List.of(), 0, 100).items();
+
+        assertThat(items.getFirst()).satisfies(item -> {
+            assertThat(item.testedPages()).containsExactly(50, 53);
+            assertThat(item.slidesLink()).isEqualTo("attachments/attachment-video-units/4/Loops.pdf");
+            assertThat(item.slidesVersion()).isEqualTo(2);
+            assertThat(item.lectureId()).isEqualTo(3L);
+            assertThat(item.lectureTitle()).isEqualTo("Lecture 3");
+            assertThat(item.lectureUnitName()).isEqualTo("Loops");
+        });
+        assertThat(items.subList(1, 3)).as("a unit without a stored PDF and a text unit have no pages to show").allSatisfy(item -> {
+            assertThat(item.testedPages()).isEmpty();
+            assertThat(item.slidesLink()).isNull();
+            assertThat(item.slidesVersion()).isNull();
+        });
+    }
+
+    @Test
     void getItems_pagesThePool() {
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of());
         when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
         QuizQuestionPoolItem item = judgedItem(2L, true);
-        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(1, 50)))
-                .thenReturn(new PageImpl<>(List.of(QuizQuestionPoolItemRowDTO.of(item)), PageRequest.of(1, 50), 51));
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(1, 50))).thenReturn(new PageImpl<>(List.of(row(item)), PageRequest.of(1, 50), 51));
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of());
 
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 1, 50);
 
@@ -540,16 +592,103 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void updateReviewState_excludesAnAcceptedQuestionAndUsesItAgain() {
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of());
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of());
         QuizQuestionPoolItem item = judgedItem(2L, true);
-        when(itemRepository.findByIdElseThrow(2L)).thenReturn(item);
+        item.setReviewerId(7L);
+        item.setReviewedAt(ZonedDateTime.now());
+        when(itemRepository.findReviewStatus(5L, 2L)).thenReturn(Optional.of(reviewStatus(item)));
 
-        assertThat(service.updateReviewState(5L, 2L, QuizQuestionReviewState.EXCLUDED).reviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
-        verify(itemRepository).updateReviewState(eq(2L), eq(QuizQuestionReviewState.EXCLUDED), any(ZonedDateTime.class));
+        item.setReviewState(QuizQuestionReviewState.EXCLUDED);
+        item.setReviewedAt(null);
+        when(itemRepository.findItemRow(5L, 2L)).thenReturn(Optional.of(row(item)));
+        QuizQuestionPoolItemDTO excluded = service.updateReviewState(5L, 2L, QuizQuestionReviewState.EXCLUDED);
+        assertThat(excluded.reviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
+        assertThat(excluded.reviewedAt()).as("excluding removes the review").isNull();
+        verify(itemRepository).exclude(eq(2L), any(ZonedDateTime.class));
 
-        assertThat(service.updateReviewState(5L, 2L, QuizQuestionReviewState.PENDING).reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
-        verify(itemRepository).updateReviewState(eq(2L), eq(QuizQuestionReviewState.PENDING), any(ZonedDateTime.class));
+        item.setReviewState(QuizQuestionReviewState.PENDING);
+        when(itemRepository.findItemRow(5L, 2L)).thenReturn(Optional.of(row(item)));
+        QuizQuestionPoolItemDTO included = service.updateReviewState(5L, 2L, QuizQuestionReviewState.PENDING);
+        assertThat(included.reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
+        assertThat(included.reviewedAt()).as("using the question again needs a new review").isNull();
+        verify(itemRepository).includeAgain(eq(2L), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void updateReviewed_marksTheQuestionOnTheVersionTheInstructorSawAndRemovesTheMark() {
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of());
+        when(lectureUnitApi.findSlideSources(anyCollection())).thenReturn(List.of());
+        QuizQuestionPoolItem item = judgedItem(2L, true);
+        item.setVersion(3L);
+        when(itemRepository.findReviewStatus(5L, 2L)).thenReturn(Optional.of(reviewStatus(item)));
+        when(itemRepository.markReviewed(eq(2L), eq(3L), eq(7L), any(ZonedDateTime.class))).thenReturn(1);
+        when(itemRepository.findReviewerNamesPerItem(List.of(2L))).thenReturn(Map.of(2L, "Ada Lovelace"));
+
+        item.setReviewedAt(ZonedDateTime.now());
+        when(itemRepository.findItemRow(5L, 2L)).thenReturn(Optional.of(row(item)));
+        QuizQuestionPoolItemDTO reviewed = service.updateReviewed(5L, 2L, true, 3L, 7L);
+
+        assertThat(reviewed.reviewedAt()).isNotNull();
+        assertThat(reviewed.reviewerName()).isEqualTo("Ada Lovelace");
+        assertThat(reviewed.version()).as("a review does not change the version").isEqualTo(3L);
+        verify(itemRepository).markReviewed(eq(2L), eq(3L), eq(7L), any());
+
+        item.setReviewedAt(null);
+        when(itemRepository.findItemRow(5L, 2L)).thenReturn(Optional.of(row(item)));
+        QuizQuestionPoolItemDTO unmarked = service.updateReviewed(5L, 2L, false, 3L, 7L);
+
+        assertThat(unmarked.reviewedAt()).isNull();
+        assertThat(unmarked.reviewerName()).isNull();
+        verify(itemRepository).clearReview(eq(2L), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void updateReviewed_refusesAnExcludedARejectedOrAChangedQuestion() {
+        QuizQuestionPoolItem excluded = judgedItem(2L, true);
+        excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
+        excluded.setVersion(1L);
+        QuizQuestionPoolItem rejected = judgedItem(3L, false);
+        rejected.setVersion(1L);
+        QuizQuestionPoolItem changed = judgedItem(4L, true);
+        changed.setVersion(2L);
+        QuizQuestionPoolItem changedWhileMarked = judgedItem(6L, true);
+        changedWhileMarked.setVersion(1L);
+        when(itemRepository.findReviewStatus(5L, 2L)).thenReturn(Optional.of(reviewStatus(excluded)));
+        when(itemRepository.findReviewStatus(5L, 3L)).thenReturn(Optional.of(reviewStatus(rejected)));
+        when(itemRepository.findReviewStatus(5L, 4L)).thenReturn(Optional.of(reviewStatus(changed)));
+        when(itemRepository.findReviewStatus(5L, 6L)).thenReturn(Optional.of(reviewStatus(changedWhileMarked)));
+        when(itemRepository.markReviewed(eq(6L), eq(1L), eq(7L), any(ZonedDateTime.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.updateReviewed(5L, 2L, true, 1L, 7L)).isInstanceOfSatisfying(BadRequestAlertException.class,
+                error -> assertThat(error.getErrorKey()).isEqualTo("excluded"));
+        assertThatThrownBy(() -> service.updateReviewed(5L, 3L, true, 1L, 7L)).isInstanceOfSatisfying(BadRequestAlertException.class,
+                error -> assertThat(error.getErrorKey()).isEqualTo("notAccepted"));
+        assertThatThrownBy(() -> service.updateReviewed(5L, 4L, true, 1L, 7L)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.updateReviewed(5L, 6L, true, 1L, 7L)).isInstanceOf(ConflictException.class);
+        verify(itemRepository, never()).markReviewed(eq(2L), anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markReviewed(eq(3L), anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markReviewed(eq(4L), anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void updateSettings_storesWhetherOnlyReviewedQuestionsAreUsedOnlyWhenTheRequestChangesIt() {
+        HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
+        when(settingsService.getSettings(5L)).thenReturn(settings);
+        when(settingsService.updateSettings(eq(5L), any())).thenReturn(HyperionCourseSettingsDTO.of(settings, true, false, false));
+        when(settingsService.usesOnlyReviewedQuestions(5L)).thenReturn(false, true);
+
+        service.updateSettings(5L, settingsRequest(true));
+        service.updateSettings(5L, settingsRequest(true));
+        service.updateSettings(5L, settingsRequest(null));
+
+        verify(settingsService, times(1)).setOnlyReviewedQuestions(5L, true);
+        verify(settingsService, times(2)).usesOnlyReviewedQuestions(5L);
+    }
+
+    /** A request with the default generation settings that sets whether only reviewed questions are used, or keeps it for {@code null}. */
+    private static HyperionCourseSettingsDTO settingsRequest(@Nullable Boolean onlyReviewedQuestions) {
+        return new HyperionCourseSettingsDTO(null, 10, false, 10, 1, 4, 20, 50, 30, null, null, null, onlyReviewedQuestions, null, null);
     }
 
     @Test
@@ -558,35 +697,12 @@ class HyperionQuizQuestionPoolServiceTest {
         QuizQuestionPoolItem generated = judgedItem(3L, true);
         generated.setState(QuizQuestionPoolItemState.GENERATED);
         generated.setAccepted(null);
-        when(itemRepository.findByIdElseThrow(2L)).thenReturn(rejected);
-        when(itemRepository.findByIdElseThrow(3L)).thenReturn(generated);
+        when(itemRepository.findReviewStatus(5L, 2L)).thenReturn(Optional.of(reviewStatus(rejected)));
+        when(itemRepository.findReviewStatus(5L, 3L)).thenReturn(Optional.of(reviewStatus(generated)));
 
         assertThatThrownBy(() -> service.updateReviewState(5L, 2L, QuizQuestionReviewState.EXCLUDED)).isInstanceOf(BadRequestAlertException.class);
         assertThatThrownBy(() -> service.updateReviewState(5L, 3L, QuizQuestionReviewState.EXCLUDED)).isInstanceOf(BadRequestAlertException.class);
-        verify(itemRepository, never()).updateReviewState(anyLong(), any(), any());
-    }
-
-    @Test
-    void updateReviewState_refusesTheApprovalInstructorsCanNoLongerGive() {
-        assertThatThrownBy(() -> service.updateReviewState(5L, 2L, QuizQuestionReviewState.APPROVED)).isInstanceOf(BadRequestAlertException.class);
-        verify(itemRepository, never()).updateReviewState(anyLong(), any(), any());
-    }
-
-    @Test
-    void getItems_showsAQuestionApprovedBeforeLikeOneNoInstructorExcluded() {
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
-        when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
-        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
-        QuizQuestionPoolItem approved = judgedItem(2L, true);
-        approved.setReviewState(QuizQuestionReviewState.APPROVED);
-        QuizQuestionPoolItem excluded = judgedItem(3L, true);
-        excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
-        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 50)))
-                .thenReturn(new PageImpl<>(Stream.of(approved, excluded).map(QuizQuestionPoolItemRowDTO::of).toList(), PageRequest.of(0, 50), 2));
-
-        QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 50);
-
-        assertThat(page.items()).extracting(QuizQuestionPoolItemDTO::reviewState).containsExactly(QuizQuestionReviewState.PENDING, QuizQuestionReviewState.EXCLUDED);
+        verify(itemRepository, never()).exclude(anyLong(), any());
     }
 
     /** A pending medium single-choice item of the course's unit 4. */
@@ -603,6 +719,10 @@ class HyperionQuizQuestionPoolServiceTest {
     }
 
     /** A judged single-choice item of the course's unit 4 that the filter accepted or rejected. */
+    private static QuizQuestionPoolReviewStatusDTO reviewStatus(QuizQuestionPoolItem item) {
+        return new QuizQuestionPoolReviewStatusDTO(item.getState(), item.getAccepted(), item.getReviewState(), item.isMaterialChanged(), item.getVersion());
+    }
+
     private QuizQuestionPoolItem judgedItem(long id, boolean accepted) {
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setId(id);
@@ -618,60 +738,60 @@ class HyperionQuizQuestionPoolServiceTest {
     }
 
     private void stubCompetencyArrays() {
-        Competency competency = new Competency();
-        competency.setId(9L);
-        competency.setTitle("Arrays");
-        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
+        when(courseCompetencyApi.findTitlesByCourseId(5L)).thenReturn(List.of(new CompetencyTitleDTO(9L, "Arrays")));
     }
 
     /** Lets the material service find unit 4 as a unit of the given course. */
     private void stubUnit4OfCourse(long courseId) {
-        when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unitOfCourse(4L, "Arrays in Java", courseId)));
+        when(lectureUnitApi.findIdsInCourse(5L, List.of(4L))).thenReturn(courseId == 5L ? Set.of(4L) : Set.of());
     }
 
     @Test
     void deleteItem_removesAnItemOfTheCourseWhileNoBuildRuns() {
-        QuizQuestionPoolItem item = new QuizQuestionPoolItem();
-        item.setId(3L);
-        item.setCourse(course);
-        when(itemRepository.findByIdElseThrow(3L)).thenReturn(item);
+        when(itemRepository.existsByIdAndCourseId(3L, 5L)).thenReturn(true);
         when(buildService.tryStart(5L)).thenReturn("lease");
 
         service.deleteItem(5L, 3L);
 
         InOrder order = inOrder(buildService, itemRepository);
         order.verify(buildService).tryStart(5L);
-        order.verify(itemRepository).deleteById(3L);
+        order.verify(itemRepository).deleteAllByIdIn(List.of(3L));
         order.verify(buildService).release(5L, "lease");
     }
 
     @Test
     void deleteItem_refusesAnItemOfAnotherCourseAndADeletionDuringABuild() {
-        QuizQuestionPoolItem item = new QuizQuestionPoolItem();
-        item.setId(3L);
-        item.setCourse(course);
-        when(itemRepository.findByIdElseThrow(3L)).thenReturn(item);
-
         assertThatThrownBy(() -> service.deleteItem(6L, 3L)).isInstanceOf(EntityNotFoundException.class);
+
+        when(itemRepository.existsByIdAndCourseId(3L, 5L)).thenReturn(true);
         when(buildService.tryStart(5L)).thenReturn(null);
         assertThatThrownBy(() -> service.deleteItem(5L, 3L)).isInstanceOf(ConflictException.class);
-        verify(itemRepository, never()).deleteById(anyLong());
+        verify(itemRepository, never()).deleteAllByIdIn(any());
         verify(buildService, never()).release(anyLong(), any());
     }
 
     @Test
-    void deleteItems_clearsTheCompetencyOrThePoolUnderTheBuildLeaseAndReportsTheCount() {
+    void deleteItems_clearsTheCompetencyWithTheFailedItemsOfItsUnitsOrThePoolUnderTheBuildLeaseAndCountsTheQuestions() {
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(itemRepository.findIdsForCourse(5L, List.of(9L, 10L), List.of())).thenReturn(List.of(1L, 2L, 3L, 4L));
+        // the items without a competency, failed or pending, go with the competencies their unit is linked to
+        when(materialService.findLinkedUnitIds(List.of(9L, 10L))).thenReturn(Map.of(9L, Set.of(4L), 10L, Set.of(4L, 7L)));
+        when(itemRepository.findIdsWithoutCompetenciesOfLectureUnits(5L, Set.of(4L, 7L))).thenReturn(List.of(5L, 4L));
+        when(itemRepository.countPoolQuestionsAmong(Set.of(1L, 2L, 3L, 4L, 5L))).thenReturn(3L);
+        when(itemRepository.deleteAllByIdIn(Set.of(1L, 2L, 3L, 4L, 5L))).thenReturn(5);
         when(itemRepository.findIdsForCourse(5L, List.of(11L), List.of())).thenReturn(List.of());
-        when(itemRepository.deleteAllByIdIn(List.of(1L, 2L, 3L, 4L))).thenReturn(4);
+        when(materialService.findLinkedUnitIds(List.of(11L))).thenReturn(Map.of());
+        when(itemRepository.countPoolQuestionsForCourse(5L)).thenReturn(9L);
         when(itemRepository.deleteAllForCourse(5L)).thenReturn(12);
 
-        assertThat(service.deleteItems(5L, List.of(9L, 10L), List.of()).deleted()).isEqualTo(4);
+        assertThat(service.deleteItems(5L, List.of(9L, 10L), List.of()).deleted()).as("the questions only, not the items that went with them").isEqualTo(3);
+        verify(itemRepository).deleteAllByIdIn(Set.of(1L, 2L, 3L, 4L, 5L));
         assertThat(service.deleteItems(5L, List.of(11L), List.of()).deleted()).isZero();
-        assertThat(service.deleteItems(5L, List.of(), List.of()).deleted()).isEqualTo(12);
+        assertThat(service.deleteItems(5L, List.of(), List.of()).deleted()).isEqualTo(9);
+        verify(itemRepository).deleteAllForCourse(5L);
         verify(buildService, times(3)).release(5L, "lease");
-        verify(itemRepository, never()).deleteAllByIdIn(List.of());
+        verify(itemRepository, never()).deleteAllByIdIn(Set.of());
+        verify(itemRepository, never()).findIdsWithoutCompetenciesOfLectureUnits(anyLong(), eq(Set.of()));
 
         when(buildService.tryStart(5L)).thenReturn(null);
         assertThatThrownBy(() -> service.deleteItems(5L, List.of(10L), List.of())).isInstanceOf(ConflictException.class);
@@ -680,26 +800,34 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void deleteItems_clearsTheLectureUnitsOfTheCourseWithoutACompetency() {
-        when(materialService.findUnits(List.of(4L, 7L))).thenReturn(Map.of(4L, unitOfCourse(4L, "Arrays in Java", 5L), 7L, unitOfCourse(7L, "Loops in Java", 5L)));
+        when(lectureUnitApi.findIdsInCourse(5L, List.of(4L, 7L))).thenReturn(Set.of(4L, 7L));
         when(buildService.tryStart(5L)).thenReturn("lease");
+        // the lecture units hold their items in every state, the failed ones included
         when(itemRepository.findIdsForCourse(5L, List.of(), List.of(4L, 7L))).thenReturn(List.of(1L, 2L, 3L));
-        when(itemRepository.deleteAllByIdIn(List.of(1L, 2L, 3L))).thenReturn(3);
+        when(itemRepository.countPoolQuestionsAmong(Set.of(1L, 2L, 3L))).thenReturn(2L);
+        when(itemRepository.deleteAllByIdIn(Set.of(1L, 2L, 3L))).thenReturn(3);
 
-        assertThat(service.deleteItems(5L, List.of(), List.of(4L, 7L)).deleted()).isEqualTo(3);
+        assertThat(service.deleteItems(5L, List.of(), List.of(4L, 7L)).deleted()).isEqualTo(2);
 
+        verify(materialService, never()).findLinkedUnitIds(any());
         verify(itemRepository, never()).deleteAllForCourse(anyLong());
         verify(buildService).release(5L, "lease");
     }
 
     @Test
     void deleteItems_clearsTheCompetenciesWithinLectureUnitsOfTheCourse() {
-        when(materialService.findUnits(List.of(4L, 7L))).thenReturn(Map.of(4L, unitOfCourse(4L, "Arrays in Java", 5L), 7L, unitOfCourse(7L, "Loops in Java", 5L)));
+        when(lectureUnitApi.findIdsInCourse(5L, List.of(4L, 7L))).thenReturn(Set.of(4L, 7L));
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(itemRepository.findIdsForCourse(5L, List.of(9L, 10L), List.of(4L, 7L))).thenReturn(List.of(1L, 2L));
-        when(itemRepository.deleteAllByIdIn(List.of(1L, 2L))).thenReturn(2);
+        // unit 8 is linked to a competency too, but lies outside the selected lecture units
+        when(materialService.findLinkedUnitIds(List.of(9L, 10L))).thenReturn(Map.of(9L, Set.of(4L, 8L), 10L, Set.of(7L)));
+        when(itemRepository.findIdsWithoutCompetenciesOfLectureUnits(5L, Set.of(4L, 7L))).thenReturn(List.of(6L));
+        when(itemRepository.countPoolQuestionsAmong(Set.of(1L, 2L, 6L))).thenReturn(2L);
+        when(itemRepository.deleteAllByIdIn(Set.of(1L, 2L, 6L))).thenReturn(3);
 
         assertThat(service.deleteItems(5L, List.of(9L, 10L), List.of(4L, 7L)).deleted()).isEqualTo(2);
 
+        verify(itemRepository).findIdsWithoutCompetenciesOfLectureUnits(5L, Set.of(4L, 7L));
         verify(itemRepository, never()).findIdsForCourse(5L, List.of(9L, 10L), List.of());
         verify(itemRepository, never()).deleteAllForCourse(anyLong());
         verify(buildService).release(5L, "lease");
@@ -707,9 +835,9 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void deleteItems_refusesALectureUnitOfAnotherCourseAndWhileABuildRuns() {
-        when(materialService.findUnits(List.of(4L, 7L))).thenReturn(Map.of(4L, unitOfCourse(4L, "Arrays in Java", 5L), 7L, unitOfCourse(7L, "Loops in Java", 6L)));
+        when(lectureUnitApi.findIdsInCourse(5L, List.of(4L, 7L))).thenReturn(Set.of(4L));
         assertThatThrownBy(() -> service.deleteItems(5L, List.of(9L), List.of(4L, 7L))).isInstanceOf(EntityNotFoundException.class);
-        when(materialService.findUnits(List.of(8L))).thenReturn(Map.of());
+        when(lectureUnitApi.findIdsInCourse(5L, List.of(8L))).thenReturn(Set.of());
         assertThatThrownBy(() -> service.deleteItems(5L, List.of(9L), List.of(8L))).isInstanceOf(EntityNotFoundException.class);
         verify(buildService, never()).tryStart(anyLong());
 
@@ -737,5 +865,11 @@ class HyperionQuizQuestionPoolServiceTest {
         assertThatThrownBy(() -> service.getItems(5L, List.of(), List.of(), -1, 100)).isInstanceOf(BadRequestAlertException.class);
         assertThatThrownBy(() -> service.getItems(5L, List.of(), List.of(), 0, 501)).isInstanceOf(BadRequestAlertException.class);
         assertThatThrownBy(() -> service.getItems(5L, List.of(), List.of(), 0, 0)).isInstanceOf(BadRequestAlertException.class);
+    }
+
+    private static QuizQuestionPoolItemRowDTO row(QuizQuestionPoolItem item) {
+        return new QuizQuestionPoolItemRowDTO(item.getId(), item.getLectureUnitId(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(), item.getReviewState(),
+                item.getTestedLines(), item.getQuestion(), item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt(), item.getReviewedAt(), item.getEditedAt(),
+                item.isMaterialChanged(), item.getVersion());
     }
 }

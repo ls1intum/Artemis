@@ -281,7 +281,7 @@ public class GroupNotificationService {
      * @return the formatted date, or {@code null} if there is no date
      */
     @Nullable
-    private static String formatDateInCourseTimeZone(@Nullable ZonedDateTime date, Course course) {
+    public static String formatDateInCourseTimeZone(@Nullable ZonedDateTime date, Course course) {
         if (date == null) {
             return null;
         }

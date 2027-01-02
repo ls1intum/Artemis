@@ -112,4 +112,17 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
             WHERE e.entityType = :entityType AND e.entityId = :entityId AND e.id < :appliedId
             """)
     void deleteSupersededByEntity(@Param("entityType") String entityType, @Param("entityId") Long entityId, @Param("appliedId") Long appliedId);
+
+    /**
+     * Deletes one row, once its write is confirmed or a newer write replaced it. Does nothing if the row is already gone.
+     *
+     * @param id the id of the row
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM WeaviateOutboxEntry e
+            WHERE e.id = :id
+            """)
+    void deleteRow(@Param("id") long id);
 }

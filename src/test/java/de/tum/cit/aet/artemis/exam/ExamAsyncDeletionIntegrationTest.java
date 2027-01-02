@@ -31,8 +31,8 @@ import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.dto.ExamDeletionSummaryDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDeletionSummaryDTO;
-import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamUserTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exam.web.ExamWebsocketTopics;
 import de.tum.cit.aet.artemis.exercise.domain.EntityDeletionStatus;
@@ -73,7 +73,7 @@ class ExamAsyncDeletionIntegrationTest extends AbstractSpringIntegrationIndepend
     private ExamTestRepository examRepository;
 
     @Autowired
-    private ExamUserRepository examUserRepository;
+    private ExamUserTestRepository examUserRepository;
 
     @Autowired
     private ExerciseTestRepository exerciseRepository;

@@ -223,7 +223,7 @@ public class UserRecoveryKeyService {
      * @param userId the account
      */
     public void clearAll(long userId) {
-        userRecoveryKeyRepository.findByUserId(userId).ifPresent(userRecoveryKeyRepository::delete);
+        userRecoveryKeyRepository.deleteByUserId(userId);
     }
 
     /**

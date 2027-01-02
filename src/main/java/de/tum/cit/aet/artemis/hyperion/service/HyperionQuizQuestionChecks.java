@@ -15,12 +15,14 @@ import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 
 /**
- * Deterministic structural checks applied to every question of a filtered generation before the model-based filter judges it.
+ * Deterministic structural checks applied to every question of a filtered generation before the model-based filter judges it. Its length limits
+ * and its option count also bound the request of an instructor's edit of a pool question ({@code QuizQuestionPoolEditDTO}), which these checks
+ * judge as well.
  */
-final class HyperionQuizQuestionChecks {
+public final class HyperionQuizQuestionChecks {
 
     /** Answer options a single-choice or multiple-choice question must carry. */
-    static final int OPTION_COUNT = 4;
+    public static final int OPTION_COUNT = 4;
 
     private static final int TRUE_FALSE_OPTION_COUNT = 2;
 
@@ -40,11 +42,11 @@ final class HyperionQuizQuestionChecks {
      * {@link Constants#MAX_QUIZ_EXPLANATION_LENGTH}, the limit Artemis applies to both; option texts keep the limit of
      * {@code GeneratedQuizAnswerOptionDTO}.
      */
-    private static final int MAX_QUESTION_TITLE_LENGTH = 249;
+    public static final int MAX_QUESTION_TITLE_LENGTH = 249;
 
-    private static final int MAX_QUESTION_TEXT_LENGTH = 5_000;
+    public static final int MAX_QUESTION_TEXT_LENGTH = 5_000;
 
-    private static final int MAX_OPTION_TEXT_LENGTH = 2_000;
+    public static final int MAX_OPTION_TEXT_LENGTH = 2_000;
 
     /**
      * The share of the shortest option of the longer group by which the correct options must all be longer, or all shorter, than the wrong ones
@@ -91,6 +93,9 @@ final class HyperionQuizQuestionChecks {
 
     /** Fenced code blocks, code spans, and math in {@code $$…$$} or {@code $…$}, in which LaTeX commands are allowed. */
     private static final Pattern CODE_OR_MATH = Pattern.compile("```.*?```|`[^`]*`|\\$\\$.+?\\$\\$|\\$[^$]+\\$", Pattern.DOTALL);
+
+    /** A number such as -1 or 1.5 is a single answer, even when another option is 1. */
+    private static final Pattern NUMERIC_OPTION = Pattern.compile("[-+−]?[0-9]+(?:[.,][0-9]+)?");
 
     /** An option that refers to a statement of the question text by number or name: "Statement 1 is correct", "Aussage II", "Only (2) and (3)". */
     private static final Pattern STATEMENT_REFERENCE = Pattern.compile(
@@ -408,15 +413,15 @@ final class HyperionQuizQuestionChecks {
         return question.options().stream().filter(option -> option.correct() == correct).mapToInt(option -> option.text().strip().length()).summaryStatistics();
     }
 
-    /**
-     * Detects one option appearing as a whole phrase inside another, which lets a student eliminate by overlap.
-     * Matching on word boundaries avoids flagging coincidental substrings such as "2" inside "12".
-     */
     /** The form in which two option texts are compared: lower case, whitespace collapsed, trailing punctuation removed. */
     private static String comparable(String text) {
         return TRAILING_PUNCTUATION.matcher(normalise(text)).replaceAll("").strip();
     }
 
+    /**
+     * Detects one option appearing as a whole phrase inside another, which lets a student eliminate by overlap.
+     * Matching on word boundaries avoids flagging coincidental substrings such as "2" inside "12".
+     */
     private static boolean hasContainedOption(List<GeneratedQuizAnswerOptionDTO> options) {
         List<String> normalised = options.stream().map(option -> comparable(option.text())).toList();
         for (int i = 0; i < normalised.size(); i++) {
@@ -426,7 +431,7 @@ final class HyperionQuizQuestionChecks {
                 }
                 String shorter = normalised.get(i);
                 String longer = normalised.get(j);
-                if (shorter.length() < longer.length() && containsAsWholePhrase(longer, shorter)) {
+                if (shorter.length() < longer.length() && !NUMERIC_OPTION.matcher(longer).matches() && containsAsWholePhrase(longer, shorter)) {
                     return true;
                 }
             }

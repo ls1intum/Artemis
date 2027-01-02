@@ -13,7 +13,7 @@ import { TeamOverviewPurpose, TeamService } from 'app/exercise/team/team.service
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { get } from 'lodash-es';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Submission, getLatestSubmissionResult, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
+import { Submission, getFirstResultWithComplaint, getLatestSubmissionResult, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -67,6 +67,7 @@ export class TeamParticipationTableComponent implements OnInit {
     private accountService = inject(AccountService);
     readonly faFolderOpen = faFolderOpen;
     readonly faFlag = faFlag;
+    readonly getFirstResultWithComplaint = getFirstResultWithComplaint;
 
     readonly overviewPurpose = input<TeamOverviewPurpose>('student');
     readonly team = input.required<Team>();
