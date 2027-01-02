@@ -1,0 +1,157 @@
+// The lines that build.gradle and settings.gradle may contain, see plan.go.
+
+// Current template
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
+buildscript {
+configurations.classpath {
+exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+}
+plugins {
+id 'checkstyle'
+id 'pmd'
+id 'java'
+id 'com.github.spotbugs' version '6.5.15'
+id 'io.freefair.aspectj.post-compile-weaving' version '9.8.3'
+java {
+toolchain {
+languageVersion = JavaLanguageVersion.of(25)
+compileJava.options.encoding = 'UTF-8'
+compileTestJava.options.encoding = 'UTF-8'
+repositories {
+maven {
+mavenCentral()
+mavenLocal()
+ext {
+configurations {
+aresAgent {
+canBeConsumed = false
+canBeResolved = true
+transitive = false
+aresAspectjRuntime {
+dependencies {
+aspect("de.tum.cit.ase:ares:${aresVersion}") { transitive = false }
+aresAgent "de.tum.cit.ase:ares:${aresVersion}:agent"
+aresAspectjRuntime "org.aspectj:aspectjrt:${aspectjVersion}"
+constraints {
+abstract class AresJvmArguments implements CommandLineArgumentProvider {
+@InputFiles
+@PathSensitive(PathSensitivity.NONE)
+abstract ConfigurableFileCollection getAgentJar()
+abstract ConfigurableFileCollection getAspectjRuntimeJar()
+@Override
+Iterable<String> asArguments() {
+[
+"-javaagent:${agentJar.singleFile.absolutePath}".toString(),
+"-Xbootclasspath/a:${aspectjRuntimeJar.singleFile.absolutePath}".toString(),
+'--add-exports', 'java.base/java.lang=ALL-UNNAMED',
+'--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED',
+'--add-opens', 'java.base/java.io=ALL-UNNAMED',
+'--add-opens', 'java.base/java.lang=ALL-UNNAMED',
+'--add-opens', 'java.base/java.lang.reflect=ALL-UNNAMED',
+'--add-opens', 'java.base/java.net=ALL-UNNAMED',
+'--add-opens', 'java.base/java.nio=ALL-UNNAMED',
+'--add-opens', 'java.base/java.nio.channels=ALL-UNNAMED',
+'--add-opens', 'java.base/java.util=ALL-UNNAMED',
+'--add-opens', 'java.base/java.util.concurrent=ALL-UNNAMED',
+'--add-opens', 'java.base/java.util.concurrent.atomic=ALL-UNNAMED',
+'--add-opens', 'java.base/java.util.concurrent.locks=ALL-UNNAMED',
+'--add-opens', 'java.base/jdk.internal.misc=ALL-UNNAMED',
+'--add-opens', 'java.base/sun.net.www.protocol.http=ALL-UNNAMED',
+'--add-opens', 'java.base/sun.net.www.protocol.https=ALL-UNNAMED',
+'--add-opens', 'java.base/sun.nio.ch=ALL-UNNAMED',
+'--add-opens', 'jdk.unsupported/sun.misc=ALL-UNNAMED'
+]
+def aresJvmArguments = objects.newInstance(AresJvmArguments)
+aresJvmArguments.agentJar.from(configurations.aresAgent)
+aresJvmArguments.aspectjRuntimeJar.from(configurations.aresAspectjRuntime)
+tasks.withType(Test).configureEach {
+jvmArgumentProviders.add(aresJvmArguments)
+inputs.files('SecurityPolicy.yaml').withPropertyName('securityPolicy').withPathSensitivity(PathSensitivity.RELATIVE)
+def scaConfigDirectory = "$projectDir/staticCodeAnalysisConfig"
+sourceSets {
+test {
+srcDir 'test'
+resources {
+main {
+srcDirs = [assignmentSrcDir]
+srcDirs = []
+testLogging.showStandardStreams = true
+useJUnitPlatform()
+checkstyle {
+configFile = file("$scaConfigDirectory/checkstyle-configuration.xml")
+configDirectory.set(file(scaConfigDirectory))
+ignoreFailures = true
+checkstyleTest.enabled = false
+checkstyleMain.reports {
+xml.outputLocation = file('target/checkstyle-result.xml')
+spotbugs {
+excludeFilter = file("$scaConfigDirectory/spotbugs-exclusions.xml")
+spotbugsTest.enabled = false
+spotbugsMain.reports {
+xml {
+enabled = true
+outputLocation = file('target/spotbugsXml.xml')
+html.enabled = false
+pmd {
+ruleSets = ["$scaConfigDirectory/pmd-configuration.xml"]
+rulesMinimumPriority = 5
+pmdTest.enabled = false
+pmdMain.reports {
+xml.outputLocation = file('target/pmd.xml')
+apply from: 'gradle/AresReservedPackages.gradle'
+pluginManagement {
+gradlePluginPortal()
+
+// Earlier templates with Gradle 9.8 or 9.9
+id 'com.github.spotbugs' version '6.5.13'
+id 'com.teamscale' version '40.0.1'
+aspect "de.tum.cit.ase:ares:${aresVersion}"
+aspect 'com.google.guava:guava:33.8.0-jre'
+aspect 'commons-beanutils:commons-beanutils:1.11.0'
+id 'com.github.spotbugs' version '6.5.12'
+id 'com.teamscale' version '39.0.0'
+id 'io.freefair.aspectj.post-compile-weaving' version '9.8.0'
+
+// Existing exercises: Mockito, Ares weaving, JaCoCo, Pitest, libGDX and PMD
+import org.gradle.api.tasks.testing.Test
+mockitoAgent {
+abstract ConfigurableFileCollection getMockitoAgentJar()
+"-javaagent:${mockitoAgentJar.singleFile.absolutePath}".toString(),
+aresJvmArguments.mockitoAgentJar.from(configurations.mockitoAgent)
+id 'info.solidsoft.pitest' version '1.19.0'
+jacoco {
+tasks.named('jacocoTestReport') {
+dependsOn tasks.named('test')
+reports {
+xml.required = true
+html.required = true
+csv.required = false
+pitest {
+targetClasses = ['de.tum.cit.aet.*']
+targetTests = ['de.tum.cit.aet.*']
+outputFormats = ['HTML', 'XML']
+timestampedReports = false
+threads = 4
+jvmArgs = aresJvmArguments.asArguments().toList()
+aresAspectPath {
+aresAspectPath "de.tum.cit.ase:ares:${aresVersion}"
+tasks.named('compileJava') {
+ajc.options.aspectpath.setFrom(configurations.aresAspectPath)
+tasks.named('compileTestJava') {
+ajc.enabled = false
+configureEach {
+resolutionStrategy.eachDependency {
+if (requested.group == 'org.lwjgl') {
+useVersion lwjglVersion
+srcDirs = [assignmentSrcDir, assignmentDesktopSrcDir]
+toolVersion = checkstyleVersion
+configDirectory = file(scaConfigDirectory)
+toolVersion = pmdVersion
+ruleSets = []
+ruleSetFiles = files("$scaConfigDirectory/pmd-configuration.xml")
+tasks.named('checkstyleMain') {
+tasks.named('pmdMain') {
+id 'jacoco'

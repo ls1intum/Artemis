@@ -347,6 +347,7 @@ jobs:
               - 'supporting_scripts/check_helm_chart.sh'
             # The Go build agent reads and writes the serialized records of the Java agent, and its tests compare both
             # agents. So the records, their enums, the codec with its libraries and the report parsers belong to it.
+            # It also recognizes the generated build scripts and test repositories of Java exercises.
             has_buildagent_go:
               - '.github/workflows/ci.yml'
               - 'build.gradle'
@@ -358,6 +359,7 @@ jobs:
               - 'src/main/java/de/tum/cit/aet/artemis/core/service/distributed/**'
               - 'src/main/java/de/tum/cit/aet/artemis/localci/service/scaparser/**'
               - 'src/main/java/de/tum/cit/aet/artemis/{assessment,exercise,programming}/{domain,dto}/**'
+              - 'src/main/resources/templates/{java,phases/java}/**'
               - 'src/test/resources/test-data/{static-code-analysis,test-results}/**'
             has_docs:
               - '.github/workflows/ci.yml'

@@ -16,6 +16,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/robfig/cron/v3"
 
+	"github.com/ls1intum/Artemis/buildagent/internal/gradle"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
@@ -122,7 +123,10 @@ func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
 		if len(container.Names) == 0 || !strings.HasPrefix(container.Names[0], prefix) || container.Labels[agentLabel] != runner.config.Name {
 			continue
 		}
-		if !first && time.Since(time.Unix(container.Created, 0)) < runner.config.Docker.ContainerExpiry {
+		// The running preparation of an exercise belongs to no job. It ends by itself, so
+		// only its age counts, also in the first run.
+		preparation := strings.HasPrefix(container.Names[0], prefix+gradle.ContainerName)
+		if (!first || preparation) && time.Since(time.Unix(container.Created, 0)) < runner.config.Docker.ContainerExpiry {
 			continue
 		}
 		jobID := strings.TrimPrefix(container.Names[0], prefix)

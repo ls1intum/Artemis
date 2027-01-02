@@ -24,6 +24,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/ls1intum/Artemis/buildagent/internal/config"
+	"github.com/ls1intum/Artemis/buildagent/internal/gradle"
 	"github.com/ls1intum/Artemis/buildagent/internal/model"
 )
 
@@ -378,7 +379,8 @@ func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { ret
 
 // The agent may only remove its own containers, and only those whose job has ended. A job of an
 // earlier process counts as ended in the first cleanup, even if it is still registered. The fake
-// daemon ignores the filter of the request, so the agent has to check the label itself too.
+// daemon ignores the filter of the request, so the agent has to check the label itself too. The
+// container of a Gradle preparation belongs to no job, so even the first cleanup keeps a young one.
 func TestContainerCleanup(t *testing.T) {
 	old, now := time.Now().Add(-time.Hour).Unix(), time.Now().Unix()
 	container := func(name string, created int64, labels map[string]string) map[string]any {
@@ -388,6 +390,7 @@ func TestContainerCleanup(t *testing.T) {
 	list, err := json.Marshal([]any{
 		container("finished", old, own), container("young", now, own), container("running", old, own), container("crashed", old, own),
 		container("foreign", old, map[string]string{agentLabel: "agent-2"}), container("unlabeled", old, nil),
+		container(gradle.ContainerName+"young", now, own), container(gradle.ContainerName+"old", old, own),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -409,7 +412,7 @@ func TestContainerCleanup(t *testing.T) {
 		if err := runner.cleanupContainers(t.Context(), first); err != nil {
 			t.Fatal(err)
 		}
-		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "crashed": first, "foreign": false, "unlabeled": false} {
+		for name, want := range map[string]bool{"finished": true, "young": first, "running": false, "crashed": first, "foreign": false, "unlabeled": false, gradle.ContainerName + "young": false, gradle.ContainerName + "old": true} {
 			if removed := daemon.count("DELETE /containers/"+name) > 0; removed != want {
 				t.Errorf("first cleanup %v: removed %s: %v", first, name, removed)
 			}

@@ -66,6 +66,9 @@ type Runner interface {
 	CheckDocker(context.Context) error
 	// Active tells whether a build is fetching its image or its container runs.
 	Active(context.Context, *runner.Progress) bool
+	// PrepareWhenIdle may use the free slot until InterruptPreparation. Neither waits.
+	PrepareWhenIdle()
+	InterruptPreparation()
 }
 
 // Agent holds the state of the build agent. Only the event loop in Run changes the
@@ -362,6 +365,7 @@ func (agent *Agent) fill(ctx context.Context) {
 			return
 		}
 		if job == nil {
+			agent.runner.PrepareWhenIdle()
 			return
 		}
 		budget := agent.config.Timeout
@@ -377,6 +381,9 @@ func (agent *Agent) fill(ctx context.Context) {
 			previous.cancel(context.Canceled)
 		}
 		agent.active[job.ID] = attempt
+		if len(agent.active) >= agent.config.Slots {
+			agent.runner.InterruptPreparation()
+		}
 		if err = agent.register(ctx); err != nil {
 			slog.Warn("could not register active job", "error", err)
 		}
@@ -453,6 +460,7 @@ func (agent *Agent) pause(status model.AgentStatus) {
 		return
 	}
 	agent.paused = status
+	agent.runner.InterruptPreparation()
 	if len(agent.active) > 0 {
 		agent.grace = time.After(agent.config.PauseGrace)
 	}
