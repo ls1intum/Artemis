@@ -53,6 +53,7 @@ const sidebars: SidebarsConfig = {
         'saml2-login-registration',
         'oidc-login-registration',
         'upgrade-guide',
+        'app-compatibility',
         'troubleshooting',
         'database-tips',
         'known-issues',

@@ -35,7 +35,7 @@ For example, upgrading from **10.9 to 10.11** crosses both of these releases.
 | Release | What to check |
 |---------|---------------|
 | 10.10 | [Check for duplicate student exams](#1010-check-for-duplicate-student-exams-before-upgrading) before scheduling the upgrade and again after stopping all instances. Review [Git authentication](#1010-git-passwords-are-not-accepted-any-more) and [LDAP sign-in changes](#1010-ldap-does-not-check-passwords-any-more). |
-| 10.11 | Check the [exam PDF service](#1011-the-pdf-export-of-exam-summaries-needs-a-service) if you use PDF exports. Read the [rollback requirements for dropped columns](#1011-unused-columns-and-tables-are-dropped) before migrating. |
+| 10.11 | [Update the mobile apps](#1011-update-the-mobile-apps-first) before the server. Check the [exam PDF service](#1011-the-pdf-export-of-exam-summaries-needs-a-service) if you use PDF exports. Read the [rollback requirements for dropped columns](#1011-unused-columns-and-tables-are-dropped) before migrating. |
 
 ## Check companion services
 
@@ -249,6 +249,12 @@ if you use Redis or Valkey.
 ## Version-Specific Migration Steps
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
+
+### 10.11: Update the Mobile Apps First
+
+Artemis 10.11 requires version **3.4.0 of the iOS app** and version **3.3.0 of the Android app**. Users with an older version cannot
+use the app until they update it. Upgrade the server only after both versions are available in the stores. The Exam Participation
+Checker and the VS Code extension need no update. See [Compatibility of the Apps with the Server](/admin/app-compatibility).
 
 ### 10.11: The PDF Export of Exam Summaries Needs a Service
 
