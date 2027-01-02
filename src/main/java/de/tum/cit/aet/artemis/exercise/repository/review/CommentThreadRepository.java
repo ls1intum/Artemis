@@ -9,9 +9,11 @@ import java.util.Set;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThread;
@@ -94,12 +96,17 @@ public interface CommentThreadRepository extends ArtemisJpaRepository<CommentThr
     List<CommentThread> findWithCommentsByExerciseIdAndIdIn(@Param("exerciseId") long exerciseId, @Param("threadIds") Collection<Long> threadIds);
 
     /**
-     * Find all comment threads for a given group.
+     * Find the ids of all comment threads of a given group.
      *
      * @param groupId the group id
-     * @return list of comment threads
+     * @return the thread ids
      */
-    List<CommentThread> findByGroupId(long groupId);
+    @Query("""
+            SELECT ct.id
+            FROM CommentThread ct
+            WHERE ct.group.id = :groupId
+            """)
+    List<Long> findIdsByGroupId(@Param("groupId") long groupId);
 
     /**
      * Find all comment threads for a given group with their comments loaded.
@@ -117,10 +124,17 @@ public interface CommentThreadRepository extends ArtemisJpaRepository<CommentThr
     List<CommentThread> findWithCommentsByGroupId(@Param("groupId") long groupId);
 
     /**
-     * Count comment threads for a given group.
+     * Delete a comment thread if it has no comments.
      *
-     * @param groupId the group id
-     * @return number of threads in the group
+     * @param threadId the thread id
+     * @return 1 if the thread was deleted, otherwise 0
      */
-    long countByGroupId(long groupId);
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM CommentThread ct
+            WHERE ct.id = :threadId
+                AND NOT EXISTS (SELECT c.id FROM Comment c WHERE c.thread.id = :threadId)
+            """)
+    int deleteIfEmpty(@Param("threadId") long threadId);
 }

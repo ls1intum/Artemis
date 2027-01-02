@@ -41,6 +41,14 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
      */
     Optional<LectureUnitProcessingState> findByLectureUnit_Id(Long lectureUnitId);
 
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            DELETE FROM LectureUnitProcessingState ps
+            WHERE ps.id = :stateId
+            """)
+    void deleteState(@Param("stateId") long stateId);
+
     /**
      * Find processing states that are stuck (no callback received recently) or past the absolute deadline.
      * Uses {@code lastUpdated} instead of {@code startedAt} so that heartbeat callbacks

@@ -631,31 +631,25 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void deleteItem_removesAnItemOfTheCourseWhileNoBuildRuns() {
-        QuizQuestionPoolItem item = new QuizQuestionPoolItem();
-        item.setId(3L);
-        item.setCourse(course);
-        when(itemRepository.findByIdElseThrow(3L)).thenReturn(item);
+        when(itemRepository.existsByIdAndCourseId(3L, 5L)).thenReturn(true);
         when(buildService.tryStart(5L)).thenReturn("lease");
 
         service.deleteItem(5L, 3L);
 
         InOrder order = inOrder(buildService, itemRepository);
         order.verify(buildService).tryStart(5L);
-        order.verify(itemRepository).deleteById(3L);
+        order.verify(itemRepository).deleteAllByIdIn(List.of(3L));
         order.verify(buildService).release(5L, "lease");
     }
 
     @Test
     void deleteItem_refusesAnItemOfAnotherCourseAndADeletionDuringABuild() {
-        QuizQuestionPoolItem item = new QuizQuestionPoolItem();
-        item.setId(3L);
-        item.setCourse(course);
-        when(itemRepository.findByIdElseThrow(3L)).thenReturn(item);
-
         assertThatThrownBy(() -> service.deleteItem(6L, 3L)).isInstanceOf(EntityNotFoundException.class);
+
+        when(itemRepository.existsByIdAndCourseId(3L, 5L)).thenReturn(true);
         when(buildService.tryStart(5L)).thenReturn(null);
         assertThatThrownBy(() -> service.deleteItem(5L, 3L)).isInstanceOf(ConflictException.class);
-        verify(itemRepository, never()).deleteById(anyLong());
+        verify(itemRepository, never()).deleteAllByIdIn(any());
         verify(buildService, never()).release(anyLong(), any());
     }
 

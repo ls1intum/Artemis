@@ -148,14 +148,12 @@ public class TutorialGroupService {
      * @param responsibleUser  The user that is responsible for the deregistration.
      */
     public void deregisterStudent(User student, TutorialGroup tutorialGroup, TutorialGroupRegistrationType registrationType, User responsibleUser) {
-        Optional<TutorialGroupRegistration> existingRegistration = tutorialGroupRegistrationRepository.findTutorialGroupRegistrationByTutorialGroupAndStudentAndType(tutorialGroup,
-                student, registrationType);
-        if (existingRegistration.isEmpty()) {
+        int deletedRegistrations = tutorialGroupRegistrationRepository.deleteByTutorialGroupIdAndStudentIdAndType(tutorialGroup.getId(), student.getId(), registrationType);
+        if (deletedRegistrations == 0) {
             // we still need to make sure the user is also already removed from the channel
             tutorialGroupChannelManagementService.removeUsersFromTutorialGroupChannel(tutorialGroup, Set.of(student));
             return; // No registration found, nothing to do.
         }
-        tutorialGroupRegistrationRepository.delete(existingRegistration.get());
 
         var course = tutorialGroup.getCourse();
         var deregisteredFromTutorialGroupNotification = new DeregisteredFromTutorialGroupNotification(course.getId(), course.getTitle(), course.getCourseIcon(),

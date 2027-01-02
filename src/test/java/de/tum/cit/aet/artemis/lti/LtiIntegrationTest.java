@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -124,19 +123,14 @@ class LtiIntegrationTest extends AbstractLtiIntegrationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void deleteLtiPlatformConfigurationByIdAsAdmin() throws Exception {
-        long platformId = 1L;
-
         LtiPlatformConfiguration platformToDelete = new LtiPlatformConfiguration();
-        platformToDelete.setId(platformId);
         fillLtiPlatformConfig(platformToDelete);
-
-        doReturn(platformToDelete).when(ltiPlatformConfigurationRepository).findByIdElseThrow(platformId);
-        doNothing().when(ltiPlatformConfigurationRepository).delete(any(LtiPlatformConfiguration.class));
+        long platformId = ltiPlatformConfigurationRepository.save(platformToDelete).getId();
 
         request.performMvcRequest(delete("/api/lti/admin/lti-platforms/{platformId}", platformId)).andExpect(status().isOk());
 
-        verify(ltiPlatformConfigurationRepository).findByIdElseThrow(platformId);
-        verify(ltiPlatformConfigurationRepository).delete(any(LtiPlatformConfiguration.class));
+        assertThat(ltiPlatformConfigurationRepository.existsById(platformId)).isFalse();
+        request.performMvcRequest(delete("/api/lti/admin/lti-platforms/{platformId}", platformId)).andExpect(status().isNotFound());
     }
 
     @Test

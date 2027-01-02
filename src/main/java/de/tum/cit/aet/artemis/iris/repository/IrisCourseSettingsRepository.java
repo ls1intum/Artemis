@@ -55,5 +55,9 @@ public interface IrisCourseSettingsRepository extends ArtemisJpaRepository<IrisC
 
     @Modifying
     @Transactional // ok because of delete
-    void deleteByCourseId(Long courseId);
+    @Query("""
+            DELETE FROM IrisCourseSettingsEntity entity
+            WHERE entity.courseId = :courseId
+            """)
+    void deleteByCourseId(@Param("courseId") Long courseId);
 }

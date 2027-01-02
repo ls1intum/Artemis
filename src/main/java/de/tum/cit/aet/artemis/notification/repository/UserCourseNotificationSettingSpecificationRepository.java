@@ -134,23 +134,18 @@ public interface UserCourseNotificationSettingSpecificationRepository
             """)
     void deleteSpecifications(long userId, long courseId);
 
-    /***
-     * Deleting will clear the user's cached settings.
-     *
-     * @param userCourseNotificationSettingSpecification to delete
-     */
-    @Transactional // OK because of delete
-    @Modifying
-    @Override
-    void delete(UserCourseNotificationSettingSpecification userCourseNotificationSettingSpecification);
-
     /**
-     * Find all course notification setting specifications by user id.
+     * Deletes the specifications of a user in all courses.
      *
-     * @param userId id to query for
-     * @return list of course notification setting specifications for the user
+     * @param userId the ID of the user
      */
-    List<UserCourseNotificationSettingSpecification> findAllByUserId(long userId);
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM UserCourseNotificationSettingSpecification s
+            WHERE s.user.id = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
 
     /**
      * Checks whether the user with the given login has explicitly switched the e-mail channel on for at least one notification
@@ -167,8 +162,16 @@ public interface UserCourseNotificationSettingSpecificationRepository
             """)
     boolean existsEmailEnabledByUserLogin(@Param("login") String login);
 
-    // NOTE: we need to clear all cached entries because we don't know which users had a specification for the course
-    @Transactional // OK because of delete
+    /**
+     * Deletes the specifications of all users in a course.
+     *
+     * @param courseId the ID of the course
+     */
+    @Transactional // ok because of delete
     @Modifying
-    void deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM UserCourseNotificationSettingSpecification s
+            WHERE s.course.id = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") long courseId);
 }

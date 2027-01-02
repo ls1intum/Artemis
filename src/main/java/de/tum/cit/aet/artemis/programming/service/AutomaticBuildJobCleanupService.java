@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE_AND_SCHEDULING;
 
 import java.time.ZonedDateTime;
+import java.util.stream.Gatherers;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +22,9 @@ public class AutomaticBuildJobCleanupService {
 
     private static final Logger log = LoggerFactory.getLogger(AutomaticBuildJobCleanupService.class);
 
+    /** The databases limit the number of parameters of one statement. */
+    private static final int DELETE_BATCH_SIZE = 10_000;
+
     private final BuildJobRepository buildJobRepository;
 
     @Value("${artemis.continuous-integration.build-job.retention-period:365}")
@@ -37,6 +41,6 @@ public class AutomaticBuildJobCleanupService {
     public void cleanup() {
         var outdatedBuildJobIds = buildJobRepository.findAllIdsBeforeDate(ZonedDateTime.now().minusDays(buildJobRetentionPeriod));
         log.info("Scheduled deletion of expired build job entries: deleting {} build jobs", outdatedBuildJobIds.size());
-        buildJobRepository.deleteAllById(outdatedBuildJobIds);
+        outdatedBuildJobIds.stream().gather(Gatherers.windowFixed(DELETE_BATCH_SIZE)).forEach(buildJobRepository::deleteAllByIdInBatch);
     }
 }

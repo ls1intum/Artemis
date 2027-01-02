@@ -331,6 +331,12 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void failToDeleteTheSshPublicKeyOfAnotherUser() throws Exception {
+        sshSettingsTestService.failToDeleteTheKeyOfAnotherUser();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void duplicateSshPublicKeyOfAnotherUserGetsTheSameAnswerAsOwnDuplicate() throws Exception {
         sshSettingsTestService.duplicateKeyOfAnotherUserGetsTheSameAnswerAsOwnDuplicate();
     }

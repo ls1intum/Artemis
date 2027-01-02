@@ -4,13 +4,14 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -58,15 +59,16 @@ public interface VcsStaffRepositoryAccessLogRepository extends ArtemisJpaReposit
     List<VcsAccessLogEntryDTO> findAllByAuxiliaryRepositoryId(@Param("auxiliaryRepositoryId") long auxiliaryRepositoryId);
 
     /**
-     * The ids of the entries older than a date, for the cleanup.
+     * Deletes the entries older than a date, for the cleanup.
      *
      * @param date the date before which the entries are outdated
-     * @return the ids of the entries with an earlier timestamp
+     * @return the number of deleted entries
      */
+    @Transactional // ok because of delete
+    @Modifying
     @Query("""
-            SELECT entry.id
-            FROM VcsStaffRepositoryAccessLog entry
+            DELETE FROM VcsStaffRepositoryAccessLog entry
             WHERE entry.timestamp < :date
             """)
-    Set<Long> findAllIdsBeforeDate(@Param("date") ZonedDateTime date);
+    int deleteAllBeforeDate(@Param("date") ZonedDateTime date);
 }

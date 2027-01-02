@@ -335,7 +335,7 @@ class IrisLectureUnitSyncEventListenerTest {
 
         listener.handleMetadataDirty(new IrisLectureUnitSyncService.IrisLectureUnitMetadataDirtyEvent(LECTURE_UNIT_ID));
 
-        verify(syncStateRepository).delete(state);
+        verify(syncStateRepository).deleteByLectureUnitId(LECTURE_UNIT_ID);
         verify(syncStateRepository, never()).updateWithLectureUnitLock(anyLong(), any());
         verifyNoInteractions(syncDispatchService);
 

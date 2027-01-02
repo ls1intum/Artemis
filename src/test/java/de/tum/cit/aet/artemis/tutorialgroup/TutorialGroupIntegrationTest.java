@@ -1273,6 +1273,13 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             assertThat(tutorialGroupScheduleTestRepository.findByTutorialGroupId(tutorialGroupId)).isEmpty();
             assertThat(tutorialGroupSessionRepository.findAllByTutorialGroupId(tutorialGroupId)).isEmpty();
             assertThat(tutorialGroupTestRepository.getTutorialGroupChannel(tutorialGroupId)).isEmpty();
+            assertThat(tutorialGroupRegistrationTestRepository.countByStudentAndTutorialGroupCourseIdAndType(firstCourseStudent1, exampleCourseId,
+                    TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION)).isZero();
+            assertThat(tutorialGroupTestRepository.findById(firstCourseTutorialGroup2.getId())).as("the other group of the course stays").isPresent();
+            assertThat(tutorialGroupSessionRepository.findAllByTutorialGroupId(firstCourseTutorialGroup2.getId())).extracting(TutorialGroupSession::getId)
+                    .containsExactly(firstCourseTutorialGroupTwoSession.getId());
+            assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup2)).hasSize(1);
+            assertThat(tutorialGroupTestRepository.getTutorialGroupChannel(firstCourseTutorialGroup2.getId())).isPresent();
         }
 
         @Test
@@ -1385,6 +1392,23 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
                     .map(ConversationParticipant::getUser).collect(Collectors.toSet());
             assertThat(channelParticipants).contains(firstCourseTutor1);
             assertThat(channelParticipants).doesNotContain(firstCourseStudent1);
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void deregisterStudent_shouldKeepTheRegistrationsOfOtherStudentsAndGroups() throws Exception {
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(firstCourseStudent2, firstCourseTutorialGroup1, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(firstCourseStudent1, firstCourseTutorialGroup2, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+
+            request.delete("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/deregister/" + FIRST_COURSE_STUDENT1_LOGIN,
+                    HttpStatus.NO_CONTENT);
+
+            assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1)).extracting(TutorialGroupRegistration::getStudent)
+                    .containsExactly(firstCourseStudent2);
+            assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup2)).extracting(TutorialGroupRegistration::getStudent)
+                    .containsExactlyInAnyOrder(firstCourseStudent1, firstCourseStudent2);
         }
 
         @Test

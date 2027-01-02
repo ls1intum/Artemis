@@ -232,7 +232,7 @@ public class CoverageRecomputeService {
         List<IngestionCoverageEntry> existingRows = coverageRepository.findAll();
         if (courseIds.isEmpty()) {
             if (!existingRows.isEmpty()) {
-                coverageRepository.deleteAll();
+                coverageRepository.deleteAllInBatch();
             }
             return;
         }
@@ -254,10 +254,8 @@ public class CoverageRecomputeService {
         }
 
         Set<Long> existingCourseIds = new HashSet<>(courseIds);
-        List<IngestionCoverageEntry> stale = existingRows.stream().filter(entry -> !existingCourseIds.contains(entry.getCourseId())).toList();
-        if (!stale.isEmpty()) {
-            coverageRepository.deleteAll(stale);
-        }
+        List<Long> staleRowIds = existingRows.stream().filter(entry -> !existingCourseIds.contains(entry.getCourseId())).map(IngestionCoverageEntry::getId).toList();
+        coverageRepository.deleteAllByIdInBatch(staleRowIds);
     }
 
     /**

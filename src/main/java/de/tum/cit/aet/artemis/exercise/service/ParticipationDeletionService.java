@@ -184,7 +184,7 @@ public class ParticipationDeletionService {
         localCISharedBuildJobQueueService.ifPresent(service -> service.cancelAllJobsForParticipation(participationId));
 
         deleteResultsAndSubmissionsOfParticipation(participationId);
-        studentParticipationRepository.delete(participation);
+        studentParticipationRepository.deleteParticipation(participationId);
     }
 
     /**

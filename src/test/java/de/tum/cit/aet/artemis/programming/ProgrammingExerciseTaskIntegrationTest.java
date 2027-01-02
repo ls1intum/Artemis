@@ -61,6 +61,10 @@ class ProgrammingExerciseTaskIntegrationTest extends AbstractProgrammingIntegrat
         return dto;
     }
 
+    private static ProgrammingExerciseTaskDTO toDTO(ProgrammingExerciseTask task) {
+        return new ProgrammingExerciseTaskDTO(task.getId(), task.getTaskName(), task.getTestCases().stream().map(ProgrammingExerciseTestCaseResponseDTO::of).toList());
+    }
+
     private String tasksUrl() {
         return "/api/programming/programming-exercises/" + programmingExercise.getId() + "/tasks";
     }
@@ -87,8 +91,8 @@ class ProgrammingExerciseTaskIntegrationTest extends AbstractProgrammingIntegrat
 
         Set<ProgrammingExerciseTaskDTO> response = request.getSet(tasksUrl(), HttpStatus.OK, ProgrammingExerciseTaskDTO.class);
 
-        Set<ProgrammingExerciseTaskDTO> expected = programmingExercise.getTasks().stream().map(ProgrammingExerciseTaskDTO::ofWithoutInactiveTestCases)
-                .map(ProgrammingExerciseTaskIntegrationTest::normalizedForWireComparison).collect(Collectors.toSet());
+        Set<ProgrammingExerciseTaskDTO> expected = programmingExercise.getTasks().stream().map(ProgrammingExerciseTaskIntegrationTest::toDTO)
+                .map(ProgrammingExerciseTaskDTO::withoutInactiveTestCases).map(ProgrammingExerciseTaskIntegrationTest::normalizedForWireComparison).collect(Collectors.toSet());
         assertThat(response).containsExactlyInAnyOrderElementsOf(expected);
 
         // The task that owned the inactive test case now has no test cases in the response...
@@ -121,7 +125,8 @@ class ProgrammingExerciseTaskIntegrationTest extends AbstractProgrammingIntegrat
         // One DTO per pre-existing task (unfiltered - the inactive test case's task keeps it) plus the synthetic unassigned task.
         assertThat(response).hasSize(programmingExercise.getTasks().size() + 1);
 
-        Set<ProgrammingExerciseTaskDTO> expectedAssignedTasks = programmingExercise.getTasks().stream().map(ProgrammingExerciseTaskDTO::of).collect(Collectors.toSet());
+        Set<ProgrammingExerciseTaskDTO> expectedAssignedTasks = programmingExercise.getTasks().stream().map(ProgrammingExerciseTaskIntegrationTest::toDTO)
+                .collect(Collectors.toSet());
         List<ProgrammingExerciseTaskDTO> assignedTasksInResponse = response.stream().filter(task -> task.id() != null).toList();
         assertThat(assignedTasksInResponse).containsExactlyInAnyOrderElementsOf(expectedAssignedTasks);
 
@@ -138,5 +143,27 @@ class ProgrammingExerciseTaskIntegrationTest extends AbstractProgrammingIntegrat
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getTasksWithUnassignedTestCases_asStudent_forbidden() throws Exception {
         request.getList(tasksWithUnassignedUrl(), HttpStatus.FORBIDDEN, ProgrammingExerciseTaskDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void deleteTasks_asEditor_deletesTasksWithAndWithoutTestCasesOfThisExerciseOnly() throws Exception {
+        var taskWithoutTestCases = new ProgrammingExerciseTask();
+        taskWithoutTestCases.setTaskName("Task without test cases");
+        taskWithoutTestCases.setExercise(programmingExercise);
+        programmingExerciseTaskTestRepository.save(taskWithoutTestCases);
+        Course otherCourse = programmingExerciseUtilService.addEnrolledCourseWithOneProgrammingExerciseAndTestCases(TEST_PREFIX);
+        ProgrammingExercise otherExercise = programmingExerciseUtilService
+                .loadProgrammingExerciseWithEagerReferences(ExerciseUtilService.getFirstExerciseWithType(otherCourse, ProgrammingExercise.class));
+        programmingExerciseUtilService.addTasksToProgrammingExercise(otherExercise);
+
+        request.delete(tasksUrl(), HttpStatus.NO_CONTENT);
+
+        assertThat(programmingExerciseTaskTestRepository.findByExerciseIdWithTestCases(programmingExercise.getId())).isEmpty();
+        assertThat(programmingExerciseTaskTestRepository.findByExerciseIdWithTestCases(otherExercise.getId())).hasSameSizeAs(otherExercise.getTasks())
+                .allSatisfy(task -> assertThat(task.getTestCases()).isNotEmpty());
+
+        // without any task left, the endpoint still succeeds
+        request.delete(tasksUrl(), HttpStatus.NO_CONTENT);
     }
 }

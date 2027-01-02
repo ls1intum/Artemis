@@ -549,8 +549,10 @@ public class HyperionQuizQuestionPoolService {
      *                                     while it runs
      */
     public void deleteItem(long courseId, long questionId) {
-        findItemOfCourse(courseId, questionId);
-        whileHoldingTheBuildLease(courseId, () -> itemRepository.deleteById(questionId));
+        if (!itemRepository.existsByIdAndCourseId(questionId, courseId)) {
+            throw new EntityNotFoundException("QuizQuestionPoolItem", questionId);
+        }
+        whileHoldingTheBuildLease(courseId, () -> itemRepository.deleteAllByIdIn(List.of(questionId)));
         log.info("Quiz question pool of course [{}]: {} deleted question [{}]", courseId, currentUser(), questionId);
     }
 

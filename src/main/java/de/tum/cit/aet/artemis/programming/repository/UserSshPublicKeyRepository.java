@@ -54,8 +54,6 @@ public interface UserSshPublicKeyRepository extends ArtemisJpaRepository<UserSsh
             """)
     List<ExpiredSshKeyDTO> findByExpiryDateBetween(@Param("from") ZonedDateTime from, @Param("to") ZonedDateTime to);
 
-    boolean existsByIdAndUserId(Long id, Long userId);
-
     /**
      * Counts and inserts under the user's row lock so concurrent requests on any node share the same limit.
      *
@@ -74,5 +72,25 @@ public interface UserSshPublicKeyRepository extends ArtemisJpaRepository<UserSsh
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByUserId(Long userId);
+    @Query("""
+            DELETE FROM UserSshPublicKey sshKey
+            WHERE sshKey.userId = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
+
+    /**
+     * Deletes the key with the given id, but only if it belongs to the given user.
+     *
+     * @param keyId  the id of the key to delete
+     * @param userId the id of the user the key must belong to
+     * @return the number of deleted rows (0 if the user has no such key)
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM UserSshPublicKey sshKey
+            WHERE sshKey.id = :keyId
+                AND sshKey.userId = :userId
+            """)
+    int deleteByIdAndUserId(@Param("keyId") long keyId, @Param("userId") long userId);
 }

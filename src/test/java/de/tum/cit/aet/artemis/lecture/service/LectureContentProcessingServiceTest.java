@@ -1123,7 +1123,7 @@ class LectureContentProcessingServiceTest {
 
             LectureUnitProcessingState result = service.retryProcessing(testUnit);
 
-            verify(processingStateRepository).delete(testState);
+            verify(processingStateRepository).deleteState(42L);
             assertThat(result).isNotNull();
             assertThat(result.getPhase()).isEqualTo(ProcessingPhase.IDLE);
         }
@@ -1149,7 +1149,7 @@ class LectureContentProcessingServiceTest {
 
             LectureUnitProcessingState result = service.retryProcessing(testUnit);
 
-            verify(processingStateRepository).delete(testState);
+            verify(processingStateRepository).deleteState(42L);
             assertThat(result).isNotNull();
             assertThat(result).isNotSameAs(testState);
             // The counter has to continue from where the failed run left it, so the next transcription becomes 4 rather than 1 again
@@ -1237,13 +1237,10 @@ class LectureContentProcessingServiceTest {
             testState.setVideoSourceHash("old-hash-12345");
             testState.setPhase(ProcessingPhase.TRANSCRIBING);
             testState.setIngestionJobToken(TEST_JOB_TOKEN);
-            LectureTranscription oldVideoTranscript = new LectureTranscription();
-            oldVideoTranscript.setId(98L);
 
             when(processingStateRepository.findByLectureUnit_Id(testUnit.getId())).thenReturn(Optional.of(testState));
             when(processingStateRepository.invalidateTokenIfMatches(eq(52L), eq(TEST_JOB_TOKEN), any())).thenReturn(1);
-            when(transcriptionRepository.findByLectureUnit_Id(testUnit.getId())).thenReturn(Optional.of(oldVideoTranscript));
-            doThrow(new CannotAcquireLockException("lock wait timeout")).doNothing().when(transcriptionRepository).delete(oldVideoTranscript);
+            when(transcriptionRepository.deleteByLectureUnitId(testUnit.getId())).thenThrow(new CannotAcquireLockException("lock wait timeout")).thenReturn(1);
 
             assertThatThrownBy(() -> service.triggerProcessing(testUnit)).isInstanceOf(CannotAcquireLockException.class);
             verify(processingStateRepository).invalidateTokenIfMatches(eq(52L), eq(TEST_JOB_TOKEN), any());
@@ -1442,8 +1439,6 @@ class LectureContentProcessingServiceTest {
             testState.setAttachmentVersion(3);
             testState.setPhase(ProcessingPhase.DONE);
 
-            LectureTranscription existingTranscription = new LectureTranscription();
-            when(transcriptionRepository.findByLectureUnit_Id(testUnit.getId())).thenReturn(Optional.of(existingTranscription));
             when(processingStateRepository.findByLectureUnit_Id(testUnit.getId())).thenReturn(Optional.of(testState));
             when(processingStateRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -1453,7 +1448,7 @@ class LectureContentProcessingServiceTest {
             assertThat(testState.getPhase()).isEqualTo(ProcessingPhase.IDLE);
             assertThat(testState.getStartedAt()).isNull();
             assertThat(testState.getVideoSourceHash()).isNull();
-            verify(transcriptionRepository).delete(existingTranscription);
+            verify(transcriptionRepository).deleteByLectureUnitId(testUnit.getId());
             verify(irisLectureApi).deleteLectureFromPyrisDB(any());
         }
 

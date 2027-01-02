@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -169,7 +170,7 @@ class EditorToolsServiceTest {
         String result = service.deleteCompetency(7L, JUSTIFICATION, toolContext);
 
         assertThat(result).contains("\"deletedId\":7").contains("\"removedRelationCount\":0");
-        verify(courseCompetencyService).deleteCourseCompetency(competency, course);
+        verify(courseCompetencyService).deleteCourseCompetency(7L);
         assertThat(appliedActions).singleElement().satisfies(a -> {
             assertThat(a.type()).isEqualTo(AppliedActionDTO.ActionType.DELETE);
             assertThat(a.detail()).isEqualTo("Deleted competency Remove Me.");
@@ -208,7 +209,7 @@ class EditorToolsServiceTest {
 
         assertThat(result).contains("\"deletedId\":7").contains("\"removedRelationCount\":2");
         // Relations do not block deletion: the cascading service delete removes them together with the competency.
-        verify(courseCompetencyService).deleteCourseCompetency(competency, course);
+        verify(courseCompetencyService).deleteCourseCompetency(7L);
         assertThat(appliedActions).singleElement().satisfies(a -> {
             assertThat(a.type()).isEqualTo(AppliedActionDTO.ActionType.DELETE);
             assertThat(a.detail()).isEqualTo("Deleted competency Remove Me. Removed 2 competency relations.");
@@ -225,7 +226,7 @@ class EditorToolsServiceTest {
         String result = service.deleteCompetency(7L, JUSTIFICATION, toolContext);
 
         assertThat(result).contains("does not belong to the current course");
-        verify(courseCompetencyService, never()).deleteCourseCompetency(any(), any());
+        verify(courseCompetencyService, never()).deleteCourseCompetency(anyLong());
         assertThat(appliedActions).isEmpty();
     }
 
@@ -234,7 +235,7 @@ class EditorToolsServiceTest {
         String result = service.deleteCompetency(7L, null, toolContext);
 
         assertThat(result).contains("justification is required");
-        verify(courseCompetencyService, never()).deleteCourseCompetency(any(), any());
+        verify(courseCompetencyService, never()).deleteCourseCompetency(anyLong());
         assertThat(appliedActions).isEmpty();
     }
 
@@ -251,7 +252,7 @@ class EditorToolsServiceTest {
         assertThat(editResult).contains("Write tool call cap (" + OrchestratorToolContextKeys.MAX_WRITE_CALLS + ")");
         assertThat(deleteResult).contains("Write tool call cap (" + OrchestratorToolContextKeys.MAX_WRITE_CALLS + ")");
         verify(courseCompetencyRepository, never()).save(any());
-        verify(courseCompetencyService, never()).deleteCourseCompetency(any(), any());
+        verify(courseCompetencyService, never()).deleteCourseCompetency(anyLong());
     }
 
     @Test
@@ -287,7 +288,7 @@ class EditorToolsServiceTest {
         assertThat(service.editCompetency(10L, "New title", null, null, JUSTIFICATION, toolContext)).contains("Failed to update competency");
         when(courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsAndLectures(10L)).thenReturn(Optional.of(existing));
         org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("database unavailable")).when(courseCompetencyService)
-                .deleteCourseCompetency(existing, existing.getCourse());
+                .deleteCourseCompetency(10L);
         assertThat(service.deleteCompetency(10L, JUSTIFICATION, toolContext)).contains("Failed to delete competency");
         assertThat(appliedActions).isEmpty();
 

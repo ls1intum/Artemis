@@ -5,6 +5,8 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,5 +38,9 @@ public interface ConductAgreementRepository extends ArtemisJpaRepository<Conduct
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteByCourseId(Long courseId);
+    @Query("""
+            DELETE FROM ConductAgreement agreement
+            WHERE agreement.course.id = :courseId
+            """)
+    void deleteByCourseId(@Param("courseId") Long courseId);
 }

@@ -352,9 +352,17 @@ class OrganizationIntegrationTest extends AbstractSpringIntegrationIndependentBa
         organization = organizationRepo.save(organization);
 
         courseRepository.addOrganizationToCourse(course1.getId(), organization);
+        User student = userUtilService.createAndSaveUser(TEST_PREFIX + "testDeleteOrganization");
+        Organization otherOrganization = organizationRepo.save(organizationUtilService.createOrganization());
+        userTestRepository.addOrganizationToUser(student.getId(), organization);
+        userTestRepository.addOrganizationToUser(student.getId(), otherOrganization);
 
         request.delete("/api/admin/organizations/" + organization.getId(), HttpStatus.OK);
         request.get("/api/admin/organizations/" + organization.getId(), HttpStatus.NOT_FOUND, OrganizationDTO.class);
+
+        assertThat(courseRepository.existsById(course1.getId())).isTrue();
+        assertThat(organizationRepo.findAllOrganizationsByUserId(student.getId())).extracting(OrganizationDTO::id).containsExactly(otherOrganization.getId());
+        request.delete("/api/admin/organizations/" + organization.getId(), HttpStatus.NOT_FOUND);
     }
 
     /**

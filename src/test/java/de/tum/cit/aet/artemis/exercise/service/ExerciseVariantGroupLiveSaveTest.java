@@ -80,15 +80,14 @@ class ExerciseVariantGroupLiveSaveTest {
         var group = new ExerciseVariantGroup();
         group.setExercises(Set.of(member));
         when(groups.findByIdAndCourseIdElseThrow(7L, 3L)).thenReturn(group);
-        when(groups.findByIdAndCourseIdWithoutExercisesElseThrow(7L, 3L)).thenReturn(group);
         try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
             String token = executor.submit(() -> saves.claim(42)).get();
             assertThatThrownBy(() -> service.deleteGroup(7L, 3L)).isInstanceOf(ConflictException.class);
-            verify(groups, never()).delete(any(ExerciseVariantGroup.class));
+            verify(groups, never()).deleteByIdAndCourseIdElseThrow(anyLong(), anyLong());
             executor.submit(() -> saves.release(42, token)).get();
         }
         service.deleteGroup(7L, 3L);
-        verify(groups).delete(group);
+        verify(groups).deleteByIdAndCourseIdElseThrow(7L, 3L);
     }
 
     @ParameterizedTest
@@ -106,10 +105,9 @@ class ExerciseVariantGroupLiveSaveTest {
         second.setId(2L);
         group.setExercises(Set.of(second, first));
         when(groups.findByIdAndCourseIdElseThrow(7L, 3L)).thenReturn(group);
-        when(groups.findByIdAndCourseIdWithoutExercisesElseThrow(7L, 3L)).thenReturn(group);
         var deletionFailure = new IllegalArgumentException("delete failed");
         if (deletionFails) {
-            doThrow(deletionFailure).when(groups).delete(group);
+            doThrow(deletionFailure).when(groups).deleteByIdAndCourseIdElseThrow(7L, 3L);
         }
         var firstReleaseFailure = new IllegalStateException("first release failed");
         var secondReleaseFailure = new IllegalStateException("second release failed");

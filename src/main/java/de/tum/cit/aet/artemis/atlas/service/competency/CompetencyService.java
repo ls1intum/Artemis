@@ -22,7 +22,6 @@ import de.tum.cit.aet.artemis.atlas.service.LearningObjectImportService;
 import de.tum.cit.aet.artemis.atlas.service.learningpath.LearningPathService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 
 /**
  * Service for managing competencies.
@@ -36,11 +35,11 @@ public class CompetencyService extends CourseCompetencyService {
 
     public CompetencyService(CompetencyRelationRepository competencyRelationRepository, LearningPathService learningPathService,
             CompetencyProgressService competencyProgressService, StandardizedCompetencyRepository standardizedCompetencyRepository,
-            CourseCompetencyRepository courseCompetencyRepository, ExerciseService exerciseService, LearningObjectImportService learningObjectImportService,
+            CourseCompetencyRepository courseCompetencyRepository, LearningObjectImportService learningObjectImportService,
             CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository, CourseRepository courseRepository,
             CompetencyExerciseLinkRepository competencyExerciseLinkRepository) {
-        super(courseCompetencyRepository, competencyRelationRepository, competencyProgressService, exerciseService, learningPathService, standardizedCompetencyRepository,
-                learningObjectImportService, courseRepository, competencyLectureUnitLinkRepository);
+        super(courseCompetencyRepository, competencyRelationRepository, competencyProgressService, learningPathService, standardizedCompetencyRepository,
+                learningObjectImportService, courseRepository, competencyLectureUnitLinkRepository, competencyExerciseLinkRepository);
         this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;
     }
 

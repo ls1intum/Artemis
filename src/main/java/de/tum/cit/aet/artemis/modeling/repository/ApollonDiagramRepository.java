@@ -5,9 +5,11 @@ import java.util.Optional;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.modeling.config.ModelingEnabled;
@@ -34,7 +36,7 @@ public interface ApollonDiagramRepository extends ArtemisJpaRepository<ApollonDi
 
     /**
      * Find an apollon diagram by id, scoped to a specific course. Use this in course-scoped endpoints to ensure
-     * a caller authorized for one course cannot read, overwrite, or delete a diagram that belongs to a different
+     * a caller authorized for one course cannot read or overwrite a diagram that belongs to a different
      * course, even if they pass that other course's diagram id under this course's path.
      *
      * @param apollonDiagramId the id of the apollon diagram
@@ -45,4 +47,20 @@ public interface ApollonDiagramRepository extends ArtemisJpaRepository<ApollonDi
     default ApollonDiagram findByIdAndCourseIdElseThrow(long apollonDiagramId, long courseId) {
         return getValueElseThrow(findByIdAndCourseId(apollonDiagramId, courseId), apollonDiagramId);
     }
+
+    /**
+     * Deletes an apollon diagram, but only if it belongs to the given course.
+     *
+     * @param apollonDiagramId the id of the apollon diagram
+     * @param courseId         the id of the course the diagram must belong to
+     * @return the number of deleted rows (0 if the course has no such diagram)
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM ApollonDiagram diagram
+            WHERE diagram.id = :apollonDiagramId
+                AND diagram.course.id = :courseId
+            """)
+    int deleteByIdAndCourseId(@Param("apollonDiagramId") long apollonDiagramId, @Param("courseId") long courseId);
 }
