@@ -230,6 +230,24 @@ async function configureTestBed(additionalProviders: Provider[] = [], renderTemp
 }
 
 describe('AI tools navigation', () => {
+    it.each([true, false])('opens refinement once only with editor access (editor=%s)', async (isAtLeastEditor) => {
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine') } });
+        await configureTestBed([{ provide: Router, useValue: router }]);
+        const warning = vi.spyOn(TestBed.inject(AlertService), 'warning');
+        const comp = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent).componentInstance;
+        const openRefinement = vi.fn();
+        internals(comp).aiActions = signal({ openRefinement, close: vi.fn() });
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        comp.exercise.set(createMockExercise({ isAtLeastEditor }));
+        TestBed.tick();
+        comp.exercise.set(createMockExercise({ isAtLeastEditor: true }));
+        TestBed.tick();
+
+        expect(openRefinement).toHaveBeenCalledTimes(isAtLeastEditor ? 1 : 0);
+        if (!isAtLeastEditor) expect(warning).toHaveBeenCalledWith('artemisApp.hyperion.generation.blocker.requiresEditor');
+    });
+
     it.each([
         ['adapt', true],
         ['check', true],

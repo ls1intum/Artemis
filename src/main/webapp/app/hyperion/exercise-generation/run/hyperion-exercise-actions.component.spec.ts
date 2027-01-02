@@ -142,13 +142,22 @@ describe('HyperionExerciseActionsComponent', () => {
         expect(service.getStatus).not.toHaveBeenCalled();
         expect(service.subscribeToExerciseState).not.toHaveBeenCalled();
         expect(link()).toContain('authoring:42:recent');
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+        fixture.nativeElement.querySelector('[data-testid="hyperion-ai-menu"]').click();
+        fixture.detectChanges();
+        document.querySelector<HTMLElement>('[data-testid="hyperion-editor-open-generation"]')!.click();
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(fixture.componentInstance['progressLink']());
         expect(fixture.nativeElement.querySelector('[data-testid="hyperion-review-warning"]')).not.toBeNull();
     });
 
     it.each(['adapt', 'refine', 'check'] as const)('hands %s to the editor only for the current navigation', async (action) => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        service.getStatus.mockReturnValue(of(undefined));
+        const items = { adapt: 'hyperion-adapt-with-feedback', refine: 'hyperion-refine-problem-statement', check: 'hyperion-check-consistency' };
         await render();
-        fixture.componentInstance['openEditor'](action);
+        fixture.nativeElement.querySelector('[data-testid="hyperion-ai-menu"]').click();
+        fixture.detectChanges();
+        document.querySelector<HTMLElement>('[data-testid="' + items[action] + '"]')!.click();
         expect(navigate).toHaveBeenCalledWith(['/course-management', 1, 'programming-exercises', 42, 'code-editor', expect.anything(), -1], { info: { exerciseId: 42, action } });
     });
 

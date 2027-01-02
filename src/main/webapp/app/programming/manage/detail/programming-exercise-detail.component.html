@@ -2,7 +2,7 @@
     <div class="mx-auto w-full max-w-7xl -mt-2 px-0" data-testid="programming-exercise-detail">
         <jhi-exercise-detail-header [exercise]="exercise" [documentationType]="documentationType">
             <ng-container detailHeaderActions>
-                @if (exercise.isAtLeastEditor && !isExamExercise() && hyperionEnabled && exercise.course?.id) {
+                @if (exercise.isAtLeastEditor && !isExamExercise() && programmingFeatureEnabled() && hyperionEnabled && exercise.course?.id) {
                     <jhi-hyperion-exercise-actions [exercise]="exercise" [courseId]="exercise.course!.id!" />
                 }
             </ng-container>
