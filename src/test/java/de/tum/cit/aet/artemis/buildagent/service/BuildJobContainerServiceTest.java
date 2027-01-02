@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -54,7 +55,9 @@ import com.github.dockerjava.api.command.StopContainerCmd;
 import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.ContainerConfig;
+import com.github.dockerjava.api.model.ContainerNetwork;
 import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.NetworkSettings;
 
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.localci.exception.ContainerNetworkNotAllowedException;
@@ -195,6 +198,27 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
     }
 
     @Test
+    void prewarmsOnTheConfiguredOfflineNetworkOnly() {
+        Object previous = ReflectionTestUtils.getField(buildJobContainerService, "defaultBuildNetwork");
+        try {
+            ReflectionTestUtils.setField(buildJobContainerService, "defaultBuildNetwork", " none ");
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(null)).isFalse();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, null, 0, 0, 0))).isFalse();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, "bridge", 0, 0, 0))).isFalse();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, "none", 0, 0, 0))).isTrue();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, "none", 1, 0, 0))).isFalse();
+            CreateContainerResponse created = new CreateContainerResponse();
+            created.setId(DUMMY_CONTAINER_ID);
+            when(createContainerCmd.exec()).thenReturn(created);
+            buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, GradleWarmup.initial(IMAGE_NAME), buildJobContainerService::stopUnresponsiveContainer);
+            assertThat(captureHostConfig().getNetworkMode()).isEqualTo("none");
+        }
+        finally {
+            ReflectionTestUtils.setField(buildJobContainerService, "defaultBuildNetwork", previous);
+        }
+    }
+
+    @Test
     void preparesOfflineWithTheImageUserAndCleansUpUnsuccessfulWarmup() {
         CreateContainerResponse created = new CreateContainerResponse();
         created.setId(DUMMY_CONTAINER_ID);
@@ -233,6 +257,12 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         when(dockerClient.inspectContainerCmd(DUMMY_CONTAINER_ID)).thenReturn(inspect);
         when(inspect.exec()).thenReturn(container);
         when(container.getState()).thenReturn(state);
+        var settings = mock(NetworkSettings.class);
+        when(container.getNetworkSettings()).thenReturn(settings);
+        var networks = new HashMap<String, ContainerNetwork>();
+        networks.put("bridge", null);
+        networks.put("extra", null);
+        when(settings.getNetworks()).thenReturn(networks);
         when(container.getConfig()).thenReturn(config);
         when(config.getImage()).thenReturn(null, IMAGE_NAME);
         when(container.getImageId()).thenReturn("sha256:original");
@@ -243,6 +273,9 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
 
         when(state.getRunning()).thenReturn(false, true, true);
         assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
+        assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class)
+                .hasMessageContaining("network");
+        networks.remove("extra");
         assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
         assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
         verify(rename, never()).exec();

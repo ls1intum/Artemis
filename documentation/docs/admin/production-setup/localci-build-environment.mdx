@@ -246,7 +246,8 @@ compile and test phases, with or without the forced static analysis phase. They 
 Supported wrapper versions include 9.8.0 (used with `java25-3`), 9.9.2 (`java25-7`) and 9.9.4 (`java25-10`). The matching distribution must already be in the image.
 A partial exam build, extra repository, custom script or container proxy uses the ordinary build path.
 
-On Go agents, the container network must match `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERDEFAULTS_NETWORK` (default `bridge`).
+For a warm hit, the job network must match `container-defaults.network` on the agent (`ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERDEFAULTS_NETWORK`, default `bridge`).
+The Java agent prepares containers only on `none` or `bridge`. It checks the attached network again before copying files.
 For an offline agent, use `none` and configure the exercises to use that network too.
 
 Start with one spare per agent and leave memory for active builds. In a Java 25 staging measurement, two idle containers used about 416 MiB

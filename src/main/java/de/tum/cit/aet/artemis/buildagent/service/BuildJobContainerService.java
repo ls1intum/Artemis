@@ -205,7 +205,10 @@ public class BuildJobContainerService implements EnvironmentAware {
     @Value("${artemis.continuous-integration.container-flags-limit.max-memory-swap:0}")
     private int maxMemorySwap;
 
-    /** The network that Docker uses for a container that requests none. */
+    @Value("${artemis.continuous-integration.container-defaults.network:}")
+    private String defaultBuildNetwork;
+
+    /** The network that Docker uses for a container that leaves the network unspecified. */
     private static final String DEFAULT_DOCKER_NETWORK = "bridge";
 
     private static final String ALLOWED_NETWORKS_PROPERTY = "artemis.continuous-integration.container-flags-limit.allowed-custom-networks";
@@ -302,6 +305,10 @@ public class BuildJobContainerService implements EnvironmentAware {
         }
     }
 
+    private String gradleNetwork() {
+        return StringUtils.defaultIfBlank(StringUtils.trim(defaultBuildNetwork), DEFAULT_DOCKER_NETWORK);
+    }
+
     /**
      * Checks whether the job can run with the network, limits and environment of a prepared Gradle container.
      * The job may explicitly request the effective defaults. Its only optional environment override is the same JVM
@@ -315,10 +322,10 @@ public class BuildJobContainerService implements EnvironmentAware {
             return false;
         }
         if (config == null) {
-            return isNetworkAllowedOnThisAgent(null);
+            return DEFAULT_DOCKER_NETWORK.equals(gradleNetwork()) && isNetworkAllowedOnThisAgent(null);
         }
         String network = StringUtils.trimToNull(config.network());
-        if ((network != null && !DEFAULT_DOCKER_NETWORK.equals(network)) || !isNetworkAllowedOnThisAgent(network)) {
+        if (!gradleNetwork().equals(StringUtils.defaultIfBlank(network, DEFAULT_DOCKER_NETWORK)) || !isNetworkAllowedOnThisAgent(network)) {
             return false;
         }
         List<String> env = config.env();
@@ -327,9 +334,8 @@ public class BuildJobContainerService implements EnvironmentAware {
         }
         HostConfig defaults = buildAgentConfiguration.hostConfig();
         HostConfig requested = effectiveHostConfig(defaults, network, config, null);
-        if (DEFAULT_DOCKER_NETWORK.equals(network) && defaults.getNetworkMode() == null) {
-            // Docker's implicit bridge and an explicitly requested bridge are equivalent. The explicit request
-            // creates a separate HostConfig in effectiveHostConfig, so normalization cannot change the agent defaults.
+        if (network != null && defaults.getNetworkMode() == null) {
+            // The network already matched. Normalize the separate copy so only the remaining limits are compared.
             requested.withNetworkMode(null);
         }
         return requested.equals(defaults);
@@ -353,7 +359,11 @@ public class BuildJobContainerService implements EnvironmentAware {
         if (useSystemProxy) {
             throw new LocalCIException("Gradle prewarming requires an agent without a system proxy");
         }
-        String id = configureContainer(name, warmup.image(), "", new DockerRunConfig(List.of(), null, 0, 0, 0)).getId();
+        String network = gradleNetwork();
+        if (!DEFAULT_DOCKER_NETWORK.equals(network) && !"none".equals(network)) {
+            throw new LocalCIException("Gradle prewarming requires the bridge or none network");
+        }
+        String id = configureContainer(name, warmup.image(), "", new DockerRunConfig(List.of(), DEFAULT_DOCKER_NETWORK.equals(network) ? null : network, 0, 0, 0)).getId();
         try {
             startContainer(id);
             String reserveKiB = Long.toString(imageCleanupDiskSpaceThresholdMb * 1024L);
@@ -386,6 +396,10 @@ public class BuildJobContainerService implements EnvironmentAware {
             var container = inspect.exec();
             if (!Boolean.TRUE.equals(container.getState().getRunning())) {
                 throw new LocalCIException("Prepared Gradle container is no longer running");
+            }
+            var settings = container.getNetworkSettings();
+            if (settings == null || settings.getNetworks() == null || settings.getNetworks().size() != 1 || !settings.getNetworks().containsKey(gradleNetwork())) {
+                throw new LocalCIException("Prepared Gradle container no longer has the expected network");
             }
             String image = container.getConfig().getImage();
             if (image == null || image.isBlank()) {
