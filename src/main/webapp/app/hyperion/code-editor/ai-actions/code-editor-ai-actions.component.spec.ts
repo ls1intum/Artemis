@@ -68,6 +68,22 @@ describe('CodeEditorAiActionsComponent', () => {
         expect(testId('hyperion-review-warning')).not.toBeNull();
     });
 
+    it('replaces a stale resolved count when a new run completes and honors a subsequent review', () => {
+        fixture.componentRef.setInput('inEditor', false);
+        fixture.componentRef.setInput('reviewExerciseId', 42);
+        fixture.componentRef.setInput('openThreads', 0);
+        fixture.componentRef.setInput('progressRunning', true);
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).toBeNull();
+        fixture.componentRef.setInput('progressRunning', false);
+        fixture.componentRef.setInput('runOutcome', 'needsReview');
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).not.toBeNull();
+        comp['currentThreads'].set(0);
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).toBeNull();
+    });
+
     it('offers every AI action in one AI tools menu', () => {
         fixture.componentRef.setInput('variantOffered', true);
         fixture.componentRef.setInput('progressLink', ['/course-management', 1, 'programming-exercises', 42]);

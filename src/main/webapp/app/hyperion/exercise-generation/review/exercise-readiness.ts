@@ -46,7 +46,9 @@ function build(result: Result | undefined, solution: boolean) {
 export function readiness(data: SavedExercise) {
     const { exercise, template, solution } = data;
     const active = data.tests.filter((test) => test.active && test.testName);
-    const weighted = active.filter((test) => (test.weight ?? 0) > 0);
+    // TestCasePointsService excludes NEVER tests from both the weight sum and bonus points.
+    const graded = active.filter((test) => test.visibility !== Visibility.Never);
+    const weighted = graded.filter((test) => (test.weight ?? 0) > 0);
     const visible = weighted.filter((test) => test.visibility === Visibility.Always);
     const byId = new Map(active.map((test) => [test.id, test.testName!]));
     const statement = (exercise.problemStatement ?? '').replace(/<testid>(\d+)<\/testid>/g, (tag, id) => byId.get(Number(id)) ?? tag);
@@ -82,7 +84,7 @@ export function readiness(data: SavedExercise) {
         visible: visible.length,
         weight: weight(weighted),
         distribution: tasks.map((task) => task.weight).join(' · ') || undefined,
-        testBonuses: active.filter((test) => test.bonusPoints || (test.bonusMultiplier ?? 1) !== 1).length,
+        testBonuses: graded.filter((test) => test.bonusPoints || (test.bonusMultiplier ?? 1) !== 1).length,
         starterFiles: template ? starter.length : undefined,
         todos: template ? starter.reduce((sum, [, text]) => sum + (text.match(/\bTODO\b/gi)?.length ?? 0), 0) : undefined,
         competencies:

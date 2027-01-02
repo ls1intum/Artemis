@@ -73,8 +73,8 @@
             <button type="button" tumAetUiMenuItem (triggered)="reviewing.set(true)" data-testid="hyperion-review-exercise">
                 <fa-icon [icon]="faListCheck" />
                 <span jhiTranslate="artemisApp.hyperion.generation.readiness.title"></span>
-                @if (openThreads()) {
-                    <tumaet-ui-tag severity="warn" size="sm" rounded [value]="'' + openThreads()" />
+                @if (currentThreads()) {
+                    <tumaet-ui-tag severity="warn" size="sm" rounded [value]="'' + currentThreads()" />
                 }
             </button>
         }
@@ -206,6 +206,13 @@
 
 @defer (when reviewing()) {
     @if (reviewing() && reviewExerciseId() && reviewCourseId()) {
-        <jhi-exercise-readiness [exerciseId]="reviewExerciseId()!" [courseId]="reviewCourseId()!" [canAdapt]="adaptOffered() && !adaptUnavailableReason()" (adapt)="reviewing.set(false); requestAdapt()" (closed)="reviewing.set(false)" />
+        <jhi-exercise-readiness
+            [exerciseId]="reviewExerciseId()!"
+            [courseId]="reviewCourseId()!"
+            [canAdapt]="adaptOffered() && !adaptUnavailableReason()"
+            (threadCount)="currentThreads.set($event)"
+            (adapt)="reviewing.set(false); requestAdapt()"
+            (closed)="reviewing.set(false)"
+        />
     }
 }

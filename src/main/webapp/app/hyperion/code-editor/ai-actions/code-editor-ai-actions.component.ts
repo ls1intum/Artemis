@@ -1,6 +1,6 @@
 import { ExerciseReadinessComponent } from 'app/hyperion/exercise-generation/review/exercise-readiness.component';
 import { HyperionStatusComponent } from 'app/hyperion/shared/status/hyperion-status.component';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, input, linkedSignal, model, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { UrlTree } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -71,17 +71,27 @@ export class CodeEditorAiActionsComponent {
     readonly reviewExerciseId = input<number>();
     readonly reviewCourseId = input<number>();
     readonly openThreads = input<number>();
+    // A completed run can create threads after the course summary was fetched. Use its outcome until a fresh review arrives.
+    protected readonly currentThreads = linkedSignal<{ id?: number; count?: number; running: boolean }, number | undefined>({
+        source: () => ({ id: this.reviewExerciseId(), count: this.openThreads(), running: this.progressRunning() }),
+        computation: (next, previous) => {
+            const last = previous?.source;
+            if (!this.inEditor() && last?.running && !next.running && last.id === next.id) return undefined;
+            return next.count;
+        },
+    });
     protected readonly reviewing = signal(false);
     protected readonly needsReview = computed(() => {
         if (this.runOutcome() === 'partial') return true;
-        const open = this.openThreads();
+        const open = this.currentThreads();
         return open === undefined ? this.runOutcome() === 'needsReview' : open > 0;
     });
     protected readonly draftNeedsReview = computed(() => this.needsReview() && (this.runOutcome() === 'needsReview' || this.runOutcome() === 'partial'));
     protected readonly statusKey = computed(() => {
+        const open = this.currentThreads();
         if (this.progressRunning()) return 'artemisApp.hyperion.generation.status.running';
         if (this.runOutcome() === 'partial') return 'artemisApp.hyperion.generation.status.partial';
-        if (this.openThreads()) return 'artemisApp.hyperion.generation.readiness.open';
+        if (open) return 'artemisApp.hyperion.generation.readiness.open';
         if (this.runOutcome() === 'needsReview' && !this.needsReview()) return undefined;
         return this.runOutcome() ? 'artemisApp.hyperion.generation.status.' + this.runOutcome() : undefined;
     });

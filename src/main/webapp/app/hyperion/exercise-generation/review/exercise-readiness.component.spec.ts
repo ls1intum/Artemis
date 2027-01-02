@@ -51,7 +51,7 @@ describe('ExerciseReadinessComponent', () => {
                 { provide: CourseExerciseService, useValue: { findAllProgrammingExercisesForCourse: list } },
                 { provide: ExerciseReviewApi, useValue: { getThreads: () => of([]) } },
                 { provide: HyperionExerciseGenerationApi, useValue: api },
-                { provide: ProgrammingExerciseGradingService, useValue: { refreshTestCases: grading } },
+                { provide: ProgrammingExerciseGradingService, useValue: { loadTestCases: grading } },
                 {
                     provide: ProgrammingExerciseService,
                     useValue: {
@@ -87,8 +87,11 @@ describe('ExerciseReadinessComponent', () => {
         await render();
         expect(api.simulateStudent).toHaveBeenCalledWith(7, { prompt: 'Compute postage\n\ntask.py\n# TODO' });
         expect(review['walkthrough'].value()?.workload).toBe('20 min');
+        const counts = vi.fn();
+        review.threadCount.subscribe(counts);
         review['refresh']();
         await render();
+        expect(counts).toHaveBeenCalledExactlyOnceWith(0);
         expect(review['walkthrough'].value()).toBeUndefined();
         expect(grading).toHaveBeenCalledTimes(2);
     });
@@ -96,8 +99,11 @@ describe('ExerciseReadinessComponent', () => {
     it('compares only another non-exam exercise from this course and ignores a different owner’s prompt', async () => {
         const { review, list, render } = await setup(true, false);
         expect(review['goals']()).toBe('Calculate postage');
+        const counts = vi.fn();
+        review.threadCount.subscribe(counts);
         review['section'].set('compare');
         await render();
+        expect(counts).not.toHaveBeenCalled();
         expect(list).toHaveBeenCalledWith(7);
         expect(review['exercisesForComparison'].value()).toEqual([
             { label: 'Alternative (#2)', value: 2 },

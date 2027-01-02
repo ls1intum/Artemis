@@ -78,6 +78,14 @@ describe('ProgrammingExerciseGradingService', () => {
         vi.restoreAllMocks();
     });
 
+    it('does not seed a later grading session with a snapshot from exercise review', () => {
+        gradingService.loadTestCases(exercise1.id).subscribe();
+        expect(subscribeStub).not.toHaveBeenCalled();
+        const subscription = gradingService.subscribeForTestCases(exercise1.id).subscribe();
+        expect(getStub).toHaveBeenCalledTimes(2);
+        subscription.unsubscribe();
+    });
+
     it('should fetch the test cases via REST call if there is nothing stored yet for a given exercise', () => {
         let testCasesExercise1;
         let testCasesExercise2;

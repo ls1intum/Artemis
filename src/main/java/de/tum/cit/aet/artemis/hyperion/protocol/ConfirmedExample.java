@@ -43,12 +43,21 @@ public record ConfirmedExample(String input, String expected) {
             }
             String input = line.substring(PREFIX.length(), separator).strip();
             String expected = line.substring(separator + 2).strip();
-            if (input.isEmpty() || expected.isEmpty() || input.length() > 160 || expected.length() > 160 || !inputs.add(input) || !valid(input, expected, tool)) {
+            if (input.isEmpty() || expected.isEmpty() || input.length() > 160 || expected.length() > 160 || !valid(input, expected, tool) || !inputs.add(inputKey(input, tool))) {
                 throw new IllegalArgumentException("Expected a distinct input and a valid expected value for each example.");
             }
             examples.add(new ConfirmedExample(input, expected));
         }
         return List.copyOf(examples);
+    }
+
+    // Keep argument boundaries in OCaml and all internal whitespace in C console input.
+    private static String inputKey(String input, GenerationBuildTool tool) {
+        return switch (tool) {
+            case GRADLE, MAVEN, PYTEST -> input.replace(" ", "");
+            case DUNE -> input.replace("(", "").replace(")", "").replaceAll(" +", " ");
+            case GCC -> input;
+        };
     }
 
     private static boolean valid(String input, String expected, GenerationBuildTool tool) {

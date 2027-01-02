@@ -44,6 +44,15 @@ class ConfirmedExampleTest {
     }
 
     @Test
+    void distinguishesConsoleWhitespaceButRejectsContradictoryExamplesOfTheSameCall() {
+        String conflicting = "@example task.weather(1,2,3) => 0\n@example task.weather(1, 2, 3) => 1";
+        assertThatThrownBy(() -> ConfirmedExample.parse(conflicting, GenerationBuildTool.PYTEST)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConfirmedExample.parse(conflicting, GenerationBuildTool.GRADLE)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConfirmedExample.parse("@example f 1 2 => 0\n@example f  (1) 2 => 1", GenerationBuildTool.DUNE)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(ConfirmedExample.parse("@example 1 2 => 0\n@example 1  2 => 1", GenerationBuildTool.GCC)).hasSize(2);
+    }
+
+    @Test
     void rejectsIncompleteDuplicateAndExcessiveCases() {
         for (String invalid : List.of("", "a =>", "a", "a => b\n@example a => c", "a".repeat(161) + " => b",
                 "a => b\n@example b => c\n@example c => d\n@example d => e\n@example e => f\n@example f => g")) {

@@ -6,7 +6,7 @@ import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { catchError, forkJoin, map, of } from 'rxjs';
+import { catchError, forkJoin, map, of, tap } from 'rxjs';
 import { MODULE_FEATURE_HYPERION_EXERCISE_GENERATION } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
@@ -50,6 +50,7 @@ export class ExerciseReadinessComponent {
     readonly exerciseId = input.required<number>();
     readonly canAdapt = input(false);
     readonly adapt = output<void>();
+    readonly threadCount = output<number>();
     readonly closed = output<void>();
     protected readonly base = computed(() => ['/course-management', this.courseId(), 'programming-exercises', this.exerciseId()]);
     protected readonly editor = computed(() => [...this.base(), 'code-editor', RepositoryType.TEMPLATE, this.current()?.exercise.templateParticipation?.id ?? -1]);
@@ -58,7 +59,7 @@ export class ExerciseReadinessComponent {
     protected readonly section = signal<(typeof this.tabs)[number]>('checks');
     protected readonly saved = rxResource({
         params: () => this.exerciseId(),
-        stream: ({ params }) => this.load(params),
+        stream: ({ params }) => this.load(params).pipe(tap((saved) => this.threadCount.emit(saved.threads.length))),
     });
     protected readonly current = computed(() => (this.saved.hasValue() ? this.saved.value() : undefined));
     private readonly history = rxResource({
@@ -131,7 +132,7 @@ export class ExerciseReadinessComponent {
         return forkJoin({
             response: this.programming.find(id),
             results: this.programming.findWithTemplateAndSolutionParticipationAndLatestResults(id),
-            tests: this.grading.refreshTestCases(id),
+            tests: this.grading.loadTestCases(id),
             template: this.programming.getTemplateRepositoryTestFilesWithContent(id).pipe(catchError(() => of(undefined))),
             solution: this.programming.getSolutionRepositoryTestFilesWithContent(id).pipe(catchError(() => of(undefined))),
             threads: this.review.getThreads(id),

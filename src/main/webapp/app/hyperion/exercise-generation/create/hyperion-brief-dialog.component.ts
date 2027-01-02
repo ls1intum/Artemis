@@ -43,6 +43,18 @@ function exampleRow(call = '', expected = '') {
     return { call: signal(call), expected: signal(expected) };
 }
 
+function inputKey(language: ProgrammingLanguage | undefined, call: string) {
+    switch (language) {
+        case ProgrammingLanguage.JAVA:
+        case ProgrammingLanguage.PYTHON:
+            return call.replaceAll(' ', '');
+        case ProgrammingLanguage.OCAML:
+            return call.replace(/[()]/g, '').replace(/ +/g, ' ');
+        default:
+            return call;
+    }
+}
+
 function validExample(language: ProgrammingLanguage | undefined, call: string, expected: string): boolean {
     if (!call || !expected || [call, expected].some((value) => value.length > 160 || value.includes('=>') || /[\r\n]/.test(value))) {
         return false;
@@ -141,7 +153,7 @@ export class HyperionBriefDialogComponent {
     protected readonly maximumExamples = MAX_EXAMPLES;
     protected readonly examplesInvalid = computed(() => {
         const rows = this.examples();
-        const calls = rows.map((row) => row.call().trim());
+        const calls = rows.map((row) => inputKey(this.language(), row.call().trim()));
         return rows.length > MAX_EXAMPLES || new Set(calls).size !== rows.length || rows.some((row) => !validExample(this.language(), row.call().trim(), row.expected().trim()));
     });
     protected readonly confirmedBrief = computed(() =>

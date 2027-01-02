@@ -246,7 +246,7 @@ describe('HyperionBriefDialogComponent', () => {
         it('rejects duplicate inputs, unsupported expressions, embedded directives and briefs over the limit before provisioning', () => {
             component.brief.set(BRIEF);
             addCase('Fare.calculate(5)', '2');
-            addCase('Fare.calculate(5)', '3', 1);
+            addCase('Fare.calculate( 5 )', '3', 1);
             expect(component.canGenerate()).toBe(false);
             expect(query('hyperion-example-error')).not.toBeNull();
             click('hyperion-example-remove-1');

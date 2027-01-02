@@ -30,6 +30,7 @@ describe('Saved exercise readiness', () => {
     });
 
     it('distinguishes weighted tests from currently visible teaching evidence without changing the saved statement', () => {
+        source.tests[2].visibility = Visibility.AfterDueDate;
         const saved = readiness(source);
         expect(saved.attention).toBe(0);
         expect(saved.metrics).toMatchObject({ weighted: 2, visible: 1, weight: 3, tasks: 1, todos: 1 });
@@ -39,6 +40,15 @@ describe('Saved exercise readiness', () => {
         expect(result.goals[0].tasks).toMatchObject([{ tests: ['parcel'], work: { action: 'complete', path: 'Task.java' } }]);
         expect(result.goals[1].tasks).toEqual([]);
         expect(result.evidence?.findings).toContainEqual({ check: 'noTask', evidence: 'Sort elements' });
+    });
+
+    it('does not count invisible tests toward points or readiness even when both builds look correct', () => {
+        source.tests[0].visibility = Visibility.Never;
+        source.tests[2].bonusPoints = 2;
+        const saved = readiness(source);
+        expect(saved.metrics).toMatchObject({ weighted: 0, visible: 0, weight: 0, testBonuses: 0 });
+        expect(saved.tasks[0]).toMatchObject({ tests: 0, weight: 0 });
+        expect(saved.checks).toMatchObject({ solution: true, starter: true, tests: false, bindings: false });
     });
 
     it('recomputes evidence when an instructor disables tests or edits the saved tasks and starter', () => {
