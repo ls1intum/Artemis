@@ -1,3 +1,4 @@
+import { CodeEditorAiActionsComponent } from 'app/hyperion/code-editor/ai-actions/code-editor-ai-actions.component';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise-generation-api';
 import { By } from '@angular/platform-browser';
@@ -230,6 +231,33 @@ async function configureTestBed(additionalProviders: Provider[] = [], renderTemp
 }
 
 describe('AI tools navigation', () => {
+    it('opens the rendered refinement popover when generation status loads last', async () => {
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine') } });
+        await configureTestBed([{ provide: Router, useValue: router }]);
+        TestBed.overrideComponent(CodeEditorInstructorAndEditorContainerComponent, {
+            set: { template: '<jhi-code-editor-ai-actions [refineBlockedReason]="refineBlockedReason()" />', imports: [CodeEditorAiActionsComponent] },
+        });
+        const profiles = TestBed.inject(ProfileService);
+        vi.spyOn(profiles, 'isModuleFeatureActive').mockReturnValue(true);
+        vi.spyOn(profiles, 'isProfileActive').mockImplementation((profile) => profile === PROFILE_LOCALCI);
+        const loading = TestBed.inject(HyperionGenerationActivityFacade).statusLoading as WritableSignal<boolean>;
+        loading.set(true);
+        const fixture = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent);
+        const comp = fixture.componentInstance;
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        comp.exercise.set(createMockExercise({ programmingLanguage: ProgrammingLanguage.JAVA, isAtLeastEditor: true }));
+        fixture.detectChanges();
+        const actions = comp['aiActions']()!;
+        expect(actions.refineBlockedReason()).toContain('runInProgress');
+        const open = vi.spyOn(actions['refinementPopover']()!, 'open');
+
+        loading.set(false);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(open).toHaveBeenCalledOnce();
+    });
+
     it('opens the editor on a known saved draft without losing the action to a reload, but refreshes for a new save', async () => {
         const router = new MockRouter();
         router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine', 'saved') } });

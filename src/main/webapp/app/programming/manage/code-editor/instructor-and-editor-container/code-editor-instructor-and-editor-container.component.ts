@@ -4,7 +4,21 @@ import { ExerciseVariantAiModalWizardComponent } from 'app/hyperion/variants/exe
 import { variantGenerationBlocker } from 'app/hyperion/variants/exercise-variant-ai-modal.utils';
 import { generationCapabilityBlocker, hasSupportedProgrammingConfiguration, injectGenerationCapabilities } from 'app/hyperion/exercise-generation/hyperion-generation-capabilities';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
-import { ChangeDetectionStrategy, Component, DestroyRef, Injector, OnDestroy, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import {
+    ChangeDetectionStrategy,
+    Component,
+    DestroyRef,
+    Injector,
+    OnDestroy,
+    afterRenderEffect,
+    computed,
+    effect,
+    inject,
+    linkedSignal,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { A11yModule } from '@angular/cdk/a11y';
@@ -260,7 +274,8 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
             if (requested.completedJobId) {
                 this.appliedGenerationRefresh = { exerciseId: requested.exerciseId, jobId: requested.completedJobId };
             }
-            const pending = effect(() => {
+            // Check the action after rendering so the menu has the latest blocked reason.
+            const pending = afterRenderEffect(() => {
                 const exercise = this.exercise();
                 const actions = this.aiActions();
                 const editor = this.codeEditorContainer();
