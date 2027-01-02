@@ -39,6 +39,11 @@ public class HyperionAsyncConfiguration {
     /**
      * Bounded, queue-free handoff for verified revisions. No sandbox execution starts on this pool.
      * Both executors use the same shutdown guard so a save cannot start after either begins draining.
+     *
+     * @param maxConcurrentJobsPerNode maximum number of proposals that can wait outside generation slots
+     * @param shutdownGuard            prevents new saves during shutdown
+     * @param shutdownDrainTimeout     time allowed for active saves to finish
+     * @return the executor that waits for approval and completes the revision
      */
     @Bean
     public ThreadPoolTaskExecutor hyperionApprovalExecutor(@Value("${artemis.hyperion.generation.max-concurrent-jobs-per-core-node:4}") int maxConcurrentJobsPerNode,

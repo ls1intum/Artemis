@@ -36,6 +36,7 @@ describe('ExerciseReadinessComponent', () => {
                 body: [
                     { id: 1, title: 'Source' },
                     { id: 2, title: 'Alternative' },
+                    { id: 4, title: 'Alternative' },
                     { id: 3, exerciseGroup: {} },
                 ],
             }),
@@ -98,7 +99,10 @@ describe('ExerciseReadinessComponent', () => {
         review['section'].set('compare');
         await render();
         expect(list).toHaveBeenCalledWith(7);
-        expect(review['exercisesForComparison'].value()).toEqual([{ label: 'Alternative', value: 2 }]);
+        expect(review['exercisesForComparison'].value()).toEqual([
+            { label: 'Alternative (#2)', value: 2 },
+            { label: 'Alternative (#4)', value: 4 },
+        ]);
         expect(review['differences']()).toContainEqual({ name: 'points', current: 1, other: 2, different: true });
     });
 

@@ -88,7 +88,7 @@ export class ExerciseReadinessComponent {
                     map((response) =>
                         (response.body ?? [])
                             .filter((item) => item.id && item.id !== this.exerciseId() && !item.exerciseGroup)
-                            .map((item) => ({ label: item.title, value: item.id! })),
+                            .map((item) => ({ label: item.title + ' (#' + item.id + ')', value: item.id! })),
                     ),
                 ),
     });

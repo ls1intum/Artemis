@@ -165,7 +165,18 @@ class HyperionExerciseMetadataSuggestionServiceTest {
         var service = serviceAnswering("{\"firstStep\": \"Trace 500 g\"}");
         assertThatThrownBy(() -> service.simulateStudent(COURSE_ID, BRIEF)).isInstanceOf(ServiceUnavailableException.class);
         assertThat(HyperionExerciseMetadataParser.parseWalkthrough("not JSON")).isEmpty();
-        assertThat(HyperionExerciseMetadataParser.parseWalkthrough("{\"firstStep\":\"" + "a".repeat(601) + "\"}")).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseWalkthrough("""
+                {"firstStep":"Start","ambiguity":" ","shortcut":"None","workload":"Trace examples"}
+                """)).isEmpty();
+    }
+
+    @Test
+    void acceptsACompleteStudentWalkthroughWithALongerObservation() {
+        String observation = "A longer observation. ".repeat(30);
+        var result = HyperionExerciseMetadataParser.parseWalkthrough("""
+                {"firstStep":"Start","ambiguity":"%s","shortcut":"None","workload":"Trace examples"}
+                """.formatted(observation));
+        assertThat(result).get().extracting(answer -> answer.ambiguity()).isEqualTo(observation);
     }
 
     @Test

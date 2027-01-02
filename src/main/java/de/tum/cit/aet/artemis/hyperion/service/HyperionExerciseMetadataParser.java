@@ -116,7 +116,8 @@ final class HyperionExerciseMetadataParser {
     }
 
     private static boolean validObservation(@Nullable String value) {
-        return value != null && !value.isBlank() && value.length() <= 600;
+        // The model call already limits the entire response. A long observation should not hide the other three.
+        return value != null && !value.isBlank();
     }
 
     /** A valid empty list means the brief is clear. A malformed answer must never be shown as that verdict. */

@@ -137,8 +137,8 @@
                             <thead>
                                 <tr>
                                     <th scope="col" [jhiTranslate]="key + 'measure'"></th>
-                                    <th scope="col">{{ item.exercise.title }}</th>
-                                    <th scope="col">{{ comparison.value().exercise.title }}</th>
+                                    <th scope="col">{{ item.exercise.title }} (#{{ item.exercise.id }})</th>
+                                    <th scope="col">{{ comparison.value().exercise.title }} (#{{ comparison.value().exercise.id }})</th>
                                 </tr>
                             </thead>
                             <tbody>

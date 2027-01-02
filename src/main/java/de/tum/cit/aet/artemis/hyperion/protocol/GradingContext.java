@@ -22,7 +22,10 @@ public record GradingContext(boolean hasDueDate, @JsonInclude Set<String> baseli
 
         private static final Pattern SOURCE = Pattern.compile("(?:template|solution)/(?:[a-z][a-z0-9_]{0,62}\\.py|main\\.c|src/assignment\\.mli?)");
 
-        /** @return whether the existing file may be revised, never whether it may be added or deleted */
+        /**
+         * @param path path of an existing file in the captured workspace
+         * @return whether the file may be revised within this scope
+         */
         public boolean permits(String path) {
             return path.equals("problem-statement.md") || this != STATEMENT && TEST_FILES.contains(path)
                     || this == EXERCISE && (OCAML_INTERFACES.contains(path) || SOURCE.matcher(path).matches());
