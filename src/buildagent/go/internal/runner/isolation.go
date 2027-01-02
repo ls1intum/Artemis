@@ -49,7 +49,9 @@ func (runner *Runner) CheckDocker(ctx context.Context) error {
 // ensureProbeImage pulls the image of the test containers if it is missing.
 func (runner *Runner) ensureProbeImage(ctx context.Context) error {
 	settings := runner.config.Docker
-	_, err := runner.docker.ImageInspect(ctx, settings.ProbeImage)
+	inspect, cancel := context.WithTimeout(ctx, 45*time.Second)
+	_, err := runner.docker.ImageInspect(inspect, settings.ProbeImage)
+	cancel()
 	if errdefs.IsNotFound(err) {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()

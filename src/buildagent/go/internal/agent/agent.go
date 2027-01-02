@@ -315,6 +315,14 @@ func (agent *Agent) Run(parent context.Context) error {
 			update = true
 		case <-retry:
 			retry = nil
+			// Registration may have blocked until both the timer and a cancellation were ready.
+			// Read only the buffered commands so new arrivals cannot starve the retry.
+			for range len(commands) {
+				command := <-commands
+				if !shuttingDown || command.Action == model.Cancel {
+					agent.control(command)
+				}
+			}
 			// finish removes entries of the map during the loop, which Go allows.
 			for _, attempt := range agent.active {
 				if attempt.pending != nil {
