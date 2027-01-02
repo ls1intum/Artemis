@@ -19842,7 +19842,7 @@ components:
       properties:
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
-        reason: {type: string}
+        reason: {type: string, maxLength: 255, minLength: 0}
       required: [endDate, startDate]
     TutorialGroupFreePeriod:
       type: object

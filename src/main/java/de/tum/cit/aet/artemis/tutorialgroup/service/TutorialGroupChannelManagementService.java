@@ -158,7 +158,7 @@ public class TutorialGroupChannelManagementService {
                 var channel = tgroup.getTutorialGroupChannel();
                 tgroup.setTutorialGroupChannel(null);
                 tutorialGroupRepository.save(tgroup);
-                conversationService.deleteConversation(channel.getId());
+                channelService.deleteChannel(channel);
             }
             log.debug("Tutorial group with id {} does not have a channel, cannot delete channel", tutorialGroupId);
         }, () -> log.debug("Tutorial with id {} does not exist, cannot delete channel", tutorialGroupId));

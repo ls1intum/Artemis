@@ -269,6 +269,12 @@ describe('HolidayDialogComponent', () => {
         expect((fixture.debugElement.query(By.css('[data-testid="holiday-submit"]')).nativeElement as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it('should limit the reason to the 255 characters that the server stores', async () => {
+        await open();
+
+        expect((query('holiday-reason').nativeElement as HTMLInputElement).maxLength).toBe(255);
+    });
+
     it('should emit the span exactly as it will be stored', async () => {
         fixture.componentRef.setInput('initialDay', dayjs('2025-12-22').startOf('day'));
         await open();

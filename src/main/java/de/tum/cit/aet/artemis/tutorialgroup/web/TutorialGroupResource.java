@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -370,8 +371,8 @@ public class TutorialGroupResource {
                         updateTutorialGroupRequestDTO.title(), tutorialGroupId, user.getName());
                 courseNotificationService.sendCourseNotification(tutorialGroupAssignedNotification, List.of(newTutor));
             }
-            boolean oldTutorIsNotLoggedInUser = !oldTutor.equals(user);
-            if (oldTutorIsNotLoggedInUser) {
+            boolean oldTutorIsOtherUser = oldTutor != null && !oldTutor.equals(user);
+            if (oldTutorIsOtherUser) {
                 var tutorialGroupUnassignedNotification = new TutorialGroupUnassignedNotification(course.getId(), course.getTitle(), course.getCourseIcon(),
                         tutorialGroup.getTitle(), tutorialGroupId, user.getName());
                 courseNotificationService.sendCourseNotification(tutorialGroupUnassignedNotification, List.of(oldTutor));
@@ -379,7 +380,9 @@ public class TutorialGroupResource {
             if (configuration.getUseTutorialGroupChannels()) {
                 tutorialGroupChannelManagementService.addUsersToTutorialGroupChannel(tutorialGroup, Set.of(newTutor));
                 tutorialGroupChannelManagementService.grantUsersModeratorRoleToTutorialGroupChannel(tutorialGroup, Set.of(newTutor));
-                tutorialGroupChannelManagementService.removeUsersFromTutorialGroupChannel(tutorialGroup, Set.of(oldTutor));
+                if (oldTutor != null) {
+                    tutorialGroupChannelManagementService.removeUsersFromTutorialGroupChannel(tutorialGroup, Set.of(oldTutor));
+                }
             }
         }
 
@@ -450,7 +453,7 @@ public class TutorialGroupResource {
         checkIfGroupMatchesPathIds(tutorialGroup, Optional.of(courseId), Optional.of(tutorialGroupId));
 
         User user = userRepository.getUserWithAuthorities();
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can register students.");
@@ -477,7 +480,7 @@ public class TutorialGroupResource {
         checkIfGroupMatchesPathIds(tutorialGroup, Optional.of(courseId), Optional.of(tutorialGroupId));
 
         User user = userRepository.getUserWithAuthorities();
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can deregister a student.");

@@ -10,6 +10,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -685,6 +687,99 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
                         .isEqualTo(new TutorialGroupSessionReactivatedPayloadDTO(firstCourseTutorialGroup1.getTitle(), firstCourseTutorialGroup1.getId(), "15.01.2099 10:00 EET"));
             });
             assertThat(notificationsOf(FIRST_COURSE_STUDENT2_LOGIN)).as("not registered").isEmpty();
+        }
+    }
+
+    /** A group loses its tutor when the account of the tutor is deleted. */
+    @Nested
+    class GroupWithoutTutorTests {
+
+        private final CreateOrUpdateTutorialGroupSessionRequestDTO sessionRequest = new CreateOrUpdateTutorialGroupSessionRequestDTO(FIRST_SEPTEMBER_MONDAY, SESSION_START_10_00,
+                SESSION_END_12_00, SESSION_LOCATION, null);
+
+        private String sessionsPath;
+
+        private TutorialGroupSession upcomingSession;
+
+        @BeforeEach
+        void removeTutor() {
+            firstCourseTutorialGroup1.setTeachingAssistant(null);
+            tutorialGroupTestRepository.save(firstCourseTutorialGroup1);
+            sessionsPath = "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions";
+
+            upcomingSession = firstCourseTutorialGroup1Sessions.getFirst();
+            upcomingSession.setStart(ZonedDateTime.of(2099, 1, 15, 10, 0, 0, 0, ZoneId.of(exampleTimeZone)));
+            upcomingSession.setEnd(upcomingSession.getStart().plusHours(2));
+            upcomingSession.setStatus(TutorialGroupSessionStatus.ACTIVE);
+            tutorialGroupSessionRepository.save(upcomingSession);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void createSession_asEditorOrInstructor_shouldReturnCreated(String login) throws Exception {
+            userUtilService.changeUser(login);
+
+            var createdSession = request.postWithResponseBody(sessionsPath, sessionRequest, TutorialGroupSessionDTO.class, HttpStatus.CREATED);
+
+            assertThat(tutorialGroupSessionRepository.findByIdElseThrow(createdSession.id()).getTutorialGroup().getId()).isEqualTo(firstCourseTutorialGroup1.getId());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void updateSession_asEditorOrInstructor_shouldReturnOk(String login) throws Exception {
+            userUtilService.changeUser(login);
+
+            request.putWithResponseBody(sessionsPath + "/" + upcomingSession.getId(), sessionRequest, TutorialGroupSessionDTO.class, HttpStatus.OK);
+
+            assertThat(tutorialGroupSessionRepository.findByIdElseThrow(upcomingSession.getId()).getLocation()).isEqualTo(SESSION_LOCATION);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void deleteSession_asEditorOrInstructor_shouldReturnNoContent(String login) throws Exception {
+            userUtilService.changeUser(login);
+
+            request.delete(sessionsPath + "/" + upcomingSession.getId(), HttpStatus.NO_CONTENT);
+
+            assertThat(tutorialGroupSessionRepository.existsById(upcomingSession.getId())).isFalse();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void cancelSession_asEditorOrInstructor_shouldNotifyStudents(String login) throws Exception {
+            userUtilService.changeUser(login);
+
+            request.patchWithoutResponseBody(sessionsPath + "/" + upcomingSession.getId() + "/cancel", null, HttpStatus.NO_CONTENT);
+
+            assertThat(tutorialGroupSessionRepository.findByIdElseThrow(upcomingSession.getId()).getStatus()).isEqualTo(TutorialGroupSessionStatus.CANCELLED);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).singleElement()
+                    .satisfies(notification -> assertThat(notification.payload()).isInstanceOf(TutorialGroupSessionCancelledPayloadDTO.class));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void activateSession_asEditorOrInstructor_shouldNotifyStudents(String login) throws Exception {
+            upcomingSession.setStatus(TutorialGroupSessionStatus.CANCELLED);
+            tutorialGroupSessionRepository.save(upcomingSession);
+            userUtilService.changeUser(login);
+
+            request.patchWithoutResponseBody(sessionsPath + "/" + upcomingSession.getId() + "/activate", null, HttpStatus.NO_CONTENT);
+
+            assertThat(tutorialGroupSessionRepository.findByIdElseThrow(upcomingSession.getId()).getStatus()).isEqualTo(TutorialGroupSessionStatus.ACTIVE);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).singleElement()
+                    .satisfies(notification -> assertThat(notification.payload()).isInstanceOf(TutorialGroupSessionReactivatedPayloadDTO.class));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR2_LOGIN, roles = "USER")
+        void changeSessions_asTutorOfOtherGroup_shouldReturnForbidden() throws Exception {
+            String sessionPath = sessionsPath + "/" + upcomingSession.getId();
+
+            request.postWithoutResponseBody(sessionsPath, sessionRequest, HttpStatus.FORBIDDEN);
+            request.putWithoutResponseBody(sessionPath, sessionRequest, HttpStatus.FORBIDDEN);
+            request.patchWithoutResponseBody(sessionPath + "/cancel", null, HttpStatus.FORBIDDEN);
+            request.patchWithoutResponseBody(sessionPath + "/activate", null, HttpStatus.FORBIDDEN);
+            request.delete(sessionPath, HttpStatus.FORBIDDEN);
         }
     }
 }

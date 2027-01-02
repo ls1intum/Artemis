@@ -31,6 +31,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.exceptions.TemplateProcessingException;
 import org.thymeleaf.spring6.SpringTemplateEngine;
@@ -341,6 +342,12 @@ public class MailSendingService {
             log.debug("Skipping email to a test user that has not opted in to e-mail");
             retryQueue.record(Outcome.SUPPRESSED);
             return Delivery.SUPPRESSED;
+        }
+        if (!StringUtils.hasText(recipient.email())) {
+            // Without this check, a missing address throws an exception that also stops the mails to all following recipients.
+            log.warn("Email with priority {} was not sent because the recipient has no email address", priority);
+            retryQueue.record(Outcome.REJECTED);
+            return Delivery.FAILED;
         }
 
         Instant now = Instant.now();

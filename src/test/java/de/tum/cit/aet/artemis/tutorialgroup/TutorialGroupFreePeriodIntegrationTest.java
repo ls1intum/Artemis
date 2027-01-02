@@ -87,6 +87,24 @@ class TutorialGroupFreePeriodIntegrationTest extends AbstractTutorialGroupIntegr
         assertThat(tutorialGroupFreePeriodRepository.findById(freePeriodId)).isEmpty();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createAndUpdate_shouldAcceptReasonOnlyUpToTheLengthOfTheColumn() throws Exception {
+        String longestReason = "a".repeat(255);
+        String tooLongReason = "a".repeat(256);
+
+        request.postWithResponseBody(getTutorialGroupFreePeriodsPath(), createTutorialGroupFreePeriodDTO(FIRST_AUGUST_MONDAY_00_00, FIRST_AUGUST_MONDAY_23_59, tooLongReason),
+                TutorialGroupFreePeriodDTO.class, HttpStatus.BAD_REQUEST);
+        long freePeriodId = createHoliday(FIRST_AUGUST_MONDAY_00_00, FIRST_AUGUST_MONDAY_23_59, longestReason);
+        request.putWithResponseBody(getTutorialGroupFreePeriodsPath(freePeriodId),
+                createTutorialGroupFreePeriodDTO(SECOND_AUGUST_MONDAY_00_00, SECOND_AUGUST_MONDAY_23_59, tooLongReason), TutorialGroupFreePeriodDTO.class, HttpStatus.BAD_REQUEST);
+
+        assertThat(tutorialGroupFreePeriodRepository.findAllByTutorialGroupsConfigurationCourseId(exampleCourseId)).singleElement().satisfies(freePeriod -> {
+            assertThat(freePeriod.getReason()).isEqualTo(longestReason);
+            assertThat(freePeriod.getStart().toInstant()).isEqualTo(FIRST_AUGUST_MONDAY_00_00.atZone(ZoneId.of(exampleTimeZone)).toInstant());
+        });
+    }
+
     void testEndpointsAreForbidden() throws Exception {
         var freePeriod = tutorialGroupUtilService.addTutorialGroupFreePeriod(exampleConfigurationId, FIRST_AUGUST_MONDAY_00_00, FIRST_AUGUST_MONDAY_23_59, "Holiday");
         request.get(getTutorialGroupFreePeriodsPath(freePeriod.getId()), HttpStatus.FORBIDDEN, TutorialGroupFreePeriodDTO.class);

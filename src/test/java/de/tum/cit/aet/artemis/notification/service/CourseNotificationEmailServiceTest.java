@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -21,6 +22,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.internet.MimeMessage;
 
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +44,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.MessageSource;
 import org.springframework.context.NoSuchMessageException;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.thymeleaf.context.Context;
@@ -52,7 +58,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.config.ArtemisProperties;
 import de.tum.cit.aet.artemis.core.config.LoggingAspect;
+import de.tum.cit.aet.artemis.notification.config.MailDeliveryProperties;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotificationCategory;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO;
@@ -60,9 +68,11 @@ import de.tum.cit.aet.artemis.notification.dto.MailRecipientDTO;
 import de.tum.cit.aet.artemis.notification.dto.payload.ExerciseOpenForPracticePayloadDTO;
 import de.tum.cit.aet.artemis.notification.dto.payload.NewAnnouncementPayloadDTO;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailPriority;
+import de.tum.cit.aet.artemis.notification.service.notifications.MailRetryQueueService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MailSendingService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownCustomLinkRendererService;
 import de.tum.cit.aet.artemis.notification.service.notifications.MarkdownCustomReferenceRendererService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 @Isolated("Mutates logger levels and appenders")
 @Execution(ExecutionMode.SAME_THREAD)
@@ -304,6 +314,36 @@ class CourseNotificationEmailServiceTest {
             verify(mailSendingService).sendEmailSync(eq(expectedMailRecipient(englishUser)), anyString(), anyString(), eq(false), eq(true), eq(MailPriority.BULK));
             verify(mailSendingService).sendEmailSync(eq(expectedMailRecipient(germanUser)), anyString(), anyString(), eq(false), eq(true), eq(MailPriority.BULK));
         });
+    }
+
+    @Test
+    void shouldSendToTheRecipientsAfterOneWithoutAnEmailAddress() throws Exception {
+        var artemisProperties = new ArtemisProperties();
+        artemisProperties.getMail().setFrom("artemis@example.org");
+        var javaMailSender = mock(JavaMailSender.class);
+        when(javaMailSender.createMimeMessage()).thenAnswer(_ -> new MimeMessage((Session) null));
+        var realMailSendingService = new MailSendingService(artemisProperties, javaMailSender, messageSource, templateEngine,
+                new MailRetryQueueService(new MailDeliveryProperties(), new SimpleMeterRegistry()), mock(TestAccountEmailService.class));
+        var service = new CourseNotificationEmailService(messageSource, templateEngine, realMailSendingService, markdownCustomLinkRendererService,
+                markdownCustomReferenceRendererService);
+        ReflectionTestUtils.setField(service, "artemisServerUrl", serverUrl);
+        when(messageSource.getMessage(anyString(), any(), any(Locale.class))).thenReturn("Test Subject");
+        when(templateEngine.process(anyString(), any(Context.class))).thenReturn("Test Content");
+        User first = createUser("student1", "en");
+        first.setEmail("student1@example.org");
+        User withoutAddress = createUser("student2", "en");
+        withoutAddress.setEmail(null);
+        User last = createUser("student3", "en");
+        last.setEmail("student3@example.org");
+
+        var delivery = service.sendCourseNotification(createNotification("ANNOUNCEMENT", 123L),
+                List.of(CourseNotificationRecipientDTO.from(first), CourseNotificationRecipientDTO.from(withoutAddress), CourseNotificationRecipientDTO.from(last)));
+
+        var messages = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(javaMailSender, times(2)).send(messages.capture());
+        assertThat(messages.getAllValues().getFirst().getRecipients(Message.RecipientType.TO)).extracting(Object::toString).containsExactly("student1@example.org");
+        assertThat(messages.getAllValues().getLast().getRecipients(Message.RecipientType.TO)).extracting(Object::toString).containsExactly("student3@example.org");
+        assertThat(delivery).as("one recipient did not get the mail").isCompletedExceptionally();
     }
 
     @Test

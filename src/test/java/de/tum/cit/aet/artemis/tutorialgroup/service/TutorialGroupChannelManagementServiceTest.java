@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -130,6 +131,20 @@ class TutorialGroupChannelManagementServiceTest {
 
         assertThat(channel.getName()).isEqualTo("tutorgroup-renamed");
         verify(channelRepository, never()).existsChannelByNameAndCourseId(anyString(), any());
+    }
+
+    @Test
+    void deleteTutorialGroupChannel_detachesChannelAndDeletesItWithItsSearchEntries() {
+        tutorialGroup.setTutorialGroupChannel(channel);
+        when(tutorialGroupRepository.getTutorialGroupWithChannel(1L)).thenReturn(Optional.of(tutorialGroup));
+
+        service.deleteTutorialGroupChannel(1L);
+
+        assertThat(tutorialGroup.getTutorialGroupChannel()).isNull();
+        // the group references the channel, so it has to let go of it first
+        var order = inOrder(tutorialGroupRepository, channelService);
+        order.verify(tutorialGroupRepository).save(tutorialGroup);
+        order.verify(channelService).deleteChannel(channel);
     }
 
     @Test
