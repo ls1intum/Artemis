@@ -210,7 +210,7 @@
                         },
                         "missingEvidence": {
                             "title": "Check the grading evidence",
-                            "advice": "No visible, graded test with a confirmed starter failure was found for this task. Check the binding and try a typical mistake."
+                            "advice": "Check which visible test assesses this task. Try a typical mistake and verify that the test catches it."
                         },
                         "reasoning": {
                             "title": "Ask for the reasoning",
@@ -226,7 +226,7 @@
                         },
                         "oneTest": {
                             "title": "Check the range of cases",
-                            "advice": "Each listed task has one confirmed visible test. It may cover several cases. Check a typical input and a boundary before adding another test."
+                            "advice": "Each listed task has one visible test in this review. A single test may cover several cases. Check a typical input and a boundary before adding another test."
                         },
                         "multipleFiles": {
                             "title": "Check the workload",

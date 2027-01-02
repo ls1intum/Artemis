@@ -210,7 +210,7 @@
                         },
                         "missingEvidence": {
                             "title": "Bewertung prüfen",
-                            "advice": "Für diese Aufgabe wurde kein sichtbarer, bewerteter Test gefunden, der nachweislich in der Vorlage fehlschlägt. Prüfe die Zuordnung und probiere einen typischen Fehler aus."
+                            "advice": "Prüfe, welcher sichtbare Test diese Teilaufgabe bewertet. Probiere einen typischen Fehler aus und prüfe, ob der Test ihn erkennt."
                         },
                         "reasoning": {
                             "title": "Begründung einfordern",
@@ -226,7 +226,7 @@
                         },
                         "oneTest": {
                             "title": "Bandbreite der Testfälle prüfen",
-                            "advice": "Für jede aufgeführte Aufgabe ist ein sichtbarer Test bestätigt. Er kann mehrere Fälle abdecken. Prüfe zuerst eine typische Eingabe und einen Grenzfall."
+                            "advice": "Diese Prüfung zeigt für jede aufgeführte Aufgabe einen sichtbaren Test. Er kann mehrere Fälle abdecken. Prüfe zuerst eine typische Eingabe und einen Grenzfall."
                         },
                         "multipleFiles": {
                             "title": "Aufwand prüfen",
