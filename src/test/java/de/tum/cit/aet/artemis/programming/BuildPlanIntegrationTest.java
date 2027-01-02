@@ -38,6 +38,7 @@ class BuildPlanIntegrationTest extends AbstractProgrammingIntegrationJenkinsLoca
 
         programmingExercise.setReleaseDate(null);
         course.addExercises(programmingExercise);
+        programmingExercise.generateAndSetProjectKey();
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
         programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, programmingExercise);
 
