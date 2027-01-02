@@ -7,10 +7,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * View Model extending the UserDTO, which is meant to be used in the user management UI.
+ * <p>
+ * The schema name ends with DTO because only DTO schemas are part of the OpenAPI specification.
  */
+@Schema(name = "ManagedUserDTO")
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class ManagedUserVM extends UserDTO {
 

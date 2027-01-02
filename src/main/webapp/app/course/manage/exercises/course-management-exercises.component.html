@@ -28,7 +28,7 @@
         <jhi-search-filter class="title-bar-optional-control" (newSearchEvent)="onSearchChange($event)" />
         <!-- These all route to editor-only workflows, so they stay hidden from tutors. -->
         @if (course()?.isAtLeastEditor) {
-            <!-- Both of these are tabs of the "+" dialog as well, so a narrow bar can drop them. -->
+            <!-- Import, export and generation stay available through Create on narrow screens. -->
             <tumaet-ui-button class="title-bar-optional-control" size="small" severity="secondary" [attr.data-testid]="'import-exercise-button'" (clicked)="openImportModal()">
                 <fa-icon [icon]="faFileImport" />
                 <span class="ms-1 title-bar-collapsible-label" jhiTranslate="artemisApp.exerciseManagement.action.import"></span>
@@ -38,6 +38,22 @@
                     <fa-icon [icon]="faFileExport" />
                     <span class="ms-1 title-bar-collapsible-label" jhiTranslate="artemisApp.exerciseManagement.action.export"></span>
                 </tumaet-ui-button>
+            }
+            @if (addModal.generationEnabled()) {
+                <button
+                    tumAetUiButton
+                    type="button"
+                    class="title-bar-optional-control"
+                    size="small"
+                    variant="outlined"
+                    data-testid="generate-exercise-button"
+                    [attr.aria-label]="'artemisApp.exerciseManagement.action.generateWithAi' | artemisTranslate"
+                    [tumAetUiTooltip]="'artemisApp.hyperion.generation.brief.header' | artemisTranslate"
+                    (click)="addModal.openProgrammingGeneration()"
+                >
+                    <fa-icon [icon]="facArtemisIntelligence" />
+                    <span class="ms-1 hidden @min-[54rem]/title-bar:inline" jhiTranslate="artemisApp.exerciseManagement.action.generateWithAi"></span>
+                </button>
             }
             <tumaet-ui-button size="small" [attr.data-testid]="'create-exercise-button'" (clicked)="openCreateModal()">
                 <fa-icon [icon]="faPlus" />
@@ -143,6 +159,12 @@
                     <tumaet-ui-button severity="secondary" [icon]="faFileImport" variant="outlined" (clicked)="openImportModal()">
                         <span jhiTranslate="artemisApp.exerciseManagement.empty.import"></span>
                     </tumaet-ui-button>
+                    @if (addModal.generationEnabled()) {
+                        <button tumAetUiButton type="button" variant="outlined" data-testid="generate-first-exercise-button" (click)="addModal.openProgrammingGeneration()">
+                            <fa-icon [icon]="facArtemisIntelligence" />
+                            <span jhiTranslate="artemisApp.exerciseManagement.action.generateWithAi"></span>
+                        </button>
+                    }
                     <tumaet-ui-button [icon]="faPlus" (clicked)="openCreateModal()">
                         <span jhiTranslate="artemisApp.exerciseManagement.empty.create"></span>
                     </tumaet-ui-button>
@@ -269,6 +291,7 @@
     </div>
 
     <jhi-exercise-add-modal
+        #addModal
         [visible]="addModalVisible()"
         [mode]="addModalMode()"
         [courseId]="courseId()"

@@ -1,3 +1,4 @@
+import { CodeEditorAiActionsComponent } from 'app/hyperion/code-editor/ai-actions/code-editor-ai-actions.component';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { HyperionExerciseGenerationApi } from 'app/openapi/api/hyperion-exercise-generation-api';
 import { By } from '@angular/platform-browser';
@@ -61,6 +62,9 @@ import {
     CodeEditorInstructorBaseContainerComponent,
     LOADING_STATE,
 } from 'app/programming/manage/code-editor/instructor-and-editor-container/code-editor-instructor-base-container.component';
+import { HyperionEditorAction } from 'app/hyperion/code-editor/ai-actions/hyperion-editor-action';
+import { ExerciseReviewApi } from 'app/openapi/api/exercise-review-api';
+import { CommentThread } from 'app/openapi/model/comment-thread';
 import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { CommentType } from 'app/openapi/model/comment-type';
 import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
@@ -72,6 +76,7 @@ import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 
 type ComponentInternalsOverrides = {
+    aiActions: Signal<unknown>;
     codeEditorContainer: Signal<any>;
     editableInstructions: Signal<any>;
     showConsistencyIssuesToolbar: WritableSignal<boolean>;
@@ -224,6 +229,129 @@ async function configureTestBed(additionalProviders: Provider[] = [], renderTemp
         })
         .compileComponents();
 }
+
+describe('AI tools navigation', () => {
+    it('opens the rendered refinement popover when generation status loads last', async () => {
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine') } });
+        await configureTestBed([{ provide: Router, useValue: router }]);
+        TestBed.overrideComponent(CodeEditorInstructorAndEditorContainerComponent, {
+            set: { template: '<jhi-code-editor-ai-actions [refineBlockedReason]="refineBlockedReason()" />', imports: [CodeEditorAiActionsComponent] },
+        });
+        const profiles = TestBed.inject(ProfileService);
+        vi.spyOn(profiles, 'isModuleFeatureActive').mockReturnValue(true);
+        vi.spyOn(profiles, 'isProfileActive').mockImplementation((profile) => profile === PROFILE_LOCALCI);
+        const loading = TestBed.inject(HyperionGenerationActivityFacade).statusLoading as WritableSignal<boolean>;
+        loading.set(true);
+        const fixture = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent);
+        const comp = fixture.componentInstance;
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        comp.exercise.set(createMockExercise({ programmingLanguage: ProgrammingLanguage.JAVA, isAtLeastEditor: true }));
+        fixture.detectChanges();
+        const actions = comp['aiActions']()!;
+        expect(actions.refineBlockedReason()).toContain('runInProgress');
+        const open = vi.spyOn(actions['refinementPopover']()!, 'open');
+
+        loading.set(false);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(open).toHaveBeenCalledOnce();
+    });
+
+    it('opens the editor on a known saved draft without losing the action to a reload, but refreshes for a new save', async () => {
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine', 'saved') } });
+        await configureTestBed([{ provide: Router, useValue: router }]);
+        const comp = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent).componentInstance;
+        const reload = vi.spyOn(comp as any, 'reloadEditor').mockImplementation(() => undefined);
+        const openRefinement = vi.fn();
+        internals(comp).aiActions = signal({ openRefinement, close: vi.fn() });
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        comp.exercise.set(createMockExercise({ isAtLeastEditor: true }));
+        TestBed.inject(HyperionGenerationActivityFacade).generationCompleted.next({ jobId: 'saved', mode: 'GENERATE', liveExerciseChanged: true });
+        TestBed.tick();
+        expect(reload).not.toHaveBeenCalled();
+        expect(openRefinement).toHaveBeenCalledOnce();
+
+        TestBed.inject(HyperionGenerationActivityFacade).generationCompleted.next({ jobId: 'later', mode: 'ADAPT', liveExerciseChanged: true });
+        expect(reload).toHaveBeenCalledOnce();
+    });
+
+    it.each([true, false])('opens refinement once only with editor access (editor=%s)', async (isAtLeastEditor) => {
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, 'refine') } });
+        await configureTestBed([{ provide: Router, useValue: router }]);
+        const warning = vi.spyOn(TestBed.inject(AlertService), 'warning');
+        const comp = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent).componentInstance;
+        const openRefinement = vi.fn();
+        internals(comp).aiActions = signal({ openRefinement, close: vi.fn() });
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        comp.exercise.set(createMockExercise({ isAtLeastEditor }));
+        TestBed.tick();
+        comp.exercise.set(createMockExercise({ isAtLeastEditor: true }));
+        TestBed.tick();
+
+        expect(openRefinement).toHaveBeenCalledTimes(isAtLeastEditor ? 1 : 0);
+        if (!isAtLeastEditor) expect(warning).toHaveBeenCalledWith('artemisApp.hyperion.generation.blocker.requiresEditor');
+    });
+
+    it.each([
+        ['adapt', true],
+        ['check', true],
+        ['check', false],
+    ] as const)('waits for review threads before %s and consumes the request once (loaded=%s)', async (action, loaded) => {
+        const response = new Subject<CommentThread[]>();
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, action) } });
+        await configureTestBed([
+            { provide: Router, useValue: router },
+            { provide: ExerciseReviewApi, useValue: { getThreads: () => response } },
+        ]);
+        const profiles = TestBed.inject(ProfileService);
+        vi.spyOn(profiles, 'isModuleFeatureActive').mockReturnValue(true);
+        vi.spyOn(profiles, 'isProfileActive').mockImplementation((profile) => profile === PROFILE_LOCALCI);
+        const fixture = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent);
+        const comp = fixture.componentInstance;
+        const reviews = TestBed.inject(ExerciseReviewCommentService);
+        const check = vi.spyOn(comp, 'checkConsistencies').mockImplementation(() => {});
+        internals(comp).aiActions = signal({ close: vi.fn() });
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        reviews.setExercise(42);
+        reviews.reloadThreads();
+        comp.exercise.set(createMockExercise({ programmingLanguage: ProgrammingLanguage.JAVA, isAtLeastEditor: true, releaseDate: dayjs().add(1, 'day') }));
+        TestBed.tick();
+        expect(comp.adaptDialogVisible()).toBe(false);
+        expect(check).not.toHaveBeenCalled();
+
+        if (!loaded) {
+            const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
+            response.error(new Error('Review unavailable'));
+            TestBed.tick();
+            expect(check).not.toHaveBeenCalled();
+            expect(alert).toHaveBeenCalledWith('artemisApp.review.loadFailed');
+            return;
+        }
+        response.next([
+            {
+                id: 7,
+                targetType: CommentThreadLocationType.SolutionRepo,
+                comments: [{ id: 1, type: CommentType.User, content: { contentType: UserCommentContentContentTypeEnum.User, text: 'Rename the method' } }],
+            } as CommentThread,
+        ]);
+        TestBed.tick();
+        if (action === 'adapt') {
+            expect(comp.adaptDialogFindings().map((finding) => finding.threadId)).toEqual([7]);
+            comp.adaptDialogVisible.set(false);
+        } else {
+            expect(check).toHaveBeenCalledOnce();
+        }
+        reviews.reloadThreads();
+        response.next([]);
+        TestBed.tick();
+        expect(comp.adaptDialogVisible()).toBe(false);
+        expect(check).toHaveBeenCalledTimes(action === 'check' ? 1 : 0);
+    });
+});
 
 describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     let fixture: ComponentFixture<CodeEditorInstructorAndEditorContainerComponent>;
@@ -1579,6 +1707,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         setCodeEditorContainer(comp, { ...createDefaultContainerStub(), openEditorBottomPanel });
         (comp as any).generationActivity = {
             jobId: signal<string | undefined>(undefined),
+            events: signal([]),
             ownedByCaller: signal(true),
             attachToJob,
             running: signal(false),
@@ -1698,6 +1827,16 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect((comp as any).adaptBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
         expect((comp as any).refineBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
         expect((comp as any).consistencyBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
+    });
+
+    it('keeps the review action for a completed draft and opens the owner run', () => {
+        const activity = comp['generationActivity'];
+        activity.jobId.set('review-me');
+        activity.ownedByCaller.set(true);
+        activity.events.set([{ type: 'DONE', completionStatus: 'NEEDS_REVIEW', timestamp: '2026-12-01T10:00:00Z' }]);
+        expect(comp['generationOutcome']()).toBe('needsReview');
+        expect(comp['progressLink']()).toBeDefined();
+        expect(TestBed.inject(Router).createUrlTree).toHaveBeenCalledWith([], { queryParams: { aiRun: 'authoring:42:review-me' }, queryParamsHandling: 'merge' });
     });
 
     it('reports the run state as the adapt blocker once the exercise itself qualifies', () => {

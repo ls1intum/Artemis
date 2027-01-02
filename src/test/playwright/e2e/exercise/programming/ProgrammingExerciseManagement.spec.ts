@@ -160,9 +160,12 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
                 editing.getByRole('link', { name: 'Edit', exact: true }),
                 editing.getByTestId('edit-in-editor-action'),
                 editing.getByRole('link', { name: 'Grading', exact: true }),
-                editing.getByTestId('create-variant-ai-button').getByRole('button'),
             ];
-            await expect(controls[3]).toBeVisible();
+            const aiTools = page.getByTestId('hyperion-ai-menu');
+            await expect(aiTools).toBeVisible();
+            await aiTools.click();
+            await expect(page.getByTestId('hyperion-create-variant')).toBeVisible();
+            await page.keyboard.press('Escape');
             await expect(controls[1]).toHaveAttribute('href', /\/code-editor\/TEMPLATE\/\d+$/);
             const checkActions = async () => {
                 for (const name of ['Participations', 'Statistics']) {
@@ -170,12 +173,13 @@ test.describe('Programming Exercise Management', { tag: '@fast' }, () => {
                     await expect.poll(async () => (await measure(navigation, { name })).width, { message: `${name} remains a compact button` }).toBeLessThanOrEqual(240);
                 }
                 for (const [index, control] of controls.entries()) {
-                    const name = ['Edit', 'Edit in editor', 'Grading', 'Create Variant'][index];
+                    const name = ['Edit', 'Edit in editor', 'Grading'][index];
                     await expectInside(control, toolbar, ['top', 'right', 'bottom', 'left'], { name: `${name} stays inside the action toolbar` });
                     await expect.poll(async () => (await measure(control, { name })).width, { message: `${name} retains a usable width` }).toBeGreaterThanOrEqual(32);
                     await expect.poll(async () => (await measure(control, { name })).height, { message: `${name} uses at most two text lines` }).toBeLessThanOrEqual(64);
                 }
-                await expectNoOverlap(controls, { name: 'Edit, Edit in editor, Grading and Create Variant' });
+                await expectNoOverlap([...controls, aiTools], { name: 'AI tools, Edit, Edit in editor and Grading' });
+                await expectInside(aiTools, page.getByTestId('programming-exercise-detail'), ['top', 'right', 'bottom', 'left'], { name: 'AI tools stays in the header' });
                 const rows = await toolbar.evaluate((element) => {
                     const controls = Array.from(element.querySelectorAll('a, button')).filter((control) => control.getClientRects().length);
                     return new Set(controls.map((control) => Math.round(control.getBoundingClientRect().top))).size;

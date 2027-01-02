@@ -35,7 +35,22 @@ describe('CodeEditorAiActionsComponent', () => {
         fixture.detectChanges();
     }
 
-    it('offers every AI action in one Artemis Intelligence menu', () => {
+    it('puts a review warning on the trigger and opens the retained draft from the first menu item', () => {
+        fixture.componentRef.setInput('progressLink', ['/results']);
+        fixture.componentRef.setInput('runOutcome', 'needsReview');
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).not.toBeNull();
+        expect(testId('hyperion-ai-menu')?.getAttribute('aria-description')).toContain('needsReview');
+        openMenu();
+        const item = overlayTestId('hyperion-editor-open-generation')!;
+        expect(item.textContent).toContain('reviewDraft');
+        const open = vi.fn();
+        comp.progressRequested.subscribe(open);
+        item.click();
+        expect(open).toHaveBeenCalledOnce();
+    });
+
+    it('offers every AI action in one AI tools menu', () => {
         fixture.componentRef.setInput('variantOffered', true);
         fixture.componentRef.setInput('progressLink', ['/course-management', 1, 'programming-exercises', 42]);
         fixture.detectChanges();

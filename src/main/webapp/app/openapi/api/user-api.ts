@@ -15,12 +15,23 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
+import { UserInitialization } from '../model/user-initialization';
 import { SelectedLLMUsage } from '../model/selected-llm-usage';
 
 @Service()
 export class UserApi {
     private readonly http = inject(HttpClient);
     private readonly basePath = '';
+
+    /**
+     * Create the password of a new LTI user
+     * Works once, at the first sign-in through LTI.
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    initializeUser(options?: import('./request-options').RequestOptions): Observable<UserInitialization> {
+        const url = `${this.basePath}/api/account/users/initialize`;
+        return this.http.put<UserInitialization>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
 
     /**
      * Save which AI features the current user wants to use

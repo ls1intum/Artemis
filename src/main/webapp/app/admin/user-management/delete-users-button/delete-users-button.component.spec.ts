@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 
 import { DeleteUsersButtonComponent } from 'app/admin/user-management/delete-users-button/delete-users-button.component';
-import { AdminUserService } from 'app/account/user/shared/admin-user.service';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import * as globalUtils from 'app/foundation/util/global.utils';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -14,7 +14,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('DeleteUsersButtonComponent', () => {
     let component: DeleteUsersButtonComponent;
     let fixture: ComponentFixture<DeleteUsersButtonComponent>;
-    let adminUserService: AdminUserService;
+    let adminUserApi: AdminUserApi;
     let alertService: AlertService;
 
     const testUserLogins = ['student42', 'tutor73'];
@@ -30,7 +30,7 @@ describe('DeleteUsersButtonComponent', () => {
 
         fixture = TestBed.createComponent(DeleteUsersButtonComponent);
         component = fixture.componentInstance;
-        adminUserService = TestBed.inject(AdminUserService);
+        adminUserApi = TestBed.inject(AdminUserApi);
         alertService = TestBed.inject(AlertService);
     });
 
@@ -56,7 +56,7 @@ describe('DeleteUsersButtonComponent', () => {
     });
 
     it('should load candidates and delegate deletion to the parent impact dialog', () => {
-        vi.spyOn(adminUserService, 'queryNotEnrolledUsers').mockReturnValue(of(new HttpResponse({ body: testUserLogins })));
+        vi.spyOn(adminUserApi, 'getNotEnrolledUsers').mockReturnValue(of(testUserLogins));
         vi.spyOn(component.deletionRequested, 'emit');
 
         component.loadUserList();
@@ -66,7 +66,7 @@ describe('DeleteUsersButtonComponent', () => {
     });
 
     it('should show an information message when there are no candidates', () => {
-        vi.spyOn(adminUserService, 'queryNotEnrolledUsers').mockReturnValue(of(new HttpResponse({ body: [] })));
+        vi.spyOn(adminUserApi, 'getNotEnrolledUsers').mockReturnValue(of([]));
         vi.spyOn(alertService, 'info');
         vi.spyOn(component.deletionRequested, 'emit');
 
@@ -77,7 +77,7 @@ describe('DeleteUsersButtonComponent', () => {
     });
 
     it('should forward loading errors to the alert utility', () => {
-        vi.spyOn(adminUserService, 'queryNotEnrolledUsers').mockReturnValue(throwError(() => testError));
+        vi.spyOn(adminUserApi, 'getNotEnrolledUsers').mockReturnValue(throwError(() => testError));
         vi.spyOn(globalUtils, 'onError');
 
         component.loadUserList();

@@ -15,6 +15,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PasskeyAdmin } from '../model/passkey-admin';
 import { Passkey } from '../model/passkey';
 
 @Service()
@@ -35,6 +36,16 @@ export class PasskeyApi {
     }
 
     /**
+     * List the passkeys of the accounts with the administrator role
+     *
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getAllPasskeysForAdmin(options?: import('./request-options').RequestOptions): Observable<Array<PasskeyAdmin>> {
+        const url = `${this.basePath}/api/account/passkeys/admin`;
+        return this.http.get<Array<PasskeyAdmin>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
      * List the passkeys of the own account
      *
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
@@ -42,6 +53,19 @@ export class PasskeyApi {
     getPasskeys(options?: import('./request-options').RequestOptions): Observable<Array<Passkey>> {
         const url = `${this.basePath}/api/account/passkeys/user`;
         return this.http.get<Array<Passkey>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     * Approve a passkey or revoke its approval
+     * The body is true or false.
+     * @param passkeyId
+     * @param body
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    updatePasskeyApproval(passkeyId: string, body: boolean, options?: import('./request-options').RequestOptions): Observable<Passkey> {
+        const passkeyIdPath = encodeURIComponent(String(passkeyId));
+        const url = `${this.basePath}/api/account/passkeys/${passkeyIdPath}/approval`;
+        return this.http.put<Passkey>(url, body, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

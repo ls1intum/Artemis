@@ -1,106 +1,128 @@
 import { Service, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
-import { createRequestOption } from 'app/foundation/util/request.util';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { User } from 'app/account/user/user.model';
-import { COURSE_ROLE_SLUGS, CourseForRoleAssignment, CourseRoleName, UserCourseRole } from 'app/account/user/shared/user-course-role.model';
+import { COURSE_ROLE_SLUGS, CourseForRoleAssignment, CourseRoleName } from 'app/account/user/shared/user-course-role.model';
 import { UserFilter } from 'app/admin/user-management/user-management.component';
-import { BulkUserDeletionImpact, BulkUserDeletionRequest, UserDeletionImpact, UserDeletionResult } from 'app/account/user/shared/user-deletion.model';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
+import { ManagedUser } from 'app/openapi/model/managed-user';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
+import { User as UserFromServer } from 'app/openapi/model/user';
+import { UserCourseRole } from 'app/openapi/model/user-course-role';
+
+/** The page of the user list to load. */
+export interface UserListSearch {
+    page: number;
+    pageSize: number;
+    searchTerm: string;
+    sortingOrder: SortingOrder;
+    sortedColumn: string;
+}
+
+/**
+ * Turns a user from the server into the client type.
+ * A value that the server left out gets no key, because the edit form would replace its own empty value with undefined.
+ * The course roles and the AI settings are left out, because the user administration does not read them from the user.
+ */
+function toUser(userFromServer: UserFromServer): User {
+    const { createdDate, lastModifiedDate, courseRoles, selectedLLMUsage, selectedLLMUsageTimestamp, ...sameValues } = userFromServer;
+    const user: User = cloneWith(sameValues, { internal: userFromServer.internal ?? false });
+    if (createdDate) {
+        user.createdDate = new Date(createdDate);
+    }
+    if (lastModifiedDate) {
+        user.lastModifiedDate = new Date(lastModifiedDate);
+    }
+    return user;
+}
+
+/**
+ * Turns a user of the edit form into the body that creates or updates a user.
+ * It has only the values of the form. The server keeps the others, such as the picture, or sets them itself, such as the dates.
+ */
+function toManagedUser(user: User): ManagedUser {
+    return {
+        id: user.id,
+        login: user.login ?? '',
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        visibleRegistrationNumber: user.visibleRegistrationNumber,
+        activated: user.activated,
+        langKey: user.langKey,
+        internal: user.internal,
+        isTestUser: user.isTestUser,
+        authorities: user.authorities,
+        organizations: user.organizations,
+        password: user.password,
+        revokeCredentials: user.revokeCredentials,
+    };
+}
 
 @Service()
 export class AdminUserService {
-    private http = inject(HttpClient);
-
-    public resourceUrl = 'api/account/admin/users';
+    private readonly http = inject(HttpClient);
+    private readonly adminUserApi = inject(AdminUserApi);
 
     private readonly courseResourceUrl = 'api/course/courses';
 
     /**
      * Create a user on the server.
      * @param user The user to create.
-     * @return Observable<HttpResponse<User>> with the created user as body.
      */
-    create(user: User): Observable<HttpResponse<User>> {
-        return this.http.post<User>(this.resourceUrl, user, { observe: 'response' });
-    }
-
-    /**
-     * Import a list of users from ldap to artemis
-     * @param users The list of users to be imported.
-     * @return Observable<HttpResponse<User[]>> with not found Users
-     */
-    importAll(users: Partial<User>[]): Observable<HttpResponse<User[]>> {
-        return this.http.post<User[]>(`${this.resourceUrl}/import`, users, { observe: 'response' });
+    create(user: User): Observable<void> {
+        return this.adminUserApi.createUser(toManagedUser(user)).pipe(map(() => undefined));
     }
 
     /**
      * Update a user on the server: this should only be used when the authorities are included, otherwise they might be lost on the server
      * @param user The user to update.
-     * @return Observable<HttpResponse<User>> with the updated user as body.
      */
-    update(user: User): Observable<HttpResponse<User>> {
-        return this.http.put<User>(this.resourceUrl, user, { observe: 'response' });
+    update(user: User): Observable<void> {
+        return this.adminUserApi.updateUser(toManagedUser(user)).pipe(map(() => undefined));
     }
 
     /**
-     * Activate a user on the server (by an admin)
-     * @param userId The id of the user to activate.
-     * @return Observable<HttpResponse<User>> with the updated user as body.
+     * Load one page of the user list.
+     * @param search The page, the order and the text to search for.
+     * @param filter The filters that restrict the list.
+     * @return The users of the page. The header X-Total-Count has the number of users on all pages.
      */
-    activate(userId: number): Observable<HttpResponse<User>> {
-        return this.http.patch<User>(`${this.resourceUrl}/${userId}/activate`, null, { observe: 'response' });
+    query(search: UserListSearch, filter: UserFilter): Observable<HttpResponse<User[]>> {
+        const { page, pageSize, searchTerm, sortingOrder, sortedColumn } = search;
+        return this.adminUserApi
+            .getAllUsers(searchTerm, page, pageSize, sortingOrder, sortedColumn, filter.authorities, [...filter.originFilter], [...filter.statusFilter], undefined, [
+                ...filter.registrationNumberFilter,
+            ])
+            .pipe(map((response) => response.clone({ body: (response.body ?? []).map(toUser) })));
     }
 
     /**
-     * Deactivate a user on the server (by an admin)
-     * @param userId The id of the user to deactivate.
-     * @return Observable<HttpResponse<User>> with the updated user as body.
+     * Search all users by login or name.
+     * @param loginOrName The text to search for, at least three characters.
      */
-    deactivate(userId: number): Observable<HttpResponse<User>> {
-        return this.http.patch<User>(`${this.resourceUrl}/${userId}/deactivate`, null, { observe: 'response' });
-    }
-
-    /**
-     * Submit a query for a given request.
-     * @param req The query request
-     * @param filter additional filter
-     * @return Observable<HttpResponse<User[]>> with the list of users that match the query as body.
-     */
-    query(req?: Record<string, unknown>, filter?: UserFilter): Observable<HttpResponse<User[]>> {
-        let options = createRequestOption(req);
-        if (filter) {
-            options = filter.adjustOptions(options);
-        }
-        return this.http.get<User[]>(this.resourceUrl, { params: options, observe: 'response' });
-    }
-
-    /**
-     * Submit a query for all logins of not enrolled users (no admins)
-     * @return Observable<HttpResponse<string[]>> with the sorted list of all logins of not enrolled users
-     */
-    queryNotEnrolledUsers(): Observable<HttpResponse<string[]>> {
-        return this.http.get<string[]>(`${this.resourceUrl}/not-enrolled`, { observe: 'response' });
+    search(loginOrName: string): Observable<User[]> {
+        return this.adminUserApi.searchAllUsers(loginOrName).pipe(map((response) => (response.body ?? []).map(toUser)));
     }
 
     /**
      * Find a user on the server.
      * @param login The login of the user to find.
-     * @return Observable<HttpResponse<User>> with the found user as body.
      */
     findUser(login: string): Observable<User> {
-        return this.http.get<User>(`${this.resourceUrl}/${login}`);
+        return this.adminUserApi.getUser(login).pipe(map(toUser));
     }
 
     /**
      * Get the courses in which a user holds a role, with one entry per course and role.
      * The caller shows a failure next to the course roles, so no separate error alert is raised.
      * @param login The login of the user.
-     * @return Observable<UserCourseRole[]> with the course roles of the user, ordered by course title.
      */
     getCourseRoles(login: string): Observable<UserCourseRole[]> {
-        return this.http.get<UserCourseRole[]>(`${this.resourceUrl}/${login}/course-roles`, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) });
+        return this.adminUserApi.getCourseRoles(login, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) });
     }
 
     /**
@@ -131,51 +153,5 @@ export class AdminUserService {
      */
     removeCourseRole(login: string, courseId: number, role: CourseRoleName): Observable<void> {
         return this.http.delete<void>(`${this.courseResourceUrl}/${courseId}/${COURSE_ROLE_SLUGS[role]}/${login}`);
-    }
-
-    /**
-     * Call the LDAP server to update the info of a user on the server.
-     * @param userId The id of the user to be updated from the LDAP server.
-     * @return Observable<User> with the updated user as body.
-     */
-    syncLdap(userId: number): Observable<User> {
-        return this.http.put<User>(`${this.resourceUrl}/${userId}/sync-ldap`, { observe: 'response' });
-    }
-
-    /**
-     * Delete a user on the server.
-     * @param login The login of the user to delete.
-     * @return Observable<HttpResponse<void>>
-     */
-    deleteUser(login: string, impactFingerprint = ''): Observable<HttpResponse<UserDeletionResult>> {
-        return this.http.delete<UserDeletionResult>(`${this.resourceUrl}/${login}`, { body: { impactFingerprint }, observe: 'response' });
-    }
-
-    /**
-     * Preview the exact impact of permanently deleting one user.
-     */
-    getDeletionImpact(login: string): Observable<HttpResponse<UserDeletionImpact>> {
-        return this.http.get<UserDeletionImpact>(`${this.resourceUrl}/${login}/deletion-impact`, { observe: 'response' });
-    }
-
-    /**
-     * Preview and aggregate the exact impact of permanently deleting multiple users.
-     */
-    getBulkDeletionImpact(logins: string[]): Observable<HttpResponse<BulkUserDeletionImpact>> {
-        return this.http.request<BulkUserDeletionImpact>('QUERY', `${this.resourceUrl}/deletion-impact`, { body: { logins }, observe: 'response' });
-    }
-
-    /**
-     * Delete users after confirming their individual impact fingerprints.
-     */
-    deleteUsers(request: BulkUserDeletionRequest): Observable<HttpResponse<UserDeletionResult[]>> {
-        return this.http.delete<UserDeletionResult[]>(`${this.resourceUrl}`, { body: request, observe: 'response' });
-    }
-
-    /**
-     * Get the authorities.
-     */
-    authorities(): Observable<string[]> {
-        return this.http.get<string[]>(`${this.resourceUrl}/authorities`);
     }
 }
