@@ -4,6 +4,8 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -20,6 +22,7 @@ public record ExerciseGenerationVerdictDTO(
         @Schema(description = "Whether the solution passed all its tests", requiredMode = Schema.RequiredMode.REQUIRED) boolean solutionPassed,
         @Schema(description = "Whether the template compiled but correctly failed the tests", requiredMode = Schema.RequiredMode.REQUIRED) boolean templateFailed,
         @Schema(description = "The number of tests discovered", requiredMode = Schema.RequiredMode.REQUIRED) int testCount,
+        @Schema(description = "The number of instructor examples verified on this candidate, if any") @Nullable Integer verifiedExamples,
         @JsonInclude @Schema(description = "Human-readable explanations of any failed gate (empty when mechanically verified)", requiredMode = Schema.RequiredMode.REQUIRED) List<String> reasons)
         implements Serializable {
 

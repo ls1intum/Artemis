@@ -1002,7 +1002,7 @@ class GenerationJobServiceTest {
         ProgrammingExercise exercise = exercise(exerciseId);
         String jobId = jobService.startJob(user("instructorA"), exercise, "private prompt", GenerationMode.GENERATE);
         jobService.recordEvent(exerciseId, jobId, ExerciseGenerationEventDTO.done("result message", ExerciseGenerationEventDTO.CompletionStatus.SUCCESS,
-                new ExerciseGenerationVerdictDTO(true, true, true, 3, List.of()), true, Map.of("solution", "abc123"), 42L), true);
+                new ExerciseGenerationVerdictDTO(true, true, true, 3, 2, List.of()), true, Map.of("solution", "abc123"), 42L), true);
         jobService.clearJob(exerciseId, jobId);
 
         // Only the mid-run transcript is hidden from a non-owner instructor; the terminal outcome carries the same review identity the owner sees.

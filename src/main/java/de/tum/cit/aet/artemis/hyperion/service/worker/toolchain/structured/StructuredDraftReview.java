@@ -218,7 +218,8 @@ final class StructuredDraftReview {
                 Finding gap = new Finding(Kind.EXECUTABLE_EVIDENCE_UNAVAILABLE, description,
                         "A changed solution passed every grading test but failed " + description + ". Check whether the task should cover this case.");
                 findings.add(gap);
-                if (findings.size() == 1 && canAsk() && sample.canAdd(tool) && author.draft().tests().stream().noneMatch(sample.name()::equalsIgnoreCase)) {
+                if (findings.size() == 1 && author.canExtendTests() && canAsk() && sample.canAdd(tool)
+                        && author.draft().tests().stream().noneMatch(sample.name()::equalsIgnoreCase)) {
                     var repaired = strengthen(author, probe, sample, tool);
                     if (repaired != null) {
                         return repaired;
@@ -242,7 +243,7 @@ final class StructuredDraftReview {
         }
         observer.progress("Checking one additional grading example.", new GenerationProgress("REPAIRING", null, null, null));
         var extended = author.extend(new ReviewProbe.Addition(sample, confirmation.alongside()));
-        var verification = verifier.verify(extended);
+        var verification = author.verifyCandidate(extended);
         if (!verification.mechanicallyVerified() || verifier.review(probe.changeSolution(extended)).stream().noneMatch(failure -> failure.testName().equals(sample.name()))) {
             return null;
         }

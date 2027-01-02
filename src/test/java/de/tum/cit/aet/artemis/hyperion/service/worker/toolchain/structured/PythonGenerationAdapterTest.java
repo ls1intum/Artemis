@@ -22,6 +22,8 @@ import java.util.Set;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 
@@ -138,6 +140,54 @@ class PythonGenerationAdapterTest {
         tools.preserveTests(Set.of("test_preserve"));
         var module = new PythonDraft.Module("tickets", PythonFixture.SOLUTION, PythonFixture.STARTER);
         assertThat(tools.submit(PythonFixture.INTRO, PythonFixture.TASKS, List.of(module), PythonFixture.TESTS)).contains("test_preserve");
+        assertThat(tools.verification().mechanicallyVerified()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(GradingContext.Revision.class)
+    void revisionsVerifyOnlyTheSelectedChangesAndRetainTheOriginalFiles(GradingContext.Revision scope) throws IOException {
+        var base = PythonFixture.assignment(IMAGE);
+        var original = PythonDraft.create(PythonDraft.scaffolding(base.seed()), "Tram tickets", PythonFixture.TASKS,
+                List.of(new PythonDraft.Module("tickets", "# Instructor solution\n" + PythonFixture.SOLUTION, "# Instructor starter\n" + PythonFixture.STARTER)),
+                "# Existing checks\n" + PythonFixture.TESTS);
+        var brief = new ExerciseBrief("Tram tickets", "tickets", "assignment", "Tram tickets", "Clarify the example", ExerciseBrief.Mode.ADAPT, null,
+                GenerationToolchain.PYTHON_PYTEST, GenerationBuildTool.PYTEST);
+        var assignment = new GenerationAssignment(base.identity(), brief, base.parameters(), original.snapshot(), base.authoringDeadline(), IMAGE,
+                new GradingContext(false, original.tests(), Set.of(), scope));
+        assertThat(StructuredGenerationAdapter.authoringPrompt(assignment)).contains("in place", "Instructor solution").doesNotContain("new variant");
+        ChatModel model = authoringSession(assignment);
+        when(environment.exec(eq("session"), any(), any(String[].class))).thenReturn(new SandboxExecResultDTO(0, "", "", false), new SandboxExecResultDTO(1, "", "", false));
+        when(environment.copyOut("session", "/workspace/test-reports/results.xml")).thenReturn(report(true), report(false));
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"), PythonFixture.text("independent", "No probe"));
+        var checkpoints = new ArrayList<GenerationOutput>();
+        var output = adapter.generate(assignment, () -> false, mock(), checkpoints::add);
+
+        assertThat(output.verification().mechanicallyVerified()).as(output.verification().report()).isTrue();
+        var expected = PythonFixture.draft(scope == GradingContext.Revision.EXERCISE ? PythonFixture.SOLUTION : "# Instructor solution\n" + PythonFixture.SOLUTION,
+                scope == GradingContext.Revision.EXERCISE ? PythonFixture.STARTER : "# Instructor starter\n" + PythonFixture.STARTER,
+                scope == GradingContext.Revision.STATEMENT ? "# Existing checks\n" + PythonFixture.TESTS : PythonFixture.TESTS);
+        assertThat(output.candidate()).isEqualTo(expected.snapshot());
+        assertThat(checkpoints).singleElement().extracting(GenerationOutput::candidate).isEqualTo(expected.snapshot());
+    }
+
+    @Test
+    void revisionsCannotSilentlyDropAModuleOrAnInstructorTestFile() throws IOException {
+        var base = PythonFixture.assignment(IMAGE);
+        var original = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS);
+        var customFiles = new ArrayList<>(original.snapshot().files());
+        customFiles.add(GradedDraft.source("tests/behavior/manual_checks.py", "def test_manual(): pass"));
+        var brief = new ExerciseBrief("Tram tickets", "tickets", "assignment", "Tram tickets", "Improve tests", ExerciseBrief.Mode.ADAPT, null, GenerationToolchain.PYTHON_PYTEST,
+                GenerationBuildTool.PYTEST);
+        var assignment = new GenerationAssignment(base.identity(), brief, base.parameters(), new WorkspaceSnapshot(customFiles), base.authoringDeadline(), IMAGE,
+                new GradingContext(false, original.tests(), Set.of(), GradingContext.Revision.EXERCISE));
+        assertThatThrownBy(() -> adapter.generate(assignment, () -> false, mock(), mock())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("original grading harness");
+        verifyNoInteractions(sandbox, clients);
+
+        var tools = new PythonAuthoringTools(PythonDraft.scaffolding(original.snapshot()), mock(), mock());
+        tools.restrictChanges(original.snapshot(), GradingContext.Revision.EXERCISE);
+        var renamed = new PythonDraft.Module("renamed", PythonFixture.SOLUTION, PythonFixture.STARTER);
+        assertThat(tools.submit(PythonFixture.INTRO, PythonFixture.TASKS, List.of(renamed), PythonFixture.TESTS)).contains("module names");
         assertThat(tools.verification().mechanicallyVerified()).isFalse();
     }
 

@@ -159,30 +159,40 @@ record ReviewProbe(List<Example> examples, String path, int line, String replace
         return new GradedDraft(new WorkspaceSnapshot(files), tests, Set.of());
     }
 
+    static GradedDraft withExamples(GradedDraft draft, DraftAuthoringTools tools, List<Example> cases) {
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        cases.forEach(example -> names.add(example.name()));
+        return replace(draft, tools.reviewTests(cases), names);
+    }
+
     /**
      * The original suite must accept the faulty solution, and a separate example must distinguish it from the reference.
      * A build error, missing report or ordinary crash is never a detected fault.
      */
     Evidence evaluate(DraftAuthoringTools tools, DraftVerifier verifier) throws IOException {
         var draft = tools.draft();
-        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        examples.forEach(example -> names.add(example.name()));
-        // This suite replaces the original tests temporarily. Check for name collisions only before adding a graded example.
-        var reference = replace(draft, tools.reviewTests(examples), names);
+        // Evaluate confirmed examples against the same faulty copy to expose omissions in grading, without another build.
+        var cases = new ArrayList<>(examples);
+        for (var confirmed : tools.instructorExamples()) {
+            if (examples.stream().noneMatch(proposed -> proposed.name().equalsIgnoreCase(confirmed.name()) || proposed.input().equals(confirmed.input()))) {
+                cases.add(confirmed);
+            }
+        }
+        var reference = withExamples(draft, tools, cases);
         var discrepancies = verifier.review(reference);
         if (!discrepancies.isEmpty()) {
-            return new Evidence(Result.DISAGREEMENT, example(discrepancies.getFirst().testName()));
+            return new Evidence(Result.DISAGREEMENT, example(cases, discrepancies.getFirst().testName()));
         }
         var differences = verifier.review(changeSolution(reference));
         if (differences.isEmpty()) {
             return new Evidence(Result.INCONCLUSIVE, examples.getFirst());
         }
-        var witness = example(differences.getFirst().testName());
+        var witness = example(cases, differences.getFirst().testName());
         return new Evidence(verifier.review(changeSolution(draft)).isEmpty() ? Result.SURVIVED : Result.DETECTED, witness);
     }
 
-    private Example example(String name) {
-        return examples.stream().filter(sample -> sample.name().equals(name)).findFirst().orElseThrow();
+    private static Example example(List<Example> cases, String name) {
+        return cases.stream().filter(sample -> sample.name().equals(name)).findFirst().orElseThrow();
     }
 
     enum Result {

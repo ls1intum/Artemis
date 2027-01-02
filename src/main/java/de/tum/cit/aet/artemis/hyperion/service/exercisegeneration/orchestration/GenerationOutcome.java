@@ -38,6 +38,11 @@ public final class GenerationOutcome {
 
     private final Map<String, String> documents;
 
+    /** @return whether the structured worker revised an existing exercise with an instructor-selected scope */
+    public boolean isStructuredRevision() {
+        return seed.gradingContext().revision() != null;
+    }
+
     private GenerationOutcome(AgentLoopResult.Status status, @Nullable GenerationOutput output, Seed seed, String message) {
         this.seed = seed;
         this.output = output;
@@ -47,6 +52,11 @@ public final class GenerationOutcome {
         Map<String, WorkspaceFile> original = seed.snapshot().files().stream().collect(Collectors.toMap(WorkspaceFile::path, file -> file));
         if (output != null) {
             Map<String, WorkspaceFile> produced = output.candidate().files().stream().collect(Collectors.toMap(WorkspaceFile::path, file -> file));
+            var revision = seed.gradingContext().revision();
+            if (revision != null && output.verification().mechanicallyVerified() && (!original.keySet().equals(produced.keySet())
+                    || original.values().stream().anyMatch(file -> !revision.permits(file.path()) && !file.equals(produced.get(file.path()))))) {
+                throw new IllegalArgumentException("The revision changed the file layout or a protected file.");
+            }
             // Unverified diagnostic snapshots contain only changed repositories; verified candidates must include every repository.
             Set<String> capturedRoots = produced.keySet().stream().map(path -> path.split("/", 2)[0]).collect(Collectors.toSet());
             for (WorkspaceFile seedFile : seed.snapshot().files()) {

@@ -26,8 +26,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -113,6 +115,27 @@ public class GenerationTaskService {
 
     private final GenerationVariantService variants;
 
+    @Nullable
+    private final ThreadPoolTaskExecutor approvalExecutor;
+
+    /** One owner at a time, first the generation task and then, for a verified revision, its review task. */
+    private static final class RunState {
+
+        private final AtomicBoolean recoveryRequired = new AtomicBoolean();
+
+        private final AtomicBoolean deadlineExceeded = new AtomicBoolean();
+
+        private final AtomicBoolean tokenBudgetExceeded = new AtomicBoolean();
+
+        private final AtomicBoolean tokenAccountingFailed = new AtomicBoolean();
+
+        private final AtomicBoolean heartbeatLost = new AtomicBoolean();
+
+        private ScheduledFuture<?> deadlineFuture;
+
+        private ScheduledFuture<?> heartbeatFuture;
+    }
+
     // Required: with the package-private test constructor also present, Spring cannot pick an injection constructor without it.
     @Autowired
     public GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
@@ -120,10 +143,10 @@ public class GenerationTaskService {
             AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
             @Qualifier("taskScheduler") TaskScheduler taskScheduler, ObservationRegistry observationRegistry, HyperionAgentProperties agentProperties,
             @Value("${artemis.hyperion.agent.owner-heartbeat-interval:PT15S}") Duration ownerHeartbeatInterval, GenerationShutdownGuard shutdownGuard,
-            GenerationVariantService variants) {
+            GenerationVariantService variants, @Qualifier("hyperionApprovalExecutor") ThreadPoolTaskExecutor approvalExecutor) {
         this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, agentProperties.getMaxJobDuration(), agentProperties.getMaxTokensPerJob(),
-                ownerHeartbeatInterval, shutdownGuard, agentProperties.getCachedInputTokenWeight(), variants);
+                ownerHeartbeatInterval, shutdownGuard, agentProperties.getCachedInputTokenWeight(), variants, approvalExecutor);
     }
 
     GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
@@ -151,14 +174,15 @@ public class GenerationTaskService {
             GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight) {
         this(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository, auxiliaryRepositoryRepository,
                 generationBudgetService, journal, taskScheduler, observationRegistry, maxJobDuration, maxTokensPerJob, ownerHeartbeatInterval, shutdownGuard,
-                cachedInputTokenWeight, null);
+                cachedInputTokenWeight, null, null);
     }
 
     GenerationTaskService(GenerationRequestService requests, GenerationOrchestrationService orchestrator, GenerationPersistenceService persistenceService,
             GenerationReviewService reviewService, HyperionWebsocketService websocket, GenerationJobService jobService, ProgrammingExerciseRepository programmingExerciseRepository,
             AuxiliaryRepositoryRepository auxiliaryRepositoryRepository, HyperionGenerationBudgetService generationBudgetService, GenerationRunJournalService journal,
             TaskScheduler taskScheduler, ObservationRegistry observationRegistry, Duration maxJobDuration, long maxTokensPerJob, Duration ownerHeartbeatInterval,
-            GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight, @Nullable GenerationVariantService variants) {
+            GenerationShutdownGuard shutdownGuard, double cachedInputTokenWeight, @Nullable GenerationVariantService variants, @Nullable ThreadPoolTaskExecutor approvalExecutor) {
+        this.approvalExecutor = approvalExecutor;
         this.journal = journal;
         this.variants = variants;
         this.cachedInputTokenWeight = cachedInputTokenWeight;
@@ -197,32 +221,18 @@ public class GenerationTaskService {
                 .lowCardinalityKeyValue(KeyValue.of("ai.span", "true")).lowCardinalityKeyValue(KeyValue.of("artemis.hyperion.mode", event.mode().name().toLowerCase(Locale.ROOT)))
                 .lowCardinalityKeyValue(KeyValue.of("artemis.hyperion.outcome", "unknown")).highCardinalityKeyValue(KeyValue.of("artemis.hyperion.job.id", event.jobId()))
                 .highCardinalityKeyValue(KeyValue.of("artemis.exercise.id", String.valueOf(event.exercise().getId()))).start();
-        try (var ignored = observation.openScope()) {
-            runObserved(event, observation);
-        }
-        catch (RuntimeException | LinkageError e) {
-            observation.error(e);
-            throw e;
-        }
-        finally {
-            observation.stop();
-        }
-    }
-
-    private void runObserved(GenerationStartedEvent event, Observation observation) {
+        var state = new RunState();
         String jobId = event.jobId();
         User user = event.user();
-        String userPrompt = event.userPrompt();
         long exerciseId = event.exercise().getId();
         String login = user.getLogin();
         var topic = EXERCISE_GENERATION_JOB.at(jobId);
         // Use the budget reserved for this request, which may be lower than the deployment default.
         long runTokenBudget = event.settings() == null ? maxTokensPerJob : event.settings().maxTokensPerJob();
         GenerationLiveUsage liveUsage = new GenerationLiveUsage(runTokenBudget, cachedInputTokenWeight);
-        AtomicBoolean recoveryRequired = new AtomicBoolean();
         GenerationProgressEmitter emitter = new GenerationProgressEmitter((progressEvent, terminal) -> {
             if (progressEvent.completionStatus() == ExerciseGenerationEventDTO.CompletionStatus.PARTIAL) {
-                recoveryRequired.set(true);
+                state.recoveryRequired.set(true);
             }
             boolean accepted = jobService.recordEvent(exerciseId, jobId, progressEvent, terminal);
             if (terminal && accepted) {
@@ -237,31 +247,74 @@ public class GenerationTaskService {
                 websocket.send(login, topic, update.change());
             }
         };
-        AtomicBoolean deadlineExceeded = new AtomicBoolean(false);
-        AtomicBoolean tokenBudgetExceeded = new AtomicBoolean(false);
-        AtomicBoolean tokenAccountingFailed = new AtomicBoolean(false);
-        AtomicBoolean heartbeatLost = new AtomicBoolean(false);
-        ScheduledFuture<?> deadlineFuture = null;
-        ScheduledFuture<?> heartbeatFuture = null;
+        boolean handedOff = false;
         try {
+            var outcome = generate(event, observation, state, emitter, liveUsage, fileChangeSink, runTokenBudget);
+            if (outcome == null) {
+                return;
+            }
+            // generate() has released the worker claim. Keep the exercise, heartbeat, budget and original deadline until the decision.
+            if (event.refinementScope() != null && outcome.isMechanicallyVerified() && approvalExecutor != null && !Thread.currentThread().isInterrupted()) {
+                try {
+                    approvalExecutor.execute(() -> {
+                        try {
+                            finish(event, observation, state, emitter, outcome);
+                        }
+                        finally {
+                            cleanup(event, observation, state);
+                        }
+                    });
+                    handedOff = true;
+                    return;
+                }
+                catch (TaskRejectedException rejected) {
+                    if (approvalExecutor.getThreadPoolExecutor().isShutdown()) {
+                        emitter.milestone(
+                                ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, "Generation stopped before approval during shutdown. Nothing was saved.")
+                                        .withTerminationReason(TerminationReason.CANCELLED));
+                        retainUnsavedCandidate(exerciseId, jobId, user, outcome);
+                        return;
+                    }
+                    // No queue. When every review slot is busy, the original task keeps its own verified proposal.
+                }
+            }
+            finish(event, observation, state, emitter, outcome);
+        }
+        catch (RuntimeException | LinkageError failure) {
+            fail(jobId, observation, emitter, failure);
+        }
+        finally {
+            if (!handedOff) {
+                cleanup(event, observation, state);
+            }
+        }
+    }
+
+    @Nullable
+    private GenerationOutcome generate(GenerationStartedEvent event, Observation observation, RunState state, GenerationProgressEmitter emitter, GenerationLiveUsage liveUsage,
+            Consumer<GenerationFileUpdate> fileChangeSink, long runTokenBudget) {
+        String jobId = event.jobId();
+        long exerciseId = event.exercise().getId();
+        User user = event.user();
+        try (var ignored = observation.openScope()) {
             if (jobService.isCancelled(jobId)) {
                 emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, "Generation was cancelled. Nothing was changed.")
                         .withTerminationReason(TerminationReason.CANCELLED));
-                return;
+                return null;
             }
             if (!jobService.isActiveJob(exerciseId, jobId)) {
                 emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, "Generation was superseded or expired. Nothing was changed.")
                         .withTerminationReason(TerminationReason.NOT_STARTED));
-                return;
+                return null;
             }
             if (isDeadlineExceeded(event.deadlineAt())) {
-                deadlineExceeded.set(true);
+                state.deadlineExceeded.set(true);
                 emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, cancellationMessage(true, false, false))
                         .withTerminationReason(TerminationReason.DEADLINE_EXCEEDED));
-                return;
+                return null;
             }
-            deadlineFuture = scheduleDeadline(deadlineExceeded, event.deadlineAt());
-            heartbeatFuture = scheduleHeartbeat(exerciseId, jobId, heartbeatLost);
+            state.deadlineFuture = scheduleDeadline(state.deadlineExceeded, event.deadlineAt());
+            state.heartbeatFuture = scheduleHeartbeat(exerciseId, jobId, state.heartbeatLost);
             emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.STARTED, "Starting exercise authoring"));
             emitter.phase(Phase.PREPARING, "Preparing the protected draft and isolated workspace");
             if (event.variantPreparation() != null) {
@@ -283,46 +336,52 @@ public class GenerationTaskService {
                 log.error("Exercise generation job {} aborted: programming exercise {} no longer exists", jobId, exerciseId);
                 emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation failed: the exercise no longer exists.")
                         .withTerminationReason(TerminationReason.NOT_STARTED));
-                return;
+                return null;
             }
             if (!requests.isGenerationSupported(exercise) || !auxiliaryRepositoryRepository.findByExerciseId(exerciseId).isEmpty()) {
                 emitter.milestone(
                         ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation stopped because the exercise configuration is no longer supported.")
                                 .withTerminationReason(TerminationReason.NOT_STARTED));
-                return;
+                return null;
             }
             Consumer<ChatResponse> usageSink = budgetedUsageSink(
-                    jobService.tokenUsageSink(courseIdOf(exercise), exerciseId, user.getId(), jobId, liveUsage::recordAccountedRequest), exerciseId, jobId, tokenBudgetExceeded,
-                    tokenAccountingFailed, runTokenBudget, liveUsage);
-            BooleanSupplier cancelled = () -> jobService.isCancelled(jobId) || deadlineExceeded.get() || tokenBudgetExceeded.get() || tokenAccountingFailed.get()
-                    || heartbeatLost.get();
-            GenerationOutcome outcome = orchestrator.generate(exercise, user, userPrompt, jobId, event.mode(), cancelled, emitter, fileChangeSink, usageSink, event.sourceBrief(),
-                    effectiveDeadlineAt(event.deadlineAt()), event.settings());
+                    jobService.tokenUsageSink(courseIdOf(exercise), exerciseId, user.getId(), jobId, liveUsage::recordAccountedRequest), exerciseId, jobId,
+                    state.tokenBudgetExceeded, state.tokenAccountingFailed, runTokenBudget, liveUsage);
+            BooleanSupplier cancelled = () -> jobService.isCancelled(jobId) || state.deadlineExceeded.get() || state.tokenBudgetExceeded.get() || state.tokenAccountingFailed.get()
+                    || state.heartbeatLost.get();
+            return orchestrator.generate(exercise, event, cancelled, emitter, fileChangeSink, usageSink, effectiveDeadlineAt(event.deadlineAt()));
+        }
+    }
 
+    private void finish(GenerationStartedEvent event, Observation observation, RunState state, GenerationProgressEmitter emitter, GenerationOutcome outcome) {
+        String jobId = event.jobId();
+        long exerciseId = event.exercise().getId();
+        User user = event.user();
+        try (var ignored = observation.openScope()) {
             boolean savedToExercise = false;
             try {
-                boolean accountingReviewUnavailable = tokenAccountingFailed.get() && outcome.isMechanicallyVerified()
+                boolean accountingReviewUnavailable = state.tokenAccountingFailed.get() && outcome.isMechanicallyVerified()
                         && outcome.specFidelityReport().findings().stream().anyMatch(finding -> switch (finding.kind()) {
                             case QUALITY_REVIEW_UNAVAILABLE, ADAPTATION_SCOPE_REVIEW_UNAVAILABLE, EXECUTABLE_EVIDENCE_UNAVAILABLE -> true;
                             default -> false;
                         }) && !jobService.isCancelled(jobId);
-                TerminationReason terminationReason = refineTerminationReason(outcome.terminationReason(), deadlineExceeded.get(), tokenBudgetExceeded.get(),
+                TerminationReason terminationReason = refineTerminationReason(outcome.terminationReason(), state.deadlineExceeded.get(), state.tokenBudgetExceeded.get(),
                         accountingReviewUnavailable);
                 // Retain the specification even when the run cannot save.
                 if (outcome.specDocument() != null) {
                     jobService.recordSpecDocument(exerciseId, jobId, outcome.specDocument());
                 }
-                if (tokenAccountingFailed.get() && !outcome.isMechanicallyVerified()) {
+                if (state.tokenAccountingFailed.get() && !outcome.isMechanicallyVerified()) {
                     emitter.milestone(ExerciseGenerationEventDTO
                             .of(ExerciseGenerationEventDTO.Type.ERROR,
                                     "Complete token accounting could not be verified. Generation stopped without saving. Please try again later.")
                             .withTerminationReason(TerminationReason.RUN_FAILED));
                     return;
                 }
-                if (tokenAccountingFailed.get() && event.refinementScope() == null) {
+                if (state.tokenAccountingFailed.get() && event.refinementScope() == null) {
                     emitter.progress("Provider token usage could not be accounted for; keeping and saving the already-verified exercise instead of discarding it.");
                 }
-                if (tokenBudgetExceeded.get()) {
+                if (state.tokenBudgetExceeded.get()) {
                     // The budget controls provider spend, so it stops further model calls but must not discard work already paid for: saving consumes no provider tokens.
                     if (!outcome.isMechanicallyVerified()) {
                         emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, cancellationMessage(false, true, false))
@@ -333,7 +392,7 @@ public class GenerationTaskService {
                         emitter.progress("The token budget was reached; keeping and saving the already-verified exercise instead of discarding it.");
                     }
                 }
-                if (deadlineExceeded.get()) {
+                if (state.deadlineExceeded.get()) {
                     // Same rule as the token budget above: the deadline stops further model work but does not invalidate a candidate that already passed verification.
                     if (!outcome.isMechanicallyVerified()) {
                         emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.CANCELLED, cancellationMessage(true, false, false))
@@ -346,7 +405,8 @@ public class GenerationTaskService {
                 }
                 switch (outcome.loopResult().status()) {
                     case CANCELLED -> emitter.milestone(ExerciseGenerationEventDTO
-                            .of(ExerciseGenerationEventDTO.Type.CANCELLED, cancellationMessage(deadlineExceeded.get(), tokenBudgetExceeded.get(), heartbeatLost.get()))
+                            .of(ExerciseGenerationEventDTO.Type.CANCELLED,
+                                    cancellationMessage(state.deadlineExceeded.get(), state.tokenBudgetExceeded.get(), state.heartbeatLost.get()))
                             .withTerminationReason(terminationReason));
                     case ERROR -> {
                         String message = outcome.hasCapturedArtifacts() ? "Generation stopped before mechanical verification completed. Nothing was saved."
@@ -363,7 +423,7 @@ public class GenerationTaskService {
                                     .withTerminationReason(terminationReason));
                             break;
                         }
-                        if (!refinementApproved(event, outcome, emitter, heartbeatLost)) {
+                        if (!refinementApproved(event, outcome, emitter, state.heartbeatLost)) {
                             return;
                         }
                         // Register before claiming the non-cancellable slot so shutdown cannot interrupt an admitted save.
@@ -384,15 +444,15 @@ public class GenerationTaskService {
                             return;
                         }
                         // Stop the generation deadline; persistence retains its ownership and draft-state checks.
-                        cancelScheduled(deadlineFuture);
-                        deadlineFuture = null;
+                        cancelScheduled(state.deadlineFuture);
+                        state.deadlineFuture = null;
                         emitter.phase(Phase.SAVING, "Checks passed. Saving the draft exercise.");
                         ProgrammingExercise exerciseToPersist;
                         GenerationPersistenceService.PersistResult persistResult;
                         try {
                             exerciseToPersist = reloadDraftExerciseBeforeLiveMutation(exerciseId);
                             persistResult = persistenceService.persist(exerciseToPersist, user, outcome, event.expectedProblemStatement(), event.expectedTitle(), jobId,
-                                    event.mode(), () -> canContinueSave(exerciseId, jobId, heartbeatLost) && isStillDraftWithoutParticipations(exerciseId), () -> {
+                                    event.mode(), () -> canContinueSave(exerciseId, jobId, state.heartbeatLost) && isStillDraftWithoutParticipations(exerciseId), () -> {
                                         journal.beforeMutation(jobId, exerciseToPersist, user, outcome.seedRepositoryHeads(),
                                                 persistenceService.repositoryBranch(exerciseToPersist));
                                     });
@@ -420,7 +480,7 @@ public class GenerationTaskService {
                         }
                         catch (RuntimeException e) {
                             log.error("Failed to persist generated exercise {}", exerciseId, e);
-                            if (!canContinueSave(exerciseId, jobId, heartbeatLost)) {
+                            if (!canContinueSave(exerciseId, jobId, state.heartbeatLost)) {
                                 reportContinuationFailure(emitter, terminationReason);
                                 return;
                             }
@@ -429,7 +489,7 @@ public class GenerationTaskService {
                                     .withTerminationReason(terminationReason));
                             return;
                         }
-                        if (!canContinueSave(exerciseId, jobId, heartbeatLost)) {
+                        if (!canContinueSave(exerciseId, jobId, state.heartbeatLost)) {
                             reportUncertainLiveSave(verdict, emitter, terminationReason);
                             return;
                         }
@@ -438,7 +498,7 @@ public class GenerationTaskService {
                             try {
                                 journal.beforeMutation(jobId, exerciseToPersist, user, outcome.seedRepositoryHeads(), persistenceService.repositoryBranch(exerciseToPersist));
                                 placementWarnings = variants.place(event, () -> {
-                                    if (!canContinueSave(exerciseId, jobId, heartbeatLost)) {
+                                    if (!canContinueSave(exerciseId, jobId, state.heartbeatLost)) {
                                         throw new IllegalStateException("Variant placement lost its destination reservation");
                                     }
                                 });
@@ -485,7 +545,7 @@ public class GenerationTaskService {
                                             .withTerminationReason(terminationReason));
                             return;
                         }
-                        if (!canContinueSave(exerciseId, jobId, heartbeatLost)) {
+                        if (!canContinueSave(exerciseId, jobId, state.heartbeatLost)) {
                             reportUncertainLiveSave(verdict, emitter, terminationReason);
                             return;
                         }
@@ -524,7 +584,7 @@ public class GenerationTaskService {
                         if (!placementWarnings.isEmpty()) {
                             savedMessage += " " + String.join(" ", placementWarnings);
                         }
-                        if (!canContinueSave(exerciseId, jobId, heartbeatLost)) {
+                        if (!canContinueSave(exerciseId, jobId, state.heartbeatLost)) {
                             reportUncertainLiveSave(verdict, emitter, terminationReason);
                             return;
                         }
@@ -563,21 +623,33 @@ public class GenerationTaskService {
             }
         }
         catch (RuntimeException | LinkageError e) {
-            // Terminalize class-loading failures as well as ordinary worker failures.
-            log.error("Exercise generation job {} failed before producing a terminal outcome", jobId, e);
-            emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation failed.").withTerminationReason(TerminationReason.RUN_FAILED));
+            fail(jobId, observation, emitter, e);
         }
-        finally {
+    }
+
+    private static void fail(String jobId, Observation observation, GenerationProgressEmitter emitter, Throwable failure) {
+        observation.error(failure);
+        log.error("Exercise generation job {} failed before producing a terminal outcome", jobId, failure);
+        emitter.milestone(ExerciseGenerationEventDTO.of(ExerciseGenerationEventDTO.Type.ERROR, "Generation failed.").withTerminationReason(TerminationReason.RUN_FAILED));
+    }
+
+    private void cleanup(GenerationStartedEvent event, Observation observation, RunState state) {
+        long exerciseId = event.exercise().getId();
+        String jobId = event.jobId();
+        try {
             shutdownGuard.leavePointOfNoReturn();
-            cancelScheduled(deadlineFuture);
-            cancelScheduled(heartbeatFuture);
+            cancelScheduled(state.deadlineFuture);
+            cancelScheduled(state.heartbeatFuture);
             // Seal cancellation and exceptional exits that did not publish a worker terminal event.
             try {
                 jobService.sealTokenAccountingOnWorkerExit(exerciseId, jobId);
             }
             finally {
-                clearJobAndReleaseBudget(exerciseId, jobId, event, tokenAccountingFailed.get(), recoveryRequired.get());
+                clearJobAndReleaseBudget(exerciseId, jobId, event, state.tokenAccountingFailed.get(), state.recoveryRequired.get());
             }
+        }
+        finally {
+            observation.stop();
         }
     }
 
@@ -825,7 +897,7 @@ public class GenerationTaskService {
             return null;
         }
         return new ExerciseGenerationVerdictDTO(verification.mechanicallyVerified(), verification.solutionPassed(), verification.templateFailed(), verification.testCount(),
-                verification.reasons());
+                verification.verifiedExamples() == 0 ? null : verification.verifiedExamples(), verification.reasons());
     }
 
     private ProgrammingExercise reloadDraftExerciseBeforeLiveMutation(long exerciseId) {

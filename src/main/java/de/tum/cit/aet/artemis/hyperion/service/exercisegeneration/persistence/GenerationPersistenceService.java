@@ -46,13 +46,13 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionExerciseTitleSanitizer;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationOutcome;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
-import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPush;
@@ -251,7 +251,9 @@ public class GenerationPersistenceService {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
             throw new IllegalStateException("The exercise configuration changed and is no longer supported for generation");
         }
-        var previousGrading = gradingService.captureBeforeSave(current, outcome.testPlanJson(), mode == GenerationMode.ADAPT ? outcome.seedGrading() : null);
+        // Structured revisions depend on the captured test names and visibility even though they never supply a Java grading plan.
+        boolean checkGrading = mode == GenerationMode.ADAPT && (outcome.isStructuredRevision() || outcome.testPlanJson() != null);
+        var previousGrading = gradingService.captureBeforeSave(current, outcome.testPlanJson(), checkGrading ? outcome.seedGrading() : null);
         Runnable beforeFirstDurableMutation = oneShot(beforeDurableMutation);
         String repositoryBranch = repositoryBranch(exercise);
         // Captured before writing, so a later failure can revert the already-committed repositories to a consistent pre-generation state.
@@ -261,9 +263,9 @@ public class GenerationPersistenceService {
         TestsBuildSignal testsBuildSignal = null;
         String producedProblemStatement = outcome.producedProblemStatement();
         boolean shouldSaveProblemStatement = !producedProblemStatement.isBlank() && !producedProblemStatement.equals(exercise.getProblemStatement());
-        // Structured toolchains admit ADAPT only for a new variant. Its temporary title belongs to the source domain.
+        // Structured variants replace a copied title. In-place revisions keep the instructor's title.
         boolean useGeneratedTitle = mode == GenerationMode.GENERATE ? exercise.getProblemStatement() == null || exercise.getProblemStatement().isBlank()
-                : !LanguageGenerationProfile.supportsAdaptation(current);
+                : current.getProgrammingLanguage() != ProgrammingLanguage.JAVA && !outcome.isStructuredRevision();
         String targetTitle = useGeneratedTitle && shouldSaveProblemStatement
                 ? Optional.ofNullable(HyperionExerciseTitleSanitizer.fromProblemStatementHeading(producedProblemStatement)).orElse(exercise.getTitle())
                 : exercise.getTitle();

@@ -33,6 +33,20 @@ public class HyperionAsyncConfiguration {
     @Bean(name = "hyperionGenerationExecutor")
     public Executor hyperionGenerationExecutor(@Value("${artemis.hyperion.generation.max-concurrent-jobs-per-core-node:4}") int maxConcurrentJobsPerNode,
             GenerationShutdownGuard shutdownGuard, @Value("${artemis.hyperion.generation.shutdown-drain-timeout:PT11M}") Duration shutdownDrainTimeout) {
+        return executor(maxConcurrentJobsPerNode, shutdownGuard, shutdownDrainTimeout, "aiworker-");
+    }
+
+    /**
+     * Bounded, queue-free handoff for verified revisions. No sandbox execution starts on this pool.
+     * Both executors use the same shutdown guard so a save cannot start after either begins draining.
+     */
+    @Bean
+    public ThreadPoolTaskExecutor hyperionApprovalExecutor(@Value("${artemis.hyperion.generation.max-concurrent-jobs-per-core-node:4}") int maxConcurrentJobsPerNode,
+            GenerationShutdownGuard shutdownGuard, @Value("${artemis.hyperion.generation.shutdown-drain-timeout:PT11M}") Duration shutdownDrainTimeout) {
+        return executor(maxConcurrentJobsPerNode, shutdownGuard, shutdownDrainTimeout, "hyperion-approval-");
+    }
+
+    private static ThreadPoolTaskExecutor executor(int maxConcurrentJobsPerNode, GenerationShutdownGuard shutdownGuard, Duration shutdownDrainTimeout, String prefix) {
         if (maxConcurrentJobsPerNode < 1) {
             throw new IllegalArgumentException("artemis.hyperion.generation.max-concurrent-jobs-per-core-node must be at least 1");
         }
@@ -45,8 +59,8 @@ public class HyperionAsyncConfiguration {
         executor.setMaxPoolSize(maxConcurrentJobsPerNode);
         executor.setQueueCapacity(0);
         executor.setAllowCoreThreadTimeOut(true);
-        executor.setThreadNamePrefix("aiworker-");
-        // On saturation, abort rather than block the request thread for the full generation. The REST layer reports that generation capacity is unavailable.
+        executor.setThreadNamePrefix(prefix);
+        // Reject excess starts immediately. For approval handoffs only, the original task handles saturation inline.
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.initialize();
         return executor;

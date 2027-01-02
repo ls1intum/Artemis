@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -28,7 +30,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -46,11 +50,13 @@ import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.hyperion.config.GenerationShutdownGuard;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
+import de.tum.cit.aet.artemis.hyperion.config.HyperionAsyncConfiguration;
 import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
@@ -176,7 +182,7 @@ class GenerationTaskServiceTest {
     private GenerationTaskService variantTask(GenerationVariantService variants) {
         return new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 250_000,
-                java.time.Duration.ofSeconds(15), new GenerationShutdownGuard(), HyperionAgentProperties.DEFAULT_CACHED_INPUT_TOKEN_WEIGHT, variants);
+                java.time.Duration.ofSeconds(15), new GenerationShutdownGuard(), HyperionAgentProperties.DEFAULT_CACHED_INPUT_TOKEN_WEIGHT, variants, null);
     }
 
     private GenerationStartedEvent variantEvent() {
@@ -189,7 +195,7 @@ class GenerationTaskServiceTest {
         var variants = mock(GenerationVariantService.class);
         when(jobService.allowCancellationAfterPreparation(EXERCISE_ID, JOB_ID)).thenReturn(true);
         when(programmingExerciseRepository.isUnreleasedAndWithoutStudentParticipations(EXERCISE_ID)).thenReturn(true);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
         GenerationStartedEvent event = variantEvent();
 
@@ -198,7 +204,7 @@ class GenerationTaskServiceTest {
         var order = org.mockito.Mockito.inOrder(variants, jobService, orchestrator, persistenceService);
         order.verify(variants).prepareInfrastructure(event);
         order.verify(jobService).allowCancellationAfterPreparation(EXERCISE_ID, JOB_ID);
-        order.verify(orchestrator).generate(any(), eq(user), eq("Change the domain"), eq(JOB_ID), eq(GenerationMode.ADAPT), any(), any(), any(), any(), any(), any(), any());
+        order.verify(orchestrator).generate(any(), eq(event), any(), any(), any(), any(), any());
         order.verify(persistenceService).persist(any(), eq(user), any(), any(), any(), eq(JOB_ID), eq(GenerationMode.ADAPT), any(), any());
         order.verify(variants).place(eq(event), any());
         assertThat(sentEvents().getLast().completionStatus()).isEqualTo(ExerciseGenerationEventDTO.CompletionStatus.SUCCESS);
@@ -212,7 +218,7 @@ class GenerationTaskServiceTest {
 
         variantTask(variants).runAsync(event);
 
-        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any());
         verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
         assertThat(sentEvents().getLast().type()).isEqualTo(ExerciseGenerationEventDTO.Type.ERROR);
     }
@@ -222,7 +228,7 @@ class GenerationTaskServiceTest {
         var variants = mock(GenerationVariantService.class);
         when(jobService.allowCancellationAfterPreparation(EXERCISE_ID, JOB_ID)).thenReturn(true);
         when(programmingExerciseRepository.isUnreleasedAndWithoutStudentParticipations(EXERCISE_ID)).thenReturn(true);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
         when(variants.place(any(), any())).thenThrow(new IllegalStateException("placement failed"));
 
@@ -237,7 +243,7 @@ class GenerationTaskServiceTest {
     void datelessDraftCanReachPersistence(GenerationMode mode) {
         exercise.setReleaseDate(null);
         when(programmingExerciseRepository.isUnreleasedAndWithoutStudentParticipations(EXERCISE_ID)).thenReturn(true);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", mode));
         verify(persistenceService).persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any());
@@ -257,7 +263,7 @@ class GenerationTaskServiceTest {
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE));
 
-        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any());
         verify(persistenceService, never()).persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any());
         assertThat(sentEvents().getLast().type()).isEqualTo(ExerciseGenerationEventDTO.Type.ERROR);
     }
@@ -301,7 +307,7 @@ class GenerationTaskServiceTest {
     }
 
     private void run(GenerationMode mode, GenerationOutcome outcome) {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", mode));
     }
 
@@ -311,7 +317,7 @@ class GenerationTaskServiceTest {
         var event = new GenerationStartedEvent(JOB_ID, user, exercise, "Simplify the text", GenerationMode.ADAPT, exercise.getProblemStatement(), exercise.getTitle(),
                 Instant.now().plusSeconds(60), null, null, null, null, ExerciseRefinementScope.STATEMENT);
         var outcome = outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()), SpecFidelityReport.empty(), Map.of(), "Revised", "");
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
         when(jobService.awaitApproval(eq(event), any(), any(), any())).thenAnswer(invocation -> {
             var proposal = invocation.getArgument(1, ExerciseRefinementPreviewDTO.class);
             assertThat(proposal.changes()).singleElement().satisfies(change -> assertThat(change.after()).isEqualTo("Revised"));
@@ -326,18 +332,133 @@ class GenerationTaskServiceTest {
         assertThat(sentEvents().getLast().type()).isEqualTo(approved ? ExerciseGenerationEventDTO.Type.DONE : ExerciseGenerationEventDTO.Type.CANCELLED);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void pendingApprovalFreesTheOnlyGenerationSlotUntilDecision(boolean cancelled) throws Exception {
+        var guard = new GenerationShutdownGuard();
+        var config = new HyperionAsyncConfiguration();
+        var generations = (ThreadPoolTaskExecutor) config.hyperionGenerationExecutor(1, guard, Duration.ofSeconds(5));
+        var approvals = config.hyperionApprovalExecutor(1, guard, Duration.ofSeconds(5));
+        taskService = taskWithApprovals(guard, approvals);
+        var pending = new CountDownLatch(1);
+        var decision = new CountDownLatch(1);
+        var finished = new CountDownLatch(1);
+        var event = scopedRevision();
+        var outcome = verifiedRevision();
+        var other = new ProgrammingExercise();
+        other.setId(EXERCISE_ID + 1);
+        other.setProgrammingLanguage(ProgrammingLanguage.JAVA);
+        other.setProjectType(exercise.getProjectType());
+        var next = new GenerationStartedEvent("job-2", user, other, "Second exercise", GenerationMode.GENERATE);
+        when(jobService.isActiveJob(other.getId(), next.jobId())).thenReturn(true);
+        when(programmingExerciseRepository.findWithAllParticipationsById(other.getId())).thenReturn(Optional.of(other));
+        var deadline = mock(ScheduledFuture.class);
+        var heartbeat = mock(ScheduledFuture.class);
+        Mockito.doReturn(deadline, mock(ScheduledFuture.class)).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        Mockito.doReturn(heartbeat, mock(ScheduledFuture.class)).when(taskScheduler).scheduleWithFixedDelay(any(Runnable.class), any(Duration.class));
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome, outcomeWith(AgentLoopResult.Status.ERROR, null));
+        when(jobService.awaitApproval(eq(event), any(), any(), any())).thenAnswer(invocation -> {
+            assertThat(invocation.getArgument(1, ExerciseRefinementPreviewDTO.class).expiresAt()).isEqualTo(event.deadlineAt());
+            invocation.getArgument(2, Runnable.class).run();
+            pending.countDown();
+            return decision.await(20, TimeUnit.SECONDS) && !invocation.getArgument(3, BooleanSupplier.class).getAsBoolean();
+        });
+        Mockito.doAnswer(invocation -> {
+            finished.countDown();
+            return null;
+        }).when(generationBudgetService).releaseReservation("budget");
+        try {
+            var generation = generations.submit(() -> taskService.runAsync(event));
+            assertThat(pending.await(5, TimeUnit.SECONDS)).isTrue();
+            generation.get(5, TimeUnit.SECONDS);
+            await().atMost(Duration.ofSeconds(5)).until(() -> generations.getActiveCount() == 0);
+            generations.submit(() -> taskService.runAsync(next)).get(5, TimeUnit.SECONDS);
+            verify(orchestrator).generate(eq(other), any(), any(), any(), any(), any(), any());
+            verify(jobService, never()).clearJob(EXERCISE_ID, JOB_ID);
+            verify(jobService, never()).enterNonCancellablePhase(EXERCISE_ID, JOB_ID);
+            verify(generationBudgetService, never()).releaseReservation("budget");
+            verify(deadline, never()).cancel(false);
+            verify(heartbeat, never()).cancel(false);
+
+            when(jobService.isCancelled(JOB_ID)).thenReturn(cancelled);
+            decision.countDown();
+            assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue();
+            verify(persistenceService, times(cancelled ? 0 : 1)).persist(any(), eq(user), eq(outcome), any(), any(), eq(JOB_ID), eq(GenerationMode.ADAPT), any(), any());
+            verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
+            verify(jobService).sealTokenAccountingOnWorkerExit(EXERCISE_ID, JOB_ID);
+            verify(generationBudgetService).releaseReservation("budget");
+            verify(deadline).cancel(false);
+            verify(heartbeat).cancel(false);
+        }
+        finally {
+            decision.countDown();
+            approvals.shutdown();
+            generations.shutdown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void approvalRejectionKeepsTheProposalInlineUnlessShuttingDown(boolean shuttingDown) throws Exception {
+        var guard = new GenerationShutdownGuard();
+        var approvals = new HyperionAsyncConfiguration().hyperionApprovalExecutor(1, guard, Duration.ofSeconds(5));
+        taskService = taskWithApprovals(guard, approvals);
+        var event = scopedRevision();
+        var caller = Thread.currentThread();
+        var release = new CountDownLatch(1);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(verifiedRevision());
+        when(jobService.awaitApproval(eq(event), any(), any(), any())).thenAnswer(invocation -> {
+            assertThat(Thread.currentThread()).isSameAs(caller);
+            invocation.getArgument(2, Runnable.class).run();
+            return false;
+        });
+        try {
+            if (shuttingDown) {
+                approvals.shutdown();
+            }
+            else {
+                approvals.submit(() -> release.await(10, TimeUnit.SECONDS));
+            }
+            taskService.runAsync(event);
+            verify(jobService, times(shuttingDown ? 0 : 1)).awaitApproval(eq(event), any(), any(), any());
+            verify(jobService, never()).enterNonCancellablePhase(EXERCISE_ID, JOB_ID);
+            verify(jobService).retainArtifacts(eq(EXERCISE_ID), eq(JOB_ID), eq(user.getLogin()), any());
+            verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
+            verify(generationBudgetService).releaseReservation("budget");
+            assertThat(sentEvents().getLast().type()).isEqualTo(ExerciseGenerationEventDTO.Type.CANCELLED);
+        }
+        finally {
+            release.countDown();
+            approvals.shutdown();
+        }
+    }
+
+    private GenerationStartedEvent scopedRevision() {
+        return new GenerationStartedEvent(JOB_ID, user, exercise, "Clarify", GenerationMode.ADAPT, exercise.getProblemStatement(), exercise.getTitle(),
+                Instant.now().plusSeconds(60), "budget", null, null, null, ExerciseRefinementScope.STATEMENT);
+    }
+
+    private GenerationOutcome verifiedRevision() {
+        return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()), SpecFidelityReport.empty(), Map.of(), "Revised", "");
+    }
+
+    private GenerationTaskService taskWithApprovals(GenerationShutdownGuard guard, ThreadPoolTaskExecutor approvals) {
+        return new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
+                auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, Duration.ofMinutes(30), 250_000, Duration.ofSeconds(15),
+                guard, HyperionAgentProperties.DEFAULT_CACHED_INPUT_TOKEN_WEIGHT, null, approvals);
+    }
+
     @Test
     void originalSourceBriefIsForwardedToOrchestration() {
         GenerationOutcome outcome = GenerationOutcome.stopped(
                 new Seed(new WorkspaceSnapshot(List.of()), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY), false, "Run stopped");
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), eq("original instructor brief"), any(), any())).thenReturn(outcome);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
         GenerationStartedEvent event = new GenerationStartedEvent(JOB_ID, user, exercise, "resolved instruction", GenerationMode.GENERATE, exercise.getProblemStatement(),
                 exercise.getTitle(), null, null, "original instructor brief");
 
         taskService.runAsync(event);
 
-        verify(orchestrator).generate(eq(exercise), eq(user), eq("resolved instruction"), eq(JOB_ID), eq(GenerationMode.GENERATE), any(), any(), any(), any(),
-                eq("original instructor brief"), any(), any());
+        verify(orchestrator).generate(eq(exercise), eq(event), any(), any(), any(), any(), any());
     }
 
     private static ChatResponse responseWithTokens(long promptTokens, long completionTokens) {
@@ -366,11 +487,11 @@ class GenerationTaskServiceTest {
     @Test
     void mixedProgressAndFileChanges_arePushedInProductionOrderOnTheSameStream() {
         GenerationOutcome outcome = outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<String> progress = invocation.getArgument(6);
+            Consumer<String> progress = invocation.getArgument(3);
             @SuppressWarnings("unchecked")
-            Consumer<GenerationFileUpdate> fileChangeSink = invocation.getArgument(7);
+            Consumer<GenerationFileUpdate> fileChangeSink = invocation.getArgument(4);
             progress.accept("planning files");
             fileChangeSink.accept(new GenerationFileUpdate(new ExerciseGenerationFileChangeDTO(ExerciseGenerationFileChangeDTO.TYPE, "solution/src/Counter.java",
                     ExerciseGenerationFileChangeDTO.REPOSITORY_SOLUTION, ExerciseGenerationFileChangeDTO.ACTION_EDIT, 1, Instant.now()), "class Counter {}"));
@@ -397,9 +518,9 @@ class GenerationTaskServiceTest {
     void rejectedFileChange_isNotBroadcast() {
         ExerciseGenerationFileChangeDTO fileChange = ExerciseGenerationFileChangeDTO.of("solution/src/Counter.java", ExerciseGenerationFileChangeDTO.ACTION_EDIT, 1);
         when(jobService.recordFileUpdate(eq(EXERCISE_ID), eq(JOB_ID), any())).thenReturn(false);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<GenerationFileUpdate> fileChangeSink = invocation.getArgument(7);
+            Consumer<GenerationFileUpdate> fileChangeSink = invocation.getArgument(4);
             fileChangeSink.accept(new GenerationFileUpdate(fileChange, "class Counter {}"));
             return GenerationOutcome.stopped(new Seed(new WorkspaceSnapshot(List.of()), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY),
                     true, "Run stopped");
@@ -415,7 +536,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void exerciseConvertedToFutureExamDuringGenerationIsNotSaved() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             var exam = new de.tum.cit.aet.artemis.exam.domain.Exam();
             exam.setStartDate(ZonedDateTime.now().plusDays(2));
             var group = new de.tum.cit.aet.artemis.exam.domain.ExerciseGroup();
@@ -515,7 +636,7 @@ class GenerationTaskServiceTest {
         GenerationOutcome outcome = outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()), SpecFidelityReport.empty(),
                 Map.of(RepositoryType.SOLUTION, Map.of("src/Stack.java", "class Stack {}")), "# Bounded stack", "");
 
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "resolved", GenerationMode.GENERATE, null, null, null, null, "Bounded stack"));
 
         verify(jobService, never()).retainArtifacts(anyLong(), anyString(), anyString(), any());
@@ -524,7 +645,7 @@ class GenerationTaskServiceTest {
     @Test
     void advisoryRetentionFailureCannotChangeTheSavedOutcome() {
         var outcome = outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 1, List.of()), SpecFidelityReport.empty(), Map.of(), "# Stack", "");
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
         Mockito.doThrow(new IllegalStateException("store unavailable")).when(jobService).retainArtifacts(anyLong(), anyString(), anyString(), any());
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "resolved", GenerationMode.GENERATE, null, null, null, null, "Bounded stack"));
@@ -558,7 +679,7 @@ class GenerationTaskServiceTest {
         when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any()))
                 .thenReturn(new GenerationPersistenceService.PersistResult(Map.of(), Map.of(RepositoryType.SOLUTION, "solution-commit"), "[task][Bounded push](<testid>1</testid>)",
                         exercise.getTitle(), "main", true, 17L, GenerationGrading.Snapshot.EMPTY, saved));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(outcome);
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "resolved", GenerationMode.GENERATE, null, null, null, null, "Students implement bounded push."));
 
@@ -594,10 +715,10 @@ class GenerationTaskServiceTest {
     void heartbeatOwnershipValidationException_abortsBeforePersistenceOrReviewAttachment() {
         ArgumentCaptor<Runnable> heartbeat = ArgumentCaptor.forClass(Runnable.class);
         when(jobService.heartbeat(EXERCISE_ID, JOB_ID)).thenThrow(new IllegalStateException("cluster temporarily unavailable"));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             verify(taskScheduler).scheduleWithFixedDelay(heartbeat.capture(), any(java.time.Duration.class));
             heartbeat.getValue().run();
-            BooleanSupplier shouldCancel = invocation.getArgument(5);
+            BooleanSupplier shouldCancel = invocation.getArgument(2);
             assertThat(shouldCancel.getAsBoolean()).isTrue();
             return GenerationOutcome.stopped(new Seed(new WorkspaceSnapshot(List.of()), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY),
                     true, "Run stopped");
@@ -617,7 +738,7 @@ class GenerationTaskServiceTest {
     @Test
     void persistenceOwnershipValidationException_abortsWithoutReviewAttachment() {
         when(jobService.isOwnedActiveJob(EXERCISE_ID, JOB_ID)).thenThrow(new IllegalStateException("cluster temporarily unavailable"));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
         when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
             BooleanSupplier stillOwnsMutationSlot = invocation.getArgument(7);
@@ -640,7 +761,7 @@ class GenerationTaskServiceTest {
         ArgumentCaptor<Runnable> heartbeat = ArgumentCaptor.forClass(Runnable.class);
         when(jobService.heartbeat(EXERCISE_ID, JOB_ID)).thenThrow(new IllegalStateException("cluster temporarily unavailable"));
         when(programmingExerciseRepository.isUnreleasedAndWithoutStudentParticipations(EXERCISE_ID)).thenReturn(true);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             verify(taskScheduler).scheduleWithFixedDelay(heartbeat.capture(), any(java.time.Duration.class));
             return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()));
         });
@@ -677,7 +798,7 @@ class GenerationTaskServiceTest {
         if (stop == PostSaveStop.HEARTBEAT_BEFORE_BASELINE || stop == PostSaveStop.HEARTBEAT_BEFORE_SUCCESS) {
             when(jobService.heartbeat(EXERCISE_ID, JOB_ID)).thenThrow(new IllegalStateException("cluster temporarily unavailable"));
         }
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             verify(taskScheduler).schedule(deadline.capture(), any(java.time.Instant.class));
             verify(taskScheduler).scheduleWithFixedDelay(heartbeat.capture(), any(java.time.Duration.class));
             return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()));
@@ -729,7 +850,7 @@ class GenerationTaskServiceTest {
         when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any()))
                 .thenReturn(new GenerationPersistenceService.PersistResult(Map.of(RepositoryType.SOLUTION, "head-sha"), Map.of(RepositoryType.SOLUTION, "post-head-sha"),
                         "Persisted statement", "Persisted title", "release", true, null, GenerationGrading.Snapshot.EMPTY, GenerationGrading.Snapshot.EMPTY));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
 
         taskService.runAsync(event);
@@ -939,7 +1060,7 @@ class GenerationTaskServiceTest {
         when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any()))
                 .thenReturn(new GenerationPersistenceService.PersistResult(Map.of(RepositoryType.SOLUTION, "head-sha"), Map.of(RepositoryType.SOLUTION, "post-head-sha"),
                         "Exact persisted statement", "Exact persisted title", "release", true, null, GenerationGrading.Snapshot.EMPTY, GenerationGrading.Snapshot.EMPTY));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.ADAPT));
@@ -1013,7 +1134,7 @@ class GenerationTaskServiceTest {
         assertThat(terminal.message()).contains("superseded or expired");
         assertThat(terminal.terminationReason()).isEqualTo(ExerciseGenerationEventDTO.TerminationReason.NOT_STARTED);
         verify(programmingExerciseRepository, never()).findWithAllParticipationsById(EXERCISE_ID);
-        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any());
         verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
     }
 
@@ -1027,7 +1148,7 @@ class GenerationTaskServiceTest {
         assertThat(terminal.message()).contains("time limit");
         assertThat(terminal.terminationReason()).isEqualTo(ExerciseGenerationEventDTO.TerminationReason.DEADLINE_EXCEEDED);
         verify(programmingExerciseRepository, never()).findWithAllParticipationsById(EXERCISE_ID);
-        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any());
         verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
     }
 
@@ -1085,8 +1206,8 @@ class GenerationTaskServiceTest {
     @Test
     void deadlineExceeded_stopsCooperativelyAndDiscardsOnlyWhenNoVerifiedCandidateExists() {
         ArgumentCaptor<Runnable> deadline = ArgumentCaptor.forClass(Runnable.class);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            BooleanSupplier shouldCancel = invocation.getArgument(5);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            BooleanSupplier shouldCancel = invocation.getArgument(2);
             verify(taskScheduler).schedule(deadline.capture(), any(java.time.Instant.class));
             assertThat(shouldCancel.getAsBoolean()).isFalse();
             deadline.getValue().run();
@@ -1110,7 +1231,7 @@ class GenerationTaskServiceTest {
         var event = new GenerationStartedEvent(JOB_ID, user, exercise, "Simplify the text", GenerationMode.ADAPT, exercise.getProblemStatement(), exercise.getTitle(),
                 Instant.now().plusSeconds(60), null, null, null, null, ExerciseRefinementScope.STATEMENT);
         var deadline = ArgumentCaptor.forClass(Runnable.class);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             verify(taskScheduler).schedule(deadline.capture(), any(Instant.class));
             deadline.getValue().run();
             return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()), SpecFidelityReport.empty(), Map.of(), "Revised", "");
@@ -1127,8 +1248,8 @@ class GenerationTaskServiceTest {
     void deadlineExceeded_mechanicallyVerifiedCandidate_isSavedInsteadOfDiscarded() {
         // The deadline stops further model work, but a candidate that already passed verification is paid for and persisting it costs no further provider calls.
         ArgumentCaptor<Runnable> deadline = ArgumentCaptor.forClass(Runnable.class);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            BooleanSupplier shouldCancel = invocation.getArgument(5);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            BooleanSupplier shouldCancel = invocation.getArgument(2);
             verify(taskScheduler).schedule(deadline.capture(), any(java.time.Instant.class));
             assertThat(shouldCancel.getAsBoolean()).isFalse();
             deadline.getValue().run();
@@ -1148,7 +1269,7 @@ class GenerationTaskServiceTest {
     void exerciseBecomingIneligibleDuringPersistence_closesTheMutationGuard() {
         when(jobService.isOwnedActiveJob(EXERCISE_ID, JOB_ID)).thenReturn(true);
         when(programmingExerciseRepository.isUnreleasedAndWithoutStudentParticipations(EXERCISE_ID)).thenReturn(true, false);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of())));
         when(persistenceService.persist(any(), any(), any(), any(), any(), anyString(), any(), any(), any())).thenAnswer(invocation -> {
             BooleanSupplier mutationGuard = invocation.getArgument(7);
@@ -1171,9 +1292,9 @@ class GenerationTaskServiceTest {
         taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 10,
                 java.time.Duration.ofSeconds(15));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<ChatResponse> usageSink = invocation.getArgument(8);
+            Consumer<ChatResponse> usageSink = invocation.getArgument(5);
             usageSink.accept(responseWithTokens(7, 3));
             return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()));
         });
@@ -1188,10 +1309,10 @@ class GenerationTaskServiceTest {
 
     @Test
     void tokenAccountingFailure_mechanicallyVerifiedCandidate_isSavedInsteadOfDiscarded() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            ProviderUsageSink usageSink = invocation.getArgument(8);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            ProviderUsageSink usageSink = invocation.getArgument(5);
             usageSink.markUncertain();
-            BooleanSupplier shouldStop = invocation.getArgument(5);
+            BooleanSupplier shouldStop = invocation.getArgument(2);
             assertThat(shouldStop.getAsBoolean()).isTrue();
             var snapshot = new WorkspaceSnapshot(List.of());
             var verification = new VerificationResult(true, true, true, 3, List.of());
@@ -1215,8 +1336,8 @@ class GenerationTaskServiceTest {
 
     @Test
     void operatorCancellationDuringUncertainQualityReview_staysACancellation() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            ProviderUsageSink usageSink = invocation.getArgument(8);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            ProviderUsageSink usageSink = invocation.getArgument(5);
             usageSink.markUncertain();
             when(jobService.isCancelled(JOB_ID)).thenReturn(true);
             when(jobService.enterNonCancellablePhase(EXERCISE_ID, JOB_ID)).thenReturn(false);
@@ -1245,10 +1366,10 @@ class GenerationTaskServiceTest {
             Consumer<GenerationUsage> liveUsageSink = invocation.getArgument(4);
             return (Consumer<ChatResponse>) response -> liveUsageSink.accept(new GenerationUsage("model", 1000, 100, "pipeline", "provider-id", 800L, true, 0.00048));
         });
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            ProviderUsageSink usageSink = invocation.getArgument(8);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            ProviderUsageSink usageSink = invocation.getArgument(5);
             usageSink.accept(responseWithTokens(1000, 100, 800L));
-            GenerationProgressSink progress = invocation.getArgument(6);
+            GenerationProgressSink progress = invocation.getArgument(3);
             progress.activity("Thinking about the next step.", new GenerationActivity("artifacts", 1, 2, true, 1, 0, 0));
             return outcomeWith(AgentLoopResult.Status.COMPLETED, new VerificationResult(true, true, true, 3, List.of()));
         });
@@ -1281,9 +1402,9 @@ class GenerationTaskServiceTest {
         taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 10,
                 java.time.Duration.ofSeconds(15));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<ChatResponse> usageSink = invocation.getArgument(8);
+            Consumer<ChatResponse> usageSink = invocation.getArgument(5);
             usageSink.accept(responseWithTokens(7, 3));
             return outcomeWith(AgentLoopResult.Status.CANCELLED, null);
         });
@@ -1302,9 +1423,9 @@ class GenerationTaskServiceTest {
         when(jobService.tokenUsageSink(any(), any(), any(), any(), any())).thenReturn(response -> {
             throw new GenerationJobService.TokenUsageAccountingException();
         });
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<ChatResponse> usageSink = invocation.getArgument(8);
+            Consumer<ChatResponse> usageSink = invocation.getArgument(5);
             usageSink.accept(responseWithTokens(7, 3));
             return outcomeWith(AgentLoopResult.Status.CANCELLED, new VerificationResult(false, false, false, 0, List.of()));
         });
@@ -1326,7 +1447,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void workerExit_sealsAccountingBeforeReleasingTheJob_andNeverSealsUnconditionallyAsComplete() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(outcomeWith(AgentLoopResult.Status.ERROR, new VerificationResult(false, false, false, 0, List.of())));
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE, exercise.getProblemStatement(), exercise.getTitle(), null,
@@ -1342,9 +1463,9 @@ class GenerationTaskServiceTest {
         when(jobService.tokenUsageSink(any(), any(), any(), any(), any())).thenReturn(response -> {
             throw new GenerationJobService.TokenUsageAccountingException();
         });
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<ChatResponse> usageSink = invocation.getArgument(8);
+            Consumer<ChatResponse> usageSink = invocation.getArgument(5);
             usageSink.accept(responseWithTokens(7, 3));
             return outcomeWith(AgentLoopResult.Status.CANCELLED, new VerificationResult(false, false, false, 0, List.of()));
         });
@@ -1359,8 +1480,8 @@ class GenerationTaskServiceTest {
     @Test
     void agentTurnsAndAttempts_arePushedToTheJobServiceFromTheRunSink() {
         // The counters reach the usage accumulator through the sink the orchestrator is handed, not the outcome it returns, so a run abandoned at a gate still reports them.
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            ProviderUsageSink usageSink = invocation.getArgument(8);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            ProviderUsageSink usageSink = invocation.getArgument(5);
             usageSink.recordAttempt();
             usageSink.recordTurn();
             usageSink.recordTurn();
@@ -1377,8 +1498,8 @@ class GenerationTaskServiceTest {
 
     @Test
     void providerFailureWithoutUsageResponseRetainsTheWorstCaseReservation() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
-            ProviderUsageSink usageSink = invocation.getArgument(8);
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+            ProviderUsageSink usageSink = invocation.getArgument(5);
             usageSink.markUncertain();
             return GenerationOutcome.stopped(new Seed(new WorkspaceSnapshot(List.of()), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY),
                     false, "Run stopped");
@@ -1426,7 +1547,7 @@ class GenerationTaskServiceTest {
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE));
 
         assertThat(sentEvents().getLast().type()).isEqualTo(ExerciseGenerationEventDTO.Type.ERROR);
-        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any());
         verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
     }
 
@@ -1438,7 +1559,7 @@ class GenerationTaskServiceTest {
 
         assertThat(sentEvents().getLast().type()).isEqualTo(ExerciseGenerationEventDTO.Type.CANCELLED);
         verify(programmingExerciseRepository, never()).findWithAllParticipationsById(EXERCISE_ID);
-        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(orchestrator, never()).generate(any(), any(), any(), any(), any(), any(), any());
         verify(jobService).clearJob(EXERCISE_ID, JOB_ID);
     }
 
@@ -1457,7 +1578,7 @@ class GenerationTaskServiceTest {
     @Test
     void cleanup_releasesBudgetReservationEvenWhenFinalClearJobFails() {
         Mockito.doThrow(new RuntimeException("clear failed")).when(jobService).clearJob(EXERCISE_ID, JOB_ID);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(GenerationOutcome.stopped(
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(GenerationOutcome.stopped(
                 new Seed(new WorkspaceSnapshot(List.of()), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY), true, "Run stopped"));
 
         assertThatThrownBy(() -> taskService.runAsync(
@@ -1504,8 +1625,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void unexpectedFailureBeforeAnOutcome_reportsTheRunAsFailed() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenThrow(new IllegalStateException("unexpected generation failure"));
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("unexpected generation failure"));
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE));
 
@@ -1517,8 +1637,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void linkageFailureBeforeAnOutcome_stillTerminalizesTheJob() {
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenThrow(new NoClassDefFoundError("GenerationAttemptLoop$ExtractedCandidate"));
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenThrow(new NoClassDefFoundError("GenerationAttemptLoop$ExtractedCandidate"));
 
         taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE));
 
@@ -1574,9 +1693,9 @@ class GenerationTaskServiceTest {
         taskService = new GenerationTaskService(requests, orchestrator, persistenceService, reviewService, websocket, jobService, programmingExerciseRepository,
                 auxiliaryRepositoryRepository, generationBudgetService, journal, taskScheduler, ObservationRegistry.NOOP, java.time.Duration.ofMinutes(30), 1_000_000,
                 java.time.Duration.ofSeconds(15));
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenAnswer((Answer<GenerationOutcome>) invocation -> {
             @SuppressWarnings("unchecked")
-            Consumer<ChatResponse> usageSink = invocation.getArgument(8);
+            Consumer<ChatResponse> usageSink = invocation.getArgument(5);
             usageSink.accept(responseWithTokens(7, 3));
             return outcomeWith(AgentLoopResult.Status.COMPLETED, null);
         });
@@ -1594,12 +1713,13 @@ class GenerationTaskServiceTest {
     void resolvedSettings_areForwardedToOrchestrationSoTheEngineRunsTheProfile() {
         HyperionGenerationSettings thorough = new HyperionGenerationSettings("thorough", "Thorough", 90, java.time.Duration.ofMinutes(60), 6_000_000L, true, "CONTINUOUS", 256_000,
                 "testpreset", null, false, false);
-        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), eq(thorough))).thenReturn(GenerationOutcome.stopped(
+        when(orchestrator.generate(any(), any(), any(), any(), any(), any(), any())).thenReturn(GenerationOutcome.stopped(
                 new Seed(new WorkspaceSnapshot(List.of()), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY), false, "Run stopped"));
 
-        taskService.runAsync(new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE, exercise.getProblemStatement(), exercise.getTitle(), null, null,
-                null, thorough));
+        var event = new GenerationStartedEvent(JOB_ID, user, exercise, "make it", GenerationMode.GENERATE, exercise.getProblemStatement(), exercise.getTitle(), null, null, null,
+                thorough);
+        taskService.runAsync(event);
 
-        verify(orchestrator).generate(eq(exercise), eq(user), any(), eq(JOB_ID), eq(GenerationMode.GENERATE), any(), any(), any(), any(), any(), any(), eq(thorough));
+        verify(orchestrator).generate(eq(exercise), eq(event), any(), any(), any(), any(), any());
     }
 }

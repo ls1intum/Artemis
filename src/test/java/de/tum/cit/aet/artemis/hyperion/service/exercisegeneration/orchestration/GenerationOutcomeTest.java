@@ -132,6 +132,21 @@ class GenerationOutcomeTest {
         return new SpecFidelityReport.Finding(SpecFidelityReport.Kind.EXECUTABLE_WEAK_TEST_ORACLE, "survivor", "Add a test.", location);
     }
 
+    @Test
+    void structuredRevisionsRejectProtectedChangesAndFileLossBeforeOfferingApproval() {
+        var harness = text("tests/Tests.py", "runner");
+        var solution = text("solution/main.c", "original");
+        var cases = text("tests/cases.json", "original cases");
+        var updated = text("tests/cases.json", "improved cases");
+        var seed = new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(harness, solution, cases)), Map.of(),
+                new GradingContext(false, Set.of(), Set.of(), GradingContext.Revision.TESTS), GenerationGrading.Snapshot.EMPTY);
+        assertThat(GenerationOutcome.received(output(List.of(harness, solution, updated)), seed, false).isStructuredRevision()).isTrue();
+        for (var invalid : List.of(List.of(solution, updated), List.of(text("tests/Tests.py", "custom"), solution, updated),
+                List.of(harness, text("solution/main.c", "different"), updated), List.of(harness, solution, updated, text("tests/extra.py", "extra")))) {
+            assertThatThrownBy(() -> GenerationOutcome.received(output(invalid), seed, false)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("protected file");
+        }
+    }
+
     private static WorkspaceFile text(String path, String value) {
         return new WorkspaceFile(path, value.getBytes(StandardCharsets.UTF_8), false);
     }

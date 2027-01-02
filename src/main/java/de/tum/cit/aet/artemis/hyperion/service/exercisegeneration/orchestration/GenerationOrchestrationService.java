@@ -23,12 +23,13 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationEventDTO.Phase;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationFileChangeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRepairRoundDTO;
-import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
+import de.tum.cit.aet.artemis.hyperion.protocol.ConfirmedExample;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationParameters;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkerCommand;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkerEvent;
@@ -76,37 +77,39 @@ public class GenerationOrchestrationService {
      * Captures immutable input, runs a job on one worker and returns captured evidence without executing model code on core.
      *
      * @param exercise      authorized draft exercise
-     * @param user          initiating instructor
-     * @param prompt        resolved generation/adaptation instruction
-     * @param jobId         core job identifier
-     * @param mode          generation or adaptation
+     * @param run           admitted instructions, identity and scope
      * @param stopAuthoring spend/deadline/ownership stop signal; not necessarily instructor cancellation
      * @param progress      existing public progress projection
      * @param files         existing file preview projection
      * @param usage         existing core per-call accounting consumer
-     * @param sourceBrief   unmodified source requirements
      * @param deadline      absolute admission-time deadline
-     * @param settings      resolved effort profile
      * @return captured output for core's guarded persistence decision
      */
-    public GenerationOutcome generate(ProgrammingExercise exercise, User user, String prompt, String jobId, GenerationMode mode, BooleanSupplier stopAuthoring,
-            GenerationProgressSink progress, Consumer<GenerationFileUpdate> files, Consumer<ChatResponse> usage, @Nullable String sourceBrief, Instant deadline,
-            @Nullable HyperionGenerationSettings settings) {
-        HyperionGenerationSettings resolved = settings == null ? profiles.resolve(null) : settings;
-        var capturedSeed = seeds.capture(exercise, mode);
+    public GenerationOutcome generate(ProgrammingExercise exercise, GenerationStartedEvent run, BooleanSupplier stopAuthoring, GenerationProgressSink progress,
+            Consumer<GenerationFileUpdate> files, Consumer<ChatResponse> usage, Instant deadline) {
+        User user = run.user();
+        String jobId = run.jobId();
+        HyperionGenerationSettings resolved = run.settings() == null ? profiles.resolve(null) : run.settings();
+        var capturedSeed = seeds.capture(exercise, run.mode());
         var toolchain = LanguageGenerationProfile.toolchainFor(exercise);
-        var authoringMode = ExerciseBrief.Mode.valueOf(mode.name());
-        // Only Java clears authored source trees here. Other adapters must be able to reject an incompatible repository layout.
-        var seed = toolchain.equals(GenerationToolchain.JAVA_GRADLE)
-                ? new GenerationSeedService.Seed(capturedSeed.snapshot().forMode(authoringMode), capturedSeed.heads(), capturedSeed.gradingContext(), capturedSeed.grading())
-                : capturedSeed;
+        var authoringMode = ExerciseBrief.Mode.valueOf(run.mode().name());
+        var grading = capturedSeed.gradingContext();
+        boolean java = toolchain.equals(GenerationToolchain.JAVA_GRADLE);
+        if (!java && run.refinementScope() != null) {
+            grading = new GradingContext(grading.hasDueDate(), grading.baselineGradedTestNames(), grading.baselineHiddenTestNames(),
+                    GradingContext.Revision.valueOf(run.refinementScope().name()));
+        }
+        // Only Java clears authored source trees here. Other adapters must reject incompatible repository layouts.
+        var snapshot = java ? capturedSeed.snapshot().forMode(authoringMode) : capturedSeed.snapshot();
+        var seed = new GenerationSeedService.Seed(snapshot, capturedSeed.heads(), grading, capturedSeed.grading());
         var latest = new AtomicReference<GenerationOutput>();
         var terminal = new AtomicReference<WorkerEvent>();
         Set<Long> processed = new HashSet<>();
         String statement = seed.snapshot().files().stream().filter(file -> file.path().equals("problem-statement.md"))
                 .map(file -> new String(file.content(), StandardCharsets.UTF_8)).findFirst().orElse("");
-        var brief = new ExerciseBrief(exercise.getTitle(), exercise.getShortName(), LanguageGenerationProfile.namespaceFor(exercise), statement, prompt, authoringMode, sourceBrief,
-                toolchain, LanguageGenerationProfile.buildToolFor(exercise));
+        var brief = new ExerciseBrief(exercise.getTitle(), exercise.getShortName(), LanguageGenerationProfile.namespaceFor(exercise), statement, run.userPrompt(), authoringMode,
+                run.sourceBrief(), toolchain, LanguageGenerationProfile.buildToolFor(exercise));
+        int requiredExamples = ConfirmedExample.parse(brief.sourceBrief(), brief.resolvedBuildTool()).size();
         var parameters = parameters(resolved);
         var claim = workers.claim(jobId, exercise.getId(), brief.toolchain());
         boolean accountingComplete = false;
@@ -144,6 +147,10 @@ public class GenerationOrchestrationService {
                     }
                     if (event.output() != null && !resolved.name().equals(event.output().effortProfile())) {
                         throw new IllegalArgumentException("Worker output does not attest the assigned effort profile");
+                    }
+                    // Reject unverified checkpoints as well as terminal candidates from an older worker.
+                    if (event.output() != null && event.output().verification().mechanicallyVerified() && event.output().verification().verifiedExamples() != requiredExamples) {
+                        throw new IllegalArgumentException("The worker did not verify every instructor example");
                     }
                     apply(event, progress, files, usage, resolved.llmPreset());
                     if (event.type() == WorkerEvent.Type.CHECKPOINT && event.output().verification().mechanicallyVerified()) {

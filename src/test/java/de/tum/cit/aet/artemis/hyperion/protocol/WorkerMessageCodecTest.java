@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -25,6 +26,16 @@ class WorkerMessageCodecTest {
     private final WorkerMessageCodec codec = new WorkerMessageCodec();
 
     private final WorkerMessageCodecApi wire = new WorkerMessageCodecApi();
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(GradingContext.Revision.class)
+    void structuredRevisionScopeIsAbsentForVariantsAndSurvivesWorkerTransport(GradingContext.Revision scope) {
+        var grading = new GradingContext(false, java.util.Set.of("test_fare"), java.util.Set.of(), scope);
+        var payload = codec.encodePayload(grading);
+        assertThat(payload.contains("revision")).isEqualTo(scope != null);
+        assertThat(codec.decodePayload(payload, GradingContext.class)).isEqualTo(grading);
+    }
 
     @Test
     void usdUsageRoundTripPreservesTheProviderAmount() {

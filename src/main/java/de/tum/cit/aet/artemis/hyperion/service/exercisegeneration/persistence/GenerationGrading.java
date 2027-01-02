@@ -75,10 +75,10 @@ public final class GenerationGrading {
     }
 
     Snapshot captureBeforeSave(ProgrammingExercise exercise, @Nullable String plan, @Nullable Snapshot expected) {
-        var validated = validatePlan(exercise, plan);
+        validatePlan(exercise, plan);
         var current = capture(exercise.getId());
         // Instructors can change grading without touching repository heads or exercise metadata.
-        if (validated != null && expected != null && !current.equals(expected)) {
+        if (expected != null && !current.equals(expected)) {
             throw new GradingConflictException();
         }
         return current;
