@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
   "label": "coverage",
-  "message": "94.3%",
+  "message": "94.4%",
   "color": "brightgreen",
-  "exact": 94.26,
+  "exact": 94.36,
   "server": {
-    "covered": 133711,
-    "total": 142408
+    "covered": 137058,
+    "total": 145895
   },
   "client": {
-    "covered": 94386,
-    "total": 99574
+    "covered": 95295,
+    "total": 100356
   },
   "combined": {
-    "covered": 228097,
-    "total": 241982
+    "covered": 232353,
+    "total": 246251
   },
-  "sha": "e7b16b828853e3563c284d25464b761387bebce9",
-  "updatedAt": "2026-12-29T11:58:48.632Z"
+  "sha": "f745478f3f6270bed7d7dec6e3cd520b89243a4b",
+  "updatedAt": "2027-01-02T12:17:35.775Z"
 }
