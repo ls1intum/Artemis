@@ -1251,6 +1251,7 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         participant.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         var participantId = conversationParticipantRepository.save(participant).getId();
 
+        // One tutor session lookup, then the post and conversation deletes. There are no tutor sessions in this fixture.
         assertThatDb(() -> {
             if (deleteWholeCourse) {
                 conversationRepository.deleteAllByCourseId(exampleCourse.getId());
@@ -1259,7 +1260,7 @@ class ConversationIntegrationTest extends AbstractConversationTest {
                 conversationService.deleteConversation(conversation.getId());
             }
             return null;
-        }).hasBeenCalledAtMostTimes(2);
+        }).hasBeenCalledAtMostTimes(3);
 
         assertThat(conversationRepository.existsById(conversation.getId())).isFalse();
         assertThat(conversationParticipantRepository.existsById(participantId)).isFalse();

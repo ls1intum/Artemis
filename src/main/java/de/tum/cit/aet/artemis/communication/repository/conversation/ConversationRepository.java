@@ -23,20 +23,22 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
 import de.tum.cit.aet.artemis.communication.dto.PostingConversationRowDTO;
 import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
+import de.tum.cit.aet.artemis.communication.repository.PostTutorSuggestionRepository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface ConversationRepository extends ArtemisJpaRepository<Conversation, Long> {
+public interface ConversationRepository extends ArtemisJpaRepository<Conversation, Long>, PostTutorSuggestionRepository {
 
     /**
      * Deletes a course's posts before its conversations. MySQL can leave replies behind when the database cascades
-     * from a conversation through multiple posts. Participants are deleted with their conversations.
+     * from a conversation through multiple posts. For the same reason, remove the tutor suggestion messages
+     * before deleting the posts. Participants are deleted with their conversations.
      *
      * @param courseId the id of the course
      */
-    @Transactional // ok because both deletes must succeed together
+    @Transactional // ok because the deletes must succeed together
     default void deleteAllByCourseId(long courseId) {
         deletePostsByCourseId(courseId);
         deleteConversationsByCourseId(courseId);
@@ -47,13 +49,27 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
      *
      * @param courseId the id of the course
      */
-    @Transactional // ok because of delete
+    @Transactional // ok because the messages and their post must be deleted together
+    default void deletePostsByCourseId(long courseId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByCourseId(courseId));
+        deleteCoursePosts(courseId);
+    }
+
+    @Query("""
+            SELECT s.id
+            FROM IrisTutorSuggestionSession s
+                JOIN Post p ON p.id = s.postId
+            WHERE p.conversation.course.id = :courseId
+            ORDER BY s.id
+            """)
+    List<Long> findTutorSessionIdsByCourseId(@Param("courseId") long courseId);
+
     @Modifying
     @Query("""
             DELETE FROM Post p
             WHERE p.conversation.course.id = :courseId
             """)
-    void deletePostsByCourseId(@Param("courseId") long courseId);
+    void deleteCoursePosts(@Param("courseId") long courseId);
 
     @Modifying
     @Query("""
@@ -69,9 +85,19 @@ public interface ConversationRepository extends ArtemisJpaRepository<Conversatio
      */
     @Transactional // ok because a failed conversation delete must leave its posts intact
     default void deleteConversation(long conversationId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByConversationId(conversationId));
         deletePostsByConversationId(conversationId);
         deleteConversationById(conversationId);
     }
+
+    @Query("""
+            SELECT s.id
+            FROM IrisTutorSuggestionSession s
+                JOIN Post p ON p.id = s.postId
+            WHERE p.conversation.id = :conversationId
+            ORDER BY s.id
+            """)
+    List<Long> findTutorSessionIdsByConversationId(@Param("conversationId") long conversationId);
 
     @Modifying
     @Query("""

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.communication.repository.PostTutorSuggestionRepository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.plagiarism.api.dtos.PlagiarismCaseScoreDTO;
 import de.tum.cit.aet.artemis.plagiarism.config.PlagiarismEnabled;
@@ -32,7 +33,7 @@ import de.tum.cit.aet.artemis.plagiarism.dto.StudentPlagiarismCaseDTO;
 @Conditional(PlagiarismEnabled.class)
 @Lazy
 @Repository
-public interface PlagiarismCaseRepository extends ArtemisJpaRepository<PlagiarismCase, Long> {
+public interface PlagiarismCaseRepository extends ArtemisJpaRepository<PlagiarismCase, Long>, PostTutorSuggestionRepository {
 
     @Query("""
             SELECT plagiarismCase
@@ -484,28 +485,56 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
      * @param plagiarismCaseId the id of the case
      * @return the number of deleted cases, zero if the case has a submission or a verdict
      */
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM PlagiarismCase plagiarismCase
+    @Transactional // ok because the messages and their post must be deleted together
+    default int deleteIfWithoutSubmissionsAndVerdict(long plagiarismCaseId) {
+        int messages = deleteTutorSuggestionMessages(findTutorSessionIdsIfUnresolved(plagiarismCaseId));
+        int deleted = deleteCaseIfUnresolved(plagiarismCaseId);
+        if (messages > 0 && deleted == 0) {
+            // The case became ineligible between the two statements. Roll back the message deletion as well.
+            throw new IllegalStateException("Plagiarism case " + plagiarismCaseId + " changed during deletion");
+        }
+        return deleted;
+    }
+
+    String WITHOUT_SUBMISSIONS_AND_VERDICT = """
             WHERE plagiarismCase.id = :plagiarismCaseId
                 AND plagiarismCase.verdict IS NULL
                 AND NOT EXISTS (SELECT submission.id FROM PlagiarismSubmission submission WHERE submission.plagiarismCase.id = :plagiarismCaseId)
+            """;
+
+    @Query("""
+            SELECT s.id
+            FROM IrisTutorSuggestionSession s
+                JOIN Post p ON p.id = s.postId
+                JOIN p.plagiarismCase plagiarismCase
+            """ + WITHOUT_SUBMISSIONS_AND_VERDICT + """
+            ORDER BY s.id
             """)
-    int deleteIfWithoutSubmissionsAndVerdict(@Param("plagiarismCaseId") long plagiarismCaseId);
+    List<Long> findTutorSessionIdsIfUnresolved(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    @Modifying
+    @Query("""
+            DELETE FROM PlagiarismCase plagiarismCase
+            """ + WITHOUT_SUBMISSIONS_AND_VERDICT)
+    int deleteCaseIfUnresolved(@Param("plagiarismCaseId") long plagiarismCaseId);
 
     /**
      * Deletes a case. The database also deletes its notification with the answers and reactions. The submissions have to be detached before.
      *
      * @param plagiarismCaseId the id of the case
      */
-    @Transactional // ok because of delete
+    @Transactional // ok because the messages and their post must be deleted together
+    default void deleteCase(long plagiarismCaseId) {
+        deleteTutorSuggestionMessages(findTutorSessionIdsByCaseIds(List.of(plagiarismCaseId)));
+        deleteCaseById(plagiarismCaseId);
+    }
+
     @Modifying
     @Query("""
             DELETE FROM PlagiarismCase plagiarismCase
             WHERE plagiarismCase.id = :plagiarismCaseId
             """)
-    void deleteCase(@Param("plagiarismCaseId") long plagiarismCaseId);
+    void deleteCaseById(@Param("plagiarismCaseId") long plagiarismCaseId);
 
     @Query("""
             SELECT DISTINCT submission.plagiarismCase.id
@@ -591,6 +620,7 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
         if (plagiarismCase.get().getVerdict() != null) {
             return PostDeletionResult.VERDICT_DETERMINED;
         }
+        deleteTutorSuggestionMessages(findTutorSessionIdsByPostId(postId));
         // the case removes its orphaned post when the transaction commits, and the post removes its answers and reactions
         plagiarismCase.get().setPost(null);
         return PostDeletionResult.DELETED;
