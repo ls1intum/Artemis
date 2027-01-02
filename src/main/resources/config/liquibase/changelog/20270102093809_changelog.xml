@@ -62,53 +62,10 @@
         <rollback/>
     </changeSet>
 
-    <!-- The server accepts a reference of up to 2000 characters. For a comment on a line of code, it contains the path of the file, which can be longer than 255. -->
-    <changeSet id="20270102093809-08-extend-feedback-reference" author="krusche">
-        <modifyDataType tableName="feedback" columnName="reference" newDataType="varchar(2000)"/>
-        <rollback/>
-    </changeSet>
-
-    <!-- The server accepts a language with up to 6 characters. -->
-    <changeSet id="20270102093809-09-extend-jhi-user-lang-key" author="krusche">
-        <modifyDataType tableName="jhi_user" columnName="lang_key" newDataType="varchar(6)"/>
-        <rollback/>
-    </changeSet>
-
-    <!-- A primary key also makes its columns NOT NULL, on PostgreSQL and on MySQL. -->
-
-    <!-- Saving an exercise twice at the same moment could store a category twice. The application reads the categories as a set, so nobody noticed.
-         It also skips an empty value. MySQL ignores case and accents when it compares a text, so it would treat two different categories as the same
-         one. The column therefore gets a collation that compares exactly, as PostgreSQL does. Nothing searches or sorts by it. -->
-    <changeSet id="20270102093809-10-add-exercise-categories-key" author="krusche">
-        <sql dbms="mysql">ALTER TABLE exercise_categories MODIFY categories varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin</sql>
-        <sql>CREATE TEMPORARY TABLE distinct_exercise_categories AS SELECT DISTINCT exercise_id, categories FROM exercise_categories WHERE categories IS NOT NULL</sql>
-        <sql>DELETE FROM exercise_categories</sql>
-        <sql>INSERT INTO exercise_categories (exercise_id, categories) SELECT exercise_id, categories FROM distinct_exercise_categories</sql>
-        <sql>DROP TABLE distinct_exercise_categories</sql>
-        <addPrimaryKey tableName="exercise_categories" columnNames="exercise_id, categories" constraintName="pk_exercise_categories"/>
-        <rollback>
-            <dropPrimaryKey tableName="exercise_categories" constraintName="pk_exercise_categories"/>
-            <dropNotNullConstraint tableName="exercise_categories" columnName="categories" columnDataType="varchar(255)"/>
-        </rollback>
-    </changeSet>
-
-    <!-- The same for the categories of an FAQ. -->
-    <changeSet id="20270102093809-11-add-faq-category-key" author="krusche">
-        <sql dbms="mysql">ALTER TABLE faq_category MODIFY category varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin</sql>
-        <sql>CREATE TEMPORARY TABLE distinct_faq_category AS SELECT DISTINCT faq_id, category FROM faq_category WHERE category IS NOT NULL</sql>
-        <sql>DELETE FROM faq_category</sql>
-        <sql>INSERT INTO faq_category (faq_id, category) SELECT faq_id, category FROM distinct_faq_category</sql>
-        <sql>DROP TABLE distinct_faq_category</sql>
-        <addPrimaryKey tableName="faq_category" columnNames="faq_id, category" constraintName="pk_faq_category"/>
-        <rollback>
-            <dropPrimaryKey tableName="faq_category" constraintName="pk_faq_category"/>
-            <dropNotNullConstraint tableName="faq_category" columnName="category" columnDataType="varchar(255)"/>
-        </rollback>
-    </changeSet>
-
     <!-- The matches of a comparison are written once, from a set of plain numbers, so no match is stored twice and none has an empty value. If such a
-         row exists nevertheless, the migration stops, so that somebody can look at it. The same applies to the next table. -->
-    <changeSet id="20270102093809-12-add-plagiarism-comparison-matches-key" author="krusche">
+         row exists nevertheless, the migration stops, so that somebody can look at it. The same applies to the next table.
+         A primary key also makes its columns NOT NULL. -->
+    <changeSet id="20270102093809-08-add-plagiarism-comparison-matches-key" author="krusche">
         <addPrimaryKey tableName="plagiarism_comparison_matches" columnNames="plagiarism_comparison_id, start_a, start_b, length" constraintName="pk_plagiarism_comparison_matches"/>
         <rollback>
             <dropPrimaryKey tableName="plagiarism_comparison_matches" constraintName="pk_plagiarism_comparison_matches"/>
@@ -119,7 +76,7 @@
     </changeSet>
 
     <!-- One frequency for each interval of a plagiarism result. -->
-    <changeSet id="20270102093809-13-add-plagiarism-result-similarity-distribution-key" author="krusche">
+    <changeSet id="20270102093809-09-add-plagiarism-result-similarity-distribution-key" author="krusche">
         <addPrimaryKey tableName="plagiarism_result_similarity_distribution" columnNames="plagiarism_result_id, idx" constraintName="pk_plagiarism_result_similarity_distribution"/>
         <rollback>
             <dropPrimaryKey tableName="plagiarism_result_similarity_distribution" constraintName="pk_plagiarism_result_similarity_distribution"/>
@@ -127,31 +84,7 @@
     </changeSet>
 
     <!-- Each of these indexes repeats the first column of a new primary key, which serves the same queries and foreign keys. -->
-    <changeSet id="20270102093809-14-drop-exercise-categories-index" author="krusche">
-        <preConditions onFail="MARK_RAN">
-            <indexExists tableName="exercise_categories" indexName="FKqdemq87pe28lexkg6kh73vueg"/>
-        </preConditions>
-        <dropIndex tableName="exercise_categories" indexName="FKqdemq87pe28lexkg6kh73vueg"/>
-        <rollback>
-            <createIndex tableName="exercise_categories" indexName="FKqdemq87pe28lexkg6kh73vueg">
-                <column name="exercise_id"/>
-            </createIndex>
-        </rollback>
-    </changeSet>
-
-    <changeSet id="20270102093809-15-drop-faq-category-index" author="krusche">
-        <preConditions onFail="MARK_RAN">
-            <indexExists tableName="faq_category" indexName="faq_category_id"/>
-        </preConditions>
-        <dropIndex tableName="faq_category" indexName="faq_category_id"/>
-        <rollback>
-            <createIndex tableName="faq_category" indexName="faq_category_id">
-                <column name="faq_id"/>
-            </createIndex>
-        </rollback>
-    </changeSet>
-
-    <changeSet id="20270102093809-16-drop-plagiarism-comparison-matches-index" author="krusche">
+    <changeSet id="20270102093809-10-drop-plagiarism-comparison-matches-index" author="krusche">
         <preConditions onFail="MARK_RAN">
             <indexExists tableName="plagiarism_comparison_matches" indexName="fk_plagiarism_comparison_matches"/>
         </preConditions>
@@ -163,7 +96,7 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="20270102093809-17-drop-plagiarism-result-similarity-distribution-index" author="krusche">
+    <changeSet id="20270102093809-11-drop-plagiarism-result-similarity-distribution-index" author="krusche">
         <preConditions onFail="MARK_RAN">
             <indexExists tableName="plagiarism_result_similarity_distribution" indexName="fk_plagiarism_result_similarity_distribution"/>
         </preConditions>

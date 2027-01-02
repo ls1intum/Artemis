@@ -746,8 +746,7 @@ SELECT TABLE_NAME, COLUMN_NAME, COLLATION_NAME FROM information_schema.COLUMNS W
 ```
 
 - The first two queries should return `utf8mb4` and `utf8mb4_unicode_ci`. The server defaults matter even when the database is correct: with `createDatabaseIfNotExist=true`, a recreated `Artemis` database takes them over.
-- The third query should return no rows.
-- From 10.11 on, the last query should return only `exercise_categories.categories` and `faq_category.category` with the collation `utf8mb4_bin`, before that no rows. Artemis compares these two columns exactly, so that `cafe` and `café` stay different categories. A column can declare its own collation, so it can deviate even when its table does not. Any other deviating column was changed outside of Artemis.
+- The other two should return no rows. A column can declare its own collation, so it can deviate even when its table does not. The Artemis schema declares no column collation, so a deviating column was changed outside of Artemis.
 
 The server configuration only applies when a database is created, so changing it later leaves the default of an existing `Artemis` database as it was. If that default differs, change it with the following statement. It applies to the tables that later migrations create and does not convert existing tables:
 

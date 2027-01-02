@@ -67,7 +67,7 @@ public class UserDTO extends AuditingEntityDTO {
 
     private boolean activated = false;
 
-    @Size(min = 2, max = 6)
+    @Size(min = 2, max = 5)
     private String langKey;
 
     private boolean internal;

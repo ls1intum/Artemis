@@ -89,7 +89,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
 
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "exercise_categories", joinColumns = @JoinColumn(name = "exercise_id"))
-    @Column(name = "categories", nullable = false)
+    @Column(name = "categories")
     private Set<String> categories = new HashSet<>();
 
     @OneToMany(mappedBy = "exercise", cascade = CascadeType.REMOVE, orphanRemoval = true, fetch = FetchType.LAZY)
