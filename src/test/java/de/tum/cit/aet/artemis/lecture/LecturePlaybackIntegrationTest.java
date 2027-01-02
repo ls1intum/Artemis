@@ -455,9 +455,12 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     void attachmentReleaseAppliesToBothPlaybackAndProgressWhenUnitHasNoDate() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
-        var attachment = LectureFactory.generateAttachment(now.plusDays(2));
+        save(checkpoint(revision, 0, 60, 0, 60));
+        assertThat(unitApi.findVideoFractions(Set.of(userId), Set.of(video.getId())).get(userId)).containsEntry(video.getId(), 0.5);
+        var attachment = LectureFactory.generateAttachment(now.plusMinutes(30));
         attachment.setAttachmentVideoUnit(video);
         attachments.save(attachment);
+        assertThat(unitApi.findVideoFractions(Set.of(userId), Set.of(video.getId()))).isEmpty();
         assertThat(playback().units()).isEmpty();
         request.put(progressPath(), checkpoint(revision, 0, 22, 1, 22), HttpStatus.FORBIDDEN);
         request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.FORBIDDEN);

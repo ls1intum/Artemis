@@ -75,9 +75,9 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
                 LEFT JOIN u.attachment a
             WHERE p.userId IN :userIds AND p.lectureUnitId IN :unitIds
                 AND u.videoSource IS NOT NULL
-                AND (COALESCE(u.releaseDate, a.releaseDate) IS NULL OR COALESCE(u.releaseDate, a.releaseDate) < CURRENT_TIMESTAMP)
+                AND (COALESCE(u.releaseDate, a.releaseDate) IS NULL OR COALESCE(u.releaseDate, a.releaseDate) < :now)
             """)
-    List<Coverage> findCoverage(Set<Long> userIds, Set<Long> unitIds);
+    List<Coverage> findCoverage(Set<Long> userIds, Set<Long> unitIds, ZonedDateTime now);
 
     @Query("""
             SELECT p.userId

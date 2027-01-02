@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.lecture.api;
 
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -73,7 +75,7 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
         }
         Map<Long, String> revisions = new HashMap<>();
         Map<Long, Map<Long, Double>> fractions = new HashMap<>();
-        for (var entry : lectureUnitProgressRepository.findCoverage(studentIds, unitIds)) {
+        for (var entry : lectureUnitProgressRepository.findCoverage(studentIds, unitIds, ZonedDateTime.now(ZoneOffset.UTC))) {
             if (entry.mediaRevision().equals(revisions.computeIfAbsent(entry.unitId(), id -> videoSourceResolver.mediaRevision(entry.videoSource())))) {
                 fractions.computeIfAbsent(entry.userId(), id -> new HashMap<>()).put(entry.unitId(), entry.fraction());
             }
