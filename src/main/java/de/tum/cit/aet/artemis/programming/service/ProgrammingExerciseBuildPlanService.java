@@ -113,7 +113,7 @@ public class ProgrammingExerciseBuildPlanService {
                 phases = templateService.applyExamDefaults(phases);
             }
 
-            final String dockerImage = templateService.getDefaultDockerImageFor(programmingExercise);
+            final String dockerImage = templateService.getTemplateDockerImageFor(programmingExercise, buildConfig);
 
             final BuildPlanPhasesDTO completePlan = new BuildPlanPhasesDTO(phases, dockerImage);
             buildConfig.setBuildPlanConfiguration(completePlan.toBuildPlanConfiguration());

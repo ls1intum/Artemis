@@ -17,6 +17,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ConfirmEntityNameComponent } from 'app/shared-ui/confirm-entity-name/confirm-entity-name.component';
 import { ActionType, EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
+import { DeleteDialogWarningsComponent } from 'app/shared-ui/delete-dialog/component/delete-dialog-warnings.component';
 import { hasLargeSummaryCount } from 'app/shared-ui/delete-dialog/entity-summary.util';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
@@ -57,6 +58,7 @@ const ACTION_KEYS: Record<ActionType, string> = {
         TranslateDirective,
         ArtemisTranslatePipe,
         ConfirmEntityNameComponent,
+        DeleteDialogWarningsComponent,
         TumAetUiButtonDirective,
         TumAetUiCheckboxComponent,
         TumAetUiDialogComponent,
@@ -89,6 +91,7 @@ export class ExamDeleteDialogComponent {
 
     readonly isLoadingSummary = signal(false);
     readonly categorizedSummary = signal<EntitySummaryCategory[] | undefined>(undefined);
+    readonly countCategories = computed(() => this.categorizedSummary()?.filter((category) => !category.warningLines) ?? []);
     readonly hasLargeCount = computed(() => hasLargeSummaryCount(this.categorizedSummary()));
     protected readonly faExclamationTriangle = faExclamationTriangle;
     readonly checkValues = signal<Record<string, boolean>>({});

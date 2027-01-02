@@ -737,6 +737,9 @@
                 }
             },
             "exerciseGroups": "Aufgabengruppen",
+            "solutions": "Beispiellösungen",
+            "solutionsLoadFailed": "Die Beispiellösungen konnten nicht geladen werden.",
+            "noExampleSolutions": "Diese Klausur enthält keine Aufgaben mit Beispiellösungen. Die Quizantworten erscheinen im Feedback zum jeweiligen abgegebenen Versuch.",
             "exerciseGroup": {
                 "create": "Aufgabengruppe erstellen",
                 "import": "Aufgabengruppe importieren",
@@ -1039,6 +1042,9 @@
             "title": "Klausurverlauf von {{ username }}",
             "breadcrumb": "Klausurverlauf",
             "disabledTooltip": "Der Klausurverlauf ist nur verfügbar, wenn die Klausur abgegeben wurde."
+        },
+        "timeline": {
+            "fileUploadNotSubmitted": "Es wurde keine Datei hochgeladen."
         },
         "examStatus": {
             "columnTitle": "Klausurstatus",

@@ -55,6 +55,7 @@
                     [(visible)]="resetDialogVisible"
                     [actionType]="resetType"
                     [entityTitle]="exam()?.title || ''"
+                    [fetchCategorizedEntitySummary]="examResetWarnings()"
                     deleteQuestion="artemisApp.examManagement.reset.question"
                     deleteConfirmationText="artemisApp.examManagement.reset.typeNameToConfirm"
                     [dialogError]="dialogError$"

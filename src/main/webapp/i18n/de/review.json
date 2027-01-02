@@ -61,7 +61,7 @@
             "submitBeforeComment": "Bitte gib die Aufgabe zuerst ab, bevor du einen Thread startest.",
             "adaptExercise": {
                 "title": "Aufgabe anpassen",
-                "summary": "Artemis Intelligence setzt die ausgewählten Review-Kommentare und deine Anweisungen gemeinsam in einem Lauf um und prüft das Ergebnis, bevor es gespeichert wird.",
+                "summary": "Wähle Kommentare aus oder beschreibe eine Änderung. Artemis Intelligence prüft das Ergebnis und zeigt dir die Unterschiede.",
                 "findingsListLabel": "Review-Kommentare · {{ count }} von {{ total }} ausgewählt",
                 "freeHelp": "Diese Aufgabe hat keine offenen Review-Kommentare. Beschreibe unten die gewünschte Änderung.",
                 "instructionsLabel": "Zusätzliche Anweisungen",
@@ -70,8 +70,8 @@
                 "suggestedFixLabel": "Lösungsvorschlag",
                 "suggestedFixRemoveLabel": "Entfernen",
                 "cancel": "Abbrechen",
-                "confirm": "Aufgabe anpassen",
-                "persistenceNotice": "Verifizierte Änderungen werden automatisch in Aufgabenstellung und allen Repositorys gespeichert. Prüfe sie vor der Freigabe. Rückgängig ist nur vorübergehend möglich und kann nach weiteren Änderungen entfallen.",
+                "confirm": "Vorschau erstellen",
+                "persistenceNotice": "Du entscheidest, ob du speicherst. Ohne Bestätigung bleibt der Entwurf nach Ablauf der Zeit unverändert.",
                 "charactersRemaining": "Noch {{ count }} Zeichen",
                 "starting": "Anpassung wird gestartet… Dein Feedback wird übermittelt.",
                 "runInProgress": "Ein KI-Lauf bearbeitet diese Aufgabe bereits. Danach kannst du sie anpassen. Öffne den KI-Fortschritt, um den Lauf anzusehen oder abzubrechen.",
@@ -96,7 +96,60 @@
                 "noMatch": "Kein Kommentar passt zum aktuellen Filter.",
                 "selectionLimit": "Wähle bis zu {{max}} Kommentare pro Durchlauf. Die Sammelauswahl endet bei dieser Grenze.",
                 "selectionLimitReached": "{{max}} Kommentare ausgewählt. Wähle einen Kommentar ab, um einen anderen auszuwählen. Weitere Kommentare können in einem späteren Durchlauf bearbeitet werden.",
-                "selectionOverLimit": "Mehr als {{max}} Kommentare sind ausgewählt. Wähle vor dem Start Kommentare ab. Deine Auswahl und Anweisungen bleiben erhalten."
+                "selectionOverLimit": "Mehr als {{max}} Kommentare sind ausgewählt. Wähle vor dem Start Kommentare ab. Deine Auswahl und Anweisungen bleiben erhalten.",
+                "scopeLabel": "Was darf sich ändern?",
+                "scope": {
+                    "STATEMENT": "Text",
+                    "TESTS": "Tests",
+                    "EXERCISE": "Aufgabe"
+                },
+                "scopeHelp": {
+                    "STATEMENT": "Nur die Aufgabenstellung. Alle Repositories bleiben unverändert.",
+                    "TESTS": "Tests und Aufgabenstellung können sich ändern. Prüfe die Verknüpfungen in der Vorschau. Vorlage und Lösung bleiben unverändert.",
+                    "EXERCISE": "Aufgabenstellung, Vorlage, Lösung und Tests können sich ändern. Bearbeite einen Vorschlag oder formuliere deinen eigenen Wunsch."
+                },
+                "suggestions": {
+                    "simplify": {
+                        "label": "Einfacher formulieren",
+                        "text": "Verwende kürzere Sätze und führe jeden Begriff vor der ersten Verwendung ein. Behalte alle Anforderungen und Aufgabenverknüpfungen bei."
+                    },
+                    "example": {
+                        "label": "Beispiel ergänzen",
+                        "text": "Ergänze ein durchgerechnetes Beispiel für einen Grenzfall. Überlasse die Implementierung den Studierenden."
+                    },
+                    "boundary": {
+                        "label": "Grenzfall prüfen",
+                        "text": "Teste für eine bestehende Regel Werte direkt auf beiden Seiten der Grenze. Behalte alle anderen Testfälle bei."
+                    },
+                    "mistake": {
+                        "label": "Typischen Fehler erkennen",
+                        "text": "Verbessere einen Test so, dass er eine plausible falsche Lösung erkennt. Schreibe keine Implementierung vor."
+                    },
+                    "harder": {
+                        "label": "Schwierigkeit erhöhen",
+                        "text": "Behalte die Lernziele bei und entferne eine Hilfestellung. Erkläre, was Studierende nun selbst entscheiden sollen. Lasse in den Tests verschiedene korrekte Lösungen zu."
+                    },
+                    "hints": {
+                        "label": "Lösungshinweise entfernen",
+                        "text": "Entferne Hinweise auf den Lösungsalgorithmus aus der Aufgabenstellung und Vorlage. Behalte die öffentliche Schnittstelle, Anforderungen und Tests bei."
+                    }
+                }
+            },
+            "refinement": {
+                "title": "Änderungen prüfen",
+                "summary": "Geänderte Dateien: {{ count }}. Geprüfte Tests: {{ tests }}. Bestätige bis {{ until }}, um diese Fassung zu speichern.",
+                "loading": "Vergleich wird geladen…",
+                "findings": "Offene Prüfhinweise: {{ count }}. Prüfe die Aufgabe vor der Freigabe sorgfältig.",
+                "edited": "Geändert",
+                "deleted": "Gelöscht",
+                "added": "Neu",
+                "removed": "Entfernt",
+                "inserted": "Hinzugefügt",
+                "discard": "Änderungen verwerfen",
+                "approve": "Bestätigen und speichern",
+                "accepted": "Bestätigt. Artemis prüft den Entwurf vor dem Speichern erneut.",
+                "failed": "Die Bestätigung konnte nicht geprüft werden. Lade den Vorgang neu, um den Speicherstatus zu prüfen.",
+                "unavailable": "Dieser Vergleich ist nicht verfügbar oder abgelaufen. Prüfe den Status des Vorgangs."
             }
         }
     }

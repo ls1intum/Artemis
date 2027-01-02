@@ -51,6 +51,14 @@ public class MavenCentralMirrorService {
     }
 
     /**
+     * @param url repository URL used when preparing a grading image
+     * @return whether the generated build scripts will use exactly that URL
+     */
+    public boolean usesMirror(String url) {
+        return url.equals(StringUtils.strip(mirrorUrl));
+    }
+
+    /**
      * Records whether the mirror declarations should be kept in or removed from the build tool template files.
      *
      * @param sections the section map passed to the template resolution, mutated in place

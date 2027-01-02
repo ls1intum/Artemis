@@ -25,6 +25,8 @@ import { ProgrammingExerciseInstructorStatusComponent } from 'app/programming/ma
 import { ProgrammingDiffReportDetailComponent } from 'app/shared-ui/detail-overview-list/components/programming-diff-report-detail/programming-diff-report-detail.component';
 import { NoDataComponent } from 'app/shared-ui/components/no-data/no-data-component';
 
+import { TestRepositoryPushHistoryComponent } from './test-repository-push-history.component';
+
 interface CheckoutEntry {
     label: string;
     path: string;
@@ -58,6 +60,7 @@ interface BuildPanel {
         UpdatingResultComponent,
         ProgrammingExerciseInstructorStatusComponent,
         ProgrammingDiffReportDetailComponent,
+        TestRepositoryPushHistoryComponent,
         NoDataComponent,
     ],
 })

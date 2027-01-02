@@ -298,6 +298,26 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void refinementUsesTheCurrentCommitAuthorAndKeepsMissingJobsPrivate() throws Exception {
+        String base = "/api/hyperion/programming-exercises/{exerciseId}/refinements";
+        request.performMvcRequest(post(base + "/STATEMENT", exerciseId).contentType(MediaType.APPLICATION_JSON).content(generateExerciseRequestBody()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("refinementInstructionsRequired"));
+        request.performMvcRequest(get(base + "/jobs/missing/preview", exerciseId)).andExpect(status().isNotFound());
+        request.performMvcRequest(post(base + "/jobs/missing/approve/digest", exerciseId)).andExpect(status().isConflict());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void tutorCannotStartReadOrApproveARefinement() throws Exception {
+        String base = "/api/hyperion/programming-exercises/{exerciseId}/refinements";
+        request.performMvcRequest(post(base + "/STATEMENT", exerciseId).contentType(MediaType.APPLICATION_JSON).content(generateExerciseRequestBody()))
+                .andExpect(status().isForbidden());
+        request.performMvcRequest(get(base + "/jobs/other/preview", exerciseId)).andExpect(status().isForbidden());
+        request.performMvcRequest(post(base + "/jobs/other/approve/digest", exerciseId)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void generateExercise_editor_passesAuthorizationAndReachesRealValidation() throws Exception {
         request.performMvcRequest(post("/api/hyperion/programming-exercises/{exerciseId}/generate-exercise", exerciseId).contentType(MediaType.APPLICATION_JSON)
                 .content(generateExerciseRequestBody())).andExpect(status().isBadRequest());

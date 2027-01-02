@@ -94,6 +94,31 @@ class PythonDockerTest {
     }
 
     @Test
+    void addsOnlyAnIndependentlyConfirmedCounterexampleAndRechecksBothImplementations() throws IOException {
+        var clients = mock(LlmClientService.class);
+        var model = mock(ChatModel.class);
+        when(clients.chatModel("testpreset")).thenReturn(model);
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission(PythonFixture.SOLUTION, "first"), PythonFixture.text("independent", """
+                {"issues":[],"coverage":[],"examples":[{"name":"test_interior","input":"assignment.tickets.fare(2)","expected":"4"},
+                {"name":"test_zero","input":"assignment.tickets.fare(0)","expected":"0"}],"path":"solution/tickets.py",
+                "line":4,"replacement":"return min(12, 2 * stops if stops >= 3 else 0)"}
+                """), PythonFixture.text("confirm", """
+                {"approved":true,"expected":"4","alongside":"test_short_trip"}
+                """));
+        List<GenerationOutput> checkpoints = new ArrayList<>();
+        var result = new PythonGenerationAdapterService(sandbox, clients, "python:1").generate(PythonFixture.assignment(IMAGE), () -> false, mock(GenerationObserver.class),
+                checkpoints::add);
+        assertThat(checkpoints).singleElement().satisfies(saved -> assertThat(saved.verification().testCount()).isEqualTo(3));
+        assertThat(result.review().findings()).isEmpty();
+        assertThat(result.verification().mechanicallyVerified()).isTrue();
+        assertThat(result.verification().testCount()).isEqualTo(4);
+        assertThat(result.verifiedDigest()).isEqualTo(result.candidate().sha256()).isNotEqualTo(checkpoints.getFirst().verifiedDigest());
+        assertThat(result.usage().modelCalls()).isEqualTo(3);
+        assertThat(result.candidate().files()).filteredOn(file -> file.path().equals("solution/tickets.py")).singleElement()
+                .satisfies(file -> assertThat(file.content()).isEqualTo(PythonFixture.SOLUTION.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test
     void qualifiesTheImageAndCorrectsABrokenSolutionInOneOfflineContainer() throws IOException {
         var clients = mock(LlmClientService.class);
         new PythonGenerationAdapterService(sandbox, clients, "python:1").prepareImage(true);
@@ -123,7 +148,7 @@ class PythonDockerTest {
                 "tests/behavior/__init__.py", "tests/structural/__init__.py", "problem-statement.md", "tests/readme.md").doesNotContain("tests/__init__.py", "solution/policy.py");
         assertThat(result.verifiedDigest()).isEqualTo(result.candidate().sha256());
         assertThat(result.review().hasBlockingFindings()).isTrue();
-        assertThat(result.usage().modelCalls()).isEqualTo(2);
+        assertThat(result.usage().modelCalls()).isEqualTo(3);
         assertThat(checkpoints).singleElement().extracting(GenerationOutput::candidate).isEqualTo(result.candidate());
         verify(isolated).createSession();
         verify(isolated, times(3)).resetSession(sessions.getFirst());

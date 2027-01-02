@@ -15,6 +15,7 @@ import {
     EntitySummaryItem,
     triggerDeleteDialogDelete,
 } from 'app/shared-ui/delete-dialog/delete-dialog.model';
+import { DeleteDialogWarningsComponent } from 'app/shared-ui/delete-dialog/component/delete-dialog-warnings.component';
 import { hasLargeSummaryCount } from 'app/shared-ui/delete-dialog/entity-summary.util';
 import { Observable } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -43,6 +44,7 @@ let nextSummaryId = 0;
         FormsModule,
         TranslateDirective,
         ConfirmEntityNameComponent,
+        DeleteDialogWarningsComponent,
         FaIconComponent,
         ArtemisTranslatePipe,
         TumAetUiTableDirective,
@@ -78,6 +80,7 @@ export class DeleteDialogComponent implements OnInit {
     entitySummary = signal<EntitySummary | undefined>({});
     categorizedEntitySummary = signal<EntitySummaryCategory[] | undefined>(undefined);
     isLoadingSummary = signal(false);
+    readonly countCategories = computed(() => this.categorizedEntitySummary()?.filter((category) => !category.warningLines) ?? []);
     // The summary lists two items per row (label and value each), but a table in which no category has a second item per row only needs one pair of columns
     readonly summaryColumnCount = computed(() => (this.categorizedEntitySummary()?.some((category) => this.getItemPairs(category.items).some((pair) => pair.length > 1)) ? 4 : 2));
     // warn when the summary lists a lot of data, so nobody deletes an entity with much student work by accident

@@ -1901,4 +1901,11 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
         assertThat(storedSubmission.getModel()).isEqualTo(validModel);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void submissionLists_exerciseOfAnotherType_badRequest() throws Exception {
+        String url = "/api/modeling/exercises/" + textExercise.getId() + "/modeling-submissions";
+        request.getList(url, HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
+        request.getList(url + "/assessed-by-me", HttpStatus.BAD_REQUEST, ModelingSubmissionResponseDTO.class);
+    }
 }

@@ -6,17 +6,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.URI;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -42,6 +49,10 @@ import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
@@ -72,6 +83,15 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
+
+    @Autowired
+    private ProgrammingExerciseParticipationUtilService programmingExerciseParticipationUtilService;
+
+    @Autowired
+    private ResultTestRepository resultRepository;
 
     @Autowired
     private ParticipationService participationService;
@@ -126,6 +146,43 @@ class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTe
         queryInterceptor.startQueryCount();
         assertThat(examService.calculateExamScores(exam.getId()).studentResults()).hasSizeGreaterThanOrEqualTo(4);
         assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("student_exam_participation") && sql.contains("submission_date")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = AssessmentType.class, names = { "AUTOMATIC", "SEMI_AUTOMATIC" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void instructorAndStudentSeeTheSameGradeOfAProgrammingExercise(@Nullable AssessmentType storedType) throws Exception {
+        var exam = examUtilService.addExerciseGroupsAndExercisesToExam(practiceExam1, false);
+        var exerciseGroup = exam.getExerciseGroups().getFirst();
+        exerciseGroup.setExercises(new HashSet<>());
+        var newExercise = ProgrammingExerciseFactory.generateProgrammingExerciseForExam(exerciseGroup);
+        newExercise.setAssessmentType(storedType);
+        var exercise = programmingExerciseParticipationUtilService.storeWithParticipations(newExercise, ProgrammingExerciseFactory.generateDefaultBuildConfig());
+        var participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, student1.getLogin());
+        var newSubmission = new ProgrammingSubmission();
+        newSubmission.setSubmitted(true);
+        newSubmission.setSubmissionDate(ZonedDateTime.now());
+        var submission = programmingExerciseUtilService.addProgrammingSubmissionWithResultAndAssessor(exercise, newSubmission, student1.getLogin(), TEST_PREFIX + "instructor1",
+                AssessmentType.AUTOMATIC, true);
+        resultRepository.save(submission.getLatestResult().rated(true));
+        var attempt = examUtilService.addStudentExamForPracticeExam(exam, student1);
+        attempt.setExercises(List.of(exercise));
+        attempt.setStudentParticipations(Set.of(participation));
+        attempt.setSubmitted(true);
+        studentExamRepository.saveWithStartAndHandIn(attempt);
+        String url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + attempt.getId();
+
+        var gradeForInstructor = request.get(url, HttpStatus.OK, StudentExamWithGradeDTO.class);
+        userUtilService.changeUser(student1.getLogin());
+        var gradeForStudent = request.get(url + "/grade-summary", HttpStatus.OK, StudentExamWithGradeDTO.class);
+
+        // a practice exam counts only the exercises that are assessed automatically, which is the default if no type is stored
+        double expectedPoints = storedType == AssessmentType.SEMI_AUTOMATIC ? 0 : exercise.getMaxPoints() / 2;
+        assertThat(gradeForInstructor.studentResult().overallPointsAchieved()).isEqualTo(expectedPoints);
+        assertThat(gradeForStudent.studentResult().overallPointsAchieved()).isEqualTo(expectedPoints);
+        assertThat(gradeForInstructor.achievedPointsPerExercise()).isEqualTo(gradeForStudent.achievedPointsPerExercise());
+        assertThat(gradeForInstructor.maxPoints()).isEqualTo(gradeForStudent.maxPoints());
     }
 
     @Test

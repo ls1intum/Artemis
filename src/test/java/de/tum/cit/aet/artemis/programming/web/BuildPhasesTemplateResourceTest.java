@@ -15,7 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.util.UserUtilService;
-import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
+import de.tum.cit.aet.artemis.localci.dto.BuildPhasesTemplateDTO;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
 
 class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILocalVCTest {
@@ -67,11 +67,16 @@ class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILo
         // @formatter:on
     }
 
+    @Test
+    void refusesUnauthenticatedTemplateRequests() throws Exception {
+        request.get("/api/localci/phases/templates/JAVA/PLAIN_GRADLE?examMode=false", HttpStatus.UNAUTHORIZED, String.class);
+    }
+
     @ParameterizedTest
     @MethodSource("templateProvider")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetBuildPhasesTemplateFile(String templateKey, int expectedPhases) throws Exception {
-        BuildPlanPhasesDTO buildPlanPhases = request.get("/api/localci/phases/templates/" + templateKey, HttpStatus.OK, BuildPlanPhasesDTO.class);
+        BuildPhasesTemplateDTO buildPlanPhases = request.get("/api/localci/phases/templates/" + templateKey, HttpStatus.OK, BuildPhasesTemplateDTO.class);
         assertThat(buildPlanPhases).isNotNull();
         assertBuildPlanPhasesAreCorrect(buildPlanPhases, expectedPhases);
     }
@@ -85,7 +90,7 @@ class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testFactTemplateUsesConfiguredDockerImage() throws Exception {
-        BuildPlanPhasesDTO buildPlanPhases = request.get("/api/localci/phases/templates/C/FACT?examMode=false", HttpStatus.OK, BuildPlanPhasesDTO.class);
+        BuildPhasesTemplateDTO buildPlanPhases = request.get("/api/localci/phases/templates/C/FACT?examMode=false", HttpStatus.OK, BuildPhasesTemplateDTO.class);
         assertThat(buildPlanPhases).isNotNull();
         assertThat(buildPlanPhases.dockerImage()).isEqualTo(FACT_DOCKER_IMAGE);
     }
@@ -93,7 +98,7 @@ class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGccTemplateUsesConfiguredDockerImage() throws Exception {
-        BuildPlanPhasesDTO buildPlanPhases = request.get("/api/localci/phases/templates/C/GCC?examMode=true", HttpStatus.OK, BuildPlanPhasesDTO.class);
+        BuildPhasesTemplateDTO buildPlanPhases = request.get("/api/localci/phases/templates/C/GCC?examMode=true", HttpStatus.OK, BuildPhasesTemplateDTO.class);
         assertThat(buildPlanPhases).isNotNull();
         assertThat(buildPlanPhases.dockerImage()).isEqualTo(C_DOCKER_IMAGE);
     }
@@ -102,7 +107,7 @@ class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILo
     @ValueSource(strings = { "PYTHON?examMode=false", "PYTHON?sequentialRuns=true&examMode=false", "PYTHON?staticAnalysis=true&examMode=false" })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testPythonTemplatesOnlyCollectOfficialTestDirectories(String templateKey) throws Exception {
-        BuildPlanPhasesDTO buildPlanPhases = request.get("/api/localci/phases/templates/" + templateKey, HttpStatus.OK, BuildPlanPhasesDTO.class);
+        BuildPhasesTemplateDTO buildPlanPhases = request.get("/api/localci/phases/templates/" + templateKey, HttpStatus.OK, BuildPhasesTemplateDTO.class);
         assertThat(buildPlanPhases).isNotNull();
         var pytestScripts = buildPlanPhases.phases().stream().map(phase -> phase.script()).filter(script -> script.startsWith("pytest")).toList();
         assertThat(pytestScripts).isNotEmpty();
@@ -113,8 +118,9 @@ class BuildPhasesTemplateResourceTest extends AbstractSpringIntegrationLocalCILo
         assertThat(pytestScripts).anyMatch(script -> script.contains("behavior"));
     }
 
-    void assertBuildPlanPhasesAreCorrect(BuildPlanPhasesDTO buildPlanPhases, int expectedPhases) {
+    void assertBuildPlanPhasesAreCorrect(BuildPhasesTemplateDTO buildPlanPhases, int expectedPhases) {
         assertThat(buildPlanPhases.dockerImage()).isNotNull();
+        assertThat(buildPlanPhases.fallbackDockerImage()).isEqualTo(buildPlanPhases.dockerImage());
         assertThat(buildPlanPhases.phases()).hasSize(expectedPhases);
         for (var phase : buildPlanPhases.phases()) {
             assertThat(phase.name()).isNotBlank();

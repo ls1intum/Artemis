@@ -76,6 +76,7 @@
         "noCourseIdOrExerciseGroupId": "Für einen Import muss entweder courseId oder exerciseGroupId gesetzt sein.",
         "concurrencyFailure": "Ein:e Nutzer:in hat diese Daten zeitgleich mit dir geändert. Deine Änderungen wurden abgelehnt.",
         "courseOperationInProgress": "Für diesen Kurs wird bereits ein Zurücksetzen, Löschen oder Archivieren ausgeführt. Warte, bis der Vorgang abgeschlossen ist, bevor du einen weiteren startest.",
+        "gradesUsedAsBonus": "Diese Noten werden als Bonus verwendet in: {{ exams }}. Entferne dort zuerst den Bonus.",
         "deletionInProgress": "Für diese Aufgabe, diese Klausur oder eine Aufgabengruppe derselben Klausur läuft bereits ein Löschvorgang. Warte, bis er abgeschlossen ist, bevor du einen weiteren startest.",
         "validation": "Validierungsfehler auf dem Server.",
         "resultStringNull": "Fehler! Ein Ergebnistext ist erforderlich.",
@@ -525,6 +526,7 @@
         "scienceCourseNotEnabled": "Für diesen Kurs werden keine Kursinteraktionsdaten erhoben.",
         "scienceExportMissingEventTypes": "Wähle mindestens einen Ereignistyp für den Export aus.",
         "generationBriefRequired": "Gib eine Aufgabenbeschreibung ein, bevor du eine Aufgabe ohne Problemstellung generierst.",
+        "generationTokenBudgetExceeded": "Das verbleibende KI-Budget reicht für diese Überarbeitung nicht aus. Deine Anweisungen und deine Auswahl bleiben erhalten. Versuche es erneut, sobald wieder Budget verfügbar ist.",
         "generationCapacityUnavailable": "Artemis hat gerade keine freie Kapazität für die KI-Generierung. Es wurde nichts generiert — versuche es in ein paar Minuten erneut.",
         "exerciseGenerationRunning": "Die Aufgabe ist durch einen anderen Vorgang oder eine unvollständige Wiederherstellung gesperrt. Versuche es später erneut; wende dich bei einer erforderlichen Wiederherstellung an die Administration."
     }

@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopResult;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.ProviderUsageSink;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.agent.GenerationFileUpdate;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationGrading;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerClientService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
@@ -105,7 +106,8 @@ class GenerationOrchestrationServiceTest {
         exercise.setShortName("stack");
         exercise.setPackageName("de.example.stack");
         user.setLogin("editor");
-        when(seeds.capture(exercise)).thenReturn(new GenerationSeedService.Seed(snapshot, Map.of(), new GradingContext(false, Set.of(), Set.of())));
+        when(seeds.capture(eq(exercise), any()))
+                .thenReturn(new GenerationSeedService.Seed(snapshot, Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY));
         when(workers.claim("job", 42, GenerationToolchain.JAVA_GRADLE)).thenReturn(claim);
         when(workers.renew(claim)).thenReturn(true);
         when(jobs.isOwnedActiveJob(42, "job")).thenReturn(true);
@@ -165,8 +167,8 @@ class GenerationOrchestrationServiceTest {
         var harness = new WorkspaceFile("tests/gradle/wrapper/gradle-wrapper.jar", new byte[] { 0, 1 }, false);
         var oldSolution = new WorkspaceFile("solution/src/old.class", new byte[] { 0, 2 }, false);
         var oldTest = new WorkspaceFile("tests/test/old.bin", new byte[] { 0, 3 }, false);
-        when(seeds.capture(exercise))
-                .thenReturn(new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(harness, oldSolution, oldTest)), Map.of(), new GradingContext(false, Set.of(), Set.of())));
+        when(seeds.capture(eq(exercise), any())).thenReturn(new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(harness, oldSolution, oldTest)), Map.of(),
+                new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY));
         var candidateFiles = new ArrayList<>(List.of(harness, new WorkspaceFile("solution/src/Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8), false)));
         if (mode == GenerationMode.ADAPT) {
             candidateFiles.addAll(List.of(oldSolution, oldTest));
@@ -199,7 +201,8 @@ class GenerationOrchestrationServiceTest {
     @Test
     void rejectsRegeneratedOutputThatReintroducesAnExcludedBinary() {
         var binary = new WorkspaceFile("solution/src/old.class", new byte[] { 0, 2 }, false);
-        when(seeds.capture(exercise)).thenReturn(new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of())));
+        when(seeds.capture(eq(exercise), any())).thenReturn(
+                new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY));
         var candidate = new WorkspaceSnapshot(List.of(binary));
         var output = new GenerationOutput(candidate, new VerificationResult(true, true, true, 1, List.of()), candidate.sha256(), SpecFidelityReport.empty(), "CONVERGED", null,
                 GenerationOutput.AccountingState.INCOMPLETE, "draft");
@@ -339,7 +342,8 @@ class GenerationOrchestrationServiceTest {
     @Test
     void earlySpecificationFailurePreservesCompleteAccountingWithoutRepositoryCapture() {
         var binary = new WorkspaceFile("tests/gradle/wrapper/gradle-wrapper.jar", new byte[] { 0, 1, 2 }, false);
-        when(seeds.capture(exercise)).thenReturn(new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of())));
+        when(seeds.capture(eq(exercise), any())).thenReturn(
+                new GenerationSeedService.Seed(new WorkspaceSnapshot(List.of(binary)), Map.of(), new GradingContext(false, Set.of(), Set.of()), GenerationGrading.Snapshot.EMPTY));
         var reported = new GenerationUsage(1, 2, 1, 1, 30, 10, 5, true, List.of("model"), List.of("request-1"), true);
         var status = mock(ExerciseGenerationStatusDTO.class);
         when(status.usage()).thenReturn(new ExerciseGenerationUsageDTO(1, 2, 1, 1, 30, 10, 5, true, 0, false, List.of("model"), List.of("request-1"), true));

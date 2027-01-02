@@ -1078,6 +1078,23 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetQuizExercisesForExam_withoutDuration() throws Exception {
+        QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(4), ZonedDateTime.now().plusHours(4));
+        // only course quizzes need a duration, exam quizzes use the working time of the exam
+        quizExercise.setDuration(null);
+        quizExerciseTestRepository.save(quizExercise);
+
+        List<QuizExerciseForCourseDTO> quizExercises = request.getList("/api/quiz/exams/" + quizExercise.getExerciseGroup().getExam().getId() + "/quiz-exercises", OK,
+                QuizExerciseForCourseDTO.class);
+
+        assertThat(quizExercises).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(quizExercise.getId());
+            assertThat(item.duration()).isNull();
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamQuizExercise() throws Exception {
         QuizExercise quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(10));
 

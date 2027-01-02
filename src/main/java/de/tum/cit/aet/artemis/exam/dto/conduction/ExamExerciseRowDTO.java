@@ -50,7 +50,8 @@ public record ExamExerciseRowDTO(ExerciseType type, long id, String title, Strin
             boolean allowComplaintsForAutomaticAssessments, AssessmentType assessmentType, ZonedDateTime dueDate, ExerciseGroupForConductionDTO exerciseGroup, QuizRowDTO quiz,
             ProgrammingRowDTO programming, DiagramType diagramType, String filePattern) {
         this(ExerciseType.getExerciseTypeFromClass(type), id, title, shortName, maxPoints, bonusPoints, difficulty, mode, includedInOverallScore, problemStatement,
-                presentationScoreEnabled, secondCorrectionEnabled, allowComplaintsForAutomaticAssessments, false, assessmentType, dueDate, exerciseGroup,
+                presentationScoreEnabled, secondCorrectionEnabled, allowComplaintsForAutomaticAssessments, false,
+                type == ProgrammingExercise.class ? ProgrammingExercise.assessmentTypeOrDefault(assessmentType) : assessmentType, dueDate, exerciseGroup,
                 type == QuizExercise.class ? quiz : null, type == ProgrammingExercise.class ? programming : null, diagramType, filePattern);
     }
 

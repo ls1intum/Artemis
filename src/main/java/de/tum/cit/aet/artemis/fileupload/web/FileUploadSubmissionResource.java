@@ -296,7 +296,7 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
     }
 
     private List<FileUploadSubmissionDTO> getSubmissionList(Long exerciseId, boolean submittedOnly, boolean assessedByMe, int correctionRound, boolean includeParticipant) {
-        return getSubmissionsForList(exerciseId, submittedOnly, assessedByMe, correctionRound).stream()
+        return getSubmissionsForList(exerciseId, ExerciseType.FILE_UPLOAD, submittedOnly, assessedByMe, correctionRound).stream()
                 .map(submission -> FileUploadSubmissionDTO.ofForList(submission, includeParticipant)).toList();
     }
 
