@@ -386,7 +386,15 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     record GradleImageDemand(String image, long recentBuilds) {
     }
 
-    /** Rank only configured images used by Java Gradle exercises within the indexed submission window. */
+    /**
+     * Rank configured images by Java Gradle submissions over the full window.
+     *
+     * @param since    start of the ranking window, inclusive
+     * @param recent   start of the shorter window used to size the pool, inclusive
+     * @param images   image references approved by the scheduling core
+     * @param pageable limits the number of images in the ranking
+     * @return the ranked images and their recent submission counts
+     */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.localci.repository.BuildJobRepository$GradleImageDemand(
                 b.dockerImage, SUM(CASE WHEN b.buildSubmissionDate >= :recent THEN 1 ELSE 0 END)
@@ -406,7 +414,13 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     record GradleBuildTime(String image, String memberAddress, double averageNanos) {
     }
 
-    /** Compare completed Gradle executions on the same image, excluding queue delays and compilation failures. */
+    /**
+     * Compare completed Gradle executions on the same image, excluding queue delays and compilation failures.
+     *
+     * @param since  earliest submission time to include
+     * @param images active image references to compare
+     * @return average execution time in nanoseconds per image and agent process
+     */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.localci.repository.BuildJobRepository$GradleBuildTime(
                 b.dockerImage, b.buildAgentAddress, AVG((b.buildCompletionDate - b.buildStartDate) BY NANOSECOND)

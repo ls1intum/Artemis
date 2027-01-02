@@ -134,6 +134,26 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
     }
 
     @Test
+    void keepsTheOnlyCompatibleAgentForTheSecondImage() {
+        var agents = Map.of("a", availableAgent("a"), "b", availableAgent("b"));
+        var pools = Map.of("YQ", pool("a", 1), "Yg", GradlePoolSnapshot.parse("pool Yg 1 grader:1 ", Instant.now()));
+        var ranking = List.of(new GradleImageDemand("grader:1", 1), new GradleImageDemand("grader:2", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(ranking, agents, List.of(), pools)).isEqualTo("grader:1,grader:2,,v1 0:Yg 1:YQ");
+    }
+
+    @Test
+    void countsEachMatchingReadyContainerOnlyOnce() {
+        var agents = Map.of("a", availableAgent("a"), "b", availableAgent("b"));
+        var pools = Map.of("YQ", GradlePoolSnapshot.parse("pool YQ 2 grader:1 +grader:1", Instant.now()), "Yg", pool("b", 1));
+        var demand = List.of(new GradleImageDemand("grader:1", 31));
+        assertThat(SharedQueueManagementService.gradlePlan(demand, agents, List.of(), pools)).isEqualTo("grader:1,,,v1 0:YQ 0:Yg");
+    }
+
+    private static BuildAgentInformation availableAgent(String name) {
+        return new BuildAgentInformation(new BuildAgentDTO(name, "addr-" + name, name), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+    }
+
+    @Test
     void comparesOnlyRecentSuccessfulExecutionsOfTheSameGradleImage() {
         var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
         exercise.setProjectType(ProjectType.PLAIN_GRADLE);

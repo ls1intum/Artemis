@@ -40,6 +40,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
+import de.tum.cit.aet.artemis.core.service.distributed.api.topic.DistributedTopic;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 
@@ -171,6 +173,38 @@ class GradleContainerPoolServiceTest {
         assertThat(pool.claim(earlier, "ci-job", TEST_REPOSITORY)).isEqualTo("untuned");
         pool.maintain(Instant.now().plus(Duration.ofHours(24)));
         assertThat(pool.claim(tuned, "ci-job", TEST_REPOSITORY)).isEqualTo("first");
+    }
+
+    @Test
+    void reportsCapacityWhileWarmupBlocksThePreparationWorker() throws InterruptedException {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var reported = new CountDownLatch(1);
+        var distributed = mock(DistributedDataAccessService.class);
+        DistributedTopic<String> topic = mock();
+        when(distributed.getGradleImageRankingTopic()).thenReturn(topic);
+        doAnswer(call -> {
+            if (started.getCount() == 0) {
+                reported.countDown();
+            }
+            return null;
+        }).when(topic).publish(startsWith("pool YWdlbnQ 1 "));
+        when(containers.prepareGradleContainer(anyString(), any(), any())).thenAnswer(call -> {
+            started.countDown();
+            release.await(20, TimeUnit.SECONDS);
+            return "container";
+        });
+        pool.shutdown();
+        pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, distributed, 1, IMAGE, "ci-");
+        ReflectionTestUtils.setField(pool, "agentName", "agent");
+        try {
+            pool.start();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(reported.await(8, TimeUnit.SECONDS)).isTrue();
+        }
+        finally {
+            release.countDown();
+        }
     }
 
     @Test
