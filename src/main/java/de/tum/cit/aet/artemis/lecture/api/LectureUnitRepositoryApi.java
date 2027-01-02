@@ -26,7 +26,7 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
-import de.tum.cit.aet.artemis.lecture.service.LecturePlaybackService;
+import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
 
 /**
  * API for managing lecture units.
@@ -42,14 +42,14 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
 
     private final LectureUnitProgressRepository lectureUnitProgressRepository;
 
-    private final LecturePlaybackService playbackService;
+    private final VideoSourceResolverService videoSourceResolver;
 
     public LectureUnitRepositoryApi(LectureUnitRepository lectureUnitRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository,
-            LectureUnitProgressRepository lectureUnitProgressRepository, @Lazy LecturePlaybackService playbackService) {
+            LectureUnitProgressRepository lectureUnitProgressRepository, VideoSourceResolverService videoSourceResolver) {
         this.lectureUnitRepository = lectureUnitRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
         this.lectureUnitProgressRepository = lectureUnitProgressRepository;
-        this.playbackService = playbackService;
+        this.videoSourceResolver = videoSourceResolver;
     }
 
     /**
@@ -74,7 +74,7 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
         Map<Long, String> revisions = new HashMap<>();
         Map<Long, Map<Long, Double>> fractions = new HashMap<>();
         for (var entry : lectureUnitProgressRepository.findCoverage(studentIds, unitIds)) {
-            if (entry.mediaRevision().equals(revisions.computeIfAbsent(entry.unitId(), id -> playbackService.mediaRevision(entry.videoSource())))) {
+            if (entry.mediaRevision().equals(revisions.computeIfAbsent(entry.unitId(), id -> videoSourceResolver.mediaRevision(entry.videoSource())))) {
                 fractions.computeIfAbsent(entry.userId(), id -> new HashMap<>()).put(entry.unitId(), entry.fraction());
             }
         }

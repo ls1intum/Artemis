@@ -10,7 +10,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.apache.commons.codec.digest.DigestUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -34,7 +33,6 @@ import de.tum.cit.aet.artemis.lecture.repository.LecturePlaybackRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
-import de.tum.cit.aet.artemis.videosource.service.YouTubeUrlService;
 
 /** Playback contributes to competency progress independently of manual completion and grades. */
 @Conditional(LectureEnabled.class)
@@ -50,19 +48,16 @@ public class LecturePlaybackService {
 
     private final Optional<LtiApi> ltiApi;
 
-    private final YouTubeUrlService youTubeUrlService;
-
     private final VideoSourceResolverService videoSourceResolver;
 
     private final Optional<CompetencyProgressApi> competencyProgressApi;
 
     public LecturePlaybackService(LecturePlaybackRepository playbackRepository, LectureUnitProgressRepository progressRepository, AuthorizationCheckService authorization,
-            Optional<LtiApi> ltiApi, YouTubeUrlService youTubeUrlService, VideoSourceResolverService videoSourceResolver, Optional<CompetencyProgressApi> competencyProgressApi) {
+            Optional<LtiApi> ltiApi, VideoSourceResolverService videoSourceResolver, Optional<CompetencyProgressApi> competencyProgressApi) {
         this.playbackRepository = playbackRepository;
         this.progressRepository = progressRepository;
         this.authorization = authorization;
         this.ltiApi = ltiApi;
-        this.youTubeUrlService = youTubeUrlService;
         this.videoSourceResolver = videoSourceResolver;
         this.competencyProgressApi = competencyProgressApi;
     }
@@ -110,7 +105,7 @@ public class LecturePlaybackService {
                 }
             }
             else {
-                var revision = mediaRevision(row.videoSource());
+                var revision = videoSourceResolver.mediaRevision(row.videoSource());
                 var saved = history.get(row.unitId());
                 var progress = saved != null && saved.mediaRevision().equals(revision) ? saved.summary() : null;
                 units.add(new LecturePlaybackUnitDTO(row.unitId(), revision, progress, null));
@@ -176,22 +171,9 @@ public class LecturePlaybackService {
         if (unit.videoSource() == null || unit.videoSource().isBlank()) {
             throw new EntityNotFoundException("Recording", unitId);
         }
-        if (!revision.equals(mediaRevision(unit.videoSource()))) {
+        if (!revision.equals(videoSourceResolver.mediaRevision(unit.videoSource()))) {
             throw new ConflictException("The recording changed", "lectureUnit", "playbackChanged");
         }
         return unit.videoSource();
-    }
-
-    /**
-     * @param videoSource stored recording URL
-     * @return the stable identity of a supported recording, independent of signed playlists, slides and YouTube start times
-     */
-    @Nullable
-    public String mediaRevision(@Nullable String videoSource) {
-        if (!videoSourceResolver.isSupportedSource(videoSource)) {
-            return null;
-        }
-        String identity = youTubeUrlService.extractYouTubeVideoId(videoSource).map(id -> "youtube:" + id).orElseGet(() -> videoSource.split("[?#]", 2)[0]);
-        return DigestUtils.sha256Hex(identity);
     }
 }

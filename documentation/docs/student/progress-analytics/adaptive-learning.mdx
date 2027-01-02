@@ -7,6 +7,7 @@ last_reviewed: 2026-11-06
 
 import Image, { ImageSize } from '../../../src/components/Image/Image';
 
+import competencyCoverageImg from '../assets/adaptive-learning/competency-coverage.png';
 import studentsLearningGoalsStatisticsImg from '../assets/adaptive-learning/students-learning-goals-statistics.png';
 import studentsLearningGoalsStatisticsDetailImg from '../assets/adaptive-learning/students-learning-goals-statistics-detail.png';
 import studentsLearningPathParticipationImg from '../assets/adaptive-learning/students-learning-path-participation.png';
@@ -31,6 +32,12 @@ For example, a completed reading, half a video and a 75% exercise score give 75%
 only three items. Replaying a section adds no extra credit. Marking a unit complete gives full credit, even
 if you studied the slides. Removing that checkmark restores the video contribution. Clearing video history
 can lower progress and mastery and change your learning path. Grades are unaffected.
+
+When a competency has just one linked recording, watching half of it gives you 50% progress. The checkmark stays
+empty until you mark the unit complete.
+
+<Image src={competencyCoverageImg} alt="A half-watched recording and its unchecked unit next to 50% competency progress" size={ImageSize.large} />
+
 The mastery is a weighted metric of the student's progress. It can be influenced by different factors, e.g., if the latest exercise scores are higher or lower than the student's average score in the competency.
 In Artemis, a competency is considered mastered by a student when the mastery is greater than or equal to the threshold the instructor sets.
 

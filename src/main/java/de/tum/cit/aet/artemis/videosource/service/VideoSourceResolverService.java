@@ -4,6 +4,8 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Optional;
 
+import org.apache.commons.codec.digest.DigestUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -46,6 +48,19 @@ public class VideoSourceResolverService {
         this.tumLiveApi = tumLiveApi;
         this.gocastBindingApi = gocastBindingApi;
         this.youTubeUrlService = youTubeUrlService;
+    }
+
+    /**
+     * @param videoSource stored recording URL
+     * @return the stable identity of a supported recording, independent of signed playlists, slides and YouTube start times
+     */
+    @Nullable
+    public String mediaRevision(@Nullable String videoSource) {
+        if (!isSupportedSource(videoSource)) {
+            return null;
+        }
+        String identity = youTubeUrlService.extractYouTubeVideoId(videoSource).map(id -> "youtube:" + id).orElseGet(() -> videoSource.split("[?#]", 2)[0]);
+        return DigestUtils.sha256Hex(identity);
     }
 
     /**

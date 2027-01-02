@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.lecture.dto.SlideOrderDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
+import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
 
 // Isolated because setUp repoints the process-wide FilePathConverter upload path at this class's @TempDir.
 // Nothing can take that back while other tests are in flight: every integration test resolves upload paths
@@ -105,7 +106,7 @@ class AttachmentVideoUnitServiceTest {
     private FileUploadService fileUploadService;
 
     @Mock
-    private LecturePlaybackService playbackService;
+    private VideoSourceResolverService videoSourceResolver;
 
     private AttachmentVideoUnitService service;
 
@@ -123,7 +124,7 @@ class AttachmentVideoUnitServiceTest {
         FilePathConverter.setFileUploadPath(tempDir);
         service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, Optional.<CompetencyProgressApi>empty(),
                 lectureUnitService, Optional.of(contentProcessingService), attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository,
-                irisLectureUnitSyncService, attachmentService, tumLiveUploadService, fileUploadService, playbackService);
+                irisLectureUnitSyncService, attachmentService, tumLiveUploadService, fileUploadService, videoSourceResolver);
         // Lenient: a request rejected before any change never saves the unit or reads its slides.
         lenient().when(attachmentVideoUnitRepository.save(any(AttachmentVideoUnit.class))).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(slideRepository.findAllByAttachmentVideoUnitId(LECTURE_UNIT_ID)).thenReturn(List.of());
@@ -645,7 +646,7 @@ class AttachmentVideoUnitServiceTest {
     void updateAttachmentVideoUnitWithANewLinkForgetsTheUploadItNoLongerShows() {
         var unit = attachmentVideoUnit("Unit", null);
         unit.setVideoSource("https://tum.live/w/algo/9?video_only=1");
-        when(playbackService.mediaRevision(unit.getVideoSource())).thenReturn("previous");
+        when(videoSourceResolver.mediaRevision(unit.getVideoSource())).thenReturn("previous");
         when(attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(LECTURE_UNIT_ID, "https://tum.live/w/algo/9?video_only=1", "https://video.example/other", true))
                 .thenReturn(true);
 
@@ -673,7 +674,7 @@ class AttachmentVideoUnitServiceTest {
     void updateAttachmentVideoUnitMarksMetadataDirtyWhenContentProcessingIsUnavailable() {
         service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, Optional.empty(), lectureUnitService, Optional.empty(),
                 attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository, irisLectureUnitSyncService, attachmentService, tumLiveUploadService,
-                fileUploadService, playbackService);
+                fileUploadService, videoSourceResolver);
         var unit = attachmentVideoUnit("Old name", null);
         var dto = attachmentVideoUnitDTO(unit, "New name", unit.getReleaseDate(), "https://video.example/updated");
 

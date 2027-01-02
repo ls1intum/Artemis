@@ -80,7 +80,8 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
     List<Coverage> findCoverage(Set<Long> userIds, Set<Long> unitIds);
 
     @Query("""
-            SELECT p.userId FROM LectureUnitProgress p
+            SELECT p.userId
+            FROM LectureUnitProgress p
                 JOIN LectureUnit u ON u.id = p.lectureUnitId
                 JOIN UserCourseRole ucr ON ucr.course = u.lecture.course AND ucr.user.id = p.userId AND ucr.role = STUDENT
             WHERE p.lectureUnitId = :unitId AND p.coverage <> :emptyCoverage

@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.lecture.dto.SlideOrderDTO;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.repository.SlideRepository;
+import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
 
 @Conditional(LectureEnabled.class)
 @Service
@@ -71,13 +72,13 @@ public class AttachmentVideoUnitService {
 
     private final FileUploadService fileUploadService;
 
-    private final LecturePlaybackService playbackService;
+    private final VideoSourceResolverService videoSourceResolver;
 
     public AttachmentVideoUnitService(SlideSplitterService slideSplitterService, AttachmentVideoUnitRepository attachmentVideoUnitRepository,
             AttachmentRepository attachmentRepository, Optional<CompetencyProgressApi> competencyProgressApi, LectureUnitService lectureUnitService,
             Optional<LectureContentProcessingService> contentProcessingService, AttachmentFileHashService attachmentFileHashService,
             LectureContentUpdateClassifierService lectureContentUpdateClassifierService, SlideRepository slideRepository, IrisLectureUnitSyncService irisLectureUnitSyncService,
-            AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService, FileUploadService fileUploadService, LecturePlaybackService playbackService) {
+            AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService, FileUploadService fileUploadService, VideoSourceResolverService videoSourceResolver) {
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.attachmentRepository = attachmentRepository;
         this.attachmentFileHashService = attachmentFileHashService;
@@ -91,7 +92,7 @@ public class AttachmentVideoUnitService {
         this.attachmentService = attachmentService;
         this.tumLiveUploadService = tumLiveUploadService;
         this.fileUploadService = fileUploadService;
-        this.playbackService = playbackService;
+        this.videoSourceResolver = videoSourceResolver;
     }
 
     /**
@@ -212,7 +213,7 @@ public class AttachmentVideoUnitService {
         // The save does not write the video URL (see AttachmentVideoUnit#videoSource).
         if (videoSourceEdited) {
             String newSource = savedAttachmentVideoUnit.getVideoSource();
-            boolean recordingChanged = !Objects.equals(playbackService.mediaRevision(formVideoSource), playbackService.mediaRevision(newSource));
+            boolean recordingChanged = !Objects.equals(videoSourceResolver.mediaRevision(formVideoSource), videoSourceResolver.mediaRevision(newSource));
             if (attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(savedAttachmentVideoUnit.getId(), formVideoSource, newSource, recordingChanged)) {
                 if (recordingChanged) {
                     competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(savedAttachmentVideoUnit));
