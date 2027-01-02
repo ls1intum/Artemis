@@ -41,7 +41,7 @@ export class LecturePlaybackService {
     private lecture?: Lecture;
     private generation = 0;
     private ownsFullscreen = false;
-    private pending?: Destination;
+    private readonly pending = signal<Destination | undefined>(undefined);
     private timer?: ReturnType<typeof setInterval>;
     private countdownGeneration = 0;
     private readonly currentId = signal<number | undefined>(undefined);
@@ -50,6 +50,8 @@ export class LecturePlaybackService {
     readonly index = computed(() => this.entries().findIndex((entry) => entry.id === this.currentId()));
     readonly current = computed(() => this.entries()[this.index()]);
     readonly active = computed(() => !!this.current());
+    /** Keep the lecture list unmounted while opening a specific unit from Home or another lecture. */
+    readonly openingLecture = computed(() => !!this.pending() && !this.current());
     readonly next = computed(() => (this.current() && !this.current()?.nextReleaseDate ? this.entries()[this.index() + 1] : undefined));
     readonly nextLecture = computed(() => (this.current() && !this.next() && !this.current()?.nextReleaseDate ? this.data()?.nextLecture : undefined));
     readonly releaseDate = computed(() => this.current()?.nextReleaseDate ?? this.nextLecture()?.releaseDate);
@@ -72,7 +74,7 @@ export class LecturePlaybackService {
             if (event instanceof NavigationStart && this.active()) {
                 this.stay();
             }
-            if (event instanceof NavigationEnd && (this.lecture || this.pending)) {
+            if (event instanceof NavigationEnd && (this.lecture || this.pending())) {
                 this.checkRoute(event.urlAfterRedirects);
             }
         });
@@ -106,9 +108,10 @@ export class LecturePlaybackService {
             return;
         }
         this.update(data);
-        if (this.pending?.lectureId === lecture.id && !this.pending.exerciseId) {
-            const { unitId: id, home } = this.pending;
-            this.pending = undefined;
+        const pending = this.pending();
+        if (pending?.lectureId === lecture.id && !pending.exerciseId) {
+            const { unitId: id, home } = pending;
+            this.pending.set(undefined);
             const target = this.entry(id);
             // The Home snapshot may be stale. Only reopen the same exercise or an unfinished recording.
             const saved = target?.history?.progress();
@@ -169,7 +172,7 @@ export class LecturePlaybackService {
 
     /** Request fullscreen during the click. Lecture details then load and recheck the selected unit before opening it. */
     resumeFromHome(courseId: number, target: { lectureId: number; unitId: number; exerciseId?: number }): void {
-        if (this.pending || this.viaLti()) {
+        if (this.pending() || this.viaLti()) {
             return;
         }
         this.requestFullscreen();
@@ -177,7 +180,7 @@ export class LecturePlaybackService {
     }
 
     lectureLoadFailed(lectureId: number): void {
-        if (this.pending?.lectureId === lectureId) {
+        if (this.pending()?.lectureId === lectureId) {
             this.stop();
         }
     }
@@ -213,28 +216,29 @@ export class LecturePlaybackService {
 
     /** Normal exercise details only. Start, join, practice and submit remain explicit Artemis actions. */
     private async navigate(target: Destination): Promise<void> {
-        this.pending = target;
+        this.pending.set(target);
         const path = target.exerciseId ? ['exercises', target.exerciseId] : ['lectures', target.lectureId];
         // A refresh or Back loses the in-memory session. Keep the explicit quiz-entry gate on that history entry.
         const commands = ['/courses', target.home?.courseId ?? this.data()!.courseId, ...path];
         const navigated = target.exerciseId ? await this.router.navigate(commands, { queryParams: { lecturePlayback: true } }) : await this.router.navigate(commands);
-        if (!navigated && this.pending === target) {
+        if (!navigated && this.pending() === target) {
             if (target.home) {
                 this.stop();
             } else {
-                this.pending = undefined;
+                this.pending.set(undefined);
             }
         }
     }
 
     private checkRoute(url: string): void {
         const path = url.split(/[?#]/)[0].split('/');
-        const courseId = this.pending?.home?.courseId ?? this.data()?.courseId;
+        const pending = this.pending();
+        const courseId = pending?.home?.courseId ?? this.data()?.courseId;
         if (!courseId) {
             return;
         }
-        const exercise = this.pending?.exerciseId ?? this.current()?.exerciseId;
-        const lectureId = this.pending?.lectureId ?? this.lecture?.id;
+        const exercise = pending?.exerciseId ?? this.current()?.exerciseId;
+        const lectureId = pending?.lectureId ?? this.lecture?.id;
         const lectureMatch = path[3] === 'lectures' && Number(path[4]) === lectureId && path.length === 5;
         const exerciseMatch =
             exercise && path[3] === 'exercises' && (path.length === 5 ? Number(path[4]) === exercise : path[4]?.endsWith('-exercises') && Number(path[5]) === exercise);
@@ -243,11 +247,11 @@ export class LecturePlaybackService {
             this.stop();
             this.lecture = undefined;
             this.entries.set([]);
-        } else if (exerciseMatch && this.pending?.exerciseId) {
-            this.exerciseSession.select(courseId, this.pending.unitId);
-            this.currentId.set(this.pending.unitId);
-            this.pending = undefined;
-        } else if (lectureMatch && !this.pending && this.current()?.exerciseId) {
+        } else if (exerciseMatch && pending?.exerciseId) {
+            this.exerciseSession.select(courseId, pending.unitId);
+            this.currentId.set(pending.unitId);
+            this.pending.set(undefined);
+        } else if (lectureMatch && !pending && this.current()?.exerciseId) {
             this.stop();
         }
     }
@@ -436,7 +440,7 @@ export class LecturePlaybackService {
 
     private stop(): void {
         this.stay();
-        this.pending = undefined;
+        this.pending.set(undefined);
         this.current()?.history?.flush();
         if (this.ownsFullscreen && document.fullscreenElement === document.documentElement) {
             void document.exitFullscreen().catch(() => undefined);

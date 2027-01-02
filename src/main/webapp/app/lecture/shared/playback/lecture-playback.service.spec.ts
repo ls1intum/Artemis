@@ -57,18 +57,21 @@ describe('LecturePlaybackService', () => {
     it('resumes a video from Home only after rechecking the current release and cursor', async () => {
         route('/courses/1/home');
         playback.resumeFromHome(1, { lectureId: 6, unitId: 10 });
+        expect(playback.openingLecture()).toBe(true);
         expect(navigate).toHaveBeenCalledWith(['/courses', 1, 'lectures', 6]);
         route('/courses/1/lectures/6');
         get.mockReturnValueOnce(
             of({ courseId: 1, units: [{ unitId: 10, mediaRevision: 'a', progress: { position: 23, duration: 60, watchedSeconds: 20, version: 1, updatedAt: '2027-01-01' } }] }),
         );
         await playback.load(lecture, 1);
+        expect(playback.openingLecture()).toBe(false);
         expect(playback.current()?.history?.resumeAt()).toBe(23);
         expect(playback.playOnLoad()).toBe(true);
         route('/courses/1/home');
         playback.resumeFromHome(1, { lectureId: 6, unitId: 10 });
         route('/courses/1/lectures/6');
         await playback.load(lecture, 1);
+        expect(playback.openingLecture()).toBe(false);
         expect(playback.active()).toBe(false);
     });
 
@@ -83,7 +86,9 @@ describe('LecturePlaybackService', () => {
         route('/courses/1/lectures/6');
         await playback.load(lecture, 1);
         expect(navigate).toHaveBeenLastCalledWith(['/courses', 1, 'exercises', 9], { queryParams: { lecturePlayback: true } });
+        expect(playback.openingLecture()).toBe(true);
         route('/courses/1/exercises/9');
+        expect(playback.openingLecture()).toBe(false);
         expect(playback.current()?.exerciseId).toBe(9);
         playback.finish(20);
         expect(marker.current(1)).toBeUndefined();

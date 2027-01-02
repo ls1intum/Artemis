@@ -1,9 +1,10 @@
-@if (isLoading()) {
+@let opening = playback?.openingLecture();
+@if (opening || isLoading()) {
     <div class="flex justify-center">
         <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
     </div>
 }
-@if (lecture(); as lecture) {
+@if (!opening && lecture(); as lecture) {
     <div class="flex flex-col h-full overflow-hidden">
         <!--
             The page's own title bar. `page-top-bar` holds it to the same height as the shell's title bars, so the
