@@ -175,6 +175,10 @@ serializer.addRule('message-reference', {
     filter: (node) => node.hasAttribute('data-message-reference'),
     replacement: (_content, node) => node.getAttribute('data-message-reference') ?? '',
 });
+serializer.addRule('message-bare-link', {
+    filter: (node) => node.hasAttribute('data-message-bare-link'),
+    replacement: (_content, node) => node.textContent ?? '',
+});
 serializer.addRule('message-underline', {
     filter: ['ins', 'u'],
     // These fixed delimiters belong to the message's Markdown wire grammar. Turndown
@@ -260,6 +264,39 @@ function referenceElement(source: string, label: string, type: string, imageSour
     return reference;
 }
 
+/**
+ * Marks typed addresses, so that they are written without escapes: Markdown reads a bare address literally, and a backslash would become part of it.
+ * The label of an existing link is regular Markdown and still needs its escapes.
+ */
+function markBareLinks(root: HTMLElement): void {
+    const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+        if (!node.parentElement?.closest('pre, code, a, [data-message-reference]')) {
+            texts.push(node as Text);
+        }
+    }
+    for (const text of texts) {
+        const fragment = root.ownerDocument.createDocumentFragment();
+        let offset = 0;
+        for (const { index } of text.data.matchAll(/[a-z][a-z\d+.-]{0,9}:\/\//gi)) {
+            const link = index >= offset && markdown.linkify.matchAtStart(text.data.slice(index));
+            if (!link) continue;
+            let end = index + link.lastIndex;
+            // The escape of a bracket that closes around the address would also be read as part of the address
+            if (/[\]>]/.test(text.data.charAt(end))) end++;
+            const bareLink = root.ownerDocument.createElement('span');
+            bareLink.setAttribute('data-message-bare-link', '');
+            bareLink.textContent = text.data.slice(index, end);
+            fragment.append(text.data.slice(offset, index), bareLink);
+            offset = end;
+        }
+        fragment.append(text.data.slice(offset));
+        text.replaceWith(fragment);
+    }
+}
+
 /** Protects numeric post references during loading or explicit formatting, without interrupting native numeric typing. */
 export function protectMessagePostReferences(root: HTMLElement | DocumentFragment): void {
     const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -267,7 +304,7 @@ export function protectMessagePostReferences(root: HTMLElement | DocumentFragmen
     let node: Node | null;
     while ((node = walker.nextNode())) {
         if (
-            !node.parentElement?.closest('pre, code, a, [data-message-reference], [data-message-literal]') &&
+            !node.parentElement?.closest('pre, code, a, [data-message-reference], [data-message-literal], [data-message-bare-link]') &&
             Array.from((node.textContent ?? '').matchAll(numericPostReference)).length > 0
         ) {
             texts.push(node as Text);
@@ -370,6 +407,7 @@ export function editorToMessage(element: HTMLElement): string {
     const content = element.cloneNode(true) as HTMLElement;
     // Managed character insertion can retain adjacent text nodes within one mark; match the complete visible token.
     content.normalize();
+    markBareLinks(content);
     protectMessagePostReferences(content);
     splitProtectedMessageMarks(content);
     // Empty lines before the first and after the last line carry nothing to separate

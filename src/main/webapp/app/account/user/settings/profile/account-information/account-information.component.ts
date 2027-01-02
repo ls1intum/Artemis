@@ -8,7 +8,7 @@ import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { ImageCropperModalComponent } from 'app/course/manage/image-cropper-modal/image-cropper-modal.component';
 import { base64StringToBlob } from 'app/foundation/util/blob-util';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -24,7 +24,9 @@ import { AccountSettingsDialogComponent } from 'app/account/settings/account-set
 import { TranslateService } from '@ngx-translate/core';
 import { MODULE_FEATURE_SAML2 } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { PendingEmailChangeDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 
 /** Error keys of the server that are shown as their own message. All other failures show a generic message. */
 const EMAIL_CHANGE_ERROR_KEYS = ['emailInvalid', 'emailChangeUnavailable', 'emailChangeRequestedTooRecently', 'emailChangeDailyLimitReached', 'noPendingEmailChange'];
@@ -52,6 +54,7 @@ const GENERIC_ERROR_MESSAGE_KEY = 'settings.messages.error.fail';
 })
 export class AccountInformationComponent implements OnInit {
     private readonly accountService = inject(AccountService);
+    private readonly accountApi = inject(AccountApi);
     private readonly userSettingsService = inject(UserSettingsService);
     private readonly alertService = inject(AlertService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
@@ -69,7 +72,7 @@ export class AccountInformationComponent implements OnInit {
     readonly imageLoadFailed = signal(false);
     readonly accountSettingsDialogVisible = signal(false);
     /** The request to change the email address that waits for confirmation, undefined when there is none */
-    readonly pendingEmailChange = signal<PendingEmailChangeDTO | undefined>(undefined);
+    readonly pendingEmailChange = signal<PendingEmailChange | undefined>(undefined);
     /** Indicates a save created or replaced an email change request, so confirmation mails were sent */
     readonly emailChangeRequested = signal(false);
     /** Indicates the confirmation mails of the pending email change were sent again */
@@ -106,7 +109,7 @@ export class AccountInformationComponent implements OnInit {
      * Shows the request that a save of the account settings created or replaced.
      * @param pendingEmailChange the pending request returned by the server
      */
-    onEmailChangeRequested(pendingEmailChange: PendingEmailChangeDTO): void {
+    onEmailChangeRequested(pendingEmailChange: PendingEmailChange): void {
         this.resetMessages();
         this.pendingEmailChange.set(pendingEmailChange);
         this.emailChangeRequested.set(true);
@@ -119,8 +122,8 @@ export class AccountInformationComponent implements OnInit {
     resendConfirmationMails(): void {
         this.resetMessages();
         this.pendingChangeRequestRunning.set(true);
-        this.accountService
-            .resendPendingEmailChange()
+        this.accountApi
+            .resendPendingEmailChange({ context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (pendingEmailChange) => {
@@ -143,7 +146,7 @@ export class AccountInformationComponent implements OnInit {
     cancelEmailChange(): void {
         this.resetMessages();
         this.pendingChangeRequestRunning.set(true);
-        this.accountService
+        this.accountApi
             .cancelPendingEmailChange()
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -204,7 +207,7 @@ export class AccountInformationComponent implements OnInit {
     }
 
     private deleteUserImage(): void {
-        this.userSettingsService
+        this.accountApi
             .removeProfilePicture()
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -222,9 +225,8 @@ export class AccountInformationComponent implements OnInit {
             .updateProfilePicture(file)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (response: HttpResponse<User>) => {
-                    const user = response.body;
-                    if (user?.imageUrl !== undefined) {
+                next: (user) => {
+                    if (user.imageUrl !== undefined) {
                         this.imageLoadFailed.set(false);
                         this.accountService.setImageUrl(user.imageUrl);
                     }

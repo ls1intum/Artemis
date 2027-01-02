@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
@@ -9,7 +9,7 @@ import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountSettingsDialogComponent } from 'app/account/settings/account-settings-dialog.component';
 import { User } from 'app/account/user/user.model';
-import { PendingEmailChangeDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_TIMEOUT_MS, EMAIL_ALLOWED_URL } from 'app/account/shared/email-allowed';
@@ -38,7 +38,7 @@ describe('AccountSettingsDialogComponent', () => {
         userIdentity = signal<User | undefined>({ ...user });
         accountService = {
             userIdentity,
-            save: vi.fn().mockReturnValue(of(new HttpResponse<User>({ body: userIdentity() }))),
+            save: vi.fn().mockReturnValue(of({})),
             authenticate: vi.fn(),
         };
         profileService = {
@@ -137,7 +137,7 @@ describe('AccountSettingsDialogComponent', () => {
         let requestName: string | undefined;
         accountService.save.mockImplementation((userToSave: User) => {
             requestName = userToSave.name;
-            return of(new HttpResponse<User>({ body: userToSave }));
+            return of({});
         });
         createComponent();
         component.initializeForm();
@@ -159,6 +159,7 @@ describe('AccountSettingsDialogComponent', () => {
         component.saveSettings();
 
         expect(userIdentity()).toEqual(expect.objectContaining({ firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' }));
+        expect(accountService.authenticate).not.toHaveBeenCalled();
         expect(component.visible()).toBe(true);
     });
 
@@ -339,7 +340,7 @@ describe('AccountSettingsDialogComponent', () => {
     });
 
     describe('email change', () => {
-        const pendingEmailChange: PendingEmailChangeDTO = {
+        const pendingEmailChange: PendingEmailChange = {
             newEmail: 'grace@example.com',
             requestedAt: '2026-10-13T10:00:00Z',
             expiresAt: '2026-10-14T10:00:00Z',
@@ -347,8 +348,8 @@ describe('AccountSettingsDialogComponent', () => {
             newAddressConfirmed: false,
         };
 
-        function saveNewEmail(): PendingEmailChangeDTO[] {
-            const emitted: PendingEmailChangeDTO[] = [];
+        function saveNewEmail(): PendingEmailChange[] {
+            const emitted: PendingEmailChange[] = [];
             component.emailChangeRequested.subscribe((pending) => emitted.push(pending));
             component.initializeForm();
             component.visible.set(true);
@@ -371,7 +372,7 @@ describe('AccountSettingsDialogComponent', () => {
         it('does not announce confirmation mails when the email address was not changed', () => {
             accountService.save.mockReturnValue(of({ pendingEmailChange }));
             createComponent();
-            const emitted: PendingEmailChangeDTO[] = [];
+            const emitted: PendingEmailChange[] = [];
             component.emailChangeRequested.subscribe((pending) => emitted.push(pending));
             component.initializeForm();
             component.settingsModel.set({ firstName: 'Grace', lastName: 'Lovelace', email: 'ada@example.com' });

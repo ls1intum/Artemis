@@ -19,9 +19,11 @@ import { CourseWideSearchComponent } from 'app/communication/course-conversation
 import { ConversationMessagesComponent } from 'app/communication/course-conversations-components/layout/conversation-messages/conversation-messages.component';
 import { ConversationThreadSidebarComponent } from 'app/communication/course-conversations-components/layout/conversation-thread-sidebar/conversation-thread-sidebar.component';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
-import { BehaviorSubject, EMPTY, Subject, of, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject, delay, of, throwError } from 'rxjs';
 import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
-import { ActivatedRoute, Params, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Params, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideLocationMocks } from '@angular/common/testing';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { Post } from 'app/communication/shared/entities/post.model';
@@ -58,6 +60,7 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
+import { ConversationApi } from 'app/openapi/api/conversation-api';
 import { GroupChatService } from 'app/communication/conversations/service/group-chat.service';
 import { OneToOneChatService } from 'app/communication/conversations/service/one-to-one-chat.service';
 import { ChannelService } from 'app/communication/conversations/service/channel.service';
@@ -1508,5 +1511,60 @@ describe('CourseConversationsComponent membership updates with the conversation 
         vi.advanceTimersByTime(10_000);
         expect(get).toHaveBeenCalledTimes(2);
         expect(component.sidebarConversations().map((card) => card.id)).toEqual([2]);
+    });
+});
+
+describe('CourseConversationsComponent opened through a link to a conversation', () => {
+    it('opens a direct chat created on another tab of the course instead of the channel that was open before', async () => {
+        const course = { id: 1, courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING } as Course;
+        const publicChannel = generateExampleChannelDTO({ id: 21, name: 'organization' } as ChannelDTO);
+        const tutorChat = generateOneToOneChatDTO({ id: 99 });
+        TestBed.configureTestingModule({
+            providers: [
+                provideRouter([
+                    {
+                        path: 'courses/1',
+                        data: { course },
+                        children: [
+                            { path: 'communication', component: CourseConversationsComponent },
+                            { path: 'tutorial-groups', children: [] },
+                        ],
+                    },
+                ]),
+                provideLocationMocks(),
+                CourseConversationsService,
+                MockProvider(ConversationApi, { isCodeOfConductAccepted: () => of(true) }),
+                MockProvider(ConversationService),
+                MockProvider(GroupChatService),
+                MockProvider(OneToOneChatService),
+                MockProvider(ChannelService),
+                MockProvider(WebsocketService, { subscribe: () => EMPTY }),
+                MockProvider(CourseOverviewService, {
+                    mapConversationsToSidebarCardElements: () => [],
+                    groupConversationsByChannelType: () => ({ recents: { entityData: [] } }),
+                }),
+                MockProvider(TumAetUiDialogService),
+                MockProvider(AlertService),
+                MockProvider(FaqService, { findAllByCourseIdAndState: () => of([]) }),
+                { provide: AccountService, useClass: MockAccountService },
+                { provide: BreakpointObserver, useValue: { observe: () => of({ matches: false, breakpoints: {} }), isMatched: () => false } },
+                provideTranslateService(),
+            ],
+        }).overrideComponent(CourseConversationsComponent, {
+            set: { template: '', templateUrl: undefined, imports: [], providers: [{ provide: CommunicationService, useClass: MockCommunicationService }] },
+        });
+        const router = TestBed.inject(Router);
+        const getConversations = vi.spyOn(TestBed.inject(ConversationService), 'getConversationsOfUser').mockImplementation(() => of([publicChannel]).pipe(delay(0)));
+        TestBed.inject(CourseConversationsService).setUpConversationService(course).subscribe();
+        const harness = await RouterTestingHarness.create();
+        const channelView = await harness.navigateByUrl('/courses/1/communication?conversationId=21', CourseConversationsComponent);
+        await vi.waitFor(() => expect(channelView.activeConversation()?.id).toBe(publicChannel.id));
+        await harness.navigateByUrl('/courses/1/tutorial-groups');
+
+        getConversations.mockImplementation(() => of([publicChannel, tutorChat]).pipe(delay(0)));
+        const chatView = await harness.navigateByUrl('/courses/1/communication?conversationId=99', CourseConversationsComponent);
+
+        await vi.waitFor(() => expect(chatView.activeConversation()?.id).toBe(tutorChat.id));
+        expect(router.url).toBe('/courses/1/communication?conversationId=99');
     });
 });

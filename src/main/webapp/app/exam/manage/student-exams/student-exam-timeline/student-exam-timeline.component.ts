@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
+import { AfterViewInit, Component, Injector, OnDestroy, OnInit, afterNextRender, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -43,6 +43,7 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
     private activatedRoute = inject(ActivatedRoute);
     private submissionService = inject(SubmissionService);
     private submissionVersionService = inject(SubmissionVersionService);
+    private injector = inject(Injector);
 
     readonly ExerciseType = ExerciseType;
     readonly SubmissionVersion = SubmissionVersion;
@@ -122,7 +123,8 @@ export class StudentExamTimelineComponent implements OnInit, AfterViewInit, OnDe
 
     ngAfterViewInit(): void {
         this.changesSubscription = this.currentPageComponentsChanges.subscribe(() => {
-            this.updateSubmissionOrSubmissionVersionInView();
+            // Angular reports a component from a @defer block before it sets the inputs and runs ngOnInit, which shows the latest submission
+            afterNextRender(() => this.updateSubmissionOrSubmissionVersionInView(), { injector: this.injector });
         });
     }
     ngOnDestroy(): void {
