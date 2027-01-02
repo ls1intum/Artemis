@@ -20,8 +20,9 @@ This page shows which versions work with which Artemis server, and what to do be
 | 10.9 | 3.2.0 | 3.2.1 | 3.2.2 | not checked |
 | 10.0 to 10.8 | 3.0.0 | 3.0.0 | not enforced | not checked |
 
-The server enforces the versions of the two mobile apps and of the Exam Participation Checker. It cannot enforce a version of the
-VS Code extension. Extension versions before 1.3.0 cannot clone repositories from Artemis 10.10 or later.
+The apps and the extension read these versions from the server and ask users to update. The VS Code extension does this only in
+versions after 1.4.0. Versions up to 1.4.0 ignore the values, and versions before 1.3.0 cannot clone repositories from Artemis 10.10
+or later.
 
 We recommend the latest version of every app. New app versions also work with the previous server release, so users can update
 before the server does.
@@ -54,7 +55,8 @@ Do not upgrade shortly before an exam if supervisors have to update their iPads 
 |---|---|---|
 | iOS and Android | The app shows an update page that cannot be skipped. | The app suggests the update, and users can skip it. |
 | Exam Participation Checker, 3.2.2 or later | The app shows an update page that cannot be closed. | The app suggests the update once per start. |
-| VS Code extension | Nothing. The extension does not read these values. | Nothing. |
+| VS Code extension, after 1.4.0 | The sidebar shows an update button instead of the courses. Users can also switch to another server. | The extension shows a message once after VS Code starts. |
+| VS Code extension in an online IDE | Nothing, because users cannot update it there. Update the image of the IDE. | Nothing. |
 
 ## Change the versions
 
