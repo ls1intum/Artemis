@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.exercise.team;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -25,16 +26,22 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
+import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportDTO.StudentIdentifierDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamImportStrategyType;
 import de.tum.cit.aet.artemis.exercise.dto.TeamMemberDTO;
 import de.tum.cit.aet.artemis.exercise.dto.TeamResponseDTO;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
+import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
+import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
@@ -45,6 +52,12 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
 
     @Autowired
     private TeamUtilService teamUtilService;
+
+    @Autowired
+    private ParticipationUtilService participationUtilService;
+
+    @Autowired
+    private SubmissionTestRepository submissionRepository;
 
     private enum ImportType {
         FROM_EXERCISE, FROM_LIST
@@ -214,6 +227,23 @@ class TeamImportIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         importedTeams = importedTeamsWithBody.getFirst();
         importedTeamsBody = importedTeamsWithBody.getSecond();
         testImportTeamsIntoExerciseWithConflictsUsingPurgeExistingStrategy(ImportType.FROM_LIST, importedTeamsBody, importedTeams);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportTeamsFromListWithDuplicateShortNamesKeepsExistingTeamsAndSubmissions() {
+        List<Team> existingTeams = teamUtilService.addTeamsForExercise(destinationExercise, TEST_PREFIX + "ssn", 2, tutor);
+        StudentParticipation participation = participationUtilService.addTeamParticipationForExercise(destinationExercise, existingTeams.getFirst().getId());
+        Submission submission = participationUtilService.addSubmission(participation, ParticipationFactory.generateTextSubmission("Team text", Language.ENGLISH, true));
+        importedTeamsBody.get(0).name("Red Team").shortName("redteam");
+        importedTeamsBody.get(1).name("Red-Team").shortName("redteam");
+
+        assertSoftly(softly -> {
+            softly.assertThatCode(() -> request.put(importFromListUrl(TeamImportStrategyType.PURGE_EXISTING), toRequest(importedTeamsBody), HttpStatus.BAD_REQUEST))
+                    .doesNotThrowAnyException();
+            softly.assertThat(teamRepo.findAllByExerciseId(destinationExercise.getId())).as("existing teams").containsExactlyInAnyOrderElementsOf(existingTeams);
+            softly.assertThat(submissionRepository.findById(submission.getId())).as("submission of an existing team").isPresent();
+        });
     }
 
     private void testImportTeamsIntoExerciseWithTeamShortNameConflictsUsingCreateOnlyStrategy(ImportType type, List<Team> body, List<Team> teamsWithoutConflict) throws Exception {

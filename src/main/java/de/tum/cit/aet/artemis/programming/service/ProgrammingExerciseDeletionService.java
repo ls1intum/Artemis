@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.programming.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -238,7 +236,6 @@ public class ProgrammingExerciseDeletionService {
      * @param exerciseId of the exercise
      */
     public void deleteTasks(long exerciseId) {
-        List<ProgrammingExerciseTask> tasks = programmingExerciseTaskRepository.findByExerciseIdWithTestCaseElseThrow(exerciseId);
-        programmingExerciseTaskRepository.deleteAll(tasks);
+        programmingExerciseTaskRepository.deleteAllByExerciseId(exerciseId);
     }
 }

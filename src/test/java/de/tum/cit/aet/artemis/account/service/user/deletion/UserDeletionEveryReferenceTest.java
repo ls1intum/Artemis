@@ -101,6 +101,10 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM test_repository_push WHERE new_sha = ? AND actor_id IS NULL", Long.class, "a".repeat(40)))
                 .as("the tests push remains without its former author").isOne();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM practice_log", Long.class)).as("practice logs are removed").isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM quiz_question_pool_item WHERE reviewer_id IS NULL AND reviewed_at IS NOT NULL", Long.class))
+                .as("a question the account reviewed stays reviewed, without a reviewer").isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM quiz_question_pool_item WHERE editor_id IS NULL AND edited_at IS NOT NULL", Long.class))
+                .as("a question the account edited stays edited, without an editor").isEqualTo(1L);
         assertThat(userTestRepository.findById(bystander.getId())).as("the account that shares the seeded parents survives").isPresent();
     }
 
@@ -280,6 +284,10 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.ASSESSMENT_NOTE_CREATOR, userId, values("result_id", resultId));
         seed(UserDeletionReferencePolicy.COMPLAINT_STUDENT, userId, values("result_id", resultId, "complaint_type", "COMPLAINT", "exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.COMPLAINT_REVIEWER, userId, values("complaint_id", complaintId, "created_by", "test"));
+        seed(UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_REVIEWER, userId, values("course_id", courseId, "lecture_unit_id", lectureUnitId, "language", "EN", "question_type",
+                "SINGLE_CHOICE", "difficulty", "MEDIUM", "item_index", 0, "state", "FILTERED", "review_state", "PENDING", "updated_at", now, "reviewed_at", now));
+        seed(UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_EDITOR, userId, values("course_id", courseId, "lecture_unit_id", lectureUnitId, "language", "EN", "question_type",
+                "SINGLE_CHOICE", "difficulty", "MEDIUM", "item_index", 1, "state", "FILTERED", "review_state", "PENDING", "updated_at", now, "edited_at", now));
         seed(UserDeletionReferencePolicy.TUTOR_PARTICIPATION, userId, values("assessed_exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.PRESENTATION_ASSESSMENT_ASSESSOR, userId, values("presentation_assessment_id", presentationAssessmentId, "student_id", bystander.getId(),
                 "presentation_date", now, "language", "en", "presentation_mode", "IN_PERSON"));

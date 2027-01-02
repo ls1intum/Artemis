@@ -44,7 +44,8 @@
             },
             "teamName": {
                 "missingTeamName": "No team name is assigned to the student {{ studentName }} in entry {{ entryNr }}.",
-                "pattern": "The team name {{ teamName }} in entry {{ entryNr }} does not start with a letter."
+                "pattern": "The team name {{ teamName }} in entry {{ entryNr }} does not start with a letter.",
+                "duplicateShortName": "The team names \"{{ otherTeamName }}\" and \"{{ teamName }}\" (entry {{ entryNr }}) lead to the same short name {{ shortName }}. Please rename one of these teams in the file."
             },
             "shortName": {
                 "label": "Short Name",

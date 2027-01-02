@@ -56,6 +56,7 @@ export class CourseNotificationSettingSpecificationCardComponent {
                     exerciseTitle: 'Modeling 123',
                     unitName: 'Modeling 123',
                     groupTitle: 'Grp 123',
+                    sessionDates: '24.12.2027 10:00 CET',
                     chatTitle: 'Exercise 1',
                     messagePreview: 'Sure! Let me help you with that exercise.',
                     appliedCount: 3,

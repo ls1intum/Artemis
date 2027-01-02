@@ -59,18 +59,8 @@ public class SavedPostService {
      * @return false if the saved post was not found, true if post was found and deleted
      */
     public boolean removeSavedPostForCurrentUser(Posting post) {
-        var existingSavedPosts = getSavedPostForCurrentUser(post);
-
-        if (existingSavedPosts.isEmpty()) {
-            return false;
-        }
-
-        // Deleting one by one will clear cache keys
-        for (var existingSavedPost : existingSavedPosts) {
-            savedPostRepository.delete(existingSavedPost);
-        }
-
-        return true;
+        PostingType type = post instanceof Post ? PostingType.POST : PostingType.ANSWER;
+        return savedPostRepository.deleteByUserIdAndPostIdAndPostType(userRepository.getUserIdElseThrow(), post.getId(), type) > 0;
     }
 
     /**

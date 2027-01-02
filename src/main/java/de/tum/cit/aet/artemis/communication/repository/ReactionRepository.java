@@ -22,28 +22,15 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long> {
 
     /**
-     * Deletes all reactions on posts associated with the given course ID.
+     * Deletes a reaction.
      *
-     * @param courseId ID of the course
+     * @param reactionId the ID of the reaction
      */
     @Transactional // ok because of delete
     @Modifying
     @Query("""
             DELETE FROM Reaction r
-            WHERE r.post.conversation.course.id = :courseId
+            WHERE r.id = :reactionId
             """)
-    void deleteAllByPostCourseId(@Param("courseId") long courseId);
-
-    /**
-     * Deletes all reactions on answer posts associated with the given course ID.
-     *
-     * @param courseId ID of the course
-     */
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM Reaction r
-            WHERE r.answerPost.post.conversation.course.id = :courseId
-            """)
-    void deleteAllByAnswerPostCourseId(@Param("courseId") long courseId);
+    void deleteReaction(@Param("reactionId") long reactionId);
 }

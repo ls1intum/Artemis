@@ -455,6 +455,54 @@ class CourseNotificationEmailIntegrationTest extends AbstractSpringIntegrationIn
         assertThat(body).contains("Physik");
     }
 
+    // -- Tutorial group session cancelled notification --
+
+    @Test
+    void tutorialGroupSessionCancelledNotification_shouldRenderAndDeliverInEnglish() throws Exception {
+        var params = Map.of("groupTitle", (Object) "Tutorial Group F", "courseTitle", "Physics", "sessionDates", "15.01.2099 10:00 CET, 22.01.2099 10:00 CET", "notificationText",
+                "The tutor is sick");
+
+        sendCourseNotificationEmail("tutorialGroupSessionCancelledNotification", params, "en");
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("Tutorial group &quot;Tutorial Group F&quot; in &quot;Physics&quot; does not take place on 15.01.2099 10:00 CET, 22.01.2099 10:00 CET.");
+        assertThat(body).contains("Reason: The tutor is sick");
+    }
+
+    @Test
+    void tutorialGroupSessionCancelledNotification_withoutReason_shouldRenderAndDeliverInGerman() throws Exception {
+        recipient.setLangKey("de");
+        var params = Map.of("groupTitle", (Object) "Gruppe F", "courseTitle", "Physik", "sessionDates", "15.01.2099 10:00 CET");
+
+        sendCourseNotificationEmail("tutorialGroupSessionCancelledNotification", params, "de");
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("Gruppe F").contains("Physik").contains("findet am 15.01.2099 10:00 CET nicht statt.");
+        assertThat(body).doesNotContain("Grund:");
+    }
+
+    // -- Tutorial group session reactivated notification --
+
+    @Test
+    void tutorialGroupSessionReactivatedNotification_shouldRenderAndDeliverInEnglish() throws Exception {
+        var params = Map.of("groupTitle", (Object) "Tutorial Group F", "courseTitle", "Physics", "sessionDates", "15.01.2099 10:00 CET, 22.01.2099 10:00 CET");
+
+        sendCourseNotificationEmail("tutorialGroupSessionReactivatedNotification", params, "en");
+
+        assertThat(getDeliveredEmailBody())
+                .contains("Tutorial group &quot;Tutorial Group F&quot; in &quot;Physics&quot; takes place after all on 15.01.2099 10:00 CET, 22.01.2099 10:00 CET.");
+    }
+
+    @Test
+    void tutorialGroupSessionReactivatedNotification_shouldRenderAndDeliverInGerman() throws Exception {
+        recipient.setLangKey("de");
+        var params = Map.of("groupTitle", (Object) "Gruppe F", "courseTitle", "Physik", "sessionDates", "15.01.2099 10:00 CET");
+
+        sendCourseNotificationEmail("tutorialGroupSessionReactivatedNotification", params, "de");
+
+        assertThat(getDeliveredEmailBody()).contains("Gruppe F").contains("Physik").contains("findet am 15.01.2099 10:00 CET doch statt.");
+    }
+
     // -- Atlas competency update notification --
 
     @Test

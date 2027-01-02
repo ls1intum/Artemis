@@ -15,7 +15,11 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.notification.dto.payload.TutorialGroupSessionCancelledPayloadDTO;
+import de.tum.cit.aet.artemis.notification.dto.payload.TutorialGroupSessionReactivatedPayloadDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.CreateOrUpdateTutorialGroupSessionRequestDTO;
@@ -535,11 +539,50 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
         @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
         void cancelSession_asTutorOfGroup_shouldReturnNoContent() throws Exception {
             var session = firstCourseTutorialGroup1Sessions.getFirst();
+            session.setStatus(TutorialGroupSessionStatus.ACTIVE);
+            tutorialGroupSessionRepository.save(session);
             request.patchWithoutResponseBody(
                     "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/" + session.getId() + "/cancel", null,
                     HttpStatus.NO_CONTENT);
             TutorialGroupSession updatedSession = tutorialGroupSessionRepository.findByIdElseThrow(session.getId());
             assertThat(updatedSession.getStatus()).isEqualTo(TutorialGroupSessionStatus.CANCELLED);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).as("the session is already over").isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void cancelSession_inTheFuture_shouldNotifyAllRegisteredStudents() throws Exception {
+            User selfRegisteredStudent = userRepository.findOneByLogin("firstcoursestudent2").orElseThrow();
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(selfRegisteredStudent, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+            User formerStudent = userUtilService.createAndSaveUser("firstcourseformerstudent");
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(formerStudent, firstCourseTutorialGroup1, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+            var session = firstCourseTutorialGroup1Sessions.getFirst();
+            session.setStart(ZonedDateTime.of(2099, 1, 15, 10, 0, 0, 0, ZoneId.of(exampleTimeZone)));
+            session.setEnd(session.getStart().plusHours(2));
+            session.setStatus(TutorialGroupSessionStatus.ACTIVE);
+            tutorialGroupSessionRepository.save(session);
+
+            request.patchWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/"
+                    + session.getId() + "/cancel?explanation=The%20tutor%20is%20sick", null, HttpStatus.NO_CONTENT);
+            // Another user can still have the page open and cancel the session again
+            request.patchWithoutResponseBody("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/"
+                    + session.getId() + "/cancel?explanation=The%20tutor%20is%20sick", null, HttpStatus.NO_CONTENT);
+
+            for (String login : List.of(FIRST_COURSE_STUDENT1_LOGIN, selfRegisteredStudent.getLogin())) {
+                assertThat(notificationsOf(login)).singleElement().satisfies(notification -> {
+                    assertThat(notification.relativeWebAppUrl()).isEqualTo("/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId());
+                    assertThat(notification.payload()).isInstanceOfSatisfying(TutorialGroupSessionCancelledPayloadDTO.class, payload -> {
+                        assertThat(payload.groupTitle()).isEqualTo(firstCourseTutorialGroup1.getTitle());
+                        assertThat(payload.sessionDates()).isEqualTo("15.01.2099 10:00 EET");
+                        assertThat(payload.notificationText()).isEqualTo("The tutor is sick");
+                    });
+                });
+            }
+            assertThat(notificationsOf("firstcoursestudent3")).as("not registered").isEmpty();
+            assertThat(notificationsOf(formerStudent.getLogin())).as("still registered in the group, but left the course").isEmpty();
+            assertThat(notificationsOf(FIRST_COURSE_TUTOR1_LOGIN)).as("cancelled the session").isEmpty();
         }
     }
 
@@ -619,6 +662,29 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
                     HttpStatus.NO_CONTENT);
             var updatedSession = tutorialGroupSessionRepository.findByIdElseThrow(session.getId());
             assertThat(updatedSession.getStatus()).isEqualTo(TutorialGroupSessionStatus.ACTIVE);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).as("the session is already over").isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
+        void activateSession_cancelledAndInTheFuture_shouldNotifyRegisteredStudentsOnce() throws Exception {
+            var session = firstCourseTutorialGroup1Sessions.getFirst();
+            session.setStart(ZonedDateTime.of(2099, 1, 15, 10, 0, 0, 0, ZoneId.of(exampleTimeZone)));
+            session.setEnd(session.getStart().plusHours(2));
+            tutorialGroupSessionRepository.save(session);
+            String activatePath = "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/sessions/" + session.getId()
+                    + "/activate";
+
+            request.patchWithoutResponseBody(activatePath, null, HttpStatus.NO_CONTENT);
+            // The session is active now, so nothing changes for the students
+            request.patchWithoutResponseBody(activatePath, null, HttpStatus.NO_CONTENT);
+
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).singleElement().satisfies(notification -> {
+                assertThat(notification.relativeWebAppUrl()).isEqualTo("/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId());
+                assertThat(notification.payload())
+                        .isEqualTo(new TutorialGroupSessionReactivatedPayloadDTO(firstCourseTutorialGroup1.getTitle(), firstCourseTutorialGroup1.getId(), "15.01.2099 10:00 EET"));
+            });
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT2_LOGIN)).as("not registered").isEmpty();
         }
     }
 }

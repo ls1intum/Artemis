@@ -57,9 +57,6 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest {
 
-    /** #15435 adds the index for this key together with the rule that the database deletes the session of a deleted post. */
-    private static final Set<String> FOREIGN_KEYS_WITHOUT_AN_INDEX = Set.of("iris_session.post_id");
-
     /** #15496 replaces both tables by categories that a course defines once. Until then, a duplicate has no effect, because the entities read a set. */
     private static final Set<String> TABLES_WITHOUT_A_PRIMARY_KEY = Set.of("exercise_categories", "faq_category");
 
@@ -205,7 +202,6 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
                 }
             }
         }
-        missing.removeAll(FOREIGN_KEYS_WITHOUT_AN_INDEX);
 
         assertThat(missing).as("""
                 No index starts with these foreign keys. Add one in a Liquibase changelog.""").isEmpty();

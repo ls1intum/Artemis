@@ -63,7 +63,25 @@ public interface TutorParticipationRepository extends ArtemisJpaRepository<Tutor
             """)
     List<DashboardTutorDTO.ParticipationRowDTO> findExamDashboardParticipations(@Param("exerciseIds") Set<Long> exerciseIds, @Param("tutorId") long tutorId);
 
+    /**
+     * Finds the participations of the tutors who trained on an example. A delete cannot select them itself, because Hibernate removes the links to the examples first.
+     *
+     * @param exampleParticipationId the id of the example
+     * @return the ids of the tutor participations
+     */
+    @Query("""
+            SELECT t.id
+            FROM TutorParticipation t
+                JOIN t.trainedExampleParticipations ex
+            WHERE ex.id = :exampleParticipationId
+            """)
+    List<Long> findIdsByTrainedExampleParticipationId(@Param("exampleParticipationId") long exampleParticipationId);
+
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByAssessedExerciseId(long assessedExerciseId);
+    @Query("""
+            DELETE FROM TutorParticipation t
+            WHERE t.assessedExercise.id = :assessedExerciseId
+            """)
+    void deleteAllByAssessedExerciseId(@Param("assessedExerciseId") long assessedExerciseId);
 }

@@ -98,11 +98,16 @@ public class TeamService {
      * @param course Course in which the users will be searched
      * @param teams  imported teams whose students are described only by login or registration number
      * @return list of all teams with the users found in the database
-     * @throws BadRequestAlertException             if there is any student without login and registration number
+     * @throws BadRequestAlertException             if two teams have the same short name or if there is any student without login and registration number
      * @throws StudentsNotFoundException            if there is any student does not exist in course's students
      * @throws StudentsAppearMultipleTimesException if a student appears in multiple teams
      */
     public List<Team> convertToTeamsWithUsersInDatabase(Course course, List<TeamImportDTO> teams) {
+        List<String> shortNames = teams.stream().map(TeamImportDTO::shortName).toList();
+        if (new HashSet<>(shortNames).size() != shortNames.size()) {
+            throw new BadRequestAlertException("Several teams have the same short name", TeamResource.ENTITY_NAME, "duplicateTeamShortName", true);
+        }
+
         // Put the identifiers of all students from given team list into a list
         List<StudentIdentifierDTO> students = teams.stream().flatMap(team -> team.studentsOrEmpty().stream()).toList();
         // Put logins of students which have login information into a list

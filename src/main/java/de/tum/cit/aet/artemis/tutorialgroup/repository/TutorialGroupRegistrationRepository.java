@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -30,12 +29,26 @@ import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO;
 @Repository
 public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepository<TutorialGroupRegistration, Long> {
 
-    Optional<TutorialGroupRegistration> findTutorialGroupRegistrationByTutorialGroupAndStudentAndType(TutorialGroup tutorialGroup, User student,
-            TutorialGroupRegistrationType type);
-
     Set<TutorialGroupRegistration> findAllByTutorialGroupAndType(TutorialGroup tutorialGroup, TutorialGroupRegistrationType type);
 
     Set<TutorialGroupRegistration> findAllByTutorialGroup(TutorialGroup tutorialGroup);
+
+    /**
+     * @param tutorialGroupIds the tutorial groups to notify
+     * @return the delivery details of all registered students who are still in the course, each of them once per tutorial group
+     */
+    @Query("""
+            SELECT DISTINCT new de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupNotificationRecipient(
+                registration.tutorialGroup.id,
+                new de.tum.cit.aet.artemis.notification.dto.CourseNotificationRecipientDTO(
+                    student.id, student.login, student.email, student.langKey, student.firstName, student.lastName, student.isTestUser))
+            FROM TutorialGroupRegistration registration
+                JOIN registration.student student
+            WHERE registration.tutorialGroup.id IN :tutorialGroupIds
+                AND student.deleted = FALSE
+                AND EXISTS (SELECT role FROM UserCourseRole role WHERE role.user = student AND role.course = registration.tutorialGroup.course)
+            """)
+    List<TutorialGroupNotificationRecipient> findStudentNotificationRecipients(@Param("tutorialGroupIds") Collection<Long> tutorialGroupIds);
 
     /**
      * Reads one summary per group with registrations. Groups with no registrations have no row.
@@ -72,13 +85,36 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
     void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, Set<TutorialGroupRegistration> registrationsToKeep);
 
     /**
+     * Deletes the registration of a student in a tutorial group.
+     *
+     * @param tutorialGroupId the ID of the tutorial group
+     * @param studentId       the ID of the student
+     * @param type            the registration type to delete
+     * @return the number of deleted registrations, 0 if the student is not registered with this type
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.tutorialGroup.id = :tutorialGroupId
+                AND registration.student.id = :studentId
+                AND registration.type = :type
+            """)
+    int deleteByTutorialGroupIdAndStudentIdAndType(@Param("tutorialGroupId") long tutorialGroupId, @Param("studentId") long studentId,
+            @Param("type") TutorialGroupRegistrationType type);
+
+    /**
      * Deletes all tutorial group registrations for a given course.
      *
      * @param courseId the ID of the course
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByTutorialGroupCourseId(long courseId);
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.tutorialGroup.id IN (SELECT tg.id FROM TutorialGroup tg WHERE tg.course.id = :courseId)
+            """)
+    void deleteAllByTutorialGroupCourseId(@Param("courseId") long courseId);
 
     /**
      * @param courseId course being archived

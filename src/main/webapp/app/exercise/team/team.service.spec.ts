@@ -201,6 +201,13 @@ describe('Team overview service', () => {
         expect(teams.every((team) => dayjs.isDayjs(team.createdDate) && dayjs.isDayjs(team.lastModifiedDate))).toBe(true);
     });
 
+    it('gives a team without students an empty list, because the server leaves the list out', () => {
+        let teams: Team[] = [];
+        service.findAllByExerciseId(7).subscribe((loadedTeams) => (teams = loadedTeams));
+        http.expectOne({ method: 'GET', url: '/api/exercise/exercises/7/teams' }).flush([{ id: 9, name: 'Empty Team', shortName: 'emptyteam' }]);
+        expect(teams[0].students).toEqual([]);
+    });
+
     it('sends special characters in a search text or short name unchanged', () => {
         const api = TestBed.inject(TeamApi);
         api.searchTeamInExercise(2, 7, 'a&b+c d').subscribe();

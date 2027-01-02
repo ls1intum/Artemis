@@ -72,9 +72,21 @@ public interface PlagiarismComparisonRepository extends ArtemisJpaRepository<Pla
         return getArbitraryValueElseThrow(findCourseIdById(comparisonId), String.valueOf(comparisonId));
     }
 
+    /**
+     * Deletes the comparisons of a plagiarism result that have the given status. The database removes their submissions, elements and matches.
+     *
+     * @param plagiarismResultId the id of the plagiarism result
+     * @param plagiarismStatus   the status of the comparisons to delete
+     */
     @Modifying
     @Transactional // ok because of delete
-    void deletePlagiarismComparisonsByPlagiarismResultIdAndStatus(Long plagiarismResultId, PlagiarismStatus plagiarismStatus);
+    @Query("""
+            DELETE FROM PlagiarismComparison comparison
+            WHERE comparison.plagiarismResult.id = :plagiarismResultId
+                AND comparison.status = :plagiarismStatus
+            """)
+    void deletePlagiarismComparisonsByPlagiarismResultIdAndStatus(@Param("plagiarismResultId") long plagiarismResultId,
+            @Param("plagiarismStatus") PlagiarismStatus plagiarismStatus);
 
     // we can't simply call save() on plagiarismComparisons because the plagiarismComparisonMatches have no id
     // and would be recreated. Therefore, we need some update methods:

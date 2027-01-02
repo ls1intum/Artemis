@@ -1,3 +1,5 @@
+api/account-api.ts
+api/account-resources.ts
 api/admin-ai-worker-api.ts
 api/admin-ai-worker-resources.ts
 api/admin-exam-api.ts
@@ -10,8 +12,12 @@ api/admin-hyperion-generation-api.ts
 api/admin-hyperion-generation-monitoring-api.ts
 api/admin-hyperion-generation-monitoring-resources.ts
 api/admin-hyperion-generation-resources.ts
+api/admin-imprint-api.ts
+api/admin-imprint-resources.ts
 api/admin-lti-configuration-api.ts
 api/admin-lti-configuration-resources.ts
+api/admin-privacy-statement-api.ts
+api/admin-privacy-statement-resources.ts
 api/admin-science-api.ts
 api/admin-science-resources.ts
 api/admin-standardized-competency-api.ts
@@ -195,6 +201,10 @@ api/presentation-assessment-api.ts
 api/presentation-assessment-resources.ts
 api/problem-statement-rendering-api.ts
 api/problem-statement-rendering-resources.ts
+api/public-imprint-api.ts
+api/public-imprint-resources.ts
+api/public-privacy-statement-api.ts
+api/public-privacy-statement-resources.ts
 api/public-system-notification-api.ts
 api/public-system-notification-resources.ts
 api/push-notification-api.ts
@@ -261,6 +271,7 @@ api/tutorial-group-resources.ts
 api/tutorial-group-session-api.ts
 api/tutorial-groups-configuration-api.ts
 api/tutorial-groups-configuration-resources.ts
+api/user-api.ts
 api/user-course-notification-setting-api.ts
 api/user-course-notification-setting-resources.ts
 api/user-course-notification-status-api.ts
@@ -269,6 +280,7 @@ model/active-exam.ts
 model/active-generation.ts
 model/added-to-channel-course-notification.ts
 model/added-to-channel-payload.ts
+model/ai-selection-decision.ts
 model/answer-counter.ts
 model/answer-message.ts
 model/answer-option-create.ts
@@ -312,6 +324,7 @@ model/author.ts
 model/authoring-run-page.ts
 model/authoring-run.ts
 model/auxiliary-repository-snapshot.ts
+model/basic-information-update-result.ts
 model/bloom-radar.ts
 model/bonus-example.ts
 model/bonus-request.ts
@@ -399,6 +412,7 @@ model/conversation-user.ts
 model/conversation.ts
 model/correction-round-result.ts
 model/costs.ts
+model/course-access-rights.ts
 model/course-browser-data.ts
 model/course-competency-progress.ts
 model/course-competency-request.ts
@@ -434,6 +448,7 @@ model/course-notification-setting-specification-request-notification-type-channe
 model/course-notification-setting-specification-request.ts
 model/course-notification.ts
 model/course-ref.ts
+model/course-role.ts
 model/course-score-row.ts
 model/course-score-summary.ts
 model/course-with-id.ts
@@ -715,6 +730,7 @@ model/health-status.ts
 model/hidden-page-info.ts
 model/hyperion-course-settings.ts
 model/import-faqs.ts
+model/imprint.ts
 model/included-in-overall-score.ts
 model/index-overview.ts
 model/indexed-collection-count.ts
@@ -817,6 +833,7 @@ model/lecture-unit-material-versions.ts
 model/lecture-unit-split-information.ts
 model/lecture-unit-split.ts
 model/lecture-unit.ts
+model/legal-document-type.ts
 model/link-preview.ts
 model/linked-course-competency.ts
 model/locked-exam-submission.ts
@@ -900,6 +917,7 @@ model/online-ide-experience-level.ts
 model/online-resource.ts
 model/online-unit.ts
 model/orchestrator-defaults.ts
+model/organization.ts
 model/own-student-exam.ts
 model/parent-post.ts
 model/participant-team.ts
@@ -917,6 +935,7 @@ model/participation-submission.ts
 model/participation-update.ts
 model/participation-with-exercise.ts
 model/participation.ts
+model/pending-email-change.ts
 model/phase.ts
 model/placement-type.ts
 model/plagiarism-answer-post-create-request.ts
@@ -983,6 +1002,7 @@ model/presentation-rubric-level.ts
 model/presentation-rubric-rating.ts
 model/presentation-rubric-scale.ts
 model/presentation-rubric.ts
+model/privacy-statement.ts
 model/problem-statement-generation-request.ts
 model/problem-statement-generation-response.ts
 model/problem-statement-global-refinement-request.ts
@@ -1065,22 +1085,30 @@ model/quiz-question-pool-build-trigger.ts
 model/quiz-question-pool-build.ts
 model/quiz-question-pool-competency.ts
 model/quiz-question-pool-deletion.ts
+model/quiz-question-pool-edit-option.ts
+model/quiz-question-pool-edit.ts
 model/quiz-question-pool-item.ts
 model/quiz-question-pool-lecture-unit-relevance.ts
 model/quiz-question-pool-lecture-unit.ts
 model/quiz-question-pool-page.ts
 model/quiz-question-pool-plan.ts
 model/quiz-question-pool-progress.ts
+model/quiz-question-pool-revert.ts
 model/quiz-question-pool-review.ts
+model/quiz-question-pool-reviewed.ts
 model/quiz-question-pool-selection-candidate.ts
 model/quiz-question-pool-selection-request.ts
 model/quiz-question-pool-selection.ts
+model/quiz-question-pool-setup-material.ts
+model/quiz-question-pool-student-practice.ts
 model/quiz-question-pool-toggle.ts
+model/quiz-question-pool-unlinked-unit.ts
 model/quiz-question-re-evaluate.ts
 model/quiz-question-refinement-failure.ts
 model/quiz-question-refinement-request.ts
 model/quiz-question-refinement-response.ts
 model/quiz-question-refinement-success.ts
+model/quiz-question-review-state.ts
 model/quiz-question-snapshot.ts
 model/quiz-question-statistic-response.ts
 model/quiz-question-statistic.ts
@@ -1174,6 +1202,7 @@ model/search-result-page-dto-submission-response.ts
 model/search-result-page-dto-text-exercise-list-item.ts
 model/seat-condition.ts
 model/seats-of-exam-room.ts
+model/selected-llm-usage.ts
 model/severity.ts
 model/short-answer-mapping-create.ts
 model/short-answer-mapping-from-editor.ts
@@ -1336,7 +1365,11 @@ model/tutorial-group-free-period.ts
 model/tutorial-group-import-data.ts
 model/tutorial-group-import-errors.ts
 model/tutorial-group-schedule.ts
+model/tutorial-group-session-cancelled-course-notification.ts
+model/tutorial-group-session-cancelled-payload.ts
 model/tutorial-group-session-count.ts
+model/tutorial-group-session-reactivated-course-notification.ts
+model/tutorial-group-session-reactivated-payload.ts
 model/tutorial-group-session-status.ts
 model/tutorial-group-session.ts
 model/tutorial-group-student-import-data.ts
@@ -1376,6 +1409,7 @@ model/user-public-info.ts
 model/user-role.ts
 model/user-summary.ts
 model/user-with-id-and-login.ts
+model/user.ts
 model/variant-generation-request.ts
 model/variant-job-detail.ts
 model/variant-job-phase.ts

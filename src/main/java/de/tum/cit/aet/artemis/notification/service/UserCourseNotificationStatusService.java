@@ -82,8 +82,6 @@ public class UserCourseNotificationStatusService {
      * @param userId the user to delete for.
      */
     public void deleteAllForUser(long userId) {
-        var status = userCourseNotificationStatusRepository.findAllByUserId(userId);
-
-        userCourseNotificationStatusRepository.deleteAll(status);
+        userCourseNotificationStatusRepository.deleteAllByUserId(userId);
     }
 }

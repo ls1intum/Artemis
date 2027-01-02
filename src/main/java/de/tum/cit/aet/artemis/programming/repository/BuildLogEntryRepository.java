@@ -27,7 +27,11 @@ public interface BuildLogEntryRepository extends ArtemisJpaRepository<BuildLogEn
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteByProgrammingSubmissionId(long programmingSubmissionId);
+    @Query("""
+            DELETE FROM BuildLogEntry buildLogEntry
+            WHERE buildLogEntry.programmingSubmission.id = :programmingSubmissionId
+            """)
+    void deleteByProgrammingSubmissionId(@Param("programmingSubmissionId") long programmingSubmissionId);
 
     /**
      * Finds the ids of build log entries older than the given cutoff, oldest first and a page at a time. The ordering matches the {@code (time, id)} retention index, so every

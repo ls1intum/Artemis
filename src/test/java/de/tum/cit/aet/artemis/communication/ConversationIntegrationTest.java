@@ -48,8 +48,10 @@ import de.tum.cit.aet.artemis.communication.dto.OneToOneChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.ParentPostDTO;
 import de.tum.cit.aet.artemis.communication.dto.PostResponseDTO;
 import de.tum.cit.aet.artemis.communication.dto.ResponsibleUserDTO;
+import de.tum.cit.aet.artemis.communication.repository.AnswerPostRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.GroupChatRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
+import de.tum.cit.aet.artemis.communication.test_repository.ReactionTestRepository;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -68,6 +70,12 @@ import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 class ConversationIntegrationTest extends AbstractConversationTest {
 
     private static final String TEST_PREFIX = "cvtest";
+
+    @Autowired
+    private ReactionTestRepository reactionRepository;
+
+    @Autowired
+    private AnswerPostRepository answerPostRepository;
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
@@ -1225,5 +1233,45 @@ class ConversationIntegrationTest extends AbstractConversationTest {
         assertThat(overview).extracting(ChannelDTO::getId).containsExactlyInAnyOrderElementsOf(visible);
         var names = assertThatDb(() -> request.getList(path + "/channels/public-overview", HttpStatus.OK, ChannelIdAndNameDTO.class)).hasBeenCalledAtMostTimes(5);
         assertThat(names).extracting(ChannelIdAndNameDTO::id).containsExactlyInAnyOrderElementsOf(visible);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void deletingConversations_removesEveryThreadAndKeepsUnrelatedContent(boolean deleteWholeCourse) {
+        String login = TEST_PREFIX + "student1";
+        var firstReply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(login, exampleCourse, "first");
+        var conversation = firstReply.getPost().getConversation();
+        var secondPost = conversationUtilService.addMessageToConversation(login, conversation);
+        var secondReply = conversationUtilService.addThreadReplyWithReactionForUserToPost(login, secondPost);
+        var keptCourse = deleteWholeCourse ? courseUtilService.createCourseWithMessagingEnabled() : exampleCourse;
+        var keptReply = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(login, keptCourse, "kept");
+        var participant = new ConversationParticipant();
+        participant.setConversation(conversation);
+        participant.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        var participantId = conversationParticipantRepository.save(participant).getId();
+
+        assertThatDb(() -> {
+            if (deleteWholeCourse) {
+                conversationRepository.deleteAllByCourseId(exampleCourse.getId());
+            }
+            else {
+                conversationService.deleteConversation(conversation.getId());
+            }
+            return null;
+        }).hasBeenCalledAtMostTimes(2);
+
+        assertThat(conversationRepository.existsById(conversation.getId())).isFalse();
+        assertThat(conversationParticipantRepository.existsById(participantId)).isFalse();
+        for (var reply : List.of(firstReply, secondReply)) {
+            assertThat(conversationMessageRepository.existsById(reply.getPost().getId())).isFalse();
+            assertThat(answerPostRepository.existsById(reply.getId())).isFalse();
+            assertThat(reactionRepository.findReactionsByPostId(reply.getPost().getId())).isEmpty();
+            assertThat(reactionRepository.findReactionsByAnswerPostId(reply.getId())).isEmpty();
+        }
+        assertThat(conversationMessageRepository.existsById(keptReply.getPost().getId())).isTrue();
+        assertThat(answerPostRepository.existsById(keptReply.getId())).isTrue();
+        assertThat(reactionRepository.findReactionsByPostId(keptReply.getPost().getId())).isNotEmpty();
+        assertThat(reactionRepository.findReactionsByAnswerPostId(keptReply.getId())).isNotEmpty();
     }
 }

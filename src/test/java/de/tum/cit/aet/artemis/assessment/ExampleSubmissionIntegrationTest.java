@@ -42,6 +42,7 @@ import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.ExampleParticipationTestRepository;
+import de.tum.cit.aet.artemis.assessment.test_repository.TutorParticipationTestRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.domain.Language;
 import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
@@ -66,6 +67,7 @@ import de.tum.cit.aet.artemis.text.dto.TextBlockDTO;
 import de.tum.cit.aet.artemis.text.dto.TextExampleResultDTO;
 import de.tum.cit.aet.artemis.text.test_repository.TextSubmissionTestRepository;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorParticipationStatus;
 
 class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -78,6 +80,9 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
 
     @Autowired
     private ExampleParticipationTestRepository exampleParticipationRepository;
+
+    @Autowired
+    private TutorParticipationTestRepository tutorParticipationRepository;
 
     @Autowired
     private ParticipationUtilService participationUtilService;
@@ -324,6 +329,23 @@ class ExampleSubmissionIntegrationTest extends AbstractSpringIntegrationIndepend
 
         request.delete("/api/assessment/example-submissions/" + storedExampleSubmission.get().getId(), HttpStatus.OK);
         assertThat(exampleParticipationRepository.findAllByExerciseId(modelingExercise.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void deletingAnExampleShouldDeleteOnlyItsTutorParticipations() throws Exception {
+        var deletedExample = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise));
+        var otherExample = participationUtilService.addExampleSubmission(participationUtilService.generateExampleSubmission(validModel, modelingExercise));
+        var participationOfDeletedExample = new TutorParticipation().tutor(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1")).status(TutorParticipationStatus.TRAINED)
+                .assessedExercise(modelingExercise).addTrainedExampleParticipation(deletedExample);
+        var otherParticipation = new TutorParticipation().tutor(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1")).status(TutorParticipationStatus.TRAINED)
+                .assessedExercise(modelingExercise).addTrainedExampleParticipation(otherExample);
+        tutorParticipationRepository.saveAll(List.of(participationOfDeletedExample, otherParticipation));
+
+        request.delete("/api/assessment/example-submissions/" + deletedExample.getId(), HttpStatus.OK);
+
+        assertThat(tutorParticipationRepository.findByAssessedExercise(modelingExercise)).extracting(TutorParticipation::getId).containsExactly(otherParticipation.getId());
+        assertThat(exampleParticipationRepository.findAllByExerciseId(modelingExercise.getId())).extracting(ExampleParticipation::getId).containsExactly(otherExample.getId());
     }
 
     @Test

@@ -50,10 +50,7 @@ public class ProgrammingExerciseTaskResource {
      * GET programming-exercises/:exerciseId/tasks
      * Get all tasks with test cases and solution entries for a programming exercise.
      * <p>
-     * Excludes inactive test cases from the returned tasks (matching the previous behaviour), but does so by
-     * filtering while mapping to the DTO rather than mutating the loaded {@link ProgrammingExerciseTask#getTestCases()}
-     * collection in place - that collection backs the {@code programming_exercise_task_test_case} join table, and an
-     * in-place {@code removeIf} risks a destructive write to that join table.
+     * Excludes inactive test cases from the returned tasks. A task that has only inactive test cases is returned without test cases.
      *
      * @param exerciseId of the exercise
      * @return the {@link ResponseEntity} with status {@code 200}.
@@ -65,10 +62,8 @@ public class ProgrammingExerciseTaskResource {
         // Reload the exercise from the database as we can't trust data from the client
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
 
-        List<ProgrammingExerciseTask> tasks = programmingExerciseTaskService.getTasksWithTestCases(exerciseId);
-        Set<ProgrammingExerciseTaskDTO> taskDTOs = tasks.stream().map(ProgrammingExerciseTaskDTO::ofWithoutInactiveTestCases).collect(Collectors.toSet());
-
-        return ResponseEntity.ok(taskDTOs);
+        return ResponseEntity.ok(
+                programmingExerciseTaskService.getTasksWithTestCases(exerciseId).stream().map(ProgrammingExerciseTaskDTO::withoutInactiveTestCases).collect(Collectors.toSet()));
     }
 
     /**
@@ -86,8 +81,6 @@ public class ProgrammingExerciseTaskResource {
         // Reload the exercise from the database as we can't trust data from the client
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
 
-        List<ProgrammingExerciseTask> tasks = programmingExerciseTaskService.getTasksWithUnassignedTestCases(exerciseId);
-        List<ProgrammingExerciseTaskDTO> taskDTOs = tasks.stream().map(ProgrammingExerciseTaskDTO::of).toList();
-        return ResponseEntity.ok(taskDTOs);
+        return ResponseEntity.ok(programmingExerciseTaskService.getTasksWithUnassignedTestCases(exerciseId));
     }
 }

@@ -458,9 +458,7 @@ public class CourseResetService {
 
     /**
      * Deletes all posts and messages from conversations in the course while preserving
-     * the conversation/channel structure. Deletion is performed in the correct order
-     * (reactions -> answer posts -> posts) to handle foreign key constraints,
-     * as bulk delete queries bypass JPA cascade behavior.
+     * the conversation/channel structure.
      *
      * @param courseId the ID of the course whose posts should be deleted
      */

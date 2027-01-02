@@ -76,10 +76,10 @@ import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTaskDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
@@ -712,8 +712,8 @@ public class ResultService {
                 .toList();
 
         // 4. Retrieve all tasks associated with the exercise and map their names
-        List<ProgrammingExerciseTask> tasks = programmingExerciseTaskService.getTasksWithUnassignedTestCases(exerciseId);
-        Set<String> taskNames = tasks.stream().map(ProgrammingExerciseTask::getTaskName).collect(Collectors.toSet());
+        Set<String> taskNames = programmingExerciseTaskService.getTasksWithUnassignedTestCases(exerciseId).stream().map(ProgrammingExerciseTaskDTO::taskName)
+                .collect(Collectors.toSet());
 
         // 5. Include unassigned tasks if specified by the filter; otherwise, only include specified tasks
         List<String> includeNotAssignedToTask = new ArrayList<>(taskNames);

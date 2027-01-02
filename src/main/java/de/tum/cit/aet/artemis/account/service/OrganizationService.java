@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.repository.UserSpecs;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 
@@ -222,12 +223,12 @@ public class OrganizationService {
      * @param organizationId the id of the organization to delete
      */
     public void deleteOrganization(Long organizationId) {
-        final Organization organization = organizationRepository.findByIdElseThrow(organizationId);
-
         // we make sure to delete all relations before deleting the organization
-        userRepository.findAllByOrganizationId(organizationId).forEach(user -> userRepository.removeOrganizationFromUser(user.getId(), organization));
-        courseRepository.findAllByOrganizationId(organizationId).forEach(course -> courseRepository.removeOrganizationFromCourse(course.getId(), organization));
+        organizationRepository.removeAllUsers(organizationId);
+        organizationRepository.removeAllCourses(organizationId);
 
-        organizationRepository.delete(organization);
+        if (organizationRepository.deleteOrganization(organizationId) == 0) {
+            throw new EntityNotFoundException("Organization", organizationId);
+        }
     }
 }

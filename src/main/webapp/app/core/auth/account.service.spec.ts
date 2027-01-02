@@ -23,11 +23,12 @@ import { Participation } from 'app/exercise/shared/entities/participation/partic
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { provideHttpClient } from '@angular/common/http';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import { PendingEmailChangeDTO, UpdateBasicInformationResponseDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MODULE_FEATURE_PASSKEY, MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN } from 'app/app.constants';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 
 describe('AccountService', () => {
     let accountService: AccountService;
@@ -41,7 +42,7 @@ describe('AccountService', () => {
     const user2 = { id: 2 } as User;
     const user3 = { id: 3, authorities: [Authority.STUDENT] } as User;
 
-    const pendingEmailChange: PendingEmailChangeDTO = {
+    const pendingEmailChange: PendingEmailChange = {
         newEmail: 'new@example.org',
         requestedAt: '2026-10-13T10:00:00Z',
         expiresAt: '2026-10-14T10:00:00Z',
@@ -1086,64 +1087,60 @@ describe('AccountService', () => {
         });
     });
 
-    describe('test save', () => {
-        it('should save user data and return the pending email change', () => {
-            const userToSave = { id: 1, login: 'testuser' } as User;
-            let result: UpdateBasicInformationResponseDTO | undefined;
+    describe('save', () => {
+        const url = '/api/account/basic-information';
 
-            accountService.save(userToSave).subscribe((response) => (result = response));
+        it('should send only the values that the server saves and return the pending email change', () => {
+            const userToSave: User = {
+                id: 1,
+                internal: true,
+                login: 'testuser',
+                name: 'Previous Name',
+                firstName: 'New',
+                lastName: 'Name',
+                email: 'test@example.com',
+                langKey: 'de',
+                imageUrl: 'profile.jpeg',
+                authorities: [Authority.STUDENT],
+                selectedLLMUsageTimestamp: dayjs(),
+            };
+            const next = vi.fn();
 
-            const req = httpMock.expectOne({ method: 'PUT', url: 'api/account/basic-information' });
-            expect(req.request.body).toEqual(userToSave);
-            req.flush({ pendingEmailChange: pendingEmailChange });
-            expect(result).toEqual({ pendingEmailChange });
+            accountService.save(userToSave).subscribe(next);
+
+            const req = httpMock.expectOne({ method: 'PUT', url });
+            expect(req.request.body).toStrictEqual({ login: 'testuser', firstName: 'New', lastName: 'Name', email: 'test@example.com', langKey: 'de' });
+            expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+            req.flush({ pendingEmailChange });
+            expect(next).toHaveBeenCalledExactlyOnceWith({ pendingEmailChange });
         });
 
-        it('should return no pending email change when the server has none', () => {
-            let result: UpdateBasicInformationResponseDTO | undefined;
+        it('should leave out missing values and keep empty ones', () => {
+            accountService.save({ internal: true, login: 'testuser', firstName: 'New', email: '' }).subscribe();
 
-            accountService.save({ id: 1 } as User).subscribe((response) => (result = response));
-
-            httpMock.expectOne({ method: 'PUT', url: 'api/account/basic-information' }).flush({ pendingEmailChange: null });
-            expect(result).toEqual({ pendingEmailChange: null });
+            expect(httpMock.expectOne({ method: 'PUT', url }).request.serializeBody()).toBe('{"login":"testuser","firstName":"New","email":""}');
         });
     });
 
     describe('pending email change', () => {
+        const url = '/api/account/pending-email-change';
+
         it('should load the pending email change', () => {
-            let result: PendingEmailChangeDTO | undefined;
+            const next = vi.fn();
 
-            accountService.getPendingEmailChange().subscribe((response) => (result = response));
+            accountService.getPendingEmailChange().subscribe(next);
 
-            httpMock.expectOne({ method: 'GET', url: 'api/account/pending-email-change' }).flush(pendingEmailChange);
-            expect(result).toEqual(pendingEmailChange);
+            httpMock.expectOne({ method: 'GET', url }).flush(pendingEmailChange);
+            expect(next).toHaveBeenCalledExactlyOnceWith(pendingEmailChange);
         });
 
         it('should return undefined when no email change is pending', () => {
-            let result: PendingEmailChangeDTO | undefined = pendingEmailChange;
+            const next = vi.fn();
 
-            accountService.getPendingEmailChange().subscribe((response) => (result = response));
+            accountService.getPendingEmailChange().subscribe(next);
 
-            httpMock.expectOne({ method: 'GET', url: 'api/account/pending-email-change' }).flush(null, { status: 204, statusText: 'No Content' });
-            expect(result).toBeUndefined();
-        });
-
-        it('should cancel the pending email change', () => {
-            let completed = false;
-
-            accountService.cancelPendingEmailChange().subscribe(() => (completed = true));
-
-            httpMock.expectOne({ method: 'DELETE', url: 'api/account/pending-email-change' }).flush(null);
-            expect(completed).toBe(true);
-        });
-
-        it('should resend the confirmation mails', () => {
-            let result: PendingEmailChangeDTO | undefined;
-
-            accountService.resendPendingEmailChange().subscribe((response) => (result = response));
-
-            httpMock.expectOne({ method: 'POST', url: 'api/account/pending-email-change/resend' }).flush(pendingEmailChange);
-            expect(result).toEqual(pendingEmailChange);
+            httpMock.expectOne({ method: 'GET', url }).flush(null, { status: 204, statusText: 'No Content' });
+            expect(next).toHaveBeenCalledExactlyOnceWith(undefined);
         });
     });
 

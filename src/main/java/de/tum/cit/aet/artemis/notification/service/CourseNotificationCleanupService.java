@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.notification.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_SCHEDULING;
 
 import java.time.ZonedDateTime;
-import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,7 +11,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.notification.domain.CourseNotification;
 import de.tum.cit.aet.artemis.notification.repository.CourseNotificationRepository;
 
 @Lazy
@@ -33,11 +31,9 @@ public class CourseNotificationCleanupService {
      */
     @Scheduled(cron = "0 0 0 * * *")
     public void cleanupCourseNotifications() {
-        List<CourseNotification> courseNotificationsToDelete = courseNotificationRepository.findByDeletionDateBefore(ZonedDateTime.now());
-        if (!courseNotificationsToDelete.isEmpty()) {
-            log.info("Deleted {} course notifications", courseNotificationsToDelete.size());
-
-            courseNotificationRepository.deleteAll(courseNotificationsToDelete);
+        int deletedNotifications = courseNotificationRepository.deleteAllByDeletionDateBefore(ZonedDateTime.now());
+        if (deletedNotifications > 0) {
+            log.info("Deleted {} course notifications", deletedNotifications);
         }
     }
 }

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Lazy;
@@ -89,9 +90,44 @@ public interface FaqRepository extends ArtemisJpaRepository<Faq, Long> {
             """)
     List<FaqCategoryRowDTO> findRowsByCourseIdAndState(@Param("courseId") long courseId, @Param("faqState") FaqState faqState);
 
+    /**
+     * Reads the course of an FAQ without loading the FAQ, its categories and the course.
+     *
+     * @param faqId the ID of the FAQ
+     * @return the ID of the course, empty if the FAQ does not exist
+     */
+    @Query("""
+            SELECT faq.course.id
+            FROM Faq faq
+            WHERE faq.id = :faqId
+            """)
+    Optional<Long> findCourseIdById(@Param("faqId") long faqId);
+
+    /**
+     * Deletes an FAQ. Hibernate deletes its categories with a second statement.
+     *
+     * @param faqId the ID of the FAQ
+     */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByCourseId(Long courseId);
+    @Query("""
+            DELETE FROM Faq faq
+            WHERE faq.id = :faqId
+            """)
+    void deleteFaq(@Param("faqId") long faqId);
+
+    /**
+     * Deletes all FAQs of a course. Hibernate deletes their categories with a second statement.
+     *
+     * @param courseId the ID of the course
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Faq faq
+            WHERE faq.course.id = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") Long courseId);
 
     long countByCourseId(Long courseId);
 

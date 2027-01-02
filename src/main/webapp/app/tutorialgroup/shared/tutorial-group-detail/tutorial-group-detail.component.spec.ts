@@ -26,6 +26,7 @@ import {
     TutorialSessionCreateOrEditModalComponent,
     UpdateTutorialGroupSessionData,
 } from 'app/tutorialgroup/manage/tutorial-group-session-create-or-edit-modal/tutorial-session-create-or-edit-modal.component';
+import { TutorialSessionCancelModalComponent } from 'app/tutorialgroup/manage/tutorial-group-session-cancel-modal/tutorial-session-cancel-modal.component';
 
 describe('TutorialGroupDetailComponent', () => {
     let component: TutorialGroupDetailComponent;
@@ -656,9 +657,26 @@ describe('TutorialGroupDetailComponent', () => {
         expect(deleteSessionEmitSpy).toHaveBeenCalledWith({ courseId: 1, tutorialGroupId: 1, tutorialGroupSessionId: 1 });
     });
 
-    it('should emit cancel session event when cancel session button is clicked', () => {
+    it('should ask before cancelling an upcoming session because the students are notified', () => {
         fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.INSTRUCTOR_OF_GROUP_OR_ADMIN);
-        const session = createRawTutorialGroupSessionDTO();
+        const session = createRawTutorialGroupSessionDTO({ start: dayjs().add(1, 'day').toISOString(), end: dayjs().add(25, 'hours').toISOString() });
+        fixture.componentRef.setInput('tutorialGroup', createTutorialGroupDetailData({ sessions: [session] }));
+        fixture.detectChanges();
+        const cancelSessionEmitSpy = vi.spyOn(component.onCancelSession, 'emit');
+        const modal = fixture.debugElement.query(By.directive(TutorialSessionCancelModalComponent)).componentInstance as TutorialSessionCancelModalComponent;
+
+        fixture.debugElement.query(By.css('[data-testid="cancel-session-button"]')).triggerEventHandler('click');
+
+        expect(modal.isOpen()).toBe(true);
+        expect(cancelSessionEmitSpy).not.toHaveBeenCalled();
+        modal.reason.set('The tutor is sick');
+        modal.confirm();
+        expect(cancelSessionEmitSpy).toHaveBeenCalledExactlyOnceWith({ courseId: 1, tutorialGroupId: 1, tutorialGroupSessionId: 1, explanation: 'The tutor is sick' });
+    });
+
+    it('should emit cancel session event without asking when the session is already over', () => {
+        fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.INSTRUCTOR_OF_GROUP_OR_ADMIN);
+        const session = createRawTutorialGroupSessionDTO({ start: dayjs().subtract(2, 'hours').toISOString(), end: dayjs().subtract(1, 'hour').toISOString() });
         const tutorialGroup = createTutorialGroupDetailData({ sessions: [session] });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
@@ -670,9 +688,29 @@ describe('TutorialGroupDetailComponent', () => {
         expect(cancelSessionEmitSpy).toHaveBeenCalledWith({ courseId: 1, tutorialGroupId: 1, tutorialGroupSessionId: 1 });
     });
 
-    it('should emit activate session event when activate session button is clicked', () => {
+    it('should ask before reactivating an upcoming session because the students are notified', () => {
         fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.INSTRUCTOR_OF_GROUP_OR_ADMIN);
         const session = createRawTutorialGroupSessionDTO({ isCancelled: true });
+        fixture.componentRef.setInput('tutorialGroup', createTutorialGroupDetailData({ sessions: [session] }));
+        fixture.detectChanges();
+        const confirmSpy = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm').mockImplementation(() => {});
+        const activateSessionEmitSpy = vi.spyOn(component.onActivateSession, 'emit');
+
+        fixture.debugElement.query(By.css('[data-testid="activate-session-button"]')).triggerEventHandler('click');
+
+        expect(confirmSpy).toHaveBeenCalledOnce();
+        expect(activateSessionEmitSpy).not.toHaveBeenCalled();
+        confirmSpy.mock.calls[0][0].accept();
+        expect(activateSessionEmitSpy).toHaveBeenCalledExactlyOnceWith({ courseId: 1, tutorialGroupId: 1, tutorialGroupSessionId: 1 });
+    });
+
+    it('should emit activate session event without asking when the session is already over', () => {
+        fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.INSTRUCTOR_OF_GROUP_OR_ADMIN);
+        const session = createRawTutorialGroupSessionDTO({
+            isCancelled: true,
+            start: dayjs().subtract(2, 'hours').toISOString(),
+            end: dayjs().subtract(1, 'hour').toISOString(),
+        });
         const tutorialGroup = createTutorialGroupDetailData({ sessions: [session] });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();

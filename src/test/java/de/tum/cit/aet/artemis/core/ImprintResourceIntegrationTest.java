@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.MockedStatic;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+
+import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.admin.dto.ImprintDTO;
 import de.tum.cit.aet.artemis.core.domain.Language;
@@ -41,6 +44,7 @@ class ImprintResourceIntegrationTest extends AbstractSpringIntegrationIndependen
 
     @Test
     void testGetImprint_unsupportedLanguageBadRequest() throws Exception {
+        request.get("/api/core/public/imprint", HttpStatus.BAD_REQUEST, ImprintDTO.class);
         request.get("/api/core/public/imprint?language=fr", HttpStatus.BAD_REQUEST, ImprintDTO.class);
     }
 
@@ -137,19 +141,20 @@ class ImprintResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testGetImprintForUpdate_unsupportedLanguageBadRequest() throws Exception {
+        request.get("/api/admin/imprint-for-update", HttpStatus.BAD_REQUEST, ImprintDTO.class);
         request.get("/api/admin/imprint-for-update?language=fr", HttpStatus.BAD_REQUEST, ImprintDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void testGetImprintForUpdateFileDoesntExist() throws Exception {
-        ImprintDTO response;
+        ObjectNode response;
         try (MockedStatic<Files> mockedFiles = mockStatic(Files.class)) {
             mockedFiles.when(() -> Files.exists(any())).thenReturn(false);
-            response = request.get("/api/admin/imprint-for-update?language=de", HttpStatus.OK, ImprintDTO.class);
+            response = request.get("/api/admin/imprint-for-update?language=de", HttpStatus.OK, ObjectNode.class);
         }
-        assertThat(response.text()).isNull();
-        assertThat(response.language()).isEqualTo(Language.GERMAN);
+        assertThat(response.has("text")).isFalse();
+        assertThat(response.path("language").asString()).isEqualTo("GERMAN");
     }
 
     @ParameterizedTest
@@ -179,25 +184,24 @@ class ImprintResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @ParameterizedTest
     @EnumSource(value = Language.class, names = { "GERMAN", "ENGLISH" })
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
-    void testGetImprintForUpdateReturnsCorrectFileContent(Language language) throws Exception {
-        ImprintDTO response;
-        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class)) {
+    void testImprintForUpdateCanBeEditedAndSent(Language language) throws Exception {
+        String filename = "imprint_" + language.getShortName() + ".md";
+        String text = language == Language.GERMAN ? "Impressum" : "Imprint";
+        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class); MockedStatic<FileUtils> mockedFileUtils = mockStatic(FileUtils.class)) {
             mockedFiles.when(() -> Files.exists(any())).thenReturn(true);
-            if ("de".equals(language.getShortName())) {
-                mockedFiles.when(() -> Files.readString(argThat(path -> path.toString().contains("_de")))).thenReturn("Impressum");
-            }
-            else {
-                mockedFiles.when(() -> Files.readString(argThat(path -> path.toString().contains("_en")))).thenReturn("Imprint");
-            }
-            response = request.get("/api/admin/imprint-for-update?language=" + language.getShortName(), HttpStatus.OK, ImprintDTO.class);
-        }
+            mockedFiles.when(() -> Files.readString(argThat(path -> path.endsWith(filename)))).thenReturn(text);
 
-        assertThat(response.language()).isEqualTo(language);
-        if ("de".equals(language.getShortName())) {
-            assertThat(response.text()).isEqualTo("Impressum");
-        }
-        else {
-            assertThat(response.text()).isEqualTo("Imprint");
+            // The client changes the text of the document it received and sends everything else back as it is.
+            ObjectNode document = request.get("/api/admin/imprint-for-update?language=" + language.getShortName(), HttpStatus.OK, ObjectNode.class);
+            assertThat(document.path("type").asString()).isEqualTo("IMPRINT");
+            assertThat(document.path("language").asString()).isEqualTo(language.name());
+            assertThat(document.path("text").asString()).isEqualTo(text);
+            document.put("text", "# New text");
+            ObjectNode saved = request.putWithResponseBody("/api/admin/imprint", document, ObjectNode.class, HttpStatus.OK);
+
+            assertThat(saved).isEqualTo(document);
+            mockedFileUtils.verify(() -> FileUtils.writeStringToFile(argThat(file -> file.toPath().endsWith(filename)), eq("# New text"), eq(StandardCharsets.UTF_8)));
+            mockedFiles.verify(() -> Files.createDirectories(any()), never());
         }
     }
 
@@ -205,20 +209,6 @@ class ImprintResourceIntegrationTest extends AbstractSpringIntegrationIndependen
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateImprint_instructorAccessForbidden() throws Exception {
         request.put("/api/admin/imprint", new ImprintDTO("Impressum", Language.GERMAN), HttpStatus.FORBIDDEN);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
-    void testUpdateImprint_writesFile_ReturnsUpdatedFileContent() throws Exception {
-
-        ImprintDTO requestBody = new ImprintDTO("Impressum", Language.GERMAN);
-        try (MockedStatic<Files> mockedFiles = mockStatic(Files.class); MockedStatic<FileUtils> mockedFileUtils = mockStatic(FileUtils.class)) {
-            mockedFiles.when(() -> Files.exists(any())).thenReturn(true);
-            ImprintDTO response = request.putWithResponseBody("/api/admin/imprint", requestBody, ImprintDTO.class, HttpStatus.OK);
-            mockedFileUtils.verify(() -> FileUtils.writeStringToFile(argThat(file -> file.toString().contains("_de")), anyString(), eq(StandardCharsets.UTF_8)));
-            assertThat(response.language()).isEqualTo(Language.GERMAN);
-            assertThat(response.text()).isEqualTo("Impressum");
-        }
     }
 
     @Test

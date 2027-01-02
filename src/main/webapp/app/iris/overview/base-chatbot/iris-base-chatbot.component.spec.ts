@@ -9,7 +9,7 @@ import { ChatStatusBarComponent } from 'app/iris/overview/base-chatbot/chat-stat
 import { IrisLogoComponent } from 'app/iris/overview/iris-logo/iris-logo.component';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
 import { UserService } from 'app/account/user/shared/user.service';
 import { IrisStatusService } from 'app/iris/overview/services/iris-status.service';
@@ -81,7 +81,7 @@ describe('IrisBaseChatbotComponent', () => {
         open: vi.fn().mockResolvedValue(LLM_MODAL_DISMISSED),
     } as any;
     const mockUserService = {
-        updateLLMSelectionDecision: vi.fn().mockReturnValue(of(new HttpResponse<void>())),
+        updateLLMSelectionDecision: vi.fn().mockReturnValue(of(undefined)),
     } as any;
     const mockOnboardingService = {
         showOnboardingIfNeeded: vi.fn().mockResolvedValue(undefined),

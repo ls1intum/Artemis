@@ -176,4 +176,16 @@ describe('Team Config Form Group Component mode choice', () => {
         await fixture.whenStable();
         expect(buttons().map((button) => button.disabled)).toEqual([true, true]);
     });
+
+    it('locks the team size of an existing exercise, but not of an imported one', async () => {
+        const teamSizeLocks = () => ['#field_minTeamSize', '#field_maxTeamSize'].map((id) => fixture.nativeElement.querySelector(id).disabled);
+        exercise.id = 1;
+        exercise.mode = ExerciseMode.TEAM;
+        await fixture.whenStable();
+        expect(teamSizeLocks()).toEqual([true, true]);
+
+        fixture.componentRef.setInput('isImport', true);
+        await fixture.whenStable();
+        expect(teamSizeLocks()).toEqual([false, false]);
+    });
 });

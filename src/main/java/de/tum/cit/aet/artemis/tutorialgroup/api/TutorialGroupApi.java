@@ -58,9 +58,7 @@ public class TutorialGroupApi extends AbstractTutorialGroupApi {
     }
 
     public void deleteById(Long id) {
-        // We must first fetch the entity with its sessions to ensure JPA cascade works correctly.
-        // Using deleteById directly may not trigger cascades if the entity's collections aren't loaded.
-        tutorialGroupRepository.findByIdWithTeachingAssistantAndRegistrationsAndSessions(id).ifPresent(tutorialGroupRepository::delete);
+        tutorialGroupRepository.deleteWithSessionsAndRegistrationsAndSchedule(id);
     }
 
     public Set<CalendarEventDTO> getCalendarEventDTOsFromTutorialsGroups(long userId, Long courseId) {

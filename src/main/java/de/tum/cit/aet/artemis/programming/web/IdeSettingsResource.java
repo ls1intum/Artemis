@@ -147,7 +147,7 @@ public class IdeSettingsResource {
             return ResponseEntity.notFound().build();
         }
 
-        userIdeMappingRepository.deleteById(new UserIdeMapping.UserIdeMappingId(user.getId(), programmingLanguage));
+        userIdeMappingRepository.deleteByUserIdAndProgrammingLanguage(user.getId(), programmingLanguage);
 
         orphanRemoval(ideMapping.getIde());
 
@@ -166,8 +166,6 @@ public class IdeSettingsResource {
             return;
         }
 
-        if (!userIdeMappingRepository.existsByIde(ide)) {
-            ideRepository.delete(ide);
-        }
+        ideRepository.deleteIfUnused(ide.getId());
     }
 }

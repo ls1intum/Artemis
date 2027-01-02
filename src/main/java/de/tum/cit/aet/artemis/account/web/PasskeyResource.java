@@ -154,16 +154,15 @@ public class PasskeyResource {
     public ResponseEntity<Void> deletePasskey(@PathVariable("passkeyId") @Base64Url String credentialId) {
         User currentUser = userRepository.getUser();
         log.debug("User with id {} is deleting a passkey", currentUser.getId());
-        Optional<PasskeyCredential> credentialToBeDeleted = passkeyCredentialsRepository.findByCredentialId(credentialId);
+        Optional<Long> ownerId = passkeyCredentialsRepository.findUserIdByCredentialId(credentialId);
 
-        if (credentialToBeDeleted.isEmpty()) {
+        if (ownerId.isEmpty()) {
             return logAndReturnNotFound();
         }
 
-        boolean isUserAllowedToDeletePasskey = credentialToBeDeleted.get().getUser().getId().equals(currentUser.getId());
+        boolean isUserAllowedToDeletePasskey = ownerId.get().equals(currentUser.getId());
         if (!isUserAllowedToDeletePasskey) {
-            log.warn("User with id {} tried to delete passkey {} owned by user {}", currentUser.getId(), credentialToBeDeleted.get().getId(),
-                    credentialToBeDeleted.get().getUser().getId());
+            log.warn("User with id {} tried to delete a passkey owned by user {}", currentUser.getId(), ownerId.get());
             return ResponseEntity.notFound().build();
         }
 

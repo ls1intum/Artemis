@@ -459,11 +459,6 @@ public class Exam extends DomainObject {
         examUser.setExam(this);
     }
 
-    public void removeExamUser(ExamUser examUser) {
-        this.examUsers.remove(examUser);
-        examUser.setExam(null);
-    }
-
     public String getExamArchivePath() {
         return examArchivePath;
     }
