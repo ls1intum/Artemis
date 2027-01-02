@@ -960,6 +960,8 @@ model/posting-conversation.ts
 model/posting-type.ts
 model/posting.ts
 model/practice-answer-option.ts
+model/practice-exam-solution-exercise.ts
+model/practice-exam-solution-group.ts
 model/practice-question-review.ts
 model/practice-question.ts
 model/practice-session-review.ts

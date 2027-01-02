@@ -99,6 +99,7 @@ public class ProgrammingExerciseFactory {
     public static ProgrammingExercise generateProgrammingExercise(ZonedDateTime releaseDate, ZonedDateTime startDate, ZonedDateTime dueDate, ZonedDateTime assessmentDueDate,
             Course course) {
         var programmingExercise = (ProgrammingExercise) ExerciseFactory.populateExercise(new ProgrammingExercise(), releaseDate, dueDate, assessmentDueDate, course);
+        programmingExercise.generateAndSetProjectKey();
         programmingExercise.setStartDate(startDate);
         return programmingExercise;
     }

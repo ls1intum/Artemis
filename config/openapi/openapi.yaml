@@ -14015,6 +14015,27 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamConductionCounts'}
+  /api/exam/courses/{courseId}/exams/{examId}/solutions:
+    get:
+      tags: [exam]
+      operationId: Exam_getPracticeExamSolutionGroups
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PracticeExamSolutionGroup'}
   /api/exam/courses/{courseId}/exams/{examId}/scores:
     get:
       tags: [exam]
@@ -28013,6 +28034,22 @@ components:
         numberOfExamsStarted: {type: integer, format: int64}
         numberOfExamsSubmitted: {type: integer, format: int64}
       required: [numberOfExamsStarted, numberOfExamsSubmitted, numberOfGeneratedStudentExams]
+    PracticeExamSolutionExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        programming: {type: boolean}
+      required: [id, programming]
+    PracticeExamSolutionGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        exercises:
+          type: array
+          items: {$ref: '#/components/schemas/PracticeExamSolutionExercise'}
+      required: [exercises, id]
     ExamScores:
       type: object
       properties:

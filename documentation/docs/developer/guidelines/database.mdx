@@ -542,6 +542,18 @@ SQL it cannot analyze can require manual review even if the final schema looks r
 Use `datetime(3)` for millisecond precision. Liquibase maps it to `datetime(3)` on MySQL and `timestamp(3)`
 on PostgreSQL. Compare instants in tests when the database can return a different offset.
 
+### Keep the mapping and the schema equal {/* #mapping-and-schema */}
+
+`nullable = false`, `unique = true`, an owning `@OneToOne` and every association describe the database, but
+they do not change it. Add the matching `NOT NULL`, unique or foreign key constraint in the same pull request.
+Use `@ManyToOne` if several rows can point at the same one, even if each row points at only one.
+`EntityMappingDatabaseTest` compares all entities with the migrated schema and lists each missing constraint.
+
+PostgreSQL does not create an index for a foreign key, MySQL does. Add one in the same pull request, unless
+another index starts with the same column. Otherwise, each deleted parent makes PostgreSQL read the whole
+table. Drop an index that is not unique if its columns are the first columns of another index. The same test
+checks both rules.
+
 ### Protect existing rows and plan rollback {/* #development-best-practices */}
 
 For a required `NOT NULL` constraint, find nulls and dependent rows first. Check that every write sets
@@ -608,7 +620,7 @@ rows in a disposable database as well. Compare row counts, values and constraint
 For an example, run `python3 supporting_scripts/liquibase/test_reset_key_migration.py`. It checks that existing
 reset keys become invalid while activation keys and accounts survive. Use a fixture specific to your own change.
 
-**Mapping.** These tests compare the declared parents to the migrated schema and check fetch and ordering rules.
+**Mapping.** These tests compare the entities to the migrated schema and check fetch and ordering rules.
 [Server integration tests](/developer/guidelines/server-tests) use PostgreSQL by default. Use `testMysql` for
 the corresponding MySQL run. Include a test that executes the affected repository query.
 
@@ -616,6 +628,7 @@ the corresponding MySQL run. Include a test that executes the affected repositor
 ./gradlew test -x webapp \
   --tests EntityOwnershipArchitectureTest \
   --tests EntityOwnershipDatabaseTest \
+  --tests EntityMappingDatabaseTest \
   --tests ArchitectureTest.testNoEagerFetching \
   --tests ArchitectureTest.testOrderColumnUsage
 ```

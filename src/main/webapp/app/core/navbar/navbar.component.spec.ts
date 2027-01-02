@@ -1019,6 +1019,14 @@ describe('NavbarComponent', () => {
             expect(component.breadcrumbs()[5]).toEqual(createCrumb);
         });
 
+        it('translates the practice exam solutions breadcrumb', () => {
+            const url = '/course-management/1/exams/2/solutions';
+            router.setUrl(url);
+            fixture.detectChanges();
+
+            expect(component.breadcrumbs().at(-1)).toEqual({ label: 'artemisApp.examManagement.solutions', translate: true, uri: `${url}/` } as MockBreadcrumb);
+        });
+
         it('exam exercise groups', () => {
             const testUrl = '/course-management/1/exams/2/exercise-groups/3/quiz-exercises/new';
             router.setUrl(testUrl);

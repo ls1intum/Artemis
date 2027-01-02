@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * false} on a {@code @JoinColumn} is a statement about the entity, and Hibernate does not verify it against the schema -
  * so on its own that gate would pass for a parent no migration ever constrained. This test closes that gap from the
  * other end: it reads {@code information_schema} after Liquibase has run and asserts the column really is
- * {@code NOT NULL}, and that a named alternative-parent constraint really exists on the entity's table.
+ * {@code NOT NULL} and has a foreign key, and that a named alternative-parent constraint really exists on the entity's table.
  * <p>
  * Reading the migrated schema rather than the changelog is deliberate. The changelog is a history: a column can be
  * created nullable, made {@code NOT NULL}, widened by a {@code modifyDataType} that silently drops it, and constrained
@@ -41,6 +41,11 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
  * @see EntityOwnershipArchitectureTest
  */
 class EntityOwnershipDatabaseTest extends AbstractSpringIntegrationIndependentTest {
+
+    /**
+     * Rows that outlive their parent on purpose, until a cleanup job has settled them. {@code entity-ownership.mdx} gives the reasons.
+     */
+    private static final Set<String> PARENTS_WITHOUT_A_FOREIGN_KEY = Set.of("UserSession.userId", "TumLiveUnitUpload.lectureUnitId");
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
@@ -85,6 +90,29 @@ class EntityOwnershipDatabaseTest extends AbstractSpringIntegrationIndependentTe
                 holds for what Hibernate writes and for nothing else, so any other writer - a migration, a native \
                 query, a second application - can still produce a row that belongs to nothing. Add the Liquibase \
                 change that makes the column NOT NULL.""").isEmpty();
+    }
+
+    @Test
+    void everyParentHasAForeignKeyInTheDatabase() {
+        List<String> missing = new ArrayList<>();
+        for (DeclaredParent parent : declaredParents()) {
+            if (PARENTS_WITHOUT_A_FOREIGN_KEY.contains(parent.field())) {
+                continue;
+            }
+            Integer found = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM information_schema.key_column_usage k
+                        JOIN information_schema.table_constraints c ON c.constraint_name = k.constraint_name AND c.table_schema = k.table_schema AND c.table_name = k.table_name
+                    WHERE c.constraint_type = 'FOREIGN KEY' AND LOWER(k.table_name) = ? AND LOWER(k.column_name) = ?
+                    """, Integer.class, parent.table(), parent.column());
+            if (found == null || found == 0) {
+                missing.add(parent.field() + " -> " + parent.table() + "." + parent.column());
+            }
+        }
+
+        assertThat(missing).as("""
+                These parents have no foreign key, so a parent can disappear and leave its rows behind. A plain id column \
+                needs the constraint as much as an association does. Add it in a Liquibase changelog.""").isEmpty();
     }
 
     @Test
