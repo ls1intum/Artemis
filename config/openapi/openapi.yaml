@@ -6555,6 +6555,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionGenerationResponse'}
+  /api/hyperion/courses/{courseId}/programming-exercises/student-walkthrough:
+    post:
+      tags: [hyperion-exercise-generation]
+      operationId: HyperionExerciseGeneration_simulateStudent
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExerciseBriefRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentWalkthrough'}
   /api/hyperion/courses/{courseId}/programming-exercises/generation/metadata-suggestion:
     post:
       tags: [hyperion-exercise-generation]
@@ -13669,6 +13689,23 @@ paths:
             application/json:
               schema: {type: boolean}
         '403': {description: The caller is not at least a tutor in the course.}
+  /api/exercise/courses/{courseId}/programming-review-summaries:
+    get:
+      tags: [exercise-review]
+      operationId: ExerciseReview_getProgrammingReviewSummaries
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ExerciseReviewSummary'}
   /api/exercise/courses/{courseId}/exercises/{exerciseId}/team-search-users:
     get:
       tags: [team]
@@ -23858,6 +23895,18 @@ components:
           items: {$ref: '#/components/schemas/GeneratedQuizQuestion'}
           minItems: 1
       required: [questions]
+    ExerciseBriefRequest:
+      type: object
+      properties:
+        prompt: {type: string, maxLength: 8000, minLength: 0}
+      required: [prompt]
+    StudentWalkthrough:
+      type: object
+      properties:
+        firstStep: {type: string}
+        ambiguity: {type: string}
+        shortcut: {type: string}
+        workload: {type: string}
     ExerciseGenerationMetadataSuggestionRequest:
       type: object
       description: Request for the derived metadata of an exercise an instructor is
@@ -23882,11 +23931,6 @@ components:
         difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
         maxPoints: {type: number, format: double}
       required: [difficulty, maxPoints, packageName, shortName, title]
-    ExerciseBriefRequest:
-      type: object
-      properties:
-        prompt: {type: string, maxLength: 8000, minLength: 0}
-      required: [prompt]
     ExerciseBriefQuestion:
       type: object
       properties:
@@ -27345,6 +27389,8 @@ components:
             but correctly failed the tests}
         testCount: {type: integer, format: int32, description: The number of tests
             discovered}
+        verifiedExamples: {type: integer, format: int32, description: 'The number
+            of instructor examples verified on this candidate, if any'}
         reasons:
           type: array
           description: Human-readable explanations of any failed gate (empty when
@@ -28519,6 +28565,11 @@ components:
           items: {$ref: '#/components/schemas/SubmissionOverview'}
           uniqueItems: true
       required: [id, testRun, type]
+    ExerciseReviewSummary:
+      type: object
+      properties:
+        exerciseId: {type: integer, format: int64}
+        openThreads: {type: integer, format: int64}
     TeamSearchUser:
       type: object
       properties:
