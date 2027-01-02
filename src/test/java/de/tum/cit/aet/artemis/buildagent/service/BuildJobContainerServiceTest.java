@@ -60,6 +60,7 @@ import com.github.dockerjava.api.model.ContainerNetwork;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.NetworkSettings;
 
+import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.localci.exception.ContainerNetworkNotAllowedException;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
@@ -290,7 +291,10 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         String jvmOptions = "JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1 -XX:+UseSerialGC";
         buildJobContainerService.populateBuildJobContainer(DUMMY_CONTAINER_ID, "job", repository, repository, null, new Path[0], new String[0], ProgrammingLanguage.JAVA, null,
                 null, null, script);
-        buildJobContainerService.runScriptInContainer(DUMMY_CONTAINER_ID, "job", script, new DockerRunConfig(List.of(jvmOptions), null, 0, 0, 0));
+        BuildConfig config = mock(BuildConfig.class);
+        when(config.buildScript()).thenReturn(script);
+        when(config.dockerRunConfig()).thenReturn(new DockerRunConfig(List.of(jvmOptions), null, 0, 0, 0));
+        buildJobContainerService.runScriptInContainer(DUMMY_CONTAINER_ID, "job", config);
         verify(execCreateCmd).withEnv(List.of("SCRIPT=" + script));
         verify(execCreateCmd).withEnv(List.of("SCRIPT=" + script, jvmOptions));
         ArgumentCaptor<String[]> commands = ArgumentCaptor.forClass(String[].class);

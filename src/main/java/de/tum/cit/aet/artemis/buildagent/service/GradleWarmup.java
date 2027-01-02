@@ -5,14 +5,24 @@ import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 
-/** Gradle daemons retain their startup options. Even on the same image, older commands must keep the image defaults. */
+/** Gradle daemons retain their startup options. Match warmup and grading settings before handing over a container. */
 record GradleWarmup(String image, GradleGradingWrapper wrapper, boolean tuned) {
+
+    private static final String LEGACY_IMAGE = "ls1tum/artemis-maven-template:java25-7";
+
+    private static final String LEGACY_SPLIT = "902d114ca0c30995427d50d6423ee0c1ec987826a23b6f4c353e73516eb17471";
+
+    /** The split script predates the template JVM settings. Only a verified warm claim may supply them. */
+    static boolean tuneLegacyScript(BuildConfig config) {
+        return LEGACY_IMAGE.equals(config.dockerImage()) && !config.scaEnabled() && LEGACY_SPLIT.equals(DigestUtils.sha256Hex(config.buildScript()))
+                && (config.dockerRunConfig() == null || config.dockerRunConfig().env() == null || config.dockerRunConfig().env().isEmpty());
+    }
 
     /** Initial guess before the agent sees its first compatible job. Claim always checks the actual wrapper and script. */
     static GradleWarmup initial(String image) {
         return switch (image) {
             case "ls1tum/artemis-maven-template:java25-3" -> new GradleWarmup(image, GradleGradingWrapper.GRADLE_9_8_0, false);
-            case "ls1tum/artemis-maven-template:java25-7" -> new GradleWarmup(image, GradleGradingWrapper.GRADLE_9_9_2, false);
+            case LEGACY_IMAGE -> new GradleWarmup(image, GradleGradingWrapper.GRADLE_9_9_2, true);
             default -> new GradleWarmup(image, GradleGradingWrapper.GRADLE_9_9_4, true);
         };
     }
@@ -22,8 +32,7 @@ record GradleWarmup(String image, GradleGradingWrapper wrapper, boolean tuned) {
         String digest = DigestUtils.sha256Hex(config.buildScript());
         String current = config.scaEnabled() ? "54180109dc8dc7533aeef605d8ad44cf093d9955dedc25870c0be17b01bb6ba6"
                 : "6804987e9cb596e55607bd1d1c57e3722501da07cc4bdaf1d844e62d42a90b4d";
-        String earlier = config.scaEnabled() ? "aece91aaf49fe81b192a0bd3cc07a89b203392f78be34ceaad2c3a1c62da3748"
-                : "902d114ca0c30995427d50d6423ee0c1ec987826a23b6f4c353e73516eb17471";
+        String earlier = config.scaEnabled() ? "aece91aaf49fe81b192a0bd3cc07a89b203392f78be34ceaad2c3a1c62da3748" : LEGACY_SPLIT;
         boolean tuned = current.equals(digest);
         if (!tuned && !earlier.equals(digest)) {
             return null;
@@ -31,6 +40,9 @@ record GradleWarmup(String image, GradleGradingWrapper wrapper, boolean tuned) {
         var run = config.dockerRunConfig();
         if (!tuned && run != null && run.env() != null && !run.env().isEmpty()) {
             return null;
+        }
+        if (tuneLegacyScript(config)) {
+            return wrapper == GradleGradingWrapper.GRADLE_9_9_2 ? new GradleWarmup(LEGACY_IMAGE, wrapper, true) : null;
         }
         return new GradleWarmup(config.dockerImage(), wrapper, tuned);
     }

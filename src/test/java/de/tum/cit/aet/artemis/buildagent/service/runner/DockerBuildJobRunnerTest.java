@@ -101,14 +101,14 @@ class DockerBuildJobRunnerTest {
         when(config.buildScript()).thenReturn("./gradlew test");
         when(config.dockerRunConfig()).thenReturn(dockerConfig);
         when(pool.claim(config, "local-ci-job", Path.of("tests"))).thenReturn("ready-id");
-        when(buildJobContainerService.runScriptInContainer("ready-id", "job", "./gradlew test", dockerConfig)).thenReturn(7);
+        when(buildJobContainerService.runScriptInContainer("ready-id", "job", config)).thenReturn(7);
         try (var result = runner.execute(job, new PreparedBuildJob(Path.of("assignment"), Path.of("tests"), null, List.of()))) {
             assertThat(result.exitCode()).isEqualTo(7);
             verify(buildAgentDockerService).pullDockerImage(job, buildLogsMap);
             verify(buildJobContainerService, never()).startContainer(anyString());
             var execution = inOrder(buildJobContainerService);
             execution.verify(buildJobContainerService).markBuildStart("ready-id");
-            execution.verify(buildJobContainerService).runScriptInContainer("ready-id", "job", "./gradlew test", dockerConfig);
+            execution.verify(buildJobContainerService).runScriptInContainer("ready-id", "job", config);
             verify(pool, never()).release("ready-id");
         }
         verify(buildJobContainerService).stopContainer("local-ci-job");

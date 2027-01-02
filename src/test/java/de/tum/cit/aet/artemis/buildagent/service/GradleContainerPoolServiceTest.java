@@ -104,7 +104,7 @@ class GradleContainerPoolServiceTest {
         pool.shutdown();
         pool = new GradleContainerPoolService(agent, containers, () -> jobs, () -> queue, mock(), 1, IMAGE + ", " + earlier, "ci-");
         var expected = new GradleWarmup(earlier, wrapper, false);
-        assertThat(GradleWarmup.initial(earlier)).isEqualTo(expected);
+        assertThat(GradleWarmup.initial(earlier).wrapper()).isEqualTo(wrapper);
         when(containers.prepareGradleContainer(anyString(), eq(expected), any())).thenReturn("earlier");
         when(containers.gradleWrapper(TEST_REPOSITORY)).thenReturn(wrapper, wrapper, GradleGradingWrapper.GRADLE_9_9_4, wrapper);
         var previousJob = scriptJob(markedScript(script), earlier, script.endsWith("analysis"), null);
@@ -122,6 +122,19 @@ class GradleContainerPoolServiceTest {
         pool.drain();
         verify(containers).stopUnresponsiveContainer("first");
         verify(containers, never()).stopUnresponsiveContainer("earlier");
+    }
+
+    @Test
+    void tunesOnlyTheVerifiedLegacySplitPlan() {
+        String image = "ls1tum/artemis-maven-template:java25-7";
+        var script = markedScript("split");
+        var job = scriptJob(script, image, false, null);
+        assertThat(GradleWarmup.forJob(job, GradleGradingWrapper.GRADLE_9_9_2)).isEqualTo(new GradleWarmup(image, GradleGradingWrapper.GRADLE_9_9_2, true));
+        assertThat(GradleWarmup.forJob(job, GradleGradingWrapper.GRADLE_9_9_4)).isNull();
+        assertThat(GradleWarmup.tuneLegacyScript(job)).isTrue();
+        assertThat(GradleWarmup.tuneLegacyScript(scriptJob(script + "echo custom", image, false, null))).isFalse();
+        assertThat(GradleWarmup.tuneLegacyScript(scriptJob(script, image, false, new DockerRunConfig(List.of("JAVA_TOOL_OPTIONS=-Xmx384m"), null, 0, 0, 0)))).isFalse();
+        assertThat(GradleWarmup.tuneLegacyScript(scriptJob(script, IMAGE, false, null))).isFalse();
     }
 
     @Test

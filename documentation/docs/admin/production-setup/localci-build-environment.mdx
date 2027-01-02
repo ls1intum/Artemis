@@ -270,10 +270,15 @@ A combined hit shows both `Using a prewarmed Gradle container` and `Gradle prepa
 The 128 MiB example limits stored configurations. Allow extra space for private copies, container layers, reports and image downloads.
 To disable prewarming, set the pool size to `0`. To disable configuration reuse, change `true` to `false` in the Go cache settings above. Restart the agent after either change.
 
-Existing exercises keep their stored image, scripts and JVM settings. Both agents recognize the original and the tuned Java Gradle
+Existing exercises keep their stored image, scripts and explicit JVM settings. Both agents recognize the original and the tuned Java Gradle
 compile and test phases, with or without the forced static analysis phase. They verify all three files of the Artemis Gradle wrapper.
 Supported wrapper versions include 9.8.0 (used with `java25-3`), 9.9.2 (`java25-7`) and 9.9.4 (`java25-10`). The matching distribution must already be in the image.
 A partial exam build, extra repository, custom script or container proxy uses the ordinary build path.
+
+For the original split compile and test script on `ls1tum/artemis-maven-template:java25-7` with the verified Gradle 9.9.2 wrapper,
+a matching prewarmed container uses `-XX:TieredStopAtLevel=1 -XX:+UseSerialGC` during both warmup and grading. This pilot applies
+only when the job has no environment overrides or static analysis. A cold build keeps the original image settings.
+These flags can reduce JVM startup time for short builds. Measure the effect on longer tests before adding this image to the pool.
 
 For a warm hit, the job network must match `container-defaults.network` on the agent (`ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERDEFAULTS_NETWORK`, default `bridge`).
 The Java agent prepares containers only on `none` or `bridge`. It checks the attached network again before copying files.

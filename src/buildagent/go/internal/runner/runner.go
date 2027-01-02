@@ -296,6 +296,9 @@ func (runner *Runner) run(ctx context.Context, job model.Job, progress *Progress
 		return result, err
 	}
 	logs.stage("Executing build script for build job %s", job.ID)
+	if warm && tuneLegacyScript(job.BuildConfig) {
+		scriptEnv = append(scriptEnv, "JAVA_TOOL_OPTIONS="+tunedJVMOptions)
+	}
 	exitCode, err := runner.exec(ctx, id, logs, scriptEnv, "bash", "/var/tmp/script.sh")
 	if err != nil {
 		return result, err
