@@ -47,7 +47,7 @@ public record ResultOverviewDTO(Long id, ZonedDateTime completionDate, Double sc
      * @return the projected result
      */
     public static ResultOverviewDTO of(SubmissionResultRowDTO result) {
-        return new ResultOverviewDTO(result.id(), result.completionDate(), result.score(), result.rated(), result.successful(), result.assessmentType(), result.codeIssueCount(),
-                result.testCaseCount(), result.passedTestCaseCount());
+        return new ResultOverviewDTO(result.id(), result.completionDate(), result.score(), result.rated(), result.successful(), result.assessmentType(), result.hasComplaint(),
+                result.codeIssueCount(), result.testCaseCount(), result.passedTestCaseCount());
     }
 }
