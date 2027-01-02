@@ -71,7 +71,9 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX } from 'app/app.constants';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { HyperionExerciseActionsComponent } from 'app/hyperion/exercise-generation/run/hyperion-exercise-actions.component';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX } from 'app/app.constants';
 import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
@@ -213,7 +215,13 @@ describe('ProgrammingExerciseDetailComponent', () => {
             // their own dependencies (e.g. TumAetUiDialogService) or crash on missing inputs (doughnut chart).
             .overrideComponent(ProgrammingExerciseDetailComponent, {
                 remove: {
-                    imports: [ExerciseDetailStatisticsComponent, DetailOverviewListComponent, DocumentationButtonComponent, ConsistencyCheckComponent],
+                    imports: [
+                        ExerciseDetailStatisticsComponent,
+                        DetailOverviewListComponent,
+                        DocumentationButtonComponent,
+                        ConsistencyCheckComponent,
+                        HyperionExerciseActionsComponent,
+                    ],
                 },
                 add: {
                     imports: [
@@ -221,6 +229,7 @@ describe('ProgrammingExerciseDetailComponent', () => {
                         MockComponent(DetailOverviewListComponent),
                         MockComponent(DocumentationButtonComponent),
                         MockComponent(ConsistencyCheckComponent),
+                        MockComponent(HyperionExerciseActionsComponent),
                     ],
                 },
             })
@@ -277,6 +286,26 @@ describe('ProgrammingExerciseDetailComponent', () => {
         expect(heading.textContent).toContain(exercise.title);
         expect(heading.textContent).not.toContain('21715');
         expect(heading.querySelector('fa-icon')).not.toBeNull();
+    });
+
+    it('removes AI tools from the detail header when programming exercises are disabled', () => {
+        vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_HYPERION);
+        const detail = TestBed.createComponent(ProgrammingExerciseDetailComponent);
+        const course = new Course();
+        course.id = 1;
+        const exercise = new ProgrammingExercise(course, undefined);
+        exercise.id = 21715;
+        exercise.isAtLeastEditor = true;
+        detail.componentInstance.programmingExercise.set(exercise);
+        const toggles = TestBed.inject(FeatureToggleService);
+        toggles.initializeFeatureToggles([FeatureToggle.ProgrammingExercises]);
+        detail.detectChanges();
+        expect(detail.nativeElement.querySelector('jhi-hyperion-exercise-actions')).not.toBeNull();
+
+        toggles.initializeFeatureToggles([]);
+        detail.detectChanges();
+        expect(detail.nativeElement.querySelector('jhi-hyperion-exercise-actions')).toBeNull();
+        expect(detail.nativeElement.querySelector('[data-testid="exercise-version-history"]')).not.toBeNull();
     });
 
     it('keeps version history as a link and moves secondary actions into a small menu', () => {

@@ -83,6 +83,7 @@ describe('ExerciseAddModalComponent', () => {
 
         expect(document.body.querySelectorAll('.exercise-grid > .exercise-card')).toHaveLength(cards);
         expect(document.body.querySelector('.tab-bar') === null).toBe(fromPreparation);
+        expect(document.body.querySelector('[data-testid="create-programming-with-ai"]') === null).toBe(fromPreparation);
 
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         document.body.querySelector<HTMLButtonElement>('[data-testid="create-text-exercise"]')!.click();
@@ -121,12 +122,13 @@ describe('ExerciseAddModalComponent', () => {
         component.setActiveTab(tab);
         fixture.detectChanges();
 
-        const cards = document.body.querySelectorAll<HTMLButtonElement>('.exercise-grid > .exercise-card');
+        const cards = document.body.querySelectorAll<HTMLElement>('.exercise-grid > .exercise-card');
         expect(cards).toHaveLength(count);
         expect(document.body.querySelector('tumaet-ui-card')).toBeNull();
         for (const card of cards) {
-            expect(card.tagName).toBe('BUTTON');
-            expect(card.type).toBe('button');
+            const button = card instanceof HTMLButtonElement ? card : card.querySelector('button');
+            expect(button?.type).toBe('button');
+            expect(card.querySelector('button button')).toBeNull();
         }
     });
 
@@ -176,6 +178,19 @@ describe('ExerciseAddModalComponent', () => {
             component.visibleChange.subscribe((v) => emitted.push(v));
             component.close();
             expect(emitted).toEqual([false]);
+        });
+
+        it('keeps manual creation and generation independent on the Programming card', () => {
+            const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+            fixture.componentRef.setInput('courseId', 42);
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+            const manual = document.body.querySelector('[data-testid="create-programming-exercise"]')!;
+            const generate = document.body.querySelector<HTMLButtonElement>('[data-testid="create-programming-with-ai"]')!;
+            expect(manual.closest('.exercise-card')).toBe(generate.closest('.exercise-card'));
+            generate.click();
+            expect(component.briefDialogVisible()).toBe(true);
+            expect(navigateSpy).not.toHaveBeenCalled();
         });
 
         it('describes the generate tab with the generation entry copy, not the plain programming description', () => {
@@ -243,22 +258,25 @@ describe('ExerciseAddModalComponent', () => {
         it('opens the brief dialog without navigating to the programming-exercise create page', () => {
             fixture.componentRef.setInput('courseId', 42);
 
-            (component as unknown as { openProgrammingGeneration: () => void }).openProgrammingGeneration();
+            component.openProgrammingGeneration();
 
             expect(navigateSpy).not.toHaveBeenCalled();
             expect(component.briefDialogVisible()).toBe(true);
         });
 
-        it('returns to the generate tab when the brief dialog asks to go back', () => {
+        it.each(['create', 'generate'] as const)('returns to the %s tab when the brief dialog asks to go back', (tab) => {
             const emitted: boolean[] = [];
             component.visibleChange.subscribe((v) => emitted.push(v));
-            component.briefDialogVisible.set(true);
+            fixture.componentRef.setInput('courseId', 42);
+            fixture.componentRef.setInput('visible', true);
+            component.setActiveTab(tab);
+            component.openProgrammingGeneration();
 
             (component as unknown as { backToGenerationTypes: () => void }).backToGenerationTypes();
 
             expect(component.briefDialogVisible()).toBe(false);
-            expect(component.activeTab()).toBe('generate');
-            expect(emitted).toEqual([true]);
+            expect(component.activeTab()).toBe(tab);
+            expect(emitted).toEqual([false, true]);
         });
     });
 

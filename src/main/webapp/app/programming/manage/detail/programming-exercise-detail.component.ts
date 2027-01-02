@@ -1,4 +1,4 @@
-import { HyperionRunLinkComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-link.component';
+import { HyperionExerciseActionsComponent } from 'app/hyperion/exercise-generation/run/hyperion-exercise-actions.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -26,7 +26,15 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateService } from '@ngx-translate/core';
-import { MODULE_FEATURE_DEIMOS, MODULE_FEATURE_METIS, MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX, PROFILE_JENKINS, PROFILE_LOCALCI } from 'app/app.constants';
+import {
+    MODULE_FEATURE_DEIMOS,
+    MODULE_FEATURE_HYPERION,
+    MODULE_FEATURE_METIS,
+    MODULE_FEATURE_PLAGIARISM,
+    MODULE_FEATURE_SANDBOX,
+    PROFILE_JENKINS,
+    PROFILE_LOCALCI,
+} from 'app/app.constants';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -59,7 +67,6 @@ import { FeatureToggleLinkDirective } from 'app/foundation/feature-toggle/featur
 import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-toggle.directive';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { MetisExerciseConfigDTO } from 'app/metis/shared/entities/metis.model';
@@ -89,7 +96,7 @@ import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
     templateUrl: './programming-exercise-detail.component.html',
     styleUrls: ['./programming-exercise-detail.component.css'],
     imports: [
-        HyperionRunLinkComponent,
+        HyperionExerciseActionsComponent,
         TranslateDirective,
         ExerciseDetailHeaderComponent,
         ExerciseDetailActionsComponent,
@@ -112,7 +119,6 @@ import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
         DeimosDateRangeModalComponent,
         AtlasOrchestrationTriggerComponent,
         ConsistencyCheckComponent,
-        CreateVariantWithAiButtonComponent,
     ],
 })
 export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
@@ -141,6 +147,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
     private artemisDatePipe = inject(ArtemisDatePipe);
     private readonly isAlive = trackAlive(this.destroyRef);
 
+    protected readonly hyperionEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION);
     protected readonly deimosModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_DEIMOS);
     private readonly metisModuleEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_METIS);
 

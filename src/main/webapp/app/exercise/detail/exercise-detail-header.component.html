@@ -7,6 +7,7 @@
             {{ exercise().title }}
         </h1>
         <jhi-documentation-button [type]="documentationType()" />
+        <ng-content select="[detailHeaderActions]" />
     </div>
     <div class="flex shrink-0 items-center gap-2 text-sm"><ng-content select="[detailHeaderSecondary]" /></div>
 </header>

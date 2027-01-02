@@ -76,7 +76,7 @@ before saving. Do not rely on an active generation to prevent student starts.
 
 | Action                     | Destination                                   | Instructions                                                                      |
 | -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------- |
-| **Generate**               | A new draft                                   | Describe the exercise you want to teach.                                          |
+| **Generate with AI**       | A new draft                                   | Describe the exercise you want to teach.                                          |
 | **Adapt exercise**         | The existing exercise                         | Give custom instructions and optionally select up to 25 review threads.           |
 | **Create Variant** | A new exercise copied from a protected source | Select difficulty, domain, storytelling, or custom changes in the variant wizard. |
 
@@ -87,8 +87,9 @@ its placement can add the source and destination to a shared variant group.
 
 ## Start from a brief
 
-1. Open the course's exercise administration and choose **Create**.
-2. Select **Generate**, then the programming-exercise card.
+1. Open **Exercises** in course management.
+2. Select **Generate with AI** next to **Create**. You can also open **Create** and select
+   **Generate with AI** on the **Programming** card.
 3. Write your own brief or choose a starting point. Select **Guided template**
    to fill in the prompts, or choose an example such as **Beginner · Parcel Postage**.
    Select **Insert into brief** if the brief is empty. If you have already
@@ -115,7 +116,7 @@ draft rather than creating another exercise. The dialog also offers to delete
 an unused draft. A failure to start is not a saved generated exercise.
 
 The normal **Create** programming-exercise form does not start AI generation.
-Use **Generate** to start from a brief, or adapt an existing supported exercise
+Use **Generate with AI** to start from a brief, or adapt an existing supported exercise
 from the code editor.
 
 ## Follow a run
@@ -158,10 +159,11 @@ of run history. Detailed progress, artifacts, and usage have their own retention
 limits; missing usage is not reported as zero. History and private inspection
 belong to the run's owner, not everyone who can edit the course.
 
-The exercise details page offers **View AI progress** while a run
-is active and **View AI results** while its results remain available. During a
-run, the code editor shows **View AI progress** next to its AI actions and links
-to the same run inspector without leaving the editor.
+Open **AI tools** in the exercise list, on the exercise details page, or in the
+code editor. Select **View AI progress** during a run or **View AI results** afterwards.
+A warning triangle marks a draft that needs attention. Select **Review draft**
+to inspect it before release. The list shows your own runs. Open the exercise
+details to check the latest run by another editor.
 
 The stages show specification, executable artifacts, problem statement,
 verification, and review progress. **Exercise design** is selected by default and
@@ -247,9 +249,9 @@ Artemis must finish or reconcile that save; closing the browser cannot interrupt
 it safely. Cancellation can retain a verified checkpoint for inspection, but
 retention does not itself save it to the exercise.
 
-To adapt a saved exercise, open the code editor and choose **Artemis Intelligence →
+To adapt a saved exercise, open the code editor and choose **AI tools →
 Adapt exercise**. To include feedback, first choose **Select for AI adaptation** on an
-instructor review comment or an automated review finding; the **Artemis Intelligence**
+instructor review comment or an automated review finding; the **AI tools**
 button shows how many comments are selected. The same menu holds **Create variant**,
 **Refine problem statement**, **Check consistency** and, while a run needs attention,
 **View AI progress**. Save or discard local edits first. Choose what may change.
