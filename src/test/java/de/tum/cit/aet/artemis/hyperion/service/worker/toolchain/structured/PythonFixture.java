@@ -105,6 +105,11 @@ final class PythonFixture {
         return toolCall(requestId, arguments);
     }
 
+    static ChatResponse text(String requestId, String content) {
+        var response = ProviderUsageTransport.restore(new ProviderUsageUpdate.Call("model", requestId, 120, 45, 0L, null), "testpreset");
+        return new ChatResponse(List.of(new Generation(AssistantMessage.builder().content(content).build())), response.getMetadata());
+    }
+
     static ChatResponse toolCall(String requestId, String arguments) {
         var submit = new AssistantMessage.ToolCall(requestId, "function", "submit", arguments);
         var response = ProviderUsageTransport.restore(new ProviderUsageUpdate.Call("model", requestId, 120, 45, 0L, null), "testpreset");

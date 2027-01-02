@@ -17,8 +17,8 @@ import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.security.HyperionSecretMaterialPolicy;
 
-/** Complete candidate with the exact set of graded test names linked to the problem statement. */
-record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests) {
+/** Grading witnesses are the submitted stdin values, OCaml expressions or Python test bodies. They stay local to the worker. */
+record GradedDraft(WorkspaceSnapshot snapshot, Set<String> tests, Set<String> gradingWitnesses) {
 
     private static final Parser MARKDOWN = Parser.builder().build();
 

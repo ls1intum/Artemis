@@ -25,6 +25,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.hyperion.runtime.agent.ModelOutputSchema;
 
 /**
  * Builds {@link BeanOutputConverter}s that tolerate the JSON deviations language models commonly emit, and reads structured answers.
@@ -66,13 +67,6 @@ final class HyperionStructuredOutputs {
     /** A number outside a string literal, such as {@code 3}, {@code -0.5} or {@code 1E-3}. */
     private static final Pattern NUMBER = Pattern.compile("(?<![\\w.])-?\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?(?![\\w.])", Pattern.CASE_INSENSITIVE);
 
-    /**
-     * The {@code format} the schema generator adds to numbers ({@code "type" : "integer", "format" : "int32"}). Grammar engines such as
-     * xgrammar, behind vLLM, support only some formats, and these carry nothing the type does not, so they are removed from schemas sent to an
-     * endpoint.
-     */
-    private static final Pattern NUMBER_FORMAT = Pattern.compile("\\s*,\\s*\"format\"\\s*:\\s*\"(?:int32|int64|float|double)\"");
-
     /** The finish reason of an answer that stopped at the output token limit. */
     private static final String FINISH_REASON_LENGTH = "length";
 
@@ -112,7 +106,7 @@ final class HyperionStructuredOutputs {
      */
     static <T> OutputShape<T> shapeOf(Class<T> type) {
         BeanOutputConverter<T> converter = converterFor(type);
-        return new OutputShape<>(type, converter.getFormat(), endpointSchema(converter), text -> readSingleElement(text, type));
+        return new OutputShape<>(type, converter.getFormat(), ModelOutputSchema.forEndpoint(converter), text -> readSingleElement(text, type));
     }
 
     /**
@@ -128,12 +122,8 @@ final class HyperionStructuredOutputs {
      */
     static <T, I> OutputShape<T> listShapeOf(Class<T> type, Class<I> itemType, Function<List<I>, T> wrap) {
         BeanOutputConverter<T> converter = converterFor(type);
-        return new OutputShape<>(type, converter.getFormat(), endpointSchema(converter), text -> readSingleElement(text, type).or(() -> readList(text, itemType).map(wrap)));
-    }
-
-    /** The converter's JSON schema without the number formats grammar engines may reject; the schema in the prompt keeps them. */
-    private static String endpointSchema(BeanOutputConverter<?> converter) {
-        return NUMBER_FORMAT.matcher(converter.getJsonSchema()).replaceAll("");
+        return new OutputShape<>(type, converter.getFormat(), ModelOutputSchema.forEndpoint(converter),
+                text -> readSingleElement(text, type).or(() -> readList(text, itemType).map(wrap)));
     }
 
     /**
