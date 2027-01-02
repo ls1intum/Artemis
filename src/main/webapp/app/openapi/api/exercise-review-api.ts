@@ -21,6 +21,7 @@ import { CommentThreadGroup } from '../model/comment-thread-group';
 import { CreateCommentThreadGroup } from '../model/create-comment-thread-group';
 import { Comment } from '../model/comment';
 import { UserCommentContent } from '../model/user-comment-content';
+import { ExerciseReviewSummary } from '../model/exercise-review-summary';
 import { UpdateThreadResolvedState } from '../model/update-thread-resolved-state';
 
 @Service()
@@ -87,6 +88,17 @@ export class ExerciseReviewApi {
     deleteThreadGroup(exerciseId: number, groupId: number, options?: import('./request-options').RequestOptions): Observable<void> {
         const url = `${this.basePath}/api/exercise/exercises/${exerciseId}/review-thread-groups/${groupId}`;
         return this.http.delete<void>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getProgrammingReviewSummaries(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<ExerciseReviewSummary>> {
+        const url = `${this.basePath}/api/exercise/courses/${courseId}/programming-review-summaries`;
+        return this.http.get<Array<ExerciseReviewSummary>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

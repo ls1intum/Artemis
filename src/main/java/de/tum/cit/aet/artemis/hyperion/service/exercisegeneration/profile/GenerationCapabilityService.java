@@ -57,17 +57,17 @@ public class GenerationCapabilityService {
         boolean supported = configurationSupported && harnessRestriction == null;
         String restriction = !configurationSupported ? "unsupportedGenerationLanguage" : harnessRestriction != null ? harnessRestriction : mutationRestriction(exercise);
         boolean mutable = supported && restriction == null;
-        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable && LanguageGenerationProfile.supportsAdaptation(exercise),
-                supported && supportsVariantTests(exercise), jobs.hasActiveJob(exercise.getId()),
+        boolean compatibleTests = supported && supportsAdaptationTests(exercise);
+        return new ExerciseGenerationCapabilitiesDTO(supported, mutable, mutable && compatibleTests, compatibleTests, jobs.hasActiveJob(exercise.getId()),
                 supported && workers.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise)), restriction);
     }
 
     /**
      * @param exercise supported source exercise
-     * @return whether the variant can preserve the original test names and visibility
+     * @return whether an adaptation or variant can preserve the original test names and visibility
      */
-    public boolean supportsVariantTests(ProgrammingExercise exercise) {
-        return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA || !seeds.hasIncompatibleVariantTests(exercise);
+    public boolean supportsAdaptationTests(ProgrammingExercise exercise) {
+        return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA || !seeds.hasIncompatibleAdaptationTests(exercise);
     }
 
     /**

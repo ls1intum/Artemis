@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 
@@ -20,7 +21,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
+import de.tum.cit.aet.artemis.hyperion.protocol.ConfirmedExample;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
 import de.tum.cit.aet.artemis.hyperion.protocol.SpecFidelityReport;
@@ -70,6 +74,53 @@ class StructuredDraftReviewTest {
         }
         assertThat(result.verifiedDigest()).isEqualTo(result.candidate().sha256());
         return result;
+    }
+
+    @Test
+    void verifiesExamplesInATemporarySuiteAndRejectsMismatchesOrIncompleteEvidence() throws IOException {
+        var tool = GenerationBuildTool.PYTEST;
+        author.requireExamples(ConfirmedExample.parse("@example tickets.fare(2) => 4\n@example tickets.fare(3) => 6", tool), tool);
+        var original = author.draft();
+        var temporary = ReviewProbe.withExamples(original, author, author.instructorExamples());
+        assertThat(temporary.tests()).containsExactlyInAnyOrder("test_instructor_1", "test_instructor_2");
+        assertThat(original.tests()).doesNotContain("test_instructor_1", "test_instructor_2");
+        assertThat(new String(author.reviewTests(author.instructorExamples()).content(), StandardCharsets.UTF_8)).contains("result = assignment.tickets.fare(2)",
+                "assert not isinstance(result, bool) and result == 4");
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(List.of(new TestFailureEvidence("test_instructor_2", "wrong answer"))).thenThrow(new IOException());
+
+        var success = author.verifyCandidate(original);
+        assertThat(success.verifiedExamples()).isEqualTo(2);
+        assertThat(success.testCount()).isEqualTo(3);
+        var failure = author.verifyCandidate(original);
+        assertThat(failure.mechanicallyVerified()).isFalse();
+        assertThat(failure.report()).contains("tickets.fare(3) => 6");
+        var missing = author.verifyCandidate(original);
+        assertThat(missing.mechanicallyVerified()).isFalse();
+        assertThat(missing.report()).contains("Could not run");
+    }
+
+    @Test
+    void rendersCExamplesAsDataAndQualifiesOcamlAndPythonFunctions() {
+        var c = new CAuthoringTools(List.of(), verifier, mock(), new JsonMapper());
+        c.requireExamples(ConfirmedExample.parse("@example 2 3 => total is 5", GenerationBuildTool.GCC), GenerationBuildTool.GCC);
+        assertThat(new String(c.reviewTests(c.instructorExamples()).content(), StandardCharsets.UTF_8)).contains("\"input\":\"2 3\"", "\"expected\":\"total is 5\"");
+        var ocaml = new OcamlAuthoringTools(List.of(), verifier, mock());
+        ocaml.requireExamples(ConfirmedExample.parse("@example fare 2 (-3) => 0", GenerationBuildTool.DUNE), GenerationBuildTool.DUNE);
+        assertThat(new String(ocaml.reviewTests(ocaml.instructorExamples()).content(), StandardCharsets.UTF_8)).contains("Assignment.fare 2 (-3)) (0)");
+        author.requireExamples(ConfirmedExample.parse("@example tickets.valid(0) => false", GenerationBuildTool.PYTEST), GenerationBuildTool.PYTEST);
+        assertThat(new String(author.reviewTests(author.instructorExamples()).content(), StandardCharsets.UTF_8)).contains("result = assignment.tickets.valid(0)",
+                "assert result is False");
+    }
+
+    @Test
+    void checksTheSameFaultAgainstTheConfirmedCases() throws IOException {
+        author.requireExamples(ConfirmedExample.parse("@example tickets.fare(3) => 6", GenerationBuildTool.PYTEST), GenerationBuildTool.PYTEST);
+        var proposed = new ReviewProbe.Example("test_proposed", "assignment.tickets.fare(0)", "0");
+        var probe = new ReviewProbe(List.of(proposed), "solution/tickets.py", 4, "return min(12, 3 * stops)");
+        when(verifier.review(any())).thenReturn(List.of()).thenReturn(List.of(new TestFailureEvidence("test_instructor_1", "wrong answer"))).thenReturn(List.of());
+        var evidence = probe.evaluate(author, verifier);
+        assertThat(evidence.result()).isEqualTo(ReviewProbe.Result.SURVIVED);
+        assertThat(evidence.example().input()).isEqualTo("assignment.tickets.fare(3)");
     }
 
     @Test

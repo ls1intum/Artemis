@@ -434,6 +434,18 @@ class HyperionExerciseGenerationResourceTest {
     }
 
     @Test
+    void generateExercise_rejectsUnsupportedInstructorExamplesBeforeCapacityOrBudget() {
+        when(programmingExerciseRepository.findWithAllParticipationsById(1L)).thenReturn(Optional.of(testExercise));
+        when(agentSystemPromptService.isGenerationSupported(testExercise)).thenReturn(true);
+        var request = new ExerciseGenerationRequestDTO(GenerationMode.GENERATE, "A new exercise\n@example Task.f(1); other() => 5", null);
+
+        assertThatThrownBy(() -> resource.generateExercise(1L, request)).isInstanceOfSatisfying(BadRequestAlertException.class,
+                exception -> assertThat(exception.getErrorKey()).isEqualTo("generationExamplesInvalid"));
+        verify(sandboxClient, never()).hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE);
+        verify(generationBudgetService, never()).reserveGenerationBudget(any(), any(), anyLong());
+    }
+
+    @Test
     void generateExercise_whenStartJobReportsActiveRun_releasesReservationAndPropagatesConflict() {
         when(agentSystemPromptService.isAuthoritativeProblemStatement(testExercise)).thenReturn(true);
         ExerciseGenerationRequestDTO request = new ExerciseGenerationRequestDTO(GenerationMode.GENERATE, null, null);

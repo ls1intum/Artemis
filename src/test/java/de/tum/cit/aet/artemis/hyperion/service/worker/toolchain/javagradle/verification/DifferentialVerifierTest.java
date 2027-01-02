@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -41,6 +43,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
+import de.tum.cit.aet.artemis.hyperion.protocol.ConfirmedExample;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.FakeInteractiveSandbox;
@@ -500,6 +503,34 @@ class DifferentialVerifierTest {
                     @Test void secondCase() { assertEquals(2, 2); }
                 }
                 """);
+    }
+
+    @Test
+    void requiresIndependentEvidenceForEveryInstructorExampleWithoutChangingGradedTestCounts() {
+        var tool = GenerationBuildTool.GRADLE;
+        var exercise = new GenerationInput(1, "de.test", null, false, Set.of(), Set.of(), tool, ConfirmedExample.parse("@example Task.postage(5, -2) => 4", tool));
+        var witnesses = ContractWitnessEvaluator.instructorWitnesses(exercise);
+        var witness = witnesses.getFirst();
+        assertThat(witness.code()).isEqualTo("@Test void instructorExample1() { assertEquals(4, de.test.Task.postage(5, -2)); }");
+        List<String> names = List.of("sortsUnsortedArray", "sortsArrayWithDuplicates");
+        var sandbox = new ScriptedSandbox(resultWithFails(0, names, List.of()), resultWithFails(1, names, names), PROBLEM_STATEMENT_WITH_TASK);
+        var verifier = spy(newVerifier());
+        var passed = new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.EXAMPLE_PASSED, "");
+        var failed = new ContractWitnessOutcome(witness, ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED, "wrong value");
+        doReturn(List.of(passed), List.of(failed), List.of()).when(verifier).evaluateContractWitnesses(sandbox, "s", exercise, harness(), SeededStructuralTests.EMPTY, witnesses,
+                NO_RESTORE);
+
+        var accepted = verifyGenerate(verifier, sandbox, exercise);
+        assertThat(accepted.mechanicallyVerified()).isTrue();
+        assertThat(accepted.verifiedExamples()).isOne();
+        assertThat(accepted.testCount()).isEqualTo(2);
+        var mismatch = verifyGenerate(verifier, sandbox, exercise);
+        assertThat(mismatch.mechanicallyVerified()).isFalse();
+        assertThat(mismatch.solutionPassed()).isFalse();
+        assertThat(mismatch.report()).contains("Task.postage(5, -2) => 4 did not match");
+        var missing = verifyGenerate(verifier, sandbox, exercise);
+        assertThat(missing.mechanicallyVerified()).isFalse();
+        assertThat(missing.report()).contains("could not run");
     }
 
     @Test

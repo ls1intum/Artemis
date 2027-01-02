@@ -27,8 +27,16 @@ final class PythonAuthoringTools extends DraftAuthoringTools {
             if (parts.length != 3 || !PythonDraft.MODULE.matcher(parts[1]).matches()) {
                 throw new IllegalArgumentException("Missing Python module");
             }
-            tests.append("def ").append(example.name()).append("():\n    import assignment.").append(parts[1]).append("\n    assert (").append(example.input()).append(") == (")
-                    .append(example.expected()).append(")\n");
+            tests.append("def ").append(example.name()).append("():\n    import assignment.").append(parts[1]);
+            if (instructorExamples().contains(example)) {
+                // In Python True == 1 and False == 0. A confirmed boolean must be returned as a boolean, and vice versa.
+                boolean bool = "True".equals(example.expected()) || "False".equals(example.expected());
+                tests.append("\n    result = ").append(example.input()).append(bool ? "\n    assert result is " : "\n    assert not isinstance(result, bool) and result == ")
+                        .append(example.expected()).append("\n");
+            }
+            else {
+                tests.append("\n    assert (").append(example.input()).append(") == (").append(example.expected()).append(")\n");
+            }
         }
         return GradedDraft.source("tests/behavior/test_exercise.py", tests.toString());
     }

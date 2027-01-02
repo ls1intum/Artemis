@@ -268,8 +268,10 @@ public class DifferentialVerifier {
                     approvedTestPlanHolds, statementTraceabilityHolds, statementTasksHaveInstructions, templateTodoSeamsHold, extractionSound, noAdaptWipe,
                     gradedTestsDeterministic, testsReadNoSources);
         }
-        return new VerificationResult(mechanicallyVerified, analysis.solutionPassed(), analysis.templateFailed(), solution.tests(), reasons,
+        var result = new VerificationResult(mechanicallyVerified, analysis.solutionPassed(), analysis.templateFailed(), solution.tests(), reasons,
                 template.failureEvidence().stream().map(evidence -> new VerificationResult.TestFailureEvidence(evidence.testName(), evidence.message())).toList());
+        return ContractWitnessEvaluator.checkInstructorExamples(exercise, result,
+                examples -> evaluateContractWitnesses(sandbox, sessionId, exercise, request.producedTestsFiles(), request.seededStructuralTests(), examples, restoreCandidate));
     }
 
     public AgentVerifyReport selfCheck(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, Map<String, String> seedTestsFiles, boolean adaptation,

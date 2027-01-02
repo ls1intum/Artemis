@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 
@@ -13,17 +14,50 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
+import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
+import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationInput;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.critic.ContractWitness;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.verification.DifferentialVerifier.VerificationInfrastructureException;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.GenerationWorkspace;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.workspace.WorkspaceArchive;
 
-/** Executes model-authored contract witnesses against pristine reference and starter builds. */
+/** Checks instructor examples and model-authored contract witnesses against pristine reference and starter builds. */
 final class ContractWitnessEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(ContractWitnessEvaluator.class);
 
     private ContractWitnessEvaluator() {
+    }
+
+    static VerificationResult checkInstructorExamples(GenerationInput exercise, VerificationResult result, Function<List<ContractWitness>, List<ContractWitnessOutcome>> evaluate) {
+        if (!result.mechanicallyVerified() || exercise.examples().isEmpty()) {
+            return result;
+        }
+        List<String> failures = new ArrayList<>();
+        List<ContractWitness> examples = instructorWitnesses(exercise);
+        var results = evaluate.apply(examples);
+        for (var example : examples) {
+            var disposition = results.stream().filter(outcome -> example.equals(outcome.witness())).map(ContractWitnessOutcome::disposition).findFirst()
+                    .orElse(ContractWitnessOutcome.Disposition.INCONCLUSIVE);
+            if (disposition != ContractWitnessOutcome.Disposition.EXAMPLE_PASSED) {
+                String issue = disposition == ContractWitnessOutcome.Disposition.REFERENCE_TEST_FAILED ? "did not match the solution" : "could not run on the solution";
+                failures.add("Instructor example " + example.exampleQuote() + " " + issue + ". Preserve the expected result and check the API and implementation.");
+            }
+        }
+        boolean passed = failures.isEmpty();
+        return new VerificationResult(passed, passed, result.templateFailed(), result.testCount(), failures, result.templateFailureEvidence(), passed ? examples.size() : 0);
+    }
+
+    // Only the validated class and method, numeric arguments and scalar result enter the temporary Ares probe.
+    static List<ContractWitness> instructorWitnesses(GenerationInput exercise) {
+        List<ContractWitness> witnesses = new ArrayList<>();
+        for (var example : exercise.examples()) {
+            String name = "instructorExample" + (witnesses.size() + 1);
+            String call = exercise.packageName() + "." + example.input();
+            String code = "@Test void " + name + "() { assertEquals(" + example.expected() + ", " + call + "); }";
+            witnesses.add(new ContractWitness("Instructor example", name, code, "Wrong return value", example.input() + " => " + example.expected()));
+        }
+        return witnesses;
     }
 
     static List<ContractWitnessOutcome> evaluate(InteractiveSandbox sandbox, String sessionId, Long exerciseId, Map<String, String> producedTestsFiles,

@@ -542,7 +542,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     it.each([
         ['default off', false, {}, false],
         ['exam', true, { exerciseGroup: { id: 1 } }, false],
-        ['unsupported language', true, { programmingLanguage: ProgrammingLanguage.PYTHON }, false],
+        ['unsupported language', true, { programmingLanguage: ProgrammingLanguage.RUST }, false],
         ['unsupported project', true, { projectType: ProjectType.MAVEN_BLACKBOX }, false],
         ['not an editor', true, { isAtLeastEditor: false }, false],
         ['not yet persisted', true, { id: undefined }, false],
@@ -1800,6 +1800,18 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         // Mutating the exercise in place mirrors production, where the object identity is kept and the change is
         // published through the always-notifying exercise signal.
         comp.exercise.update((exercise) => Object.assign(exercise!, { projectType: projectType as ProjectType | undefined }));
+        TestBed.tick();
+
+        expect((comp as any).adaptBlockedReason()).toBeUndefined();
+        expect((comp as any).adaptOffered()).toBe(true);
+    });
+
+    it.each([
+        [ProgrammingLanguage.PYTHON, undefined],
+        [ProgrammingLanguage.C, ProjectType.GCC],
+        [ProgrammingLanguage.OCAML, undefined],
+    ] as const)('offers in-place adaptation for eligible %s exercises', (programmingLanguage, projectType) => {
+        comp.exercise.update((exercise) => Object.assign(exercise!, { programmingLanguage, projectType }));
         TestBed.tick();
 
         expect((comp as any).adaptBlockedReason()).toBeUndefined();

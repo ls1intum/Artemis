@@ -110,9 +110,14 @@ export class ProgrammingExerciseGradingService implements IProgrammingExerciseGr
         this.testCases.delete(exerciseId);
     }
 
+    /** Read a single snapshot for review without seeding or notifying the live grading editor. */
+    loadTestCases(exerciseId: number): Observable<ProgrammingExerciseTestCase[]> {
+        return this.http.get<ProgrammingExerciseTestCase[]>(`${this.resourceUrl}/${exerciseId}/test-cases`);
+    }
+
     /** Reloads test cases from the server and updates the existing shared subscription. */
     refreshTestCases(exerciseId: number): Observable<ProgrammingExerciseTestCase[] | undefined> {
-        return this.http.get<ProgrammingExerciseTestCase[]>(`${this.resourceUrl}/${exerciseId}/test-cases`).pipe(
+        return this.loadTestCases(exerciseId).pipe(
             map((testCases) => (testCases.length ? testCases : undefined)),
             tap((testCases) => {
                 if (testCases) {
@@ -144,7 +149,7 @@ export class ProgrammingExerciseGradingService implements IProgrammingExerciseGr
         if (this.testCases.has(exerciseId)) {
             return of(this.testCases.get(exerciseId)!);
         }
-        return this.http.get<ProgrammingExerciseTestCase[]>(`${this.resourceUrl}/${exerciseId}/test-cases`).pipe(
+        return this.loadTestCases(exerciseId).pipe(
             tap((testCases) => {
                 this.testCases.set(exerciseId, testCases);
             }),

@@ -22,6 +22,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationInputDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.protocol.ConfirmedExample;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.HyperionGenerationSettings;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionReviewCommentContextRendererService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationCapabilityService;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.Genera
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.LanguageGenerationProfile;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationWorkerRegistryService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
 /** The common policy, feedback capture and budget boundary for programming authoring. */
@@ -83,7 +85,7 @@ public class GenerationAdmissionService {
      * @return the common job id
      */
     public String start(User user, long exerciseId, ExerciseGenerationRequestDTO request) {
-        ReservedRun run = reserve(user, exerciseId, request, false);
+        ReservedRun run = reserve(user, exerciseId, request, false, null);
         try {
             String jobId = jobService.startJob(user, run.source(), run.prompt(), request.mode(), run.budgetReservationId(), run.sourceBrief(), run.settings(), run.input());
             log.info("Started authoring job {} ({}) for exercise {}", jobId, request.mode(), exerciseId);
@@ -107,7 +109,7 @@ public class GenerationAdmissionService {
                 || (request.prompt() == null || request.prompt().isBlank()) && (request.selectedFeedbackThreadIds() == null || request.selectedFeedbackThreadIds().isEmpty())) {
             throw new BadRequestAlertException("Describe the change or select feedback to address.", ENTITY_NAME, "refinementInstructionsRequired");
         }
-        ReservedRun run = reserve(user, exerciseId, request, false);
+        ReservedRun run = reserve(user, exerciseId, request, false, scope);
         try {
             return jobService.startRefinement(run, scope);
         }
@@ -143,7 +145,7 @@ public class GenerationAdmissionService {
         if (request.additionalInstructions() != null && !request.additionalInstructions().isBlank()) {
             instructions.append("Additional instructions: ").append(request.additionalInstructions()).append('\n');
         }
-        return reserve(user, sourceId, new ExerciseGenerationRequestDTO(GenerationMode.ADAPT, instructions.toString(), null), true);
+        return reserve(user, sourceId, new ExerciseGenerationRequestDTO(GenerationMode.ADAPT, instructions.toString(), null), true, null);
     }
 
     /**
@@ -155,7 +157,7 @@ public class GenerationAdmissionService {
         generationBudgetService.releaseReservation(run.budgetReservationId());
     }
 
-    private ReservedRun reserve(User user, long exerciseId, ExerciseGenerationRequestDTO request, boolean newDestination) {
+    private ReservedRun reserve(User user, long exerciseId, ExerciseGenerationRequestDTO request, boolean newDestination, @Nullable ExerciseRefinementScope scope) {
         validateSelectedFeedbackThreadIds(request.selectedFeedbackThreadIds());
         validateRequestedJobDuration(request.maxJobDuration());
         // Fail-closed on an unknown profile name: falling back to the default profile would silently spend a budget nobody asked for.
@@ -166,12 +168,13 @@ public class GenerationAdmissionService {
             capabilities.requireMutable(exercise);
         }
         capabilities.requireSupportedConfiguration(exercise);
-        if (newDestination && !capabilities.supportsVariantTests(exercise)) {
-            throw new BadRequestAlertException("Variants require visible tests with supported test_ names. C and OCaml allow up to 64 graded tests.", ENTITY_NAME,
+        if ((newDestination || scope != null && exercise.getProgrammingLanguage() != ProgrammingLanguage.JAVA) && !capabilities.supportsAdaptationTests(exercise)) {
+            throw new BadRequestAlertException("Adaptations and variants require visible tests with supported test_ names. C and OCaml allow up to 64 active tests.", ENTITY_NAME,
                     "variantTestsUnsupported");
         }
-        if (!newDestination && request.mode() == GenerationMode.ADAPT && !LanguageGenerationProfile.supportsAdaptation(exercise)) {
-            throw new BadRequestAlertException("This configuration does not support adaptation in place.", ENTITY_NAME, "unsupportedGenerationLanguage");
+        // The legacy endpoint saves automatically. Structured in-place changes always require a scoped preview and explicit approval.
+        if (!newDestination && request.mode() == GenerationMode.ADAPT && scope == null && exercise.getProgrammingLanguage() != ProgrammingLanguage.JAVA) {
+            throw new BadRequestAlertException("Use a scoped adaptation with preview and approval for this exercise.", ENTITY_NAME, "unsupportedGenerationLanguage");
         }
         if (!newDestination) {
             jobService.rejectIfActiveJob(exerciseId);
@@ -179,6 +182,14 @@ public class GenerationAdmissionService {
         String sourceBrief = request.mode() == GenerationMode.GENERATE && request.prompt() != null && !request.prompt().isBlank() ? request.prompt().strip() : null;
         if (request.mode() == GenerationMode.GENERATE && sourceBrief == null && !generationRequestService.isAuthoritativeProblemStatement(exercise)) {
             throw new BadRequestAlertException("Enter a brief before generating an exercise without a problem statement.", ENTITY_NAME, "generationBriefRequired");
+        }
+        if (sourceBrief != null) {
+            try {
+                ConfirmedExample.parse(sourceBrief, LanguageGenerationProfile.buildToolFor(exercise));
+            }
+            catch (IllegalArgumentException invalid) {
+                throw new BadRequestAlertException(invalid.getMessage(), ENTITY_NAME, "generationExamplesInvalid");
+            }
         }
         if (!workerRegistry.hasAvailableGenerationSandboxSlot(LanguageGenerationProfile.toolchainFor(exercise))) {
             generationCapacityHealthIndicator.warnGenerationRejectedForMissingCapacity();

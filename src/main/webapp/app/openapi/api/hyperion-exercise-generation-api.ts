@@ -26,6 +26,7 @@ import { ProgrammingLanguage } from '../model/programming-language';
 import { ExerciseRefinementScope } from '../model/exercise-refinement-scope';
 import { ExerciseGenerationRevertResult } from '../model/exercise-generation-revert-result';
 import { ExerciseBriefRequest } from '../model/exercise-brief-request';
+import { StudentWalkthrough } from '../model/student-walkthrough';
 import { ExerciseBriefQuestion } from '../model/exercise-brief-question';
 import { ExerciseGenerationMetadataSuggestionRequest } from '../model/exercise-generation-metadata-suggestion-request';
 import { ExerciseGenerationMetadataSuggestionResponse } from '../model/exercise-generation-metadata-suggestion-response';
@@ -166,6 +167,18 @@ export class HyperionExerciseGenerationApi {
         const runIdPath = encodeURIComponent(String(runId));
         const url = `${this.basePath}/api/hyperion/programming-exercises/${exerciseId}/generation/runs/${runIdPath}/revert`;
         return this.http.post<ExerciseGenerationRevertResult>(url, null, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param exerciseBriefRequest
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    simulateStudent(courseId: number, exerciseBriefRequest: ExerciseBriefRequest, options?: import('./request-options').RequestOptions): Observable<StudentWalkthrough> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/programming-exercises/student-walkthrough`;
+        return this.http.post<StudentWalkthrough>(url, exerciseBriefRequest, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

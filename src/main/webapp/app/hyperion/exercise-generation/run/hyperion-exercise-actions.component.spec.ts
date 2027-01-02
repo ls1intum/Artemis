@@ -266,12 +266,13 @@ describe('HyperionExerciseActionsComponent', () => {
             [ProgrammingLanguage.PYTHON, undefined],
             [ProgrammingLanguage.C, ProjectType.GCC],
             [ProgrammingLanguage.OCAML, undefined],
-        ] as const)('offers %s variants to editors without a capability request on render', (language, projectType) => {
+        ] as const)('offers %s revisions and variants to editors without a capability request on render', (language, projectType) => {
             const example: ProgrammingExercise = exercise(5);
             example.programmingLanguage = language;
             example.projectType = projectType;
             fixture.componentRef.setInput('exercise', example);
             expect(fixture.componentInstance['generationOffered']()).toBe(true);
+            expect(fixture.componentInstance['adaptBlocker']()).toBeUndefined();
             expect(requests.describe).not.toHaveBeenCalled();
             requestVariant();
             expect(requests.describe).toHaveBeenCalledExactlyOnceWith(example.id);

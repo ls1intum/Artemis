@@ -689,6 +689,7 @@ model/exercise-refinement-preview.ts
 model/exercise-refinement-scope.ts
 model/exercise-response.ts
 model/exercise-result.ts
+model/exercise-review-summary.ts
 model/exercise-scores.ts
 model/exercise-snapshot.ts
 model/exercise-title.ts
@@ -1331,6 +1332,7 @@ model/student-quiz-participation-with-solutions.ts
 model/student-quiz-participation-without-questions.ts
 model/student-quiz-participation.ts
 model/student-result.ts
+model/student-walkthrough.ts
 model/student.ts
 model/submission-content.ts
 model/submission-export-options.ts

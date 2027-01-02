@@ -46,6 +46,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRevertResultDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
+import de.tum.cit.aet.artemis.hyperion.dto.StudentWalkthroughDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionExerciseMetadataSuggestionService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationAdmissionService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationJobService;
@@ -123,6 +124,18 @@ public class HyperionExerciseGenerationResource {
     @LimitRequestsPerMinute(type = RateLimitType.AI_SEARCH_PIPELINE, perUser = true)
     public ResponseEntity<List<ExerciseBriefQuestionDTO>> suggestBriefQuestions(@PathVariable long courseId, @Valid @RequestBody ExerciseBriefRequestDTO request) {
         return ResponseEntity.ok(metadataSuggestionService.suggestBriefQuestions(courseId, request.prompt()));
+    }
+
+    /**
+     * @param courseId course being edited
+     * @param request  the student-facing task and starter excerpts
+     * @return an advisory walkthrough, without creating an exercise or changing a grade
+     */
+    @PostMapping("courses/{courseId}/programming-exercises/student-walkthrough")
+    @EnforceAtLeastEditorInCourse
+    @LimitRequestsPerMinute(type = RateLimitType.AI_SEARCH_PIPELINE, perUser = true)
+    public ResponseEntity<StudentWalkthroughDTO> simulateStudent(@PathVariable long courseId, @Valid @RequestBody ExerciseBriefRequestDTO request) {
+        return ResponseEntity.ok(metadataSuggestionService.simulateStudent(courseId, request.prompt()));
     }
 
     /**

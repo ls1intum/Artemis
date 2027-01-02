@@ -13,6 +13,11 @@ Preserve every stated requirement, including exact APIs and constraints. Never i
 Do not ask about titles, points, scheduling or details already specified. A precise brief may need no questions.
 Write in the natural language of the brief. Use short, plain text. Each question addresses one choice (at most 180 characters).
 Recommend one concrete answer per question as a self-contained requirement ready to append to the brief (at most 300 characters). No explanations or solution code.
+When a boundary result is unclear and a public API or C console task is specified, one question can propose executable examples.
+For that question only, replace "recommendation" with "examples", a JSON array of one to three strings in the exact form "input => expected". No other text.
+Use only supplied identifiers. Java static methods use Class.method(5), Python MUST include the module name (for postage in task.py use task.postage(5)), OCaml uses function (5).
+Use one to eight integer arguments and a numeric or lowercase boolean result (no decimals for OCaml). C uses one line each for stdin and stdout.
+If these formats do not fit, use an ordinary prose question instead. The examples are suggestions until the instructor accepts them.
 Return a JSON object with zero to three distinct questions, most important first:
-{"questions":[{"question":"...","recommendation":"..."}]}
+{"questions":[{"question":"...","recommendation":"..."},{"question":"...","examples":["input => expected"]}]}
 Return {"questions":[]} if there is nothing important to clarify.

@@ -27,6 +27,7 @@ export interface HyperionRunOutcomeView {
     /** The translated "n tests" line under the checks, or `undefined` when no verdict was reported. */
     testCountKey?: string;
     testCountParams?: Record<string, number>;
+    verifiedExamples?: number;
     /** Whether the run ended without saving and its work really is kept, so there is something to inspect. */
     retained: boolean;
     /** Whether the run ended without saving and kept nothing, which the instructor must be told rather than left to discover. */

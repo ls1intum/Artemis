@@ -79,6 +79,14 @@ class HyperionExerciseGenerationResourceIntegrationTest extends AbstractSpringIn
         exerciseId = programmingExerciseRepository.save(programmingExercise).getId();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void walkthroughRequiresCourseEditorAccess() throws Exception {
+        request.performMvcRequest(post("/api/hyperion/courses/{courseId}/programming-exercises/student-walkthrough", courseId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"prompt\":\"Calculate postage\"}")).andExpect(status().isForbidden());
+        Mockito.verify(azureOpenAiChatModel, Mockito.never()).call(Mockito.any(Prompt.class));
+    }
+
     private MockHttpServletRequestBuilder briefQuestions(String brief) {
         return post("/api/hyperion/courses/{courseId}/programming-exercises/generation/brief-questions", courseId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"prompt\":\"" + brief + "\"}");

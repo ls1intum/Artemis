@@ -15,9 +15,26 @@
  */
 import { httpResource, HttpResourceRef } from '@angular/common/http';
 import { Signal } from '@angular/core';
+import { ExerciseReviewSummary } from '../model/exercise-review-summary';
 import { CommentThread } from '../model/comment-thread';
 
 const BASE_PATH = '';
+
+/**
+ *
+ *
+ * Creates a reactive HTTP resource that automatically refetches when signals change.
+ * @param courseId
+ */
+export function getProgrammingReviewSummariesResource(courseId: Signal<number | undefined> | number): HttpResourceRef<Array<ExerciseReviewSummary> | undefined> {
+    return httpResource<Array<ExerciseReviewSummary>>(() => {
+        const courseIdValue = typeof courseId === 'function' ? courseId() : courseId;
+        if (courseIdValue === undefined) {
+            return undefined;
+        }
+        return `${BASE_PATH}/api/exercise/courses/${courseIdValue}/programming-review-summaries`;
+    });
+}
 
 /**
  * List the review threads of an exercise

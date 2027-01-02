@@ -167,6 +167,9 @@
                 @if (hyperionEnabled) {
                     <div class="mx-2 w-px self-stretch bg-(--border-color)"></div>
                     <jhi-code-editor-ai-actions
+                        [reviewExerciseId]="exercise.isAtLeastEditor && !exercise.exerciseGroup ? exercise.id : undefined"
+                        [reviewCourseId]="exercise.course?.id"
+                        [openThreads]="openReviewThreads()"
                         [adaptOffered]="adaptOffered()"
                         [variantOffered]="variantOffered()"
                         [variantBlockedReason]="variantBlockedReason()"

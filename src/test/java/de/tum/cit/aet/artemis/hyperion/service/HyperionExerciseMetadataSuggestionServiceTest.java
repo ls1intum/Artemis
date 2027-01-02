@@ -144,6 +144,42 @@ class HyperionExerciseMetadataSuggestionServiceTest {
     }
 
     @Test
+    void simulatesOnlyTheProvidedLearnerViewAndMetersTheCall() {
+        var service = serviceAnswering("""
+                {"firstStep":"Trace 500 g","ambiguity":"Is zero valid?","shortcut":"Use a constant","workload":"Three decisions"}
+                """);
+        var result = service.simulateStudent(COURSE_ID, "Calculate postage in grams.");
+        assertThat(result.firstStep()).isEqualTo("Trace 500 g");
+        assertThat(result.ambiguity()).isEqualTo("Is zero valid?");
+        assertThat(result.shortcut()).isEqualTo("Use a constant");
+        assertThat(result.workload()).isEqualTo("Three decisions");
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).call(prompt.capture());
+        assertThat(prompt.getValue().getUserMessage().getText()).contains("Calculate postage in grams.", "Do not write a solution");
+        verify(llmTokenUsageService).trackChatResponseTokenUsage(any(), eq(LLMServiceType.HYPERION), eq("HYPERION_STUDENT_WALKTHROUGH"), any());
+        verifyNoInteractions(courseRepository, programmingExerciseRepository);
+    }
+
+    @Test
+    void refusesToShowAnIncompleteStudentWalkthrough() {
+        var service = serviceAnswering("{\"firstStep\": \"Trace 500 g\"}");
+        assertThatThrownBy(() -> service.simulateStudent(COURSE_ID, BRIEF)).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(HyperionExerciseMetadataParser.parseWalkthrough("not JSON")).isEmpty();
+        assertThat(HyperionExerciseMetadataParser.parseWalkthrough("""
+                {"firstStep":"Start","ambiguity":" ","shortcut":"None","workload":"Trace examples"}
+                """)).isEmpty();
+    }
+
+    @Test
+    void acceptsACompleteStudentWalkthroughWithALongerObservation() {
+        String observation = "A longer observation. ".repeat(30);
+        var result = HyperionExerciseMetadataParser.parseWalkthrough("""
+                {"firstStep":"Start","ambiguity":"%s","shortcut":"None","workload":"Trace examples"}
+                """.formatted(observation));
+        assertThat(result).get().extracting(answer -> answer.ambiguity()).isEqualTo(observation);
+    }
+
+    @Test
     void acceptsAnExplicitNoQuestionsAnswer() {
         assertThat(serviceAnswering("{\"questions\":[]}").suggestBriefQuestions(COURSE_ID, BRIEF)).isEmpty();
     }

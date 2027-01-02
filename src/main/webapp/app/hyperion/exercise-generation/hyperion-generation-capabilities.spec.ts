@@ -42,6 +42,10 @@ describe('Shared programming authoring capabilities', () => {
         expect(generationCapabilityBlocker(capabilities.value())).toMatch(/released$/);
     });
 
+    it('explains why an otherwise supported draft cannot preserve its existing tests', () => {
+        expect(generationCapabilityBlocker({ supported: true, canAdapt: false, canCreateVariant: false })).toBe('artemisApp.hyperion.generation.blocker.variantTestsUnsupported');
+    });
+
     it.each(['quiz', 'unsupported', 'exam', 'unauthorized', 'disabled'])('does not request capabilities for %s', (reason) => {
         if (reason === 'exam') exercise.set(Object.assign(supported(), { exerciseGroup: { id: 4 } }));
         if (reason === 'quiz') exercise.set({ id: 12, type: ExerciseType.QUIZ } as Exercise);

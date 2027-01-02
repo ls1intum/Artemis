@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.review.Comment;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThread;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThreadGroup;
@@ -47,6 +48,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.hyperion.domain.ConsistencyIssueCategory;
 import de.tum.cit.aet.artemis.hyperion.domain.Severity;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
@@ -59,6 +61,9 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Autowired
     private TextExerciseUtilService textExerciseUtilService;
+
+    @Autowired
+    private ProgrammingExerciseUtilService programmingExerciseUtilService;
 
     @Autowired
     private ExerciseVersionService exerciseVersionService;
@@ -830,7 +835,31 @@ class ExerciseReviewIntegrationTest extends AbstractSpringIntegrationIndependent
         return new CommentThreadDTO(savedThread, List.of(new CommentDTO(savedComment)));
     }
 
-    private CommentThread buildThreadEntity(TextExercise exercise) {
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void summarizesOnlyProgrammingReviewsInTheRequestedCourseAndKeepsResolvedCounts() throws Exception {
+        var text = createExerciseWithVersion();
+        var course = text.getCourseViaExerciseGroupOrCourseMember();
+        var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
+        commentThreadRepository.save(buildThreadEntity(text));
+        commentThreadRepository.save(buildThreadEntity(programmingExerciseUtilService.addCourseWithOneProgrammingExercise().getExercises().iterator().next()));
+        var thread = commentThreadRepository.save(buildThreadEntity(exercise));
+        String path = "/api/exercise/courses/" + course.getId() + "/programming-review-summaries";
+        request.performMvcRequest(MockMvcRequestBuilders.get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].exerciseId").value(exercise.getId())).andExpect(jsonPath("$[0].openThreads").value(1));
+        thread.setResolved(true);
+        commentThreadRepository.save(thread);
+        request.performMvcRequest(MockMvcRequestBuilders.get(path)).andExpect(status().isOk()).andExpect(jsonPath("$[0].openThreads").value(0));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void studentsCannotReadReviewCounts() throws Exception {
+        var course = createExerciseWithVersion().getCourseViaExerciseGroupOrCourseMember();
+        request.performMvcRequest(MockMvcRequestBuilders.get("/api/exercise/courses/{courseId}/programming-review-summaries", course.getId())).andExpect(status().isForbidden());
+    }
+
+    private CommentThread buildThreadEntity(Exercise exercise) {
         CommentThread thread = new CommentThread();
         thread.setExercise(exercise);
         thread.setTargetType(CommentThreadLocationType.PROBLEM_STATEMENT);

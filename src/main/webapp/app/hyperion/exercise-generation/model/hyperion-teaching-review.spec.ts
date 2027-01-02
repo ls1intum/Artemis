@@ -278,6 +278,7 @@ describe('instructor checks on the saved exercise', () => {
 
     it.each([
         ['fare.py', '# TODO: return min(12, 2 * stops)', 'return min(12, 2 * stops)'],
+        ['task.py', '# TODO: Compute the overlap as max(a, c) to min(b, d).', 'overlap_start = max(a,c)\noverlap_end = min(b,d)'],
         ['Stack.java', '// TODO: int capped = Math.min(12, fare);', 'int capped = Math.min(12, fare);'],
         ['main.c', '// TODO int capped = fare < 12 ? fare : 12;', 'int capped = fare < 12 ? fare : 12;'],
         ['assignment.ml', '(* TODO let capped = min 12 fare *)', 'let capped = min 12 fare'],
@@ -294,12 +295,20 @@ describe('instructor checks on the saved exercise', () => {
         expect(teachingReview(context, { ...snapshot, files, savedExerciseVersionId: 43 }).evidence).toBeUndefined();
     });
 
+    it('finds the formula on the continuation line of a starter TODO', () => {
+        const files: ExerciseGenerationRetainedArtifacts['files'] = [
+            { repo: 'template', path: 'task.py', content: '# TODO: Calculate overlap\n# The overlap starts at max(a, c) and ends at min(b, d)' },
+            { repo: 'solution', path: 'task.py', content: 'overlap_start = max(a, c)\noverlap_end = min(b, d)' },
+        ];
+        expect(teachingReview(context, { ...snapshot, files }).evidence?.findings[0]).toEqual({ check: 'solutionHint', evidence: 'task.py:2' });
+    });
+
     it('ignores shared boilerplate, intentionally provided code, and hints from a different file', () => {
         const content = 'return total + extra;';
         const files: ExerciseGenerationRetainedArtifacts['files'] = [
             { repo: 'template', path: 'a.py', content: '# TODO: ' + content },
-            { repo: 'template', path: 'b.py', content: '# TODO: calculate total\n' + content },
-            { repo: 'solution', path: 'b.py', content },
+            { repo: 'template', path: 'b.py', content: '# TODO: calculate total using max(a,b) and max(a,b)\n' + content },
+            { repo: 'solution', path: 'b.py', content: content + '\nsubtotal = max(a,b)' },
         ];
         expect(teachingReview(context, { ...snapshot, files }).evidence?.findings.map((item) => item.check)).toEqual(['oneTest']);
     });

@@ -29,11 +29,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationUsageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
@@ -120,15 +122,19 @@ class GenerationOrchestrationServiceTest {
         }).when(client).receive(eq(claim), any());
     }
 
-    @Test
-    void pythonDispatchIncludesTheAssignmentCheckoutAndNeverUsesTheJavaClaim() {
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(ExerciseRefinementScope.class)
+    void pythonDispatchIncludesTheAssignmentCheckoutAndTheInPlaceScopeOnlyForRevisions(ExerciseRefinementScope scope) {
         exercise.setProgrammingLanguage(de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.PYTHON);
         exercise.setProjectType(null);
         exercise.setPackageName(null);
         var python = new GenerationWorkerRegistryService.Claim(claim.identity(), "sha256:" + "b".repeat(64), GenerationToolchain.PYTHON_PYTEST);
         when(workers.claim("job", 42, GenerationToolchain.PYTHON_PYTEST)).thenReturn(python);
         when(workers.renew(python)).thenReturn(false);
-        run(() -> false);
+        var run = new GenerationStartedEvent("job", user, exercise, "Clarify the exercise", scope == null ? GenerationMode.GENERATE : GenerationMode.ADAPT, null, null, null, null,
+                null, settings, null, scope);
+        service.generate(exercise, run, () -> false, progress, fileUpdates::add, usage, Instant.now().plusSeconds(300));
         var commands = ArgumentCaptor.forClass(WorkerCommand.class);
         verify(client, times(2)).send(commands.capture());
         var assignment = commands.getAllValues().getFirst().assignment();
@@ -136,6 +142,7 @@ class GenerationOrchestrationServiceTest {
         assertThat(assignment.brief().toolchain()).isEqualTo(GenerationToolchain.PYTHON_PYTEST);
         assertThat(assignment.brief().resolvedBuildTool()).isEqualTo(GenerationBuildTool.PYTEST);
         assertThat(assignment.imageDigest()).isEqualTo(python.imageDigest());
+        assertThat(assignment.gradingContext().revision()).isEqualTo(scope == null ? null : GradingContext.Revision.valueOf(scope.name()));
         assertThat(assignment.seed()).isSameAs(snapshot);
         verify(workers, never()).claim("job", 42, GenerationToolchain.JAVA_GRADLE);
         verify(workers).release(python);
@@ -178,7 +185,8 @@ class GenerationOrchestrationServiceTest {
                 GenerationOutput.AccountingState.INCOMPLETE, "draft");
         deliveries.add(event(1, WorkerEvent.Type.FINISHED, output));
 
-        var outcome = service.generate(exercise, user, "brief", "job", mode, () -> false, progress, fileUpdates::add, usage, null, Instant.now().plusSeconds(300), settings);
+        var outcome = service.generate(exercise, new GenerationStartedEvent("job", user, exercise, "brief", mode, null, null, null, null, null, settings), () -> false, progress,
+                fileUpdates::add, usage, Instant.now().plusSeconds(300));
 
         assertThat(outcome.isMechanicallyVerified()).isTrue();
         var commands = ArgumentCaptor.forClass(WorkerCommand.class);
@@ -213,6 +221,20 @@ class GenerationOrchestrationServiceTest {
         assertThat(outcome.isMechanicallyVerified()).isFalse();
         assertThat(outcome.hasCapturedArtifacts()).isFalse();
         assertThat(outcome.errorMessage()).contains("rejected by core validation");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = WorkerEvent.Type.class, names = { "CHECKPOINT", "FINISHED" })
+    void rejectsOlderWorkerCandidatesWithMissingExampleEvidence(WorkerEvent.Type eventType) {
+        deliveries.add(event(1, eventType, output(true, "draft")));
+        String source = "A new exercise\n@example Task.postage(5) => 4";
+        var run = new GenerationStartedEvent("job", user, exercise, "brief", GenerationMode.GENERATE, null, null, null, null, source, settings);
+        var outcome = service.generate(exercise, run, () -> false, progress, fileUpdates::add, usage, Instant.now().plusSeconds(600));
+
+        assertThat(outcome.isMechanicallyVerified()).isFalse();
+        assertThat(outcome.hasCapturedArtifacts()).isFalse();
+        verify(jobs, never()).retainArtifacts(eq(42L), eq("job"), eq("editor"), any());
+        verify(workers).release(claim);
     }
 
     @Test
@@ -435,8 +457,8 @@ class GenerationOrchestrationServiceTest {
         var options = LlmChatOptions.builder().build();
         var explicit = new HyperionGenerationSettings("draft", "Draft", 15, Duration.ofMinutes(4), 4000, false, "FRESH", 64000, "draftpreset", options, false, true);
         deliveries.add(event(1, WorkerEvent.Type.FINISHED, output(true, "draft")));
-        var result = service.generate(exercise, user, "Generate", "job", GenerationMode.ADAPT, () -> false, progress, fileUpdates::add, usage, null, Instant.now().plusSeconds(600),
-                explicit);
+        var result = service.generate(exercise, new GenerationStartedEvent("job", user, exercise, "Generate", GenerationMode.ADAPT, null, null, null, null, null, explicit),
+                () -> false, progress, fileUpdates::add, usage, Instant.now().plusSeconds(600));
         assertThat(result.isMechanicallyVerified()).isTrue();
         var commands = ArgumentCaptor.forClass(WorkerCommand.class);
         verify(client, times(3)).send(commands.capture());
@@ -458,16 +480,18 @@ class GenerationOrchestrationServiceTest {
         assertThat(failed.errorMessage()).contains("unavailable");
         verify(client, never()).receive(any(), any());
         when(workers.renew(claim)).thenReturn(true);
-        var expired = service.generate(exercise, user, "Generate", "job", GenerationMode.GENERATE, () -> false, progress, fileUpdates::add, response -> {
-        }, null, Instant.now().minusSeconds(600), settings);
+        var expired = service.generate(exercise, new GenerationStartedEvent("job", user, exercise, "Generate", GenerationMode.GENERATE, null, null, null, null, null, settings),
+                () -> false, progress, fileUpdates::add, response -> {
+                }, Instant.now().minusSeconds(600));
         assertThat(expired.isMechanicallyVerified()).isFalse();
         assertThat(expired.errorMessage()).contains("unavailable");
         verify(client, never()).receive(any(), any());
     }
 
     private GenerationOutcome run(BooleanSupplier stop) {
-        return service.generate(exercise, user, "generate a stack", "job", GenerationMode.GENERATE, stop, progress, fileUpdates::add, usage, "original brief",
-                Instant.now().plusSeconds(600), null);
+        return service.generate(exercise,
+                new GenerationStartedEvent("job", user, exercise, "generate a stack", GenerationMode.GENERATE, null, null, null, null, "original brief", null), stop, progress,
+                fileUpdates::add, usage, Instant.now().plusSeconds(600));
     }
 
     private GenerationOutput output(boolean verified, String profile) {

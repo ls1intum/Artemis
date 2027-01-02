@@ -1,3 +1,4 @@
+import { ExerciseReviewCountsService } from 'app/hyperion/exercise-generation/review/exercise-review-counts.service';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -90,6 +91,7 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
     selector: 'jhi-course-management-exercises',
     templateUrl: './course-management-exercises.component.html',
     styleUrl: './course-management-exercises.component.css',
+    providers: [ExerciseReviewCountsService],
     imports: [
         FormsModule,
         TumAetUiSelectButtonComponent,

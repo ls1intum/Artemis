@@ -8,6 +8,7 @@ last_reviewed: 2026-11-05
 import Image, { ImageSize } from '../../../src/components/Image/Image';
 import activityLight from './assets/hyperion-generation/activity-light.png';
 import activityDark from './assets/hyperion-generation/activity-dark.png';
+import comparison from './assets/hyperion-generation/compare-parcels.png';
 
 Hyperion drafts a problem statement, student template, reference solution, and
 tests together from a short brief. Artemis verifies the candidate before saving
@@ -60,11 +61,13 @@ or an exhausted review budget leaves the verified draft available for instructor
 Check the requirements and coverage before release. A single detected fault cannot establish
 that all valid solutions pass or that all faulty solutions fail.
 
-**Create variant** saves a separate exercise in the source language. For Python,
-C and OCaml, use a standard project with visible tests named `test_…`. The worker
-keeps the original graded test names and checks the new starter and solution.
-C and OCaml support up to 64 graded examples per exercise.
-Only Java exercises support in-place adaptation.
+**Adapt exercise** revises an unreleased draft. **Create variant** saves a separate
+exercise in the source language. For Python, C and OCaml, both actions require visible
+tests with names such as `test_total`. C and OCaml support up to 64 active tests.
+To adapt a draft in place, keep the file layout and grading scripts that Hyperion
+generated. Hyperion keeps the exercise title and active test names. It verifies
+the proposed changes against the starter and solution before you approve them.
+
 The run page explains lifecycle restrictions,
 for example **This exercise is already released**. A supported released course
 exercise can still be the source of a new variant; it cannot be adapted in place.
@@ -118,6 +121,33 @@ an unused draft. A failure to start is not a saved generated exercise.
 The normal **Create** programming-exercise form does not start AI generation.
 Use **Generate with AI** to start from a brief, or adapt an existing supported exercise
 from the code editor.
+
+### Check expected results
+
+Use **Add example** to give Artemis up to five inputs and expected results.
+**Clarify with AI** can also suggest examples. When you select **Add answers
+to brief**, they appear as editable rows. Review the results, correct or
+remove any suggestions, and select **Generate exercise** to confirm them.
+
+| Language | Input | Expected result |
+| --- | --- | --- |
+| Java | `Fare.calculate(5)` | `2` |
+| Python | `fare.calculate(5)` | `2` |
+| C | `5` | `2` |
+| OCaml | `calculate 5` | `2` |
+
+For Java, name a static method without its package. For Python, include the
+module. These calls and OCaml functions accept one to eight integer arguments.
+Write negative OCaml arguments in parentheses, such as `calculate (-1)`.
+Use a number or `true` or `false` as the expected result. OCaml requires
+whole numbers for numeric results. For C, enter a single line each for
+standard input and standard output. Artemis trims surrounding whitespace.
+
+Artemis runs the examples against the reference solution before saving the
+generated work. If a call cannot run or gives a different result, that
+candidate cannot be saved. Check that the examples agree with your brief.
+The run inspector counts verified examples separately from graded tests.
+Review the grading tests to see which cases affect student scores.
 
 ## Follow a run
 
@@ -242,6 +272,45 @@ mode, open the **Instructor Checklist** under **Problem statement** and
 review the suggested [competency links](/instructor/exercises/programming-exercise/ai-assisted-authoring#instructor-checklist).
 The learning goal review changes neither grading nor course links.
 
+## Review a saved exercise
+
+Open **AI tools** in the exercise list, the exercise details or the editor.
+Choose **Review exercise**. This works for manually created course exercises
+as well as generated drafts. Save edits first and use **Reload saved exercise**
+after making changes.
+
+- **Readiness** shows the last build results, weighted tests, task links and open
+  review comments. The weight totals include tests shown after the due date and
+  exclude tests set to **Never**. Rebuild both the starter and solution if you changed the code
+  or tests. Use **Review in editor** to address comments. A warning on **AI tools**
+  can indicate unresolved comments even after the original run expires.
+- **Learning goals** compares your goals with the current task wording, visible
+  tests and starter files. Check the suggested links yourself. For example, a test
+  of the final result cannot show whether students can explain their approach.
+  You can try different wording here without changing course competencies.
+- **Compare variants** shows two course exercises side by side. Look for differences
+  in available points, grading weights, starter work and cognitive level. If a
+  test occurs in two tasks, it contributes to both displayed task weights.
+- **Student view** offers an optional AI walkthrough when exercise generation is
+  enabled. **Simulate a student** sends up to 8,000 characters of the task and
+  starter source to the configured model. Inspect any ambiguity or shortcut it
+  suggests before revising the exercise.
+
+For example, these two postage exercises each award ten points. The first uses
+five weighted tests and the second uses twelve. Check how many points a student
+loses for the same mistake in each version, such as charging the wrong rate at
+exactly 500 grams. Also compare how much help the starter comments give away.
+
+<Image
+    src={comparison}
+    alt="Two Python postage exercises with the same points and difficulty, different test weights and one versus four starter TODOs"
+    size={ImageSize.large}
+    caption="Compare how each variant rewards the same skills before assigning it."
+/>
+
+Choose **Adapt exercise** on an eligible draft to prepare a revision. The review
+does not change grades, edit the exercise or prevent its release.
+
 ## Cancel, adapt, and undo
 
 **Cancel** is available only before saving starts. Once persistence begins,
@@ -257,7 +326,7 @@ button shows how many comments are selected. The same menu holds **Create varian
 **View AI progress**. Save or discard local edits first. Choose what may change.
 
 - **Wording** restricts the revision to the problem statement.
-- **Tests** allows changes to tests, their grading plan and the statement. Check the task links carefully.
+- **Tests** allows changes to tests and their statement links. For Java, it can also change the grading plan.
 - **Exercise** can also change the starter and reference solution.
 
 Choose a suggestion and edit it, write your own request or use the selected
@@ -268,10 +337,12 @@ with the proposed changes. Check the tests and any review notes.
 Choose **Approve and save** before the displayed deadline or **Discard changes**.
 Only the instructor who started the revision can review and approve it.
 Closing the panel leaves the proposal available in **AI activity** until the
-run expires. Pending proposals occupy generation capacity, so discard changes
-you no longer need. An expired or discarded proposal leaves the exercise unchanged.
-After approval, Artemis checks that the original exercise is still current
-before applying the changes. Wait for the save result before editing again.
+run expires. While you review the proposal, Artemis releases the sandbox and
+keeps the exercise reserved. Discard revisions you no longer need so you can
+start another revision of that exercise. An expired or discarded proposal
+leaves the exercise unchanged. After approval, Artemis checks that the original
+exercise is still current before applying the changes. Wait for the save
+result before editing again.
 
 **Undo generation** or **Undo adaptation** restores the destination's state from
 its complete before/after exercise versions, including repositories, grading,

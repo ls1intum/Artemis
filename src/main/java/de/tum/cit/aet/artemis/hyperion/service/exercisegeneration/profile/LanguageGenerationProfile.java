@@ -65,10 +65,6 @@ public final class LanguageGenerationProfile {
         return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA ? exercise.getPackageName() : "assignment";
     }
 
-    public static boolean supportsAdaptation(ProgrammingExercise exercise) {
-        return exercise.getProgrammingLanguage() == ProgrammingLanguage.JAVA;
-    }
-
     static Set<ProgrammingLanguage> supportedLanguages(Predicate<GenerationToolchain> available) {
         return PROFILES.stream().filter(profile -> available.test(profile.toolchain())).map(Profile::language).collect(Collectors.toUnmodifiableSet());
     }

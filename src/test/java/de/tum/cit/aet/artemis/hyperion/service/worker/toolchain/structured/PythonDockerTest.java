@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -34,8 +35,12 @@ import de.tum.cit.aet.artemis.aiworker.config.WorkerSettings;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.DockerSandboxService;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxTestPolicy;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
+import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationAssignment;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationOutput;
+import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.service.worker.GenerationObserver;
 
@@ -116,6 +121,24 @@ class PythonDockerTest {
         assertThat(result.usage().modelCalls()).isEqualTo(3);
         assertThat(result.candidate().files()).filteredOn(file -> file.path().equals("solution/tickets.py")).singleElement()
                 .satisfies(file -> assertThat(file.content()).isEqualTo(PythonFixture.SOLUTION.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void scopedTestRevisionGradesTheSavedCodeEvenWhenTheModelSubmitsAnInvalidReplacement() throws IOException {
+        var base = PythonFixture.assignment(IMAGE);
+        var original = PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS.replace("fare(10)", "fare(9)"));
+        var brief = new ExerciseBrief("Tram tickets", "tickets", "assignment", PythonFixture.INTRO, "Check the cap at ten stops.", ExerciseBrief.Mode.ADAPT, null,
+                GenerationToolchain.PYTHON_PYTEST, GenerationBuildTool.PYTEST);
+        var assignment = new GenerationAssignment(base.identity(), brief, base.parameters(), original.snapshot(), base.authoringDeadline(), IMAGE,
+                new GradingContext(false, original.tests(), Set.of(), GradingContext.Revision.TESTS));
+        var clients = mock(LlmClientService.class);
+        var model = mock(ChatModel.class);
+        when(clients.chatModel("testpreset")).thenReturn(model);
+        when(model.call(any(Prompt.class))).thenReturn(PythonFixture.submission("invalid syntax", "first"), PythonFixture.text("independent", "No probe"));
+        var result = new PythonGenerationAdapterService(sandbox, clients, "python:1").generate(assignment, () -> false, mock(), mock());
+
+        assertThat(result.verification().mechanicallyVerified()).as(result.verification().report()).isTrue();
+        assertThat(result.candidate()).isEqualTo(PythonFixture.draft(PythonFixture.SOLUTION, PythonFixture.STARTER, PythonFixture.TESTS).snapshot());
     }
 
     @Test

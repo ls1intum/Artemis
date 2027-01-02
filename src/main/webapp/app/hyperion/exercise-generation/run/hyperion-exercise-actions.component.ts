@@ -1,3 +1,4 @@
+import { ExerciseReviewCountsService } from '../review/exercise-review-counts.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -27,6 +28,9 @@ import { HyperionJobRegistryService, isTerminalHyperionJobStatus } from '../stat
     template: `
         <jhi-code-editor-ai-actions
             [inEditor]="false"
+            [reviewExerciseId]="exercise().id"
+            [reviewCourseId]="courseId()"
+            [openThreads]="reviewCounts()?.get(exercise().id!)"
             [progressLink]="progressLink()"
             [progressRunning]="!!run()?.running"
             [runOutcome]="run()?.outcome"
@@ -48,6 +52,7 @@ import { HyperionJobRegistryService, isTerminalHyperionJobStatus } from '../stat
     `,
 })
 export class HyperionExerciseActionsComponent {
+    private readonly summaries = inject(ExerciseReviewCountsService, { optional: true });
     private readonly service = inject(HyperionExerciseGenerationService);
     private readonly registry = inject(HyperionJobRegistryService);
     private readonly router = inject(Router);
@@ -60,6 +65,7 @@ export class HyperionExerciseActionsComponent {
     readonly exercise = input.required<ProgrammingExercise>();
     readonly courseId = input.required<number>();
     readonly listRow = input(false);
+    protected readonly reviewCounts = toSignal(toObservable(this.courseId).pipe(switchMap((courseId) => this.summaries?.forCourse(courseId) ?? of(undefined))));
     protected readonly variantPreflightPending = signal(false);
     protected readonly aiVariantModalVisible = signal(false);
     protected readonly generationOffered = computed(() => this.generationEnabled && !!this.exercise().isAtLeastEditor && hasSupportedProgrammingConfiguration(this.exercise()));

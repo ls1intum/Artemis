@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.io.FileUtils;
@@ -93,8 +94,13 @@ public class GenerationSeedService {
         String statement = mode == GenerationMode.ADAPT || requests.isAuthoritativeProblemStatement(readable) ? readable.getProblemStatement() : null;
         files.add(new WorkspaceFile("problem-statement.md", (statement == null ? "" : statement).getBytes(StandardCharsets.UTF_8), false));
         var savedTests = testCases.findByExerciseId(exercise.getId());
-        var baseline = savedTests.stream().filter(GenerationSeedService::isGraded).map(ProgrammingExerciseTestCase::getTestName).filter(name -> name != null && !name.isBlank())
-                .collect(Collectors.toSet());
+        // Recheck at capture time. A hidden test must never become part of a structured authoring prompt.
+        boolean structured = mode == GenerationMode.ADAPT && exercise.getProgrammingLanguage() != null && exercise.getProgrammingLanguage() != ProgrammingLanguage.JAVA;
+        if (structured && hasIncompatibleTests(exercise, savedTests)) {
+            throw new IllegalArgumentException("Cannot preserve the test bindings or visibility of this exercise.");
+        }
+        var baseline = savedTests.stream().filter(test -> structured ? test.isActive() : isGraded(test)).map(ProgrammingExerciseTestCase::getTestName)
+                .filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
         var hidden = savedTests.stream().filter(test -> test.isActive() && test.isAfterDueDate()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
                 .map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
         return new Seed(new WorkspaceSnapshot(files), Map.copyOf(heads), new GradingContext(exercise.getDueDate() != null, baseline, hidden),
@@ -107,16 +113,20 @@ public class GenerationSeedService {
     }
 
     /**
-     * @param exercise source exercise for a structured variant
+     * @param exercise source exercise for a structured revision or variant
      * @return whether the fixed test harness would lose a test binding or expose a hidden case
      */
-    public boolean hasIncompatibleVariantTests(ProgrammingExercise exercise) {
-        var savedTests = testCases.findByExerciseId(exercise.getId());
+    public boolean hasIncompatibleAdaptationTests(ProgrammingExercise exercise) {
+        return hasIncompatibleTests(exercise, testCases.findByExerciseId(exercise.getId()));
+    }
+
+    private static boolean hasIncompatibleTests(ProgrammingExercise exercise, Set<ProgrammingExerciseTestCase> savedTests) {
         if (savedTests.stream().filter(ProgrammingExerciseTestCase::isActive)
                 .anyMatch(test -> test.isInvisible() || test.isAfterDueDate() || !GradingContext.isStructuredTestName(test.getTestName()))) {
             return true;
         }
-        return exercise.getProgrammingLanguage() != ProgrammingLanguage.PYTHON && savedTests.stream().filter(GenerationSeedService::isGraded).count() > GradingContext.MAX_EXAMPLES;
+        return exercise.getProgrammingLanguage() != ProgrammingLanguage.PYTHON
+                && savedTests.stream().filter(ProgrammingExerciseTestCase::isActive).count() > GradingContext.MAX_EXAMPLES;
     }
 
     /**

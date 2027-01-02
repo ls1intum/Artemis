@@ -12,6 +12,20 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 class HyperionExerciseMetadataParserTest {
 
     @Test
+    void distinguishesEditableExamplesFromMarkersEmbeddedInProse() {
+        String response = """
+                {"questions":[
+                    {"question":"Which boundaries?", "examples":["task.postage(0) => -1", "task.postage(500) => 250"]},
+                    {"question":"What about zero?", "recommendation":"Try @example postage(0) => -1\\\\n@example postage(-1) => -1"}
+                ]}
+                """;
+        var questions = HyperionExerciseMetadataParser.parseQuestions(response).orElseThrow();
+        assertThat(questions.getFirst().recommendation()).isEqualTo("@example task.postage(0) => -1\n@example task.postage(500) => 250");
+        assertThat(questions.getLast().recommendation()).doesNotContain("@example", "\\n").contains("postage(0)", "postage(-1)");
+        assertThat(HyperionExerciseMetadataParser.parseQuestions(response.replace("250", "250\\n@example task.postage(42) => 0"))).isEmpty();
+    }
+
+    @Test
     void rejectsMalformedOrOversizedQuestionnairesInsteadOfClippingRequirements() {
         String one = """
                 {"question":"Which skill?","recommendation":"Test range checks."}

@@ -1063,12 +1063,14 @@ class GenerationPersistenceServiceTest {
         verify(programmingSubmissionService, atLeastOnce()).existsNewerSuccessfulTestResultForParticipationAndCommitHash(anyLong(), eq("hash-tests"), any());
     }
 
-    @Test
-    void approvalCannotOverwriteGradingChangedWhileARevisionWasOpen() {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void approvalCannotOverwriteGradingChangedWhileARevisionWasOpen(boolean structured) {
         var test = new ProgrammingExerciseTestCase().testName("behaviourTest").weight(1.0).visibility(Visibility.ALWAYS).active(true);
         when(testCaseRepository.findByExerciseId(1L)).thenReturn(Set.of(test));
         String plan = "{\"tests\":[{\"name\":\"behaviourTest\",\"seam\":\"S1\",\"seamWeightTier\":3,\"visibility\":\"ALWAYS\"}]}";
-        var proposal = outcomeWithPlan(Map.of(), Map.of(), Map.of("Test.java", "tests"), "new statement", plan);
+        var proposal = outcomeWithPlan(Map.of(), Map.of(), Map.of("Test.java", "tests"), "new statement", structured ? null : plan);
+        when(proposal.isStructuredRevision()).thenReturn(structured);
         when(proposal.seedGrading()).thenReturn(GenerationGrading.Snapshot.of(Set.of(test)));
         test.setWeight(2.0);
         Runnable beforeMutation = mock(Runnable.class);
@@ -1867,8 +1869,9 @@ class GenerationPersistenceServiceTest {
         verify(programmingExerciseRepository).updateProblemStatementAndTitleIfUnchanged(1L, "# Brand New Heading\n\nnew body", null, "# Old Title\n\nold body", null);
     }
 
-    @Test
-    void replacesTheCopiedTitleOnANewPythonVariant() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void replacesTheCopiedTitleOnlyOnANewPythonVariant(boolean inPlace) throws Exception {
         stubSuccessfulCheckoutAndCommits();
         when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.PYTHON);
         when(exercise.getProjectType()).thenReturn(null);
@@ -1877,9 +1880,11 @@ class GenerationPersistenceServiceTest {
         exerciseTitle.set("Bus fares variant");
         GenerationOutcome outcome = outcomeWith(Map.of("fare.py", "starter"), Map.of("fare.py", "solution"), Map.of("behavior/test_exercise.py", "tests"), "# Bicycle rental");
 
+        when(outcome.isStructuredRevision()).thenReturn(inPlace);
         service.persist(exercise, user, outcome, "# Bus fares", "Bus fares variant", "job-1", GenerationMode.ADAPT, () -> true);
 
-        verify(programmingExerciseRepository).updateProblemStatementAndTitleIfUnchanged(1L, "# Bicycle rental", "Bicycle rental", "# Bus fares", "Bus fares variant");
+        verify(programmingExerciseRepository).updateProblemStatementAndTitleIfUnchanged(1L, "# Bicycle rental", inPlace ? "Bus fares variant" : "Bicycle rental", "# Bus fares",
+                "Bus fares variant");
     }
 
     @Test

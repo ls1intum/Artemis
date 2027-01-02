@@ -12,9 +12,12 @@ export interface TeachingReviewContext {
     editLink?: (string | number)[];
 }
 
+export type TeachingMaterial = Pick<ExerciseGenerationRetainedArtifacts, 'files' | 'problemStatement' | 'assessedTests' | 'specDocument'>;
+
 interface Goal {
     text: string;
     source: 'brief' | 'suggested' | 'task';
+    level?: CompetencyTaxonomy;
 }
 
 interface StudentWork {
@@ -31,7 +34,6 @@ interface Task {
 
 interface GoalReview extends Goal {
     tasks: Task[];
-    level?: CompetencyTaxonomy;
 }
 
 const GOAL_HEADING =
@@ -69,7 +71,7 @@ function cognitiveLevel(text: string): CompetencyTaxonomy | undefined {
 }
 
 /** Quote the author's own wording. A standalone imperative might be directed to Hyperion, so it remains a suggestion. */
-function briefGoals(brief: string): Goal[] {
+export function briefGoals(brief: string): Goal[] {
     const stated = new Set<string>();
     const suggestions = new Set<string>();
     let inList = false;
@@ -128,7 +130,7 @@ function table(spec: string, title: string): string[][] {
     return rows.slice(2);
 }
 
-function studentWork(snapshot: ExerciseGenerationRetainedArtifacts, type: string, status?: string): StudentWork | undefined {
+function studentWork(snapshot: TeachingMaterial, type: string, status?: string): StudentWork | undefined {
     if (!type || (status !== 'stubbed' && status !== 'student-creates')) return undefined;
     const sources = snapshot.files.filter((file) => file.path.split('/').at(-1) === type + '.java');
     const template = sources.find((file) => file.repo === 'template');
@@ -167,7 +169,7 @@ function terms(text: string): Set<string> {
 // Use the same Markdown block boundaries as the instructions renderer, including lists and quotes.
 const statementMarkdown = new MarkdownIt().disable('inline');
 
-function statementProse(statement: string): string {
+export function statementProse(statement: string): string {
     const lines = statement.split(/\r\n?|\n/);
     for (const { type, map } of statementMarkdown.parse(statement, {})) {
         if (map && (type === 'fence' || type === 'code_block')) {
@@ -203,8 +205,8 @@ function taskInstructions(context: { remaining: string; sectionDepth: number }, 
 
 // Structured exercises have no Java design table. Attribute work only when there is one task
 // and one matching source file with an unfinished starter and a different reference implementation.
-function singleStarter(snapshot: ExerciseGenerationRetainedArtifacts): StudentWork | undefined {
-    const paths = snapshot.files.filter((file) => file.repo === 'template' && /(?:\.py$|^main\.c$|^src\/assignment\.ml$)/.test(file.path));
+function singleStarter(snapshot: TeachingMaterial): StudentWork | undefined {
+    const paths = snapshot.files.filter((file) => file.repo === 'template' && /(?:\.java$|\.py$|^main\.c$|^src\/assignment\.ml$)/.test(file.path));
     if (paths.length !== 1) return undefined;
     const starter = paths[0];
     const solution = snapshot.files.find((file) => file.repo === 'solution' && file.path === starter.path);
@@ -212,7 +214,7 @@ function singleStarter(snapshot: ExerciseGenerationRetainedArtifacts): StudentWo
     return { action: 'complete', path: starter.path };
 }
 
-function verifiedTasks(snapshot: ExerciseGenerationRetainedArtifacts, statement: string) {
+function verifiedTasks(snapshot: TeachingMaterial, statement: string) {
     const design = table(snapshot.specDocument ?? '', '## Design');
     const strategy = table(snapshot.specDocument ?? '', '## Testing Strategy');
     const testsByName = new Map(Object.entries(snapshot.assessedTests ?? {}));
@@ -253,7 +255,7 @@ interface TeachingEvidence {
     findings: TeachingFinding[];
 }
 
-interface TeachingReview {
+export interface TeachingReview {
     available: boolean;
     goals: GoalReview[];
     evidence?: TeachingEvidence;
@@ -270,7 +272,13 @@ function expression(line: string): string | undefined {
     return statement.replace(/\s+/g, ' ');
 }
 
-function starterHints(snapshot: ExerciseGenerationRetainedArtifacts): TeachingFinding[] {
+// A prose TODO can give away a formula by naming its parts, even without copying a whole assignment.
+// One call alone could simply illustrate the required API.
+function calls(text: string): Set<string> {
+    return new Set(text.match(/\b[a-zA-Z_]\w*\([^()\n]+\)/g)?.map((call) => call.replace(/\s+/g, '')));
+}
+
+export function starterHints(snapshot: TeachingMaterial): TeachingFinding[] {
     const solutions = new Map(snapshot.files.filter((file) => file.repo === 'solution').map((file) => [file.path, file.content]));
     const findings: TeachingFinding[] = [];
     for (const file of snapshot.files) {
@@ -278,12 +286,24 @@ function starterHints(snapshot: ExerciseGenerationRetainedArtifacts): TeachingFi
         const solution = solutions.get(file.path);
         if (!solution) continue;
         const expressions = new Set(solution.split(/\r?\n/).map(expression).filter(Boolean));
+        const solutionCalls = calls([...expressions].join('\n'));
         const lines = file.content.split(/\r?\n/);
+        let inTodo = false;
         const index = lines.findIndex((line) => {
-            const comment = line.trim().match(/^(?:\/\/|#|\/\*+|\(\*|\*)\s*TODO\b\s*[:-]?\s*(.+)$/i);
-            if (!comment) return false;
-            const candidate = expression(comment[1].replace(/(?:\*\/|\*\))$/, '').trim());
-            return !!candidate && expressions.has(candidate);
+            const comment = line.trim().match(/^(?:\/\/|#|\/\*+|\(\*|\*)\s*(.*)$/)?.[1];
+            if (comment === undefined) {
+                inTodo = false;
+                return false;
+            }
+            inTodo ||= /^TODO\b/i.test(comment);
+            if (!inTodo) return false;
+            const candidate = expression(
+                comment
+                    .replace(/^TODO\b\s*[:-]?\s*/i, '')
+                    .replace(/(?:\*\/|\*\))$/, '')
+                    .trim(),
+            );
+            return (!!candidate && expressions.has(candidate)) || [...calls(comment)].filter((call) => solutionCalls.has(call)).length >= 2;
         });
         // Give the instructor a precise location without repeating solution code in the advice.
         if (index >= 0) findings.push({ check: 'solutionHint', evidence: file.path + ':' + (index + 1) });
@@ -333,7 +353,7 @@ function assessmentChecks(tasks: Task[], instructions: Map<Task, string>): Teach
 }
 
 /** Observable workload and review questions for this version only. Never infer achievement or assign a grade. */
-function teachingEvidence(snapshot: ExerciseGenerationRetainedArtifacts, goals: GoalReview[], bindings: { task: Task; instruction: string }[]): TeachingEvidence {
+function teachingEvidence(snapshot: TeachingMaterial, goals: GoalReview[], bindings: { task: Task; instruction: string }[]): TeachingEvidence {
     const instructions = new Map(bindings.map(({ task, instruction }) => [task, task.title + '\n' + instruction]));
     const tasks = bindings.map(({ task }) => task);
     const findings = starterHints(snapshot);
@@ -361,18 +381,24 @@ export function teachingReview(context: TeachingReviewContext, snapshot?: Exerci
         snapshot.savedExerciseVersionId === context.versionId &&
         snapshot.completeness === 'COMPLETE' &&
         !!snapshot.problemStatement?.trim();
+    return evaluateGoals(briefGoals(context.brief), available ? snapshot : undefined);
+}
+
+/** Use the current task bindings and grading settings without inferring which tests have passed. */
+export function evaluateGoals(targets: Goal[], snapshot?: TeachingMaterial): TeachingReview {
+    const available = !!snapshot;
     const statement = available ? statementProse(snapshot.problemStatement ?? '') : '';
     const tasks = available ? verifiedTasks(snapshot, statement) : [];
     // For a single task the introduction often names the concept while the task itself names the operation.
     // Require a shared term in both the goal and the actual task before considering the wider context.
     const contextTerms = tasks.length === 1 ? terms(statement.split(taskRegex, 1)[0]) : new Set<string>();
-    const goals: GoalReview[] = briefGoals(context.brief).map(({ text, source }) => {
+    const goals: GoalReview[] = targets.map(({ text, source, level }) => {
         const words = terms(text);
         const matches = tasks.filter(({ vocabulary }) => {
             const shared = [...words].filter((word) => vocabulary.has(word));
             return shared.length >= 2 || (shared.length === 1 && (words.size === 1 || [...words].some((word) => word !== shared[0] && contextTerms.has(word))));
         });
-        return { text, source, level: cognitiveLevel(text), tasks: matches.map(({ task }) => task) };
+        return { text, source, level: level ?? cognitiveLevel(text), tasks: matches.map(({ task }) => task) };
     });
     // Keep unmatched tasks inspectable without attributing them to the instructor's brief.
     const matched = new Set(goals.flatMap((goal) => goal.tasks));

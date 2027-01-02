@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -23,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.StudentWalkthroughDTO;
 
 /**
  * Reads model suggestions for a brief. Only the metadata path accepts free text.
@@ -100,6 +102,25 @@ final class HyperionExerciseMetadataParser {
         return parseDifficulty(word);
     }
 
+    static Optional<StudentWalkthroughDTO> parseWalkthrough(String answer) {
+        try {
+            StudentWalkthroughDTO result = MAPPER.readValue(CODE_FENCE.matcher(answer.strip()).replaceAll("").strip(), StudentWalkthroughDTO.class);
+            if (result == null || !validObservation(result.firstStep()) || !validObservation(result.ambiguity()) || !validObservation(result.shortcut())
+                    || !validObservation(result.workload())) {
+                return Optional.empty();
+            }
+            return Optional.of(result);
+        }
+        catch (JacksonException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean validObservation(@Nullable String value) {
+        // The model call already limits the entire response. A long observation should not hide the other three.
+        return value != null && !value.isBlank();
+    }
+
     /** A valid empty list means the brief is clear. A malformed answer must never be shown as that verdict. */
     static Optional<List<ExerciseBriefQuestionDTO>> parseQuestions(String answer) {
         try {
@@ -112,8 +133,15 @@ final class HyperionExerciseMetadataParser {
                 if (proposal == null) {
                     return Optional.empty();
                 }
-                String question = textOf(proposal.question());
-                String recommendation = textOf(proposal.recommendation());
+                String question = plainText(proposal.question());
+                String recommendation = plainText(proposal.recommendation());
+                var examples = proposal.examples();
+                if (examples != null && !examples.isEmpty()) {
+                    if (examples.size() > 3 || examples.stream().anyMatch(HyperionExerciseMetadataParser::invalidExample)) {
+                        return Optional.empty();
+                    }
+                    recommendation = examples.stream().map(example -> "@example " + example.strip()).collect(Collectors.joining("\n"));
+                }
                 if (question.isBlank() || question.length() > 180 || recommendation.isBlank() || recommendation.length() > 300) {
                     return Optional.empty();
                 }
@@ -126,6 +154,16 @@ final class HyperionExerciseMetadataParser {
         }
     }
 
+    // Only explicit array entries may become editable examples. Keep markers in prose out of the brief.
+    private static String plainText(@Nullable String value) {
+        String text = textOf(value);
+        return text.contains("@example") ? text.replace("\\n", "\n").replace("@example", "").strip() : text;
+    }
+
+    private static boolean invalidExample(@Nullable String example) {
+        return example == null || !example.contains("=>") || example.contains("@example") || example.contains("\\n") || example.contains("\n") || example.contains("\r");
+    }
+
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Interview(@Nullable List<ProposedQuestion> questions) {
@@ -134,7 +172,8 @@ final class HyperionExerciseMetadataParser {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record ProposedQuestion(@Nullable @JsonDeserialize(using = StringOnlyDeserializer.class) String question,
-            @Nullable @JsonDeserialize(using = StringOnlyDeserializer.class) String recommendation) {
+            @Nullable @JsonDeserialize(using = StringOnlyDeserializer.class) String recommendation,
+            @Nullable @JsonDeserialize(contentUsing = StringOnlyDeserializer.class) List<String> examples) {
     }
 
     /** The first non-blank line, which is where a model that ignores "JSON only" puts the title before explaining itself. */

@@ -6,6 +6,21 @@
                     "description": "Generiere aus deiner Beschreibung eine Programmieraufgabe mit Aufgabenstellung, Startcode, Musterlösung und Tests.",
                     "action": "Generieren"
                 },
+                "examples": {
+                    "title": "Beispiele zur Überprüfung",
+                    "add": "Beispiel hinzufügen",
+                    "hint": "Artemis prüft die Beispiele vor dem Speichern des Entwurfs anhand der Musterlösung. Sie werden nicht automatisch als bewertete Tests übernommen.",
+                    "input": "Eingabe",
+                    "expected": "Erwartetes Ergebnis",
+                    "remove": "Entfernen",
+                    "error": "Verwende bis zu fünf verschiedene Eingaben mit passenden Ergebnissen im gezeigten Format.",
+                    "reserved": "Nutze für Zeilen mit @example die Schaltfläche „Beispiel hinzufügen“.",
+                    "JAVA": "Statischer Aufruf mit 1–8 Ganzzahlen, z. B. Fare.calculate(5). Ergebnis als Zahl oder true/false.",
+                    "PYTHON": "Modul und Funktion mit 1–8 Ganzzahlen, z. B. fare.calculate(5). Ergebnis als Zahl oder true/false.",
+                    "C": "Je eine Zeile für Standardeingabe und erwartete Ausgabe. Leerzeichen am Anfang und Ende werden entfernt.",
+                    "OCAML": "Funktion mit 1–8 Ganzzahlen, z. B. calculate 5 (-2). Ergebnis als Ganzzahl oder true/false.",
+                    "tooLong": "Kürze die Beschreibung oder entferne Beispiele, um die Zeichenbegrenzung einzuhalten."
+                },
                 "brief": {
                     "header": "Programmieraufgabe generieren",
                     "intro": "KI erstellt aus deiner Beschreibung eine Aufgabenstellung, Startcode, Musterlösung und Tests.",
@@ -195,7 +210,7 @@
                         },
                         "missingEvidence": {
                             "title": "Bewertung prüfen",
-                            "advice": "Für diese Aufgabe wurde kein sichtbarer, bewerteter Test gefunden, der nachweislich in der Vorlage fehlschlägt. Prüfe die Zuordnung und probiere einen typischen Fehler aus."
+                            "advice": "Prüfe, welcher sichtbare Test diese Teilaufgabe bewertet. Probiere einen typischen Fehler aus und prüfe, ob der Test ihn erkennt."
                         },
                         "reasoning": {
                             "title": "Begründung einfordern",
@@ -211,7 +226,7 @@
                         },
                         "oneTest": {
                             "title": "Bandbreite der Testfälle prüfen",
-                            "advice": "Für jede aufgeführte Aufgabe ist ein sichtbarer Test bestätigt. Er kann mehrere Fälle abdecken. Prüfe zuerst eine typische Eingabe und einen Grenzfall."
+                            "advice": "Diese Prüfung zeigt für jede aufgeführte Aufgabe einen sichtbaren Test. Er kann mehrere Fälle abdecken. Prüfe zuerst eine typische Eingabe und einen Grenzfall."
                         },
                         "multipleFiles": {
                             "title": "Aufwand prüfen",
@@ -315,6 +330,8 @@
                     "consistencyPassed": "Prüfungen zu Build und Bewertung bestanden",
                     "consistencyFailed": "Prüfungen zu Build oder Bewertung fehlgeschlagen",
                     "tests": "{{count}} Tests",
+                    "oneExample": "Die Lösung hat dein Beispiel in diesem Durchlauf bestanden.",
+                    "examples": "Die Lösung hat alle {{count}} deiner Beispiele in diesem Durchlauf bestanden.",
                     "oneTest": "1 Test",
                     "passed": "Bestanden",
                     "failed": "Fehlgeschlagen"
@@ -373,7 +390,7 @@
                     "consistencyCheckBusy": "Warte, bis die laufende Konsistenzprüfung abgeschlossen ist.",
                     "repositorySetupBusy": "Warte, bis der Repository-Vorgang abgeschlossen ist.",
                     "capabilitiesLoading": "Es wird geprüft, ob eine Variante erstellt werden kann…",
-                    "variantTestsUnsupported": "Varianten benötigen sichtbare Tests mit Namen wie test_total. C und OCaml unterstützen bis zu 64 bewertete Tests.",
+                    "variantTestsUnsupported": "Überarbeitungen und Varianten benötigen sichtbare Tests mit Namen wie test_total. C und OCaml unterstützen bis zu 64 aktive Tests.",
                     "variantUnavailable": "Aus dieser Aufgabe kann keine Variante erstellt werden. Prüfe die Aufgabeneinstellungen und versuche es erneut.",
                     "saveBeforeVariant": "Speichere deine Änderungen, bevor du eine Variante erstellst. Die Variante verwendet die gespeicherte Aufgabe.",
                     "capabilitiesUnavailable": "Es wird geprüft, ob diese Aufgabe geändert werden kann. Lade die Seite neu, falls dies anhält.",
@@ -382,6 +399,7 @@
                     "preparationOnly": "KI-Aufgabenerstellung ist nur während der Vorbereitung verfügbar, bevor Prüfungen oder Testläufe zugewiesen werden."
                 },
                 "interview": {
+                    "examples": "Gib pro Zeile ein Paar im Format Eingabe => Ergebnis ein. Du kannst die Beispiele vor dem Generieren bearbeiten oder entfernen.",
                     "ask": "Mit KI präzisieren",
                     "optional": "Optional · Bis zu drei Fragen mit Antwortvorschlägen",
                     "title": "Beschreibung präzisieren",
@@ -435,6 +453,72 @@
                         "label": "Anspruchsvoll · Routenplanung",
                         "text": "Studierende kennen Graphen und Prioritätswarteschlangen. Sie sollen einen Algorithmus für kürzeste Wege in einem gerichteten Verkehrsnetz mit positiven ganzzahligen Fahrzeiten entwerfen. Gib den Graphen und die Funktionssignatur vor. Gesucht sind die minimale Fahrzeit, null bei identischen Endpunkten und ein eindeutiges Ergebnis bei unerreichbaren Haltestellen. Zeige eine indirekte Route, die schneller als eine direkte ist. Überlasse den Algorithmus den Studierenden. Teste Zyklen, getrennte Teilnetze und gleich teure Routen."
                     }
+                },
+                "readiness": {
+                    "title": "Aufgabe prüfen",
+                    "open": "Offene Kommentare zur Aufgabe",
+                    "refresh": "Gespeicherte Aufgabe neu laden",
+                    "hint": "Die Prüfung verwendet die gespeicherte Aufgabe. Speichere Änderungen zuerst. Du entscheidest über die Freigabe.",
+                    "failed": "Die gespeicherte Aufgabe konnte nicht geladen werden. Lade sie erneut.",
+                    "loading": "Gespeicherte Aufgabe wird geladen…",
+                    "checks": "Überblick",
+                    "goals": "Lernziele",
+                    "compare": "Varianten vergleichen",
+                    "student": "Studierendensicht",
+                    "attention": "Zu prüfen ({{count}})",
+                    "clear": "Grundlegende Prüfungen bestanden",
+                    "statement": "Ergänze die Aufgabenstellung.",
+                    "files": "Einige Dateien sind nicht verfügbar. Prüfe Vorlage und Lösung im Editor.",
+                    "solution": "Letzter Build der Lösung",
+                    "starter": "Letzter Build der Vorlage",
+                    "passed": "{{passed}} von {{total}} Tests bestanden.",
+                    "fixSolution": " Prüfe die fehlgeschlagenen Tests.",
+                    "checkStarter": " Prüfe, ob Studierende schon zu Beginn Punkte erhalten.",
+                    "noBuild": "Keine Testergebnisse verfügbar. Führe die Tests im Editor aus.",
+                    "buildHint": "Builds können älter als deine Änderungen sein. Führe nach Änderungen am Code oder an Tests beide Builds erneut aus.",
+                    "weights": "Aktive Tests mit positiver Gewichtung: {{count}} · Gesamtgewicht: {{weight}}",
+                    "task": "{{count}} gewichtete Tests · Gewicht: {{weight}}",
+                    "missing": "Fehlend oder inaktiv: {{names}}",
+                    "noTasks": "Keine verknüpften Teilaufgaben gefunden. Prüfe, wie Studierende ihren Fortschritt erkennen können.",
+                    "comments": "Offene Kommentare ({{count}})",
+                    "outdated": "Frühere Version",
+                    "consistency": "Konsistenzprüfung",
+                    "editor": "Im Editor prüfen",
+                    "grading": "Bewertung prüfen",
+                    "edit": "Aufgabe bearbeiten",
+                    "editGoals": "Prüfe oder ergänze ein Lernziel pro Zeile. Vorschläge stammen aus verknüpften Kompetenzen und deiner verfügbaren Beschreibung. Änderungen hier sind vorübergehend.",
+                    "goal": "Geprüftes Lernziel",
+                    "evidence": "Die Zuordnung beruht auf gemeinsamen Begriffen und aktuellen Testeinstellungen. Prüfe, was die Tests tatsächlich abfragen.",
+                    "bindings": "{{assessed}} von {{tasks}} Teilaufgaben verweisen auf sichtbare Tests mit positiver Gewichtung. Verschiedene Tests: {{tests}}.",
+                    "unbound": "Kein aktiver, immer sichtbarer Test mit positiver Gewichtung verknüpft. Prüfe Teilaufgabe und Bewertung.",
+                    "fairness": "Vergleiche Aufwand und Bewertung vor der Zuteilung. Gleiche Anzahlen belegen keinen gleichen Schwierigkeitsgrad. Die Gewichte folgen der Reihenfolge der Teilaufgaben und können gemeinsame Tests enthalten.",
+                    "choose": "Andere Kursaufgabe auswählen",
+                    "none": "Dieser Kurs hat keine weiteren Programmieraufgaben.",
+                    "measure": "Kriterium",
+                    "different": " (abweichend)",
+                    "metrics": {
+                        "language": "Sprache",
+                        "difficulty": "Schwierigkeit",
+                        "points": "Maximalpunkte",
+                        "bonus": "Bonuspunkte",
+                        "tasks": "Teilaufgaben",
+                        "weighted": "Gewichtete Tests",
+                        "visible": "Immer sichtbare gewichtete Tests",
+                        "weight": "Gesamtgewicht",
+                        "distribution": "Gewicht je Teilaufgabe",
+                        "testBonuses": "Tests mit Bonuseinstellungen",
+                        "starterFiles": "Quelldateien der Vorlage",
+                        "todos": "TODOs in der Vorlage",
+                        "competencies": "Verknüpfte Kompetenzen",
+                        "levels": "Kognitive Stufen"
+                    },
+                    "privacy": "Simuliere, wie Studierende die Aufgabe angehen könnten. Bis zu 8.000 Zeichen der Aufgabenstellung und des Vorlagencodes gehen an die konfigurierte KI. Prüfe die Vorschläge selbst. Die Aufgabe bleibt unverändert.",
+                    "simulate": "Studierendensicht simulieren",
+                    "modelFailed": "Die Simulation konnte nicht abgeschlossen werden. Versuche es später erneut.",
+                    "firstStep": "Erster Schritt",
+                    "ambiguity": "Was könnte unklar sein?",
+                    "shortcut": "Mögliche Abkürzung",
+                    "workload": "Erwarteter Aufwand"
                 }
             },
             "jobs": {

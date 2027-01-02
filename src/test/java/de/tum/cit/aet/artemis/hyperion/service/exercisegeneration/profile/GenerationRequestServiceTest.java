@@ -220,7 +220,6 @@ class GenerationRequestServiceTest {
         assertThat(service.isGenerationSupported(exercise)).isTrue();
         assertThat(LanguageGenerationProfile.toolchainFor(exercise)).isEqualTo(GenerationToolchain.C_GCC);
         assertThat(LanguageGenerationProfile.namespaceFor(exercise)).isEqualTo("assignment");
-        assertThat(LanguageGenerationProfile.supportsAdaptation(exercise)).isFalse();
 
         config.setTestCheckoutPath("/");
         assertThat(service.isGenerationSupported(exercise)).isFalse();

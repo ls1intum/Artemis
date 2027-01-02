@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.aiworker.api.SandboxApi;
 import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
+import de.tum.cit.aet.artemis.hyperion.protocol.ConfirmedExample;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExecutionIdentity;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationActivity;
@@ -150,7 +151,7 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         boolean adaptation = brief.mode() == ExerciseBrief.Mode.ADAPT;
         var input = new GenerationInput(assignment.identity().exerciseId(), brief.namespace(), brief.problemStatement(), assignment.gradingContext().hasDueDate(),
                 adaptation ? assignment.gradingContext().baselineGradedTestNames() : Set.of(), adaptation ? assignment.gradingContext().baselineHiddenTestNames() : Set.of(),
-                brief.resolvedBuildTool());
+                brief.resolvedBuildTool(), ConfirmedExample.parse(brief.sourceBrief(), brief.resolvedBuildTool()));
         Consumer<GenerationProgress.FileChange> files = change -> observer.progress("Updated " + change.path(), new GenerationProgress(null, null, change, null));
         active.put(assignment.identity(), orchestrator);
         try {

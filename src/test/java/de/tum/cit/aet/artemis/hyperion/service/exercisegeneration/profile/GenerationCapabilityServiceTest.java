@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionAgentProperties;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.dto.VariantGenerationRequestDTO;
@@ -113,7 +114,7 @@ class GenerationCapabilityServiceTest {
     }
 
     @Test
-    void pythonAllowsGenerationAndVariantsButNotInPlaceAdaptation() {
+    void pythonAllowsGenerationAndScopedAdaptationWithCompatibleTests() {
         exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
         exercise.setProjectType(null);
         when(workers.hasAvailableGenerationSandboxSlot(GenerationToolchain.JAVA_GRADLE)).thenReturn(true);
@@ -122,16 +123,17 @@ class GenerationCapabilityServiceTest {
         var capabilities = service.describe(exercise);
         assertThat(capabilities.capacityAvailable()).isTrue();
         assertThat(capabilities.canGenerate()).isTrue();
-        assertThat(capabilities.canAdapt()).isFalse();
+        assertThat(capabilities.canAdapt()).isTrue();
         assertThat(capabilities.canCreateVariant()).isTrue();
         service.requireSupportedConfiguration(exercise);
-        when(seeds.hasIncompatibleVariantTests(exercise)).thenReturn(true);
+        when(seeds.hasIncompatibleAdaptationTests(exercise)).thenReturn(true);
         assertThat(service.describe(exercise).canCreateVariant()).isFalse();
+        assertThat(service.describe(exercise).canAdapt()).isFalse();
         assertThat(service.describe(exercise).canGenerate()).isTrue();
     }
 
     @Test
-    void pythonInPlaceAdaptationFailsBeforeBudgetButVariantsReachWorkerAdmission() {
+    void pythonAdaptationRequiresPreviewAndCompatibleTestsBeforeSpendingBudget() {
         exercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
         exercise.setProjectType(null);
         var exercises = mock(ProgrammingExerciseTestRepository.class);
@@ -145,9 +147,13 @@ class GenerationCapabilityServiceTest {
         var request = new VariantGenerationRequestDTO(DifficultyLevel.EASY, null, null, null, null);
         assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).hasMessageContaining("free generation slot");
         verify(workers).hasAvailableGenerationSandboxSlot(GenerationToolchain.PYTHON_PYTEST);
-        when(seeds.hasIncompatibleVariantTests(exercise)).thenReturn(true);
+        when(seeds.hasIncompatibleAdaptationTests(exercise)).thenReturn(true);
         assertThatThrownBy(() -> admission.reserveVariant(new User(), 1L, request)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("visible tests");
+        assertThatThrownBy(() -> admission.startRefinement(new User(), 1L, adaptation, ExerciseRefinementScope.TESTS)).hasMessageContaining("visible tests");
         verifyNoInteractions(budget, jobs);
+        when(seeds.hasIncompatibleAdaptationTests(exercise)).thenReturn(false);
+        assertThatThrownBy(() -> admission.startRefinement(new User(), 1L, adaptation, ExerciseRefinementScope.TESTS)).hasMessageContaining("free generation slot");
+        verifyNoInteractions(budget);
     }
 
     @Test

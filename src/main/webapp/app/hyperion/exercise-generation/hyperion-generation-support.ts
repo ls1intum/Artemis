@@ -53,7 +53,7 @@ export const HYPERION_GENERATION_BLOCKER_KEY = 'artemisApp.hyperion.generation.b
  * @returns the blocker, or `undefined` when the exercise is an eligible draft
  */
 export function hyperionGenerationBlocker(exercise: ProgrammingExercise, now: number): HyperionGenerationBlocker | undefined {
-    if (exercise.programmingLanguage !== ProgrammingLanguage.JAVA) {
+    if (!exercise.programmingLanguage || !GENERATION_LANGUAGES.includes(exercise.programmingLanguage)) {
         return 'unsupportedLanguage';
     }
     if (!supportsHyperionExerciseGeneration(exercise.programmingLanguage, exercise.projectType)) {

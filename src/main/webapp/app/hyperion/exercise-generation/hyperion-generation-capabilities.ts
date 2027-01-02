@@ -50,6 +50,7 @@ export function generationCapabilityBlocker(capabilities: ExerciseGenerationCapa
     const prefix = 'artemisApp.hyperion.generation.blocker.';
     if (!capabilities) return prefix + 'capabilitiesUnavailable';
     if (capabilities.canAdapt) return undefined;
+    if (capabilities.supported && capabilities.canCreateVariant === false && !capabilities.restriction) return prefix + 'variantTestsUnsupported';
     switch (capabilities.restriction) {
         case 'generationHarnessUnsupported':
             return prefix + 'harnessUnsupported';
