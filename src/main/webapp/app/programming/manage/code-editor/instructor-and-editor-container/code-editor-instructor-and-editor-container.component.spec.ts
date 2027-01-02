@@ -1579,6 +1579,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         setCodeEditorContainer(comp, { ...createDefaultContainerStub(), openEditorBottomPanel });
         (comp as any).generationActivity = {
             jobId: signal<string | undefined>(undefined),
+            events: signal([]),
             ownedByCaller: signal(true),
             attachToJob,
             running: signal(false),
@@ -1698,6 +1699,16 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect((comp as any).adaptBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
         expect((comp as any).refineBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
         expect((comp as any).consistencyBlockedReason()).toBe('artemisApp.hyperion.generation.blocker.requiresEditor');
+    });
+
+    it('keeps the review action for a completed draft and opens the owner run', () => {
+        const activity = comp['generationActivity'];
+        activity.jobId.set('review-me');
+        activity.ownedByCaller.set(true);
+        activity.events.set([{ type: 'DONE', completionStatus: 'NEEDS_REVIEW', timestamp: '2026-12-01T10:00:00Z' }]);
+        expect(comp['generationOutcome']()).toBe('needsReview');
+        expect(comp['progressLink']()).toBeDefined();
+        expect(TestBed.inject(Router).createUrlTree).toHaveBeenCalledWith([], { queryParams: { aiRun: 'authoring:42:review-me' }, queryParamsHandling: 'merge' });
     });
 
     it('reports the run state as the adapt blocker once the exercise itself qualifies', () => {

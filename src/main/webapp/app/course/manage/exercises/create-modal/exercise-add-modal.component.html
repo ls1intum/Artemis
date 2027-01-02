@@ -49,17 +49,36 @@
         <p class="text-muted-color text-sm mb-4!" jhiTranslate="artemisApp.exerciseManagement.addModal.createHint"></p>
         <div class="exercise-grid">
             @for (card of exerciseTypeCards(); track card.type) {
-                <button class="exercise-card" [attr.data-testid]="'create-' + card.type + '-exercise'" (click)="navigateToCreate(card)" type="button">
+                <div class="exercise-card focus-within:outline-2 focus-within:outline-primary">
                     <div class="option-icon-wrapper">
                         <fa-icon [icon]="card.icon" />
                     </div>
                     <h6 [jhiTranslate]="card.labelKey"></h6>
                     <p [jhiTranslate]="card.descriptionKey"></p>
-                    <span class="option-cta">
-                        <span jhiTranslate="artemisApp.exerciseManagement.addModal.cta.create"></span>
-                        <fa-icon [icon]="faArrowRight" class="ms-1" />
-                    </span>
-                </button>
+                    <div class="option-cta -mx-2 flex-wrap justify-center gap-1">
+                        <button
+                            type="button"
+                            class="inline-flex cursor-pointer items-center px-0 text-inherit border-0 bg-transparent before:absolute before:inset-0 hover:underline"
+                            [attr.data-testid]="'create-' + card.type + '-exercise'"
+                            [attr.aria-label]="card.labelKey | artemisTranslate"
+                            (click)="navigateToCreate(card)"
+                        >
+                            <span jhiTranslate="artemisApp.exerciseManagement.addModal.cta.create"></span>
+                            <fa-icon [icon]="faArrowRight" class="ms-1" />
+                        </button>
+                        @if (card.type === ExerciseType.PROGRAMMING && !fromPreparation() && generationEnabled()) {
+                            <button
+                                type="button"
+                                class="relative inline-flex cursor-pointer items-center px-0 text-inherit gap-1 border-0 bg-transparent hover:underline"
+                                data-testid="create-programming-with-ai"
+                                (click)="openProgrammingGeneration()"
+                            >
+                                <fa-icon [icon]="facArtemisIntelligence" class="sm:border-s sm:border-default sm:ps-1" />
+                                <span jhiTranslate="artemisApp.exerciseManagement.action.generateWithAi"></span>
+                            </button>
+                        }
+                    </div>
+                </div>
             }
             @if (!fromPreparation()) {
                 <button class="exercise-card" data-testid="create-exercise-group" (click)="createGroup()" type="button">

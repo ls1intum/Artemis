@@ -2,7 +2,7 @@
     "artemisApp": {
         "hyperion": {
             "consistencyCheck": {
-                "button": "Check Consistency",
+                "button": "Check consistency",
                 "issues": "Issues",
                 "noInconsistencies": "No new inconsistencies found",
                 "inconsistenciesFoundAlert": "New inconsistencies have been found in this programming exercise",

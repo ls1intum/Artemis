@@ -1,3 +1,5 @@
+import { HyperionEditorAction } from 'app/hyperion/code-editor/ai-actions/hyperion-editor-action';
+import { runOutcome } from 'app/hyperion/exercise-generation/model/hyperion-generation-stages';
 import { ExerciseVariantAiModalWizardComponent } from 'app/hyperion/variants/exercise-variant-ai-modal-wizard.component';
 import { variantGenerationBlocker } from 'app/hyperion/variants/exercise-variant-ai-modal.utils';
 import { generationCapabilityBlocker, hasSupportedProgrammingConfiguration, injectGenerationCapabilities } from 'app/hyperion/exercise-generation/hyperion-generation-capabilities';
@@ -252,6 +254,19 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
 
     constructor() {
         super();
+        const requested = this.reviewRouter.currentNavigation()?.extras.info;
+        if (requested instanceof HyperionEditorAction) {
+            const pending = effect(() => {
+                const exercise = this.exercise();
+                const actions = this.aiActions();
+                const editor = this.codeEditorContainer();
+                if (!exercise || exercise.id !== requested.exerciseId || !actions || !editor || editor.repositoryLoading() || this.repositorySetupBusy()) return;
+                if (this.generationSupported() && this.generationActivity.statusLoading()) return;
+                if (requested.action === 'adapt' && this.generationCapabilities.isLoading()) return;
+                pending.destroy();
+                untracked(() => this.applyEditorAction(requested.action, exercise, actions));
+            });
+        }
         this.aiOps.setChangeHandler({
             onContentChanged: (content, exercise) => {
                 const currentExerciseId = this.exercise()?.id;
@@ -364,6 +379,19 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         if (runBlocker) return runBlocker;
         return undefined;
     });
+
+    private applyEditorAction(action: HyperionEditorAction['action'], exercise: ProgrammingExercise, actions: CodeEditorAiActionsComponent): void {
+        const reason = action === 'adapt' ? this.adaptUnavailableReason() : action === 'refine' ? this.refineBlockedReason() : this.consistencyBlockedReason();
+        if (reason) {
+            this.alertService.warning(reason);
+        } else if (action === 'adapt') {
+            this.openAdaptDialog();
+        } else if (action === 'refine') {
+            actions.openRefinement();
+        } else {
+            this.checkConsistencies(exercise);
+        }
+    }
 
     protected openVariantDialog(): void {
         if (!this.variantOffered() || this.variantBlockedReason()) return;
@@ -618,9 +646,12 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         return 'artemisApp.review.adaptExercise.reloadRequired';
     });
 
-    /** The generation page is offered whenever the run state needs attention: a run in progress, or one whose outcome the editor could not apply. */
+    protected readonly generationOutcome = computed(() => (this.generationActivity.running() ? undefined : runOutcome(this.generationActivity.events())));
+
+    /** Keep completed drafts available for review alongside active and interrupted runs. */
     protected readonly progressLink = computed(() =>
-        this.generationSupported() && (this.isExerciseGenerationRunning() || this.generationRefreshFailed() || this.generationActivity.statusLoadFailed())
+        this.generationSupported() &&
+        (this.generationActivity.jobId() || this.isExerciseGenerationRunning() || this.generationRefreshFailed() || this.generationActivity.statusLoadFailed())
             ? this.generationLink()
             : undefined,
     );

@@ -24,7 +24,7 @@ import { facArtemisIntelligence } from 'app/foundation/icons/icons';
 import { MAX_USER_PROMPT_LENGTH, PROMPT_LENGTH_WARNING_THRESHOLD } from 'app/hyperion/problem-statement/problem-statement.utils';
 
 /**
- * The code editor's AI actions: one **Artemis Intelligence** menu with the run in progress, adaptation, variants, the
+ * One AI tools menu shared by the exercise list, details and editor with the run in progress, adaptation, variants, the
  * problem-statement refinement and the consistency check. Nothing here is hidden by state - an action that cannot run
  * right now is disabled with its reason as a tooltip, without adding another control to the editor toolbar.
  *
@@ -60,9 +60,16 @@ export class CodeEditorAiActionsComponent {
     readonly adaptUnavailableReason = input<string | undefined>();
     /** Review comments already selected as feedback, shown on the menu trigger so a selection is never invisible. */
     readonly selectedFeedbackCount = input(0);
-    /** Link to the run view while a run, or a lost run status, needs the instructor's attention; adds "View AI progress" to the menu. */
+    /** Current or most recent run, including retained drafts. */
     readonly progressLink = input<readonly unknown[] | UrlTree | undefined>();
     readonly progressRunning = input(false);
+    readonly runOutcome = input<string>();
+    readonly inEditor = input(true);
+    readonly refinementRequested = output<void>();
+    protected readonly needsReview = computed(() => this.runOutcome() === 'needsReview' || this.runOutcome() === 'partial');
+    protected readonly statusKey = computed(() =>
+        this.progressRunning() ? 'artemisApp.hyperion.generation.status.running' : this.runOutcome() ? 'artemisApp.hyperion.generation.status.' + this.runOutcome() : undefined,
+    );
     readonly variantOffered = input(false);
     readonly variantBlockedReason = input<string>();
     readonly variantRequested = output<void>();
@@ -99,7 +106,7 @@ export class CodeEditorAiActionsComponent {
     protected readonly faTimes = faTimes;
     protected readonly faTriangleExclamation = faTriangleExclamation;
 
-    private readonly refinementPopover = viewChild.required<TumAetUiPopoverComponent>('refinementPopover');
+    private readonly refinementPopover = viewChild<TumAetUiPopoverComponent>('refinementPopover');
     // `tumAetUiButton` is a component, so the reference must be read as the element for the popover to anchor to it.
     private readonly menuTrigger = viewChild.required('menuTrigger', { read: ElementRef<HTMLElement> });
 
@@ -128,20 +135,25 @@ export class CodeEditorAiActionsComponent {
     }
 
     /** Opens the prompt next to the trigger the menu was opened from, so the popover appears where the instructor was. */
-    protected openRefinement(): void {
-        this.refinementPopover().open(this.menuTrigger());
+    openRefinement(): void {
+        if (this.refineBlockedReason()) return;
+        if (this.inEditor()) {
+            this.refinementPopover()?.open(this.menuTrigger());
+        } else {
+            this.refinementRequested.emit();
+        }
     }
 
     protected submitRefinement(): void {
         if (!this.promptSubmittable()) {
             return;
         }
-        this.refinementPopover().close();
+        this.refinementPopover()?.close();
         this.refineSubmitted.emit();
     }
 
     /** Closes the refinement prompt, e.g. when the exercise changes underneath the editor. The typed text is kept. */
     close(): void {
-        this.refinementPopover().close();
+        this.refinementPopover()?.close();
     }
 }

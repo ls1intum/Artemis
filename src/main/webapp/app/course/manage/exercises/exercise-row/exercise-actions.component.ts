@@ -1,7 +1,8 @@
+import { AlertService } from 'app/foundation/service/alert.service';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, Subject, finalize, take } from 'rxjs';
+import { Observable, Subject, finalize } from 'rxjs';
 import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
 import { faClipboardList } from '@fortawesome/free-solid-svg-icons/faClipboardList';
 import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
@@ -27,8 +28,6 @@ import { EntityDeletionService } from 'app/shared-ui/delete-dialog/service/entit
 import { exerciseDeletionTarget, isDeletionCompleted, isDeletionOutcomeUnknown } from 'app/shared-ui/delete-dialog/entity-deletion-target.util';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
-import { AlertService } from 'app/foundation/service/alert.service';
-import { GenerationCapabilityRequestsService } from 'app/hyperion/exercise-generation/generation-capability-requests.service';
 import { TextExerciseApi } from 'app/openapi/api/text-exercise-api';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
 import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
@@ -36,11 +35,13 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_HYPERION_EXERCISE_GENERATION, PROFILE_LOCALCI } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, PROFILE_LOCALCI } from 'app/app.constants';
 import { ExerciseActionBarComponent } from 'app/exercise/exercise-action-bar/exercise-action-bar.component';
 import { ActionItem } from 'app/exercise/exercise-action-bar/exercise-action-bar.model';
+import { HyperionExerciseActionsComponent } from 'app/hyperion/exercise-generation/run/hyperion-exercise-actions.component';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ExerciseVariantAiModalWizardComponent } from 'app/hyperion/variants/exercise-variant-ai-modal-wizard.component';
-import { supportsAiVariantGeneration, variantGenerationBlocker } from 'app/hyperion/variants/exercise-variant-ai-modal.utils';
+import { supportsAiVariantGeneration } from 'app/hyperion/variants/exercise-variant-ai-modal.utils';
 import { QuizExerciseDeletionApi } from 'app/openapi/api/quiz-exercise-deletion-api';
 
 /**
@@ -52,13 +53,12 @@ import { QuizExerciseDeletionApi } from 'app/openapi/api/quiz-exercise-deletion-
 @Component({
     selector: 'jhi-exercise-actions',
     templateUrl: './exercise-actions.component.html',
-    imports: [ExerciseActionBarComponent, QuizExerciseLifecycleButtonsComponent, ExerciseVariantAiModalWizardComponent],
+    imports: [ExerciseActionBarComponent, QuizExerciseLifecycleButtonsComponent, ExerciseVariantAiModalWizardComponent, HyperionExerciseActionsComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExerciseActionsComponent {
     private readonly destroyRef = inject(DestroyRef);
     private readonly alertService = inject(AlertService);
-    private readonly capabilityRequests = inject(GenerationCapabilityRequestsService);
     private readonly textExerciseApi = inject(TextExerciseApi);
     private readonly fileUploadExerciseService = inject(FileUploadExerciseService);
     private readonly quizExerciseService = inject(QuizExerciseService);
@@ -92,17 +92,12 @@ export class ExerciseActionsComponent {
     private readonly localCIEnabled = this.profileService.isProfileActive(PROFILE_LOCALCI);
     /** Variant generation runs in Hyperion; without the module its endpoints are not registered. */
     private readonly hyperionEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION);
-    private readonly programmingGenerationEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION_EXERCISE_GENERATION);
-    private readonly aiVariantSupported = computed(() => {
+    protected readonly programmingExercise = computed<ProgrammingExercise | undefined>(() => {
         const exercise = this.exercise();
-        return (
-            this.hyperionEnabled &&
-            (exercise.isAtLeastEditor ?? false) &&
-            supportsAiVariantGeneration(exercise) &&
-            (exercise.type !== ExerciseType.PROGRAMMING || this.programmingGenerationEnabled)
-        );
+        return this.hyperionEnabled && this.programmingEnabled() && exercise.type === ExerciseType.PROGRAMMING && exercise.isAtLeastEditor && !exercise.exerciseGroup
+            ? exercise
+            : undefined;
     });
-    private readonly variantPreflightPending = signal(false);
     /** Set while a start, show now or end request runs: its response is built from the quiz at click time, so a second one would race it. */
     private readonly lifecyclePending = signal(false);
     /**
@@ -227,15 +222,14 @@ export class ExerciseActionsComponent {
             });
         }
         // Repository eligibility is checked on click, not once for every row rendered in the course table.
-        if (this.aiVariantSupported()) {
+        if (ex.type === ExerciseType.QUIZ && this.hyperionEnabled && ex.isAtLeastEditor && supportsAiVariantGeneration(ex)) {
             items.push({
                 id: 'create-variant-ai',
                 labelKey: 'artemisApp.exerciseManagement.action.createVariantWithAi',
                 icon: faRobot,
                 severity: 'secondary',
                 kind: 'button',
-                disabled: this.variantPreflightPending() || undefined,
-                onClick: () => this.openAiVariantWizard(),
+                onClick: () => this.aiVariantModalVisible.set(true),
             });
         }
         // Programming-only actions stay visible but go inert while the feature toggle is off.
@@ -312,36 +306,6 @@ export class ExerciseActionsComponent {
         }
         return items;
     });
-
-    private openAiVariantWizard(): void {
-        const exercise = this.exercise();
-        if (!exercise.id || !this.aiVariantSupported() || this.variantPreflightPending() || this.aiVariantModalVisible()) return;
-        if (exercise.type !== ExerciseType.PROGRAMMING) {
-            this.aiVariantModalVisible.set(true);
-            return;
-        }
-        this.variantPreflightPending.set(true);
-        this.capabilityRequests
-            .describe(exercise.id)
-            .pipe(
-                take(1),
-                takeUntilDestroyed(this.destroyRef),
-                finalize(() => this.variantPreflightPending.set(false)),
-            )
-            .subscribe({
-                next: (capabilities) => {
-                    if (this.exercise().id !== exercise.id || !this.aiVariantSupported()) return;
-                    const blocker = variantGenerationBlocker(this.exercise(), capabilities);
-                    if (blocker) this.alertService.warning(blocker);
-                    else this.aiVariantModalVisible.set(true);
-                },
-                error: () => {
-                    if (this.exercise().id === exercise.id && this.aiVariantSupported()) {
-                        this.alertService.warning('artemisApp.hyperion.generation.blocker.capabilitiesUnavailable');
-                    }
-                },
-            });
-    }
 
     /**
      * Start, make visible and end the quiz as row actions: labelled like the other actions and folded into the menu when

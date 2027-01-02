@@ -351,6 +351,7 @@
                     "openRun": "Generierungsansicht öffnen",
                     "start": "Diese Aufgabe generieren",
                     "viewRun": "KI-Fortschritt ansehen",
+                    "reviewDraft": "Entwurf prüfen",
                     "viewResults": "KI-Ergebnis ansehen",
                     "adapt": "Aufgabe anpassen",
                     "moreActions": "Weitere KI-Aktionen",
@@ -484,7 +485,7 @@
                     "tests": "Diff der Tests"
                 },
                 "emptyTitle": "Für diese Aufgabe gibt es noch keine KI-Aktivität",
-                "emptyHint": "Starte die Generierung hier oder über das Menü „Artemis Intelligence“.",
+                "emptyHint": "Starte die Generierung hier oder über das Menü „KI-Tools“.",
                 "unavailableHint": "Nach Freigabe oder Teilnahme von Studierenden ist die Generierung nicht verfügbar.",
                 "repo": {
                     "solution": "Musterlösung",

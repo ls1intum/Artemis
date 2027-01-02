@@ -1,6 +1,11 @@
 @if (programmingExercise(); as exercise) {
     <div class="mx-auto w-full max-w-7xl -mt-2 px-0" data-testid="programming-exercise-detail">
         <jhi-exercise-detail-header [exercise]="exercise" [documentationType]="documentationType">
+            <ng-container detailHeaderActions>
+                @if (exercise.isAtLeastEditor && !isExamExercise() && hyperionEnabled && exercise.course?.id) {
+                    <jhi-hyperion-exercise-actions [exercise]="exercise" [courseId]="exercise.course!.id!" />
+                }
+            </ng-container>
             <ng-container detailHeaderSecondary>
                 @if (exercise.isAtLeastEditor) {
                     <a [routerLink]="[baseResource(), 'version-history']" class="inline-flex items-center gap-2 text-sm hover:underline" data-testid="exercise-version-history">
@@ -10,7 +15,6 @@
                 }
             </ng-container>
         </jhi-exercise-detail-header>
-        <jhi-hyperion-run-link [exercise]="exercise" />
         <jhi-exercise-detail-actions>
             <ng-container detailNavigationActions>
                 @if (canAccessParticipationsAndScores()) {
@@ -123,7 +127,6 @@
                             <fa-icon [icon]="faShieldHalved" /><span jhiTranslate="artemisApp.sandbox.title"></span>
                         </a>
                     }
-                    <jhi-create-variant-with-ai-button [exercise]="exercise" styleClass="shrink-0 [&_button>span]:hidden @2xl:[&_button>span]:inline" />
                 }
             </ng-container>
             <ng-container detailMoreActions>

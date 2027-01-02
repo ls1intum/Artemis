@@ -47,11 +47,12 @@
                     size="small"
                     variant="outlined"
                     data-testid="generate-exercise-button"
+                    [attr.aria-label]="'artemisApp.exerciseManagement.action.generateWithAi' | artemisTranslate"
                     [tumAetUiTooltip]="'artemisApp.hyperion.generation.brief.header' | artemisTranslate"
                     (click)="addModal.openProgrammingGeneration()"
                 >
                     <fa-icon [icon]="facArtemisIntelligence" />
-                    <span class="ms-1 title-bar-collapsible-label" jhiTranslate="artemisApp.exerciseManagement.action.generateWithAi"></span>
+                    <span class="ms-1 hidden @min-[54rem]/title-bar:inline" jhiTranslate="artemisApp.exerciseManagement.action.generateWithAi"></span>
                 </button>
             }
             <tumaet-ui-button size="small" [attr.data-testid]="'create-exercise-button'" (clicked)="openCreateModal()">
