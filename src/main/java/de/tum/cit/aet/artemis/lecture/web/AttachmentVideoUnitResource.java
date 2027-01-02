@@ -205,7 +205,12 @@ public class AttachmentVideoUnitResource {
         lectureUnitService.updateCompetencyLinks(attachmentVideoUnitDTO, existingAttachmentVideoUnit, existingAttachmentVideoUnit.getLecture().getCourse().getId());
 
         // A weight or release change affects existing viewers just like adding the link.
-        boolean releaseChanged = !Objects.equals(existingAttachmentVideoUnit.getReleaseDate(), attachmentVideoUnitDTO.releaseDate());
+        var previousRelease = existingAttachmentVideoUnit.getReleaseDate();
+        if (previousRelease == null && existingAttachmentVideoUnit.getAttachment() != null) {
+            previousRelease = existingAttachmentVideoUnit.getAttachment().getReleaseDate();
+        }
+        var nextRelease = attachmentVideoUnitDTO.releaseDate() == null && attachment != null ? attachment.releaseDate() : attachmentVideoUnitDTO.releaseDate();
+        boolean releaseChanged = !Objects.equals(previousRelease, nextRelease);
         for (var link : existingAttachmentVideoUnit.getCompetencyLinks()) {
             Long id = link.getCompetency().getId();
             if (releaseChanged || !Objects.equals(originalWeights.get(id), link.getWeight())) {

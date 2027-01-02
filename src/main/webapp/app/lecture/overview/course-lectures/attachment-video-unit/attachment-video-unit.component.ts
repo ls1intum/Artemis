@@ -775,8 +775,10 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!isCollapsed) {
             this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
-            if (this.playbackContext() === 'competency' || (this.playbackContext() === 'learningPath' && !this.loadingHistory() && !this.embeddedHistory())) {
+            if (this.playbackContext() === 'competency') {
                 this.loadEmbeddedHistory(loadGeneration);
+            } else if (this.playbackContext() === 'learningPath' && !this.loadingHistory() && !this.embeddedHistory()) {
+                this.loadEmbeddedHistory();
             }
             // reset stale state
             this.transcriptSegments.set([]);
