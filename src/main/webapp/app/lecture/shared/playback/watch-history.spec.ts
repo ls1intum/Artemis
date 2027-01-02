@@ -212,6 +212,38 @@ describe('WatchHistory', () => {
         expect(save.mock.calls[1][2].ranges).toEqual([{ start: 0, end: 22 }]);
     });
 
+    it('keeps unsent intervals beyond the request limit and sends them in order after recovery', async () => {
+        const { sample, save, history } = setup();
+        const response = new Subject<LectureUnitProgress>();
+        save.mockReturnValueOnce(response);
+        sample('play', 0, 0, 6000);
+        sample('time', 20, 20000, 6000);
+        for (let i = 1; i <= 257; i++) {
+            const start = 20 * i + 1;
+            sample('seek', start, i * 10000 + 20000, 6000);
+            sample('play', start, i * 10000 + 20000, 6000);
+            sample('time', start + 9, i * 10000 + 29000, 6000);
+        }
+        response.error(new Error('offline'));
+        await vi.waitFor(() => expect(history.failed()).toBe(true));
+        history.flush();
+        await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+        const first = save.mock.calls[1][2];
+        const last = save.mock.calls[2][2];
+        expect(first.ranges).toHaveLength(256);
+        expect(first.ranges[0]).toEqual({ start: 0, end: 20 });
+        expect(first.ranges.at(-1)).toEqual({ start: 5101, end: 5110 });
+        expect(last).toMatchObject({
+            position: 5150,
+            version: 3,
+            finalCheckpoint: true,
+            ranges: [
+                { start: 5121, end: 5130 },
+                { start: 5141, end: 5150 },
+            ],
+        });
+    });
+
     it('does not count a direct seek to the end or an unbounded stream as finished', () => {
         const { sample, save } = setup();
         sample('play', 0, 0);

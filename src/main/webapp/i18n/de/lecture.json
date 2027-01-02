@@ -6,7 +6,7 @@
                 "quizHint": "Prüfe die Quizdetails, bevor du beginnst. Beim Öffnen eines Live-Quiz kann dein Versuch starten.",
                 "back": "Zurück zur Vorlesung",
                 "position": "Einheit {{index}} von {{total}}",
-                "historyUnavailable": "Dein Wiedergabeverlauf konnte nicht geladen werden. Aktualisiere ihn, um fortzufahren und deinen Fortschritt zu speichern.",
+                "historyUnavailable": "Dein Wiedergabeverlauf ist nicht verfügbar. Du kannst weiterschauen. Aktualisiere den Verlauf, um den Fortschritt wieder zu speichern.",
                 "saveFailed": "Position konnte nicht gespeichert werden",
                 "slides": "Folien",
                 "autoplay": "Automatisch weiter",

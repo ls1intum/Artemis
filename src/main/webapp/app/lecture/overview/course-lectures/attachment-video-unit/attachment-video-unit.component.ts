@@ -752,7 +752,6 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!this.playbackContext() || !lectureId || !id || !this.hasRenderableVideo()) {
             return;
         }
-        this.historyUnavailable.set(false);
         this.loadingHistory.set(true);
         this.playbackApi
             .getLecturePlayback(lectureId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
@@ -761,6 +760,14 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
                 next: (data) => {
                     if (generation !== undefined && generation !== this.loadGeneration) {
                         return;
+                    }
+                    if (this.historyUnavailable()) {
+                        // A student can start watching before Refresh succeeds. Keep the current position in that case.
+                        const position = this.activePlayer()?.getCurrentTime();
+                        if (position) {
+                            this.resumeVideoTimestamp.set(position);
+                        }
+                        this.historyUnavailable.set(false);
                     }
                     const entry = data.units.find((row) => row.unitId === id);
                     const existing = this.embeddedHistory();

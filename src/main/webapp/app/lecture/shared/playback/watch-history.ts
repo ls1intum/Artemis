@@ -117,7 +117,7 @@ export class WatchHistory {
         const last = this.pending.at(-1);
         if (last?.end === start) {
             last.end = end;
-        } else if (start < end && this.pending.length < MAX_RANGES) {
+        } else if (start < end) {
             this.pending.push({ start, end });
         }
         this.cursor = { position: end, duration };
@@ -139,9 +139,12 @@ export class WatchHistory {
         if (!cursor) {
             return;
         }
-        const ranges = this.pending;
-        this.pending = [];
-        this.cursor = undefined;
+        // The limit applies to one request. Keep the tail until the server returns the version for the next batch.
+        const ranges = this.pending.splice(0, MAX_RANGES);
+        this.cursor = this.pending.length ? cursor : undefined;
+        if (this.pending.length) {
+            this.flushQueued = final;
+        }
         this.saving = cursor;
         this.failed.set(false);
         this.writing = firstValueFrom(
@@ -177,7 +180,7 @@ export class WatchHistory {
                     first.start = last.start;
                     ranges.pop();
                 }
-                this.pending = ranges.concat(this.pending).slice(-MAX_RANGES);
+                this.pending = ranges.concat(this.pending);
                 this.cursor ??= cursor;
             })
             .finally(() => {

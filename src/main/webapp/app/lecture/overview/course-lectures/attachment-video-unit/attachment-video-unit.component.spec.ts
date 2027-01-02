@@ -460,8 +460,16 @@ describe('AttachmentVideoUnitComponent', () => {
         fixture.detectChanges();
         const retry = fixture.nativeElement.querySelector('[data-testid="history-reload"]');
         expect(retry).toBeTruthy();
+        const player = fixture.nativeElement.querySelector('jhi-youtube-player');
+        expect(player).toBeTruthy();
         retry.click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('jhi-youtube-player')).toBe(player);
+        expect(retry.disabled).toBe(true);
         httpMock.expectOne(lookup).flush(data);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('jhi-youtube-player')).toBe(player);
+        expect(fixture.nativeElement.querySelector('[data-testid="history-reload"]')).toBeNull();
         expect(component.videoInitialTimestamp()).toBe(12);
         component['onPlaybackSample']({ state: 'play', position: 12, rate: 1, duration: 60 });
         component['onPlaybackSample']({ state: 'pause', position: 12.25, rate: 1, duration: 60 });

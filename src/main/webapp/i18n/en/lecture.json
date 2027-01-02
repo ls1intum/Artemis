@@ -6,7 +6,7 @@
                 "quizHint": "Check the quiz details before you begin. Opening a live quiz can start your attempt.",
                 "back": "Back to lecture",
                 "position": "Unit {{index}} of {{total}}",
-                "historyUnavailable": "Could not load your viewing history. Refresh to resume and save progress.",
+                "historyUnavailable": "Viewing history is unavailable. You can keep watching. Refresh to save progress again.",
                 "saveFailed": "Could not save your position",
                 "slides": "Slides",
                 "autoplay": "Auto-next",
