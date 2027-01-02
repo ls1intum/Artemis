@@ -23,24 +23,45 @@ func (runner *Runner) gradleSettings() gradle.Settings {
 	}
 }
 
-// PrepareWhenIdle starts to prepare an exercise in the background. The agent calls it
-// when it has a free slot and the queue is empty.
-func (runner *Runner) PrepareWhenIdle() { runner.gradle.PrepareNext() }
+// PrepareWhenIdle gives cache preparation and prewarming one shared idle slot.
+// The agent is the sole caller of both entry points.
+func (runner *Runner) PrepareWhenIdle() bool {
+	pool := &runner.pool
+	pool.mutex.Lock()
+	warming := pool.cancel != nil
+	pool.mutex.Unlock()
+	if warming {
+		return true
+	}
+	if runner.gradle.PrepareNext() {
+		pool.mutex.Lock()
+		runner.trimSpares(runner.config.Slots - pool.running - 1)
+		pool.mutex.Unlock()
+		return true
+	}
+	return false
+}
 
-// InterruptPreparation gives the slot of a running preparation back.
-func (runner *Runner) InterruptPreparation() { runner.gradle.Interrupt() }
+// InterruptPreparation gives the last slot back to a real job.
+func (runner *Runner) InterruptPreparation() {
+	runner.gradle.Interrupt()
+	runner.pool.mutex.Lock()
+	defer runner.pool.mutex.Unlock()
+	if runner.pool.cancel != nil {
+		runner.pool.cancel()
+	}
+}
 
-// createPrepared creates the container of a job, with the prepared Gradle state of the
-// exercise if there is one.
-func (runner *Runner) createPrepared(
+// Check the exercise before choosing a container. A generic warm hit can
+// still schedule preparation and must get the same reporting settings.
+func (runner *Runner) gradleKey(
 	ctx context.Context, options client.ContainerCreateOptions, job model.Job,
 	repositories []repository, logs *buildLogs,
-) (client.ContainerCreateResult, bool, error) {
+) string {
 	if len(runner.config.Docker.Proxy) > 0 || !hasStandardLayout(repositories) {
-		created, err := runner.create(ctx, options)
-		return created, false, err
+		return ""
 	}
-	return runner.gradle.CreateContainer(ctx, job, options, repositories[0].directory, repositories[1].directory, runner.create, logs.line)
+	return runner.gradle.Key(ctx, job, options, repositories[0].directory, repositories[1].directory, logs.line)
 }
 
 // hasStandardLayout tells whether the job has exactly one assignment and one test

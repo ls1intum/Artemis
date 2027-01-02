@@ -101,25 +101,49 @@ func New(settings Settings) *Cache {
 		states: map[string]*preparedState{}}
 }
 
-// CreateContainer creates the container of a job. If the exercise is prepared, the
-// container gets a copy of the state before it starts. In all other cases, and if
-// anything goes wrong, the result is the normal container. The repository with the tests
-// must be checked out at the default place, next to nothing but the assignment. The
-// function create is the one of the runner, and the log is the one of the job.
-// The second result tells the runner to apply the same reporting settings on
-// every supported build, even on a miss or when preparation is disabled.
-func (cache *Cache) CreateContainer(
-	ctx context.Context, job model.Job, options client.ContainerCreateOptions, assignment, tests string,
-	create Create, log Log,
-) (client.ContainerCreateResult, bool, error) {
+// Key validates the exercise before choosing a container. A nonempty
+// key also selects the reporting settings, even if preparation is off.
+func (cache *Cache) Key(ctx context.Context, job model.Job, options client.ContainerCreateOptions, assignment, tests string, log Log) string {
 	plan := cache.plan(ctx, job, options, assignment, tests)
-	var state *preparedState
-	if plan != nil && cache.settings.Enabled {
-		state = cache.find(plan, log)
+	if plan == nil {
+		return ""
 	}
+	if cache.settings.Enabled {
+		cache.mutex.Lock()
+		defer cache.mutex.Unlock()
+		cache.expire()
+		if !cache.closed && cache.states[plan.key] == nil && len(cache.pending) < maxPending && !slices.ContainsFunc(cache.pending, plan.hasSameKey) {
+			cache.pending = append(cache.pending, plan)
+			log("Gradle preparation scheduled %s", plan.shortKey())
+		}
+	}
+	return plan.key
+}
+
+// CreateContainer grades normally on a miss or if the private copy fails.
+func (cache *Cache) CreateContainer(ctx context.Context, key string, options client.ContainerCreateOptions, create Create, log Log) (client.ContainerCreateResult, error) {
+	if key != "" && cache.settings.Enabled {
+		created, err := cache.CreatePrepared(ctx, key, options, create)
+		if err != nil {
+			if ctx.Err() != nil {
+				return client.ContainerCreateResult{}, ctx.Err()
+			}
+			slog.Warn("Gradle preparation not restored", "error", err)
+			log("Gradle preparation unavailable, using the original build")
+		} else if created.ID != "" {
+			log("Gradle preparation restored %s", key[:16])
+			return created, nil
+		}
+	}
+	return create(ctx, options)
+}
+
+// CreatePrepared restores a private copy into a stopped container. A miss
+// returns an empty ID so a spare never silently loses its configuration.
+func (cache *Cache) CreatePrepared(ctx context.Context, key string, options client.ContainerCreateOptions, create Create) (client.ContainerCreateResult, error) {
+	state := cache.find(key)
 	if state == nil {
-		created, err := create(ctx, options)
-		return created, plan != nil, err
+		return client.ContainerCreateResult{}, nil
 	}
 	defer func() {
 		cache.mutex.Lock()
@@ -134,19 +158,14 @@ func (cache *Cache) CreateContainer(
 	created, err := create(ctx, state.gradingOptions(options))
 	if err == nil {
 		if err = cache.restore(ctx, created.ID, state); err == nil {
-			log("Gradle preparation restored %s", state.plan.shortKey())
-			return created, true, nil
+			return created, nil
 		}
 		cache.settings.Remove(created.ID)
 	}
-	if ctx.Err() != nil {
-		return client.ContainerCreateResult{}, false, ctx.Err()
+	if ctx.Err() == nil {
+		cache.discard(state)
 	}
-	slog.Warn("Gradle preparation not restored", "job", job.ID, "error", err)
-	log("Gradle preparation unavailable, using the original build")
-	cache.discard(state)
-	created, err = create(ctx, options)
-	return created, true, err
+	return client.ContainerCreateResult{}, err
 }
 
 // plan checks the entire profile before the agent changes any Gradle settings.
@@ -172,27 +191,35 @@ func (cache *Cache) plan(
 	return plan
 }
 
-// find reserves a copy of a prepared state, or schedules the exercise for an idle slot.
-func (cache *Cache) find(plan *exercisePlan, log Log) *preparedState {
+// Expiry bounds the life of a spare using a verified state. The
+// exercise key already includes the image ID and the full runtime policy.
+func (cache *Cache) Expiry(key string) time.Time {
+	if key == "" || !cache.settings.Enabled {
+		return time.Time{}
+	}
+	cache.mutex.Lock()
+	defer cache.mutex.Unlock()
+	state := cache.states[key]
+	if state == nil || state.archive == "" {
+		return time.Time{}
+	}
+	return state.expires
+}
+
+// find reserves a copy of the exact state for a job or a spare.
+func (cache *Cache) find(key string) *preparedState {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	cache.expire()
-	if state := cache.states[plan.key]; state != nil {
-		if state.archive == "" || state.expires.IsZero() || !cache.hasSpace(state.dockerRoot, state.size) {
-			return nil
-		}
-		cache.restoring += state.size
-		cache.copies++
-		state.readers++
-		state.used = time.Now()
-		return state
+	state := cache.states[key]
+	if state == nil || state.archive == "" || state.expires.IsZero() || !cache.hasSpace(state.dockerRoot, state.size) {
+		return nil
 	}
-	waiting := slices.ContainsFunc(cache.pending, plan.hasSameKey)
-	if !cache.closed && !waiting && len(cache.pending) < maxPending {
-		cache.pending = append(cache.pending, plan)
-		log("Gradle preparation scheduled %s", plan.shortKey())
-	}
-	return nil
+	cache.restoring += state.size
+	cache.copies++
+	state.readers++
+	state.used = time.Now()
+	return state
 }
 
 // gradingOptions changes the options of a job, so that its container uses the prepared
@@ -226,7 +253,7 @@ func (cache *Cache) discard(state *preparedState) {
 
 // PrepareNext starts the preparation of the next exercise, if there is one and none is
 // running. The caller must have a free slot and an empty queue.
-func (cache *Cache) PrepareNext() {
+func (cache *Cache) PrepareNext() bool {
 	cache.mutex.Lock()
 	defer cache.mutex.Unlock()
 	cache.expire()
@@ -237,7 +264,7 @@ func (cache *Cache) PrepareNext() {
 		}
 	}
 	if cache.closed || cache.interrupt != nil || len(cache.pending) == 0 {
-		return
+		return cache.interrupt != nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan struct{})
@@ -247,6 +274,7 @@ func (cache *Cache) PrepareNext() {
 		defer close(finished)
 		cache.run(ctx, next)
 	}()
+	return true
 }
 
 // run prepares one exercise and stores the result. An interrupted exercise keeps its

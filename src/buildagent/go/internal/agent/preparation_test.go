@@ -12,7 +12,7 @@ import (
 )
 
 // PrepareWhenIdle ignores the offer, because most tests are not about preparations.
-func (*testLab) PrepareWhenIdle() {}
+func (*testLab) PrepareWhenIdle() bool { return false }
 
 // InterruptPreparation has nothing to stop.
 func (*testLab) InterruptPreparation() {}
@@ -24,7 +24,7 @@ type preparingLab struct {
 }
 
 // PrepareWhenIdle counts an offered slot.
-func (counter *preparingLab) PrepareWhenIdle() { counter.offered++ }
+func (counter *preparingLab) PrepareWhenIdle() bool { counter.offered++; return true }
 
 // InterruptPreparation counts a slot that was taken back.
 func (counter *preparingLab) InterruptPreparation() { counter.interrupted++ }

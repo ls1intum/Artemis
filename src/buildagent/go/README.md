@@ -19,6 +19,8 @@ Use the image for the standalone agent service. Keep the existing core and its d
 | `ARTEMIS_VERSIONCONTROL_URL` | LocalVC base URL as seen from the agent, including any installation path. Required to clone over HTTP. The agent then always clones from here, also if the core knows another address. Set it with SSH too, because the agent uses it to report its address and to read the SSH fingerprints of the core |
 | `SPRING_DATA_REDIS_HOST`, `SPRING_DATA_REDIS_PORT` | Standalone Redis or Valkey endpoint used by the core |
 | `SPRING_DATA_REDIS_USERNAME`, `SPRING_DATA_REDIS_PASSWORD`, `SPRING_DATA_REDIS_SSL_ENABLED` | Store authentication and TLS |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_POOLSIZE` | Number of single-use Gradle containers to prepare when idle, capped at the number of build slots. Defaults to `0` (off) |
+| `ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE` | One or more approved local grading images, separated by commas. Use the exact tags or digests of the exercises. An empty or invalid entry disables prewarming |
 | `ARTEMIS_CONTINUOUSINTEGRATION_IMAGEARCHITECTURE` | Image architecture, `amd64` by default. Set `arm64` on native ARM systems |
 | `ARTEMIS_CONTINUOUSINTEGRATION_SPECIFYCONCURRENTBUILDS`, `ARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE` | Set the first to `true` and the second to the number of build slots |
 | `ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERFLAGSLIMIT_ALLOWEDCUSTOMNETWORKS` | Comma-separated list of permitted build networks. `none` is always permitted |
@@ -89,6 +91,48 @@ When the build phases for Java in `src/main/resources/templates/phases` change, 
 2. Remove its remaining build containers. The Go agent only removes build containers with its own label. The names of the Java containers start with the configured `ARTEMIS_CONTINUOUSINTEGRATION_BUILDCONTAINERPREFIX`, which is `local-ci-` by default.
 3. Give the Go agent its own environment file. It does not start with settings that only the core uses, for example `ARTEMIS_CONTINUOUSINTEGRATION_ARTEMISAUTHENTICATIONTOKENVALUE`, `ARTEMIS_VERSIONCONTROL_LOCALVCSREPOPATH` and `ARTEMIS_VERSIONCONTROL_REPOSITORYAUTHENTICATIONMECHANISMS`.
 4. Allow at least 90 seconds for stopping the agent, for example with `stop_grace_period: 90s` in Docker Compose. Running builds may continue for the pause grace period, 60 seconds by default. Removing their containers can take another 20 seconds, and the agent needs up to 8 seconds to remove its registration. If you increase `ARTEMIS_CONTINUOUSINTEGRATION_PAUSEGRACEPERIODSECONDS`, increase this time too.
+
+## Single-use Gradle prewarming
+
+Set a positive pool size and list the grading images installed on the agent, for example `ls1tum/artemis-maven-template:java25-9,ls1tum/artemis-maven-template:java25-7`. All images share one pool. The agent starts with the first image and the current Gradle and JVM settings. For `ls1tum/artemis-maven-template:java25-3` and `ls1tum/artemis-maven-template:java25-7` it starts with Gradle 9.8.0 and 9.9.2 respectively and the image's JVM defaults.
+
+The agent counts compatible builds, including misses, during the current hour and the previous 23 hours. It ranks the approved images by frequency and selects the most common Gradle distribution and JVM settings for each. The most recent build breaks ties. A single slot goes to the most popular image. Larger pools cover up to three distinct images and assign spare capacity to the most popular one. Counts are local to the agent and reset on restart.
+
+Each spare starts one Gradle daemon on an empty offline project. Preparation never pulls an image. The agent checks the complete marked script, wrapper files, repository layout, image ID, network and effective limits before handing a container to one job. Jobs keep their ordinary Docker path on a miss. The agent discards unused spares when the preferred combination changes, after two hours, on pause or under disk pressure. See [the LocalCI setup guide](https://docs.artemis.tum.de/admin/production-setup/localci-build-environment#keep-gradle-running-in-a-single-use-container) for sizing and disk space.
+
+With both settings enabled, verification of an exercise takes priority over warming another container. The agent remembers the latest exercise key for each profile. If its verified state is available, the agent copies it into a fresh stopped container before starting the daemon. A mismatch or expired state prevents adoption. The spare is single-use, even on cancellation. Other jobs can restore their own copies without waiting for a spare. Images ending in `-gradle` use the configuration in the image.
+
+Run `go test -count=1 -race -tags=integration -run '^TestPrewarmPreparedExercise set `ARTEMIS_GRADLE_PREWARM_TEST_IMAGE` to a local grading image containing the current Gradle distribution and run `go test -count=1 -race -tags=integration -run '^TestSingleUsePrewarmedGradle$' ./internal/runner`. To test the earlier commands with either older image, also set `ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER` to the absolute path of the matching template directory containing `gradlew` and `gradle/wrapper`. The test checks the grading daemon PID, cold fallback with an empty pool or a changed CPU quota, and disposal. When updating a template, verify the generated scripts and all three wrapper files before updating the fingerprints in `internal/runner/prewarm_profile.go`.
+
+## Compatibility tests
+
+The runtime targets the Docker runner and distributed data schema 3 with standalone Redis or Valkey. Atomic claims touch several keys in different hash slots, so the agent rejects Redis Cluster and Sentinel configurations. It waits for the core to initialize the schema.
+
+Keep the Java agent for builds on Kubernetes. The Go agent also has these limits:
+
+- Git runs without the environment of the agent. It uses no proxy and trusts only the certificate authorities in the image.
+- The LocalVC URL must not redirect, because the agent does not send its credentials to another address.
+- A build fails if its test names and static analysis findings contain more than 64 MiB of text in total. Text that is repeated for several entries counts each time.
+
+Automatic image cleanup by free disk space needs the data directory of Docker mounted at the same path.
+
+Run `go test -race ./...` in this directory for the unit tests. The integration suite also needs Docker, Java 25 and the packaged Java agent. From the repository root, run
+
+```sh
+./gradlew -Pprod -Pwar bootBuildAgentWar verifyBuildAgentWarResources
+classes="$(mktemp -d)"
+unzip -q build/role-wars/Artemis-buildagent.war 'WEB-INF/classes/*' 'WEB-INF/lib/*' -d "$classes"
+export ARTEMIS_TEST_CLASSPATH="$classes/WEB-INF/classes:$classes/WEB-INF/lib/*"
+(cd src/buildagent/go && go vet -tags=integration ./... && go test -count=1 -race -tags=integration ./...)
+rm -rf "$classes"
+```
+
+The tests use the Java codec, a real Redisson peer with a disposable Valkey instance, and the repository's JUnit and static analysis reports. The fixtures in `internal/redisson/wire/testdata` are synthetic. When a record, enum or serializer changes, check both message directions before updating the fixtures.
+
+The [fault lab](internal/faultlab/README.md) runs complete Go and Java agents while Docker, the data store or LocalVC fails. It does not run in CI.
+ ./internal/gradle` with Docker and the regular Java template image to test the combination. It checks both grading phases, compares feedback, verifies cleanup and submits to a different exercise.
+
+To run the offline Docker test, set `ARTEMIS_GRADLE_PREWARM_TEST_IMAGE` to a local grading image containing the current Gradle distribution and run `go test -count=1 -race -tags=integration -run '^TestSingleUsePrewarmedGradle$' ./internal/runner`. To test the earlier commands with either older image, also set `ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER` to the absolute path of the matching template directory containing `gradlew` and `gradle/wrapper`. The test checks the grading daemon PID, cold fallback with an empty pool or a changed CPU quota, and disposal. When updating a template, verify the generated scripts and all three wrapper files before updating the fingerprints in `internal/runner/prewarm_profile.go`.
 
 ## Compatibility tests
 

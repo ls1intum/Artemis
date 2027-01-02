@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
+import de.tum.cit.aet.artemis.buildagent.service.runner.BuildJobRunner;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueue;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
@@ -87,6 +89,9 @@ class SharedQueueProcessingServicePauseTest {
     @Mock
     private BuildLogsMap buildLogsMap;
 
+    @Mock
+    private BuildJobRunner buildJobRunner;
+
     private SharedQueueProcessingService service;
 
     /** The processing entries the distributed map is made to answer with, keyed by build job id. */
@@ -95,9 +100,7 @@ class SharedQueueProcessingServicePauseTest {
     @BeforeEach
     void setUp() {
         lenient().when(distributedDataAccessService.removeProcessingAttempt(any())).thenCallRealMethod();
-        // The nulls are the task scheduler and the build job runner, neither of which the pause path reaches. The
-        // second one replaced the Docker service and container service this test used to pass separately.
-        service = new SharedQueueProcessingService(buildAgentConfiguration, buildJobManagementService, buildLogsMap, null, null, buildAgentInformationService,
+        service = new SharedQueueProcessingService(buildAgentConfiguration, buildJobManagementService, buildLogsMap, null, buildJobRunner, buildAgentInformationService,
                 distributedDataAccessService);
         ReflectionTestUtils.setField(service, "buildAgentShortName", AGENT_NAME);
         ReflectionTestUtils.setField(service, "pauseGracePeriodSeconds", 1);
@@ -201,6 +204,9 @@ class SharedQueueProcessingServicePauseTest {
 
         pause();
 
+        var cleanup = inOrder(buildJobRunner, buildAgentConfiguration);
+        cleanup.verify(buildJobRunner).releaseIdleResources();
+        cleanup.verify(buildAgentConfiguration).closeBuildAgentServices();
         verify(buildJobManagementService, never()).cancelBuildJob(anyString());
         verify(buildJobQueue, never()).addAll(any());
     }
@@ -217,6 +223,7 @@ class SharedQueueProcessingServicePauseTest {
         // away builds that are legitimately in flight.
         verify(buildJobManagementService, never()).cancelBuildJob(anyString());
         verify(buildJobQueue, never()).addAll(any());
+        verify(buildJobRunner, never()).releaseIdleResources();
         verify(buildAgentConfiguration, never()).closeBuildAgentServices();
     }
 

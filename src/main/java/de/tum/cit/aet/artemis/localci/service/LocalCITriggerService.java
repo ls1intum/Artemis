@@ -1,7 +1,9 @@
 package de.tum.cit.aet.artemis.localci.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.ASSIGNMENT_REPO_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
+import static de.tum.cit.aet.artemis.core.config.Constants.SOLUTION_REPO_NAME;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
@@ -14,6 +16,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.apache.commons.lang3.StringUtils;
 import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -95,6 +98,16 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
 
     // The durable job identifier preserves the restricted policy when a missing job is reconstructed from the database.
     static final String RESTRICTED_BUILD_PREFIX = "hyperion-sync-";
+
+    // A daemon keeps its startup JAVA_TOOL_OPTIONS even when a later wrapper invocation supplies different options.
+    // Keep each generation of the split template intact. Mixing phases could change which JVM runs a test.
+    private static final String TUNED_GRADLE = "chmod +x ./gradlew\nJAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:-" + BuildConfig.GRADLE_PREWARM_JVM_OPTIONS + "}\" ./gradlew ";
+
+    private static final Map<String, String> PREWARM_PHASE_SCRIPTS = Map.of("compile", TUNED_GRADLE + "clean compileJava compileTestJava", "test", TUNED_GRADLE + "test",
+            "static_code_analysis", TUNED_GRADLE + "check -x test");
+
+    private static final Map<String, String> EARLIER_GRADLE_SCRIPTS = Map.of("compile", "chmod +x ./gradlew\n./gradlew clean compileJava compileTestJava", "test", "./gradlew test",
+            "static_code_analysis", "./gradlew check -x test");
 
     private static final Logger log = LoggerFactory.getLogger(LocalCITriggerService.class);
 
@@ -661,7 +674,8 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
         final Set<String> resultPathsSet = BuildPhaseEvaluationService.gatherResultPaths(activePhases);
         final List<String> resultPaths = finalizeResultPaths(buildConfig, resultPathsSet.stream());
 
-        final String buildScript = localCIBuildConfigurationService.createBuildScriptFromActivePhases(buildConfig, activePhases);
+        boolean prewarmEligible = usesPrewarmedGradleProfile(programmingLanguage, projectType, buildConfig, activePhases);
+        final String buildScript = localCIBuildConfigurationService.createBuildScriptFromActivePhases(buildConfig, activePhases, prewarmEligible);
 
         final int timeoutSeconds = timeoutSecondsOf(container, buildConfig.getTimeoutSeconds());
 
@@ -688,6 +702,27 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             return container.timeoutSeconds();
         }
         return Math.min(container.timeoutSeconds(), exerciseTimeoutSeconds);
+    }
+
+    static boolean usesPrewarmedGradleProfile(ProgrammingLanguage language, @Nullable ProjectType projectType, ProgrammingExerciseBuildConfig settings,
+            List<BuildPhaseDTO> activePhases) {
+        return language == ProgrammingLanguage.JAVA && projectType != null && projectType.isGradle() && !settings.hasSequentialTestRuns()
+                && isDefaultCheckout(settings.getTestCheckoutPath(), "") && isDefaultCheckout(settings.getAssignmentCheckoutPath(), ASSIGNMENT_REPO_NAME)
+                && isDefaultCheckout(settings.getSolutionCheckoutPath(), SOLUTION_REPO_NAME)
+                && (matchesGradlePlan(activePhases, PREWARM_PHASE_SCRIPTS) || matchesGradlePlan(activePhases, EARLIER_GRADLE_SCRIPTS));
+    }
+
+    private static boolean matchesGradlePlan(List<BuildPhaseDTO> phases, Map<String, String> scripts) {
+        if (phases.size() != 2 && phases.size() != 3) {
+            return false;
+        }
+        return "compile".equals(phases.getFirst().name()) && !phases.getFirst().forceRun() && "test".equals(phases.get(1).name()) && !phases.get(1).forceRun()
+                && (phases.size() == 2 || ("static_code_analysis".equals(phases.getLast().name()) && phases.getLast().forceRun()))
+                && phases.stream().allMatch(phase -> phase.script() != null && phase.script().replace("\r\n", "\n").strip().equals(scripts.get(phase.name())));
+    }
+
+    private static boolean isDefaultCheckout(String path, String defaultPath) {
+        return StringUtils.isBlank(path) || defaultPath.equals(StringUtils.strip(path, "/"));
     }
 
     static DockerRunConfig restrictedRunConfig(@Nullable DockerRunConfig original) {

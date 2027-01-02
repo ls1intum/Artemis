@@ -4,19 +4,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ClassPathResource;
 
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
@@ -46,6 +51,57 @@ class BuildPhasesTemplateServiceDefaultTemplatesTest {
 
     private static List<String> names(List<BuildPhaseDTO> phases) {
         return phases.stream().map(BuildPhaseDTO::name).toList();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void onlyShippedGradlePhaseCommandsCanUseThePreparedDaemon(boolean staticAnalysis) throws Exception {
+        var phases = service.getBuildPlanPhasesFor(ProgrammingLanguage.JAVA, Optional.of(ProjectType.PLAIN_GRADLE), staticAnalysis, false);
+        var settings = new ProgrammingExerciseBuildConfig();
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isTrue();
+        // The Go agent verifies the complete marked script. Keep its fixtures in sync with what the core actually sends.
+        String script = new LocalCIBuildConfigurationService(new BuildScriptProviderService()).createBuildScriptFromActivePhases(settings, phases, true);
+        String fixture = Files.readString(Path.of("src/buildagent/go/internal/gradle/testdata", staticAnalysis ? "standard-analysis.sh" : "standard.sh"));
+        assertThat(script).isEqualTo(fixture.replace("#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n"));
+        settings.setTestCheckoutPath("/");
+        settings.setAssignmentCheckoutPath("/assignment");
+        settings.setSolutionCheckoutPath("solution");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.GRADLE_GRADLE, settings, phases)).isTrue();
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, settings, phases)).isFalse();
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, List.of())).isFalse();
+
+        var compile = phases.getFirst();
+        var modified = new BuildPhaseDTO(compile.name(), compile.script() + "\nJAVA_TOOL_OPTIONS=-Xmx128m ./gradlew help", compile.condition(), compile.forceRun(),
+                compile.resultPaths());
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, List.of(modified, phases.get(1)))).isFalse();
+        settings.setSequentialTestRuns(true);
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
+        settings.setSequentialTestRuns(false);
+        settings.setAssignmentCheckoutPath("/");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
+        settings.setAssignmentCheckoutPath("assignment");
+        settings.setTestCheckoutPath("tests");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void earlierSplitGradleCommandsStayUnchangedAndCannotBeMixedWithTunedPhases(boolean staticAnalysis) throws Exception {
+        var settings = new ProgrammingExerciseBuildConfig();
+        var phases = new ArrayList<BuildPhaseDTO>();
+        phases.add(new BuildPhaseDTO("compile", "chmod +x ./gradlew\n./gradlew clean compileJava compileTestJava", null, false, List.of()));
+        phases.add(new BuildPhaseDTO("test", "./gradlew test", null, false, List.of("**/test-results/test/*.xml")));
+        if (staticAnalysis) {
+            phases.add(new BuildPhaseDTO("static_code_analysis", "./gradlew check -x test", null, true, List.of()));
+        }
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isTrue();
+        String script = new LocalCIBuildConfigurationService(new BuildScriptProviderService()).createBuildScriptFromActivePhases(settings, phases, true);
+        String fixture = Files.readString(Path.of("src/buildagent/go/internal/gradle/testdata", staticAnalysis ? "split-analysis.sh" : "split.sh"));
+        assertThat(script).isEqualTo(fixture.replace("#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n"));
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, List.of(phases.getFirst()))).isFalse();
+        var tuned = service.getBuildPlanPhasesFor(ProgrammingLanguage.JAVA, Optional.of(ProjectType.PLAIN_GRADLE), staticAnalysis, false);
+        phases.set(1, tuned.get(1));
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
     }
 
     @Test

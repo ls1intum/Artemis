@@ -1164,6 +1164,7 @@ public class SharedQueueProcessingService {
                     handleTimeoutAndCancelRunningJobs();
                 }
             }
+            buildJobRunner.releaseIdleResources();
             buildAgentConfiguration.closeBuildAgentServices();
         }
         finally {

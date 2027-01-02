@@ -129,7 +129,7 @@ func (exercise *exercise) copyTemplate(source, target string) {
 
 // newExercise creates the repositories with the solution as the submission and starts a
 // runner that prepares exercises.
-func newExercise(t *testing.T, script string, log *agentLog) *exercise {
+func newExercise(t *testing.T, script string, log *agentLog, poolSize int) *exercise {
 	t.Helper()
 	exercise := &exercise{T: t, root: t.TempDir(), prefix: fmt.Sprintf("artemis-gradle-it-%s-%d-", script, time.Now().UnixNano()), log: log}
 	for _, repository := range []string{"assignment", "tests"} {
@@ -150,10 +150,11 @@ func newExercise(t *testing.T, script string, log *agentLog) *exercise {
 		Env: []string{"GIT_PROJECT_ROOT=" + filepath.Join(exercise.root, "git"), "GIT_HTTP_EXPORT_ALL=1"}})
 	t.Cleanup(server.Close)
 	origin, _ := url.Parse(server.URL)
-	agent, err := runner.New(t.Context(), config.Config{Name: "agent",
+	agent, err := runner.New(t.Context(), config.Config{Name: "agent", Slots: 1,
 		Git: config.Git{URL: origin, CheckoutPath: filepath.Join(exercise.root, "jobs"), Timeout: 10 * time.Second},
 		Docker: config.Docker{URI: exercise.run("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"),
 			Prefix: exercise.prefix, Architecture: runtime.GOARCH,
+			PrewarmSize: poolSize, PrewarmImages: []string{currentImage(t)},
 			PullTimeout: 5 * time.Minute, StallTimeout: time.Minute, ContainerExpiry: 5 * time.Minute, GradleCache: true},
 		LogLines: 10000, LogChars: 1024, FeedbackChars: 20000})
 	if err != nil {
@@ -299,7 +300,7 @@ func TestPreparedExercise(t *testing.T) {
 
 	t.Run("several phases", func(t *testing.T) {
 		t.Parallel()
-		exercise := newExercise(t, "standard-analysis", log)
+		exercise := newExercise(t, "standard-analysis", log, 0)
 		first, normal, baseline := exercise.build(0)
 		if normal[0] == 0 || normal[1] != 0 || normal[2] == 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
@@ -375,7 +376,7 @@ func TestPreparedExercise(t *testing.T) {
 	})
 
 	t.Run("earlier split compilation failures", func(t *testing.T) {
-		exercise := newExercise(t, "split", log)
+		exercise := newExercise(t, "split", log, 0)
 		first, normal, _ := exercise.build(0)
 		if normal[0] == 0 || normal[1] != 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
@@ -409,7 +410,7 @@ func TestPreparedExercise(t *testing.T) {
 
 	t.Run("single phase", func(t *testing.T) {
 		t.Parallel()
-		exercise := newExercise(t, "legacy", log)
+		exercise := newExercise(t, "legacy", log, 0)
 		first, normal, baseline := exercise.build(0)
 		if normal[0] == 0 || normal[1] != 0 {
 			t.Fatalf("unexpected results %v of the normal build, log: %s", normal, first)
@@ -451,4 +452,47 @@ func TestPreparedExercise(t *testing.T) {
 			t.Fatalf("verbose test after archive damage: prepared %v, normal %v, same feedback %v", prepared, results, actual == ordinary)
 		}
 	})
+}
+
+// Real Git checkouts and Docker containers exercise both optimizations on the same job.
+func TestPrewarmPreparedExercise(t *testing.T) {
+	log := &agentLog{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(log, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	exercise := newExercise(t, "standard", log, 1)
+	exercise.job.BuildConfig.BuildScript = strings.Replace(exercise.job.BuildConfig.BuildScript, "#!/usr/bin/env bash\n", "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n", 1)
+	exercise.job.BuildConfig.DockerRunConfig = &model.DockerRunConfig{Network: new("bridge")}
+	const hit = "Using a prewarmed Gradle container"
+	warm := func() string {
+		exercise.agent.PrewarmGradle(t.Context())
+		var id string
+		exercise.waitFor("prewarmed Gradle", func() bool {
+			id = exercise.run("docker", "ps", "--quiet", "--filter", "name="+exercise.prefix+"gradle-prewarm-")
+			return id != "" && log.contains("container="+id)
+		})
+		return id
+	}
+	warm()
+	first, normal, baseline := exercise.build(0)
+	if !strings.Contains(first, hit) || normal[0] == 0 || normal[1] != 0 {
+		t.Fatalf("first build: %v %s", normal, first)
+	}
+	exercise.prepare(exercise.scheduled(first))
+	id := warm()
+	start := time.Now()
+	second, prepared, actual := exercise.build(2)
+	t.Logf("combined build took %s", time.Since(start))
+	if !strings.Contains(second, hit) || !strings.Contains(second, "Gradle preparation restored "+exercise.scheduled(first)) || strings.Contains(second, "Starting a Gradle Daemon") || actual != baseline || prepared != normal {
+		t.Fatalf("combined build: %v %s", prepared, second)
+	}
+	exercise.waitFor("single-use disposal", func() bool {
+		return exercise.run("docker", "ps", "-aq", "--filter", "id="+id) == ""
+	})
+	warm()
+	exercise.job.ExerciseID++
+	other, _, _ := exercise.build(0)
+	if strings.Contains(other, hit) || exercise.scheduled(other) == exercise.scheduled(first) {
+		t.Fatal("a spare crossed the exercise boundary")
+	}
 }

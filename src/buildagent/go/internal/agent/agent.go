@@ -52,6 +52,9 @@ type DistributedDataProvider interface {
 
 // Runner executes builds. runner.Runner is the implementation for Docker.
 type Runner interface {
+	// PrewarmGradle and DrainGradle never wait for Docker.
+	PrewarmGradle(context.Context)
+	DrainGradle()
 	// Version returns the version of Docker, or an error if it is unavailable.
 	Version(context.Context) (string, error)
 	// OperatingSystem returns the system of the Docker host, or an empty text.
@@ -66,8 +69,8 @@ type Runner interface {
 	CheckDocker(context.Context) error
 	// Active tells whether a build is fetching its image or its container runs.
 	Active(context.Context, *runner.Progress) bool
-	// PrepareWhenIdle may use the free slot until InterruptPreparation. Neither waits.
-	PrepareWhenIdle()
+	// PrepareWhenIdle reports whether the cache is using the idle slot.
+	PrepareWhenIdle() bool
 	InterruptPreparation()
 }
 
@@ -278,6 +281,10 @@ func (agent *Agent) Run(parent context.Context) error {
 		if !shuttingDown && agent.ready.Load() && agent.paused == "" && len(agent.active) < agent.config.Slots {
 			agent.fill(ctx)
 		}
+		if !agent.ready.Load() {
+			agent.runner.InterruptPreparation()
+			agent.runner.DrainGradle()
+		}
 		update := false
 		select {
 		case <-quit:
@@ -365,7 +372,9 @@ func (agent *Agent) fill(ctx context.Context) {
 			return
 		}
 		if job == nil {
-			agent.runner.PrepareWhenIdle()
+			if !agent.runner.PrepareWhenIdle() && len(agent.active) == 0 {
+				agent.runner.PrewarmGradle(ctx)
+			}
 			return
 		}
 		budget := agent.config.Timeout
@@ -459,6 +468,7 @@ func (agent *Agent) pause(status model.AgentStatus) {
 	if agent.paused != "" {
 		return
 	}
+	agent.runner.DrainGradle()
 	agent.paused = status
 	agent.runner.InterruptPreparation()
 	if len(agent.active) > 0 {
