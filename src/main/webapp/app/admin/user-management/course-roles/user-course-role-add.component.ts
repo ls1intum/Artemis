@@ -10,14 +10,8 @@ import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
-import {
-    COURSE_ROLES_DESCENDING,
-    CourseForRoleAssignment,
-    CourseRoleName,
-    UserCourseRole,
-    courseDisplayName,
-    courseRoleTranslationKey,
-} from 'app/account/user/shared/user-course-role.model';
+import { COURSE_ROLES_DESCENDING, CourseForRoleAssignment, CourseRoleName, courseDisplayName, courseRoleTranslationKey } from 'app/account/user/shared/user-course-role.model';
+import { UserCourseRole } from 'app/openapi/model/user-course-role';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';

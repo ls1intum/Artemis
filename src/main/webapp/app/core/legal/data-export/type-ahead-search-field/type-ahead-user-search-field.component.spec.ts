@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { UserService } from 'app/account/user/shared/user.service';
+import { AdminUserService } from 'app/account/user/shared/admin-user.service';
 import { Subject, of, throwError } from 'rxjs';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { User } from 'app/account/user/user.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockDirective, MockModule, MockPipe } from 'ng-mocks';
@@ -15,7 +15,7 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 describe('TypeAheadUserSearchFieldComponent', () => {
     let component: TypeAheadUserSearchFieldComponent;
     let fixture: ComponentFixture<TypeAheadUserSearchFieldComponent>;
-    let userService: UserService;
+    let adminUserService: AdminUserService;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -24,7 +24,7 @@ describe('TypeAheadUserSearchFieldComponent', () => {
         });
         fixture = TestBed.createComponent(TypeAheadUserSearchFieldComponent);
         component = fixture.componentInstance;
-        userService = TestBed.inject(UserService);
+        adminUserService = TestBed.inject(AdminUserService);
         fixture.detectChanges();
     });
 
@@ -36,18 +36,14 @@ describe('TypeAheadUserSearchFieldComponent', () => {
         expect(component).toBeTruthy();
     });
     it('should call the user service on search', () => {
-        const searchSpy = vi.spyOn(userService, 'search').mockReturnValue(
-            of({
-                body: [{ login: 'ge12abc', name: 'abc' }],
-            } as unknown as HttpResponse<User[]>),
-        );
+        const searchSpy = vi.spyOn(adminUserService, 'search').mockReturnValue(of([{ login: 'ge12abc', name: 'abc', internal: true }]));
 
         component.search(of('ge12abc')).subscribe();
         expect(searchSpy).toHaveBeenCalledExactlyOnceWith('ge12abc');
     });
 
     it('should not call the user service on search for string with less than three characters', () => {
-        const searchSpy = vi.spyOn(userService, 'search');
+        const searchSpy = vi.spyOn(adminUserService, 'search');
 
         component.search(of('ge')).subscribe();
         expect(searchSpy).not.toHaveBeenCalled();
@@ -56,11 +52,7 @@ describe('TypeAheadUserSearchFieldComponent', () => {
     });
 
     it('should set searchNoResults to true if no users are found', () => {
-        vi.spyOn(userService, 'search').mockReturnValue(
-            of({
-                body: [],
-            } as unknown as HttpResponse<User[]>),
-        );
+        vi.spyOn(adminUserService, 'search').mockReturnValue(of([]));
 
         component.search(of('ge12abc')).subscribe();
         expect(component.searchNoResults()).toBe(true);
@@ -68,7 +60,7 @@ describe('TypeAheadUserSearchFieldComponent', () => {
     });
 
     it('should set searchFailed to true if the user service throws an error', () => {
-        vi.spyOn(userService, 'search').mockReturnValue(
+        vi.spyOn(adminUserService, 'search').mockReturnValue(
             throwError(
                 () =>
                     new HttpErrorResponse({
@@ -115,8 +107,8 @@ describe('TypeAheadUserSearchFieldComponent', () => {
     });
 
     it('should cancel an in-flight search and clear suggestions when the query drops below the minimum length', () => {
-        const searchSubject = new Subject<HttpResponse<User[]>>();
-        vi.spyOn(userService, 'search').mockReturnValue(searchSubject.asObservable());
+        const searchSubject = new Subject<User[]>();
+        vi.spyOn(adminUserService, 'search').mockReturnValue(searchSubject.asObservable());
 
         // A valid query starts a search that has not resolved yet.
         component.onComplete({ query: 'abc' });
@@ -124,7 +116,7 @@ describe('TypeAheadUserSearchFieldComponent', () => {
         component.loginOrName.set('ab');
         component.onChange();
         // The now-stale response for the longer query arrives after the field is already too short.
-        searchSubject.next({ body: [{ login: 'abcuser' }] } as unknown as HttpResponse<User[]>);
+        searchSubject.next([{ login: 'abcuser', internal: true }]);
 
         expect(component.suggestions()).toEqual([]);
         expect(component.searchQueryTooShort()).toBe(true);

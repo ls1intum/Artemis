@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, v
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
-import { AdminPasskeyManagementService } from './admin-passkey-management.service';
-import { AdminPasskeyDTO } from './admin-passkey.dto';
+import { firstValueFrom } from 'rxjs';
+import { PasskeyApi } from 'app/openapi/api/passkey-api';
+import { PasskeyAdmin } from 'app/openapi/model/passkey-admin';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -19,17 +20,17 @@ import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewOptions } from
     imports: [ArtemisDatePipe, ArtemisTranslatePipe, TranslateDirective, TableViewComponent, FormsModule, TumAetUiToggleSwitchComponent, AdminTitleBarTitleDirective],
 })
 export class AdminPasskeyManagementComponent implements OnInit {
-    private readonly adminPasskeyService = inject(AdminPasskeyManagementService);
+    private readonly passkeyApi = inject(PasskeyApi);
     private readonly alertService = inject(AlertService);
 
-    passkeys = signal<AdminPasskeyDTO[]>([]);
+    passkeys = signal<PasskeyAdmin[]>([]);
     isLoading = signal<boolean>(false);
 
-    private readonly userNameCellTemplate = viewChild<CellTemplateRef<AdminPasskeyDTO>>('userNameCellTemplate');
-    private readonly labelCellTemplate = viewChild<CellTemplateRef<AdminPasskeyDTO>>('labelCellTemplate');
-    private readonly createdCellTemplate = viewChild<CellTemplateRef<AdminPasskeyDTO>>('createdCellTemplate');
-    private readonly lastUsedCellTemplate = viewChild<CellTemplateRef<AdminPasskeyDTO>>('lastUsedCellTemplate');
-    private readonly approvedCellTemplate = viewChild<CellTemplateRef<AdminPasskeyDTO>>('approvedCellTemplate');
+    private readonly userNameCellTemplate = viewChild<CellTemplateRef<PasskeyAdmin>>('userNameCellTemplate');
+    private readonly labelCellTemplate = viewChild<CellTemplateRef<PasskeyAdmin>>('labelCellTemplate');
+    private readonly createdCellTemplate = viewChild<CellTemplateRef<PasskeyAdmin>>('createdCellTemplate');
+    private readonly lastUsedCellTemplate = viewChild<CellTemplateRef<PasskeyAdmin>>('lastUsedCellTemplate');
+    private readonly approvedCellTemplate = viewChild<CellTemplateRef<PasskeyAdmin>>('approvedCellTemplate');
 
     readonly tableOptions: TableViewOptions = {
         lazy: false,
@@ -39,7 +40,7 @@ export class AdminPasskeyManagementComponent implements OnInit {
         striped: true,
     };
 
-    readonly columns = computed<ColumnDef<AdminPasskeyDTO>[]>(() => [
+    readonly columns = computed<ColumnDef<PasskeyAdmin>[]>(() => [
         { field: 'userLogin', headerKey: 'artemisApp.adminPasskeyManagement.userLogin', sort: true },
         { field: 'userName', headerKey: 'artemisApp.adminPasskeyManagement.userName', sort: true, templateRef: this.userNameCellTemplate() },
         { field: 'label', headerKey: 'artemisApp.adminPasskeyManagement.label', sort: true, templateRef: this.labelCellTemplate() },
@@ -61,7 +62,7 @@ export class AdminPasskeyManagementComponent implements OnInit {
         }
 
         try {
-            const loadedPasskeys = await this.adminPasskeyService.getAllPasskeys();
+            const loadedPasskeys = await firstValueFrom(this.passkeyApi.getAllPasskeysForAdmin());
             this.passkeys.set(loadedPasskeys);
         } catch (error) {
             onError(this.alertService, error);
@@ -70,11 +71,11 @@ export class AdminPasskeyManagementComponent implements OnInit {
         this.isLoading.set(false);
     }
 
-    async onApprovalToggle(passkey: AdminPasskeyDTO): Promise<void> {
+    async onApprovalToggle(passkey: PasskeyAdmin): Promise<void> {
         const newApprovalStatus = !passkey.isSuperAdminApproved;
 
         try {
-            await this.adminPasskeyService.updatePasskeyApproval(passkey.credentialId, newApprovalStatus);
+            await firstValueFrom(this.passkeyApi.updatePasskeyApproval(passkey.credentialId, newApprovalStatus));
             passkey.isSuperAdminApproved = newApprovalStatus;
             this.passkeys.update((passkeys) => [...passkeys]);
         } catch (error) {

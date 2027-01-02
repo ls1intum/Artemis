@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { faEraser } from '@fortawesome/free-solid-svg-icons/faEraser';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
@@ -7,7 +7,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
-import { AdminUserService } from 'app/account/user/shared/admin-user.service';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 
@@ -21,7 +21,7 @@ import { onError } from 'app/foundation/util/global.utils';
     imports: [TumAetUiButtonComponent, TumAetUiTooltipDirective, FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
 })
 export class DeleteUsersButtonComponent {
-    private readonly adminUserService = inject(AdminUserService);
+    private readonly adminUserApi = inject(AdminUserApi);
     private readonly alertService = inject(AlertService);
     /** Emitted after candidate discovery so the parent can load and confirm the authoritative impact preview. */
     readonly deletionRequested = output<string[]>();
@@ -36,9 +36,8 @@ export class DeleteUsersButtonComponent {
      * Load the candidate list and request the impact preview used for confirmation.
      */
     loadUserList() {
-        this.adminUserService.queryNotEnrolledUsers().subscribe({
-            next: (res: HttpResponse<string[]>) => {
-                const users = res.body!;
+        this.adminUserApi.getNotEnrolledUsers().subscribe({
+            next: (users) => {
                 this.users.set(users);
                 if (users.length === 0) {
                     this.alertService.info('artemisApp.userManagement.notEnrolled.delete.cancel');

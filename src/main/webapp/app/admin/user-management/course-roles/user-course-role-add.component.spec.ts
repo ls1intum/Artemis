@@ -9,7 +9,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 
 import { UserCourseRoleAddComponent } from 'app/admin/user-management/course-roles/user-course-role-add.component';
-import { CourseForRoleAssignment, UserCourseRole } from 'app/account/user/shared/user-course-role.model';
+import { CourseForRoleAssignment } from 'app/account/user/shared/user-course-role.model';
+import { UserCourseRole } from 'app/openapi/model/user-course-role';
 import { AlertService } from 'app/foundation/service/alert.service';
 
 describe('UserCourseRoleAddComponent', () => {
