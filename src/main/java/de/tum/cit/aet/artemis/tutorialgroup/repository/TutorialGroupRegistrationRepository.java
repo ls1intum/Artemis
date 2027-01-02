@@ -39,7 +39,7 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
 
     /**
      * @param tutorialGroupIds the tutorial groups to notify
-     * @return the delivery details of all registered students, each of them once per tutorial group
+     * @return the delivery details of all registered students who are still in the course, each of them once per tutorial group
      */
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupNotificationRecipient(
@@ -50,6 +50,7 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
                 JOIN registration.student student
             WHERE registration.tutorialGroup.id IN :tutorialGroupIds
                 AND student.deleted = FALSE
+                AND EXISTS (SELECT role FROM UserCourseRole role WHERE role.user = student AND role.course = registration.tutorialGroup.course)
             """)
     List<TutorialGroupNotificationRecipient> findStudentNotificationRecipients(@Param("tutorialGroupIds") Collection<Long> tutorialGroupIds);
 

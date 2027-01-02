@@ -555,6 +555,9 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
             User selfRegisteredStudent = userRepository.findOneByLogin("firstcoursestudent2").orElseThrow();
             tutorialGroupRegistrationTestRepository
                     .save(new TutorialGroupRegistration(selfRegisteredStudent, firstCourseTutorialGroup1, TutorialGroupRegistrationType.SELF_REGISTRATION));
+            User formerStudent = userUtilService.createAndSaveUser("firstcourseformerstudent");
+            tutorialGroupRegistrationTestRepository
+                    .save(new TutorialGroupRegistration(formerStudent, firstCourseTutorialGroup1, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
             var session = firstCourseTutorialGroup1Sessions.getFirst();
             session.setStart(ZonedDateTime.of(2099, 1, 15, 10, 0, 0, 0, ZoneId.of(exampleTimeZone)));
             session.setEnd(session.getStart().plusHours(2));
@@ -578,6 +581,7 @@ class TutorialGroupSessionIntegrationTest extends AbstractTutorialGroupIntegrati
                 });
             }
             assertThat(notificationsOf("firstcoursestudent3")).as("not registered").isEmpty();
+            assertThat(notificationsOf(formerStudent.getLogin())).as("still registered in the group, but left the course").isEmpty();
             assertThat(notificationsOf(FIRST_COURSE_TUTOR1_LOGIN)).as("cancelled the session").isEmpty();
         }
     }

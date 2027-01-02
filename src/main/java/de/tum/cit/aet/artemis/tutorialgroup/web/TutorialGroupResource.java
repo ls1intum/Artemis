@@ -414,7 +414,7 @@ public class TutorialGroupResource {
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<Void> deleteTutorialGroup(@PathVariable Long courseId, @PathVariable Long tutorialGroupId) {
         log.info("REST request to delete a TutorialGroup: {} of course: {}", tutorialGroupId, courseId);
-        var tutorialGroup = this.tutorialGroupRepository.findByIdWithTeachingAssistantAndRegistrationsElseThrow(tutorialGroupId);
+        var tutorialGroup = this.tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroupId);
         checkIfGroupMatchesPathIds(tutorialGroup, Optional.of(courseId), Optional.of(tutorialGroupId));
 
         tutorialGroupChannelManagementService.deleteTutorialGroupChannel(tutorialGroup.getId());
