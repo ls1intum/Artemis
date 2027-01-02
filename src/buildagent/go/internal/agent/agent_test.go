@@ -555,6 +555,40 @@ func (store *missingStore) Complete(ctx context.Context, item model.Result, canc
 	return store.testLab.Complete(ctx, item, canceled)
 }
 
+// A registration can block the loop until both cancellation and the retry timer are ready.
+func TestBufferedCancellationBeforeMissingJobRetry(t *testing.T) {
+	for range 20 {
+		synctest.Test(t, func(t *testing.T) {
+			lab := newLab()
+			agent := New(config.Config{Name: "local", Slots: 1, Timeout: time.Minute}, &missingStore{lab}, lab)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			stopped := make(chan error, 1)
+			go func() { stopped <- agent.Run(ctx) }()
+			lab.submit("job")
+			receive(t, lab.started)
+			synctest.Wait()
+			for len(lab.registrations) < cap(lab.registrations) {
+				lab.registrations <- model.Registration{}
+			}
+			lab.returns <- runner.Outcome{}
+			synctest.Wait()
+			lab.commands <- model.Command{Action: model.Cancel, Target: "job"}
+			time.Sleep(2 * time.Second)
+			for range cap(lab.registrations) {
+				<-lab.registrations
+			}
+			if receive(t, lab.completed).BuildJobQueueItem.Status != model.Cancelled {
+				t.Fatal("cancellation lost while registering")
+			}
+			cancel()
+			if err := receive(t, stopped); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 // The first result has already started the retry timer. The second one must
 // still wait a full second for its cancellation.
 func TestMissingJobsWaitSeparately(t *testing.T) {

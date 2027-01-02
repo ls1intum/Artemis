@@ -109,6 +109,8 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, read
 // soon after a restart. The jobs of that process can still be registered then, but nobody
 // waits for their containers any more. So this run only spares the jobs of this process.
 func (runner *Runner) cleanupContainers(ctx context.Context, first bool) error {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
 	containers, err := runner.docker.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", agentLabel+"="+runner.config.Name)})
 	if err != nil || len(containers.Items) == 0 {
 		return err

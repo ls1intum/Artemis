@@ -371,7 +371,12 @@ func TestBrokenDockerIsRecognized(t *testing.T) {
 type fakeUsage map[string]model.Job
 
 // Processing returns the running jobs.
-func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error) { return usage, nil }
+func (usage fakeUsage) Processing(ctx context.Context) (map[string]model.Job, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, errors.New("cleanup must bound the processing lookup")
+	}
+	return usage, nil
+}
 
 // ImageUsage is not needed to clean up containers.
 func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }

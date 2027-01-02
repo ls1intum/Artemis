@@ -186,6 +186,10 @@ var scenarios = []scenario{
 		l.Healthy(10 * time.Second)
 	})},
 	{"image/slow-pull-does-not-count-as-build-time", nil, start(func(l *Lab) {
+		// The simulated pull reports progress but cannot install the fixture on the real daemon.
+		if err := exec.CommandContext(l.Context(), "docker", "image", "inspect", image).Run(); err != nil {
+			run(l.T, "docker", "pull", image)
+		}
 		missingImage(l, 2)
 		l.Docker.On("POST", "/images/create", 0, 1, Progress(20*time.Second))
 		l.Outcome(l.Submit(pass), 90*time.Second, model.Successful)
@@ -247,6 +251,7 @@ var scenarios = []scenario{
 		if !l.Terminate(60 * time.Second) {
 			l.Error("the agent does not stop")
 		}
+		requeued(l, id, 5*time.Second)
 		if n := l.store.HLen(l.Context(), agents).Val(); n != 0 {
 			l.Error("the agent is still registered, so the core does not recover its jobs")
 		}
