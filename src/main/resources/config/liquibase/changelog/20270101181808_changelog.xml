@@ -1,0 +1,540 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- MySQL creates an index for every foreign key on its own, PostgreSQL does not. Without one, deleting a course, a user or another
+         referenced row reads the whole referencing table. -->
+    <changeSet id="20270101181808-01-add-idx-answer-post-verified-by-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="answer_post" indexName="idx_answer_post_verified_by_id">
+            <column name="verified_by_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-02-add-idx-course-notification-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="course_notification" indexName="idx_course_notification_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-03-add-idx-course-organization-organization-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="course_organization" indexName="idx_course_organization_organization_id">
+            <column name="organization_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-04-add-idx-course-request-created-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="course_request" indexName="idx_course_request_created_course_id">
+            <column name="created_course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-05-add-idx-course-request-requester-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="course_request" indexName="idx_course_request_requester_id">
+            <column name="requester_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-06-add-idx-exercise-version-author-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="exercise_version" indexName="idx_exercise_version_author_id">
+            <column name="author_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-07-add-idx-learning-path-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="learning_path" indexName="idx_learning_path_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-08-add-idx-quiz-question-progress-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="quiz_question_progress" indexName="idx_quiz_question_progress_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-09-add-idx-quiz-question-progress-quiz-question-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="quiz_question_progress" indexName="idx_quiz_question_progress_quiz_question_id">
+            <column name="quiz_question_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-10-add-idx-quiz-training-leaderboard-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="quiz_training_leaderboard" indexName="idx_quiz_training_leaderboard_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-11-add-idx-review-comment-initial-version-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="review_comment" indexName="idx_review_comment_initial_version_id">
+            <column name="initial_version_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-12-add-idx-review-comment-thread-initial-version-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="review_comment_thread" indexName="idx_review_comment_thread_initial_version_id">
+            <column name="initial_version_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-13-add-idx-science-course-consent-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="science_course_consent" indexName="idx_science_course_consent_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-14-add-idx-slide-exercise-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="slide" indexName="idx_slide_exercise_id">
+            <column name="exercise_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-15-add-idx-user-course-notification-setting-preset-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="user_course_notification_setting_preset" indexName="idx_user_course_notification_setting_preset_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-16-add-idx-user-course-notification-setting-specification-course-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="user_course_notification_setting_specification" indexName="idx_user_course_notification_setting_specification_course_id">
+            <column name="course_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-17-add-idx-user-course-notification-status-user-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="user_course_notification_status" indexName="idx_user_course_notification_status_user_id">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-18-add-idx-user-organization-organization-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="user_organization" indexName="idx_user_organization_organization_id">
+            <column name="organization_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="20270101181808-19-add-idx-vcs-staff-repository-access-log-user-id" author="krusche" dbms="postgresql">
+        <createIndex tableName="vcs_staff_repository_access_log" indexName="idx_vcs_staff_repository_access_log_user_id">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Each of these indexes repeats the first columns of another index of the same table, which serves the same queries and foreign keys.
+         It only costs space and time on every write. MySQL may already have replaced one that it created for a foreign key. -->
+    <!-- covered by uk_attachment_attachment_unit_id -->
+    <changeSet id="20270101181808-20-drop-attachment-attachment-unit-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="attachment" indexName="FKc5ylgocmwyffladuv6454evje"/>
+        </preConditions>
+        <dropIndex tableName="attachment" indexName="FKc5ylgocmwyffladuv6454evje"/>
+        <rollback>
+            <createIndex tableName="attachment" indexName="FKc5ylgocmwyffladuv6454evje">
+                <column name="attachment_unit_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by idx_head_tail_type -->
+    <changeSet id="20270101181808-21-drop-competency-relation-head-competency-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="competency_relation" indexName="idx_head_competency_id"/>
+        </preConditions>
+        <dropIndex tableName="competency_relation" indexName="idx_head_competency_id"/>
+        <rollback>
+            <createIndex tableName="competency_relation" indexName="idx_head_competency_id">
+                <column name="head_competency_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_conversation_one_to_one_pair -->
+    <changeSet id="20270101181808-22-drop-conversation-course-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="conversation" indexName="FK_course_id"/>
+        </preConditions>
+        <dropIndex tableName="conversation" indexName="FK_course_id"/>
+        <rollback>
+            <createIndex tableName="conversation" indexName="FK_course_id">
+                <column name="course_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_conversation_lecture_id -->
+    <changeSet id="20270101181808-23-drop-conversation-lecture-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="conversation" indexName="fk_lecture"/>
+        </preConditions>
+        <dropIndex tableName="conversation" indexName="fk_lecture"/>
+        <rollback>
+            <createIndex tableName="conversation" indexName="fk_lecture">
+                <column name="lecture_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_conversation_exercise_id -->
+    <changeSet id="20270101181808-24-drop-conversation-exercise-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="conversation" indexName="fk_exercise"/>
+        </preConditions>
+        <dropIndex tableName="conversation" indexName="fk_exercise"/>
+        <rollback>
+            <createIndex tableName="conversation" indexName="fk_exercise">
+                <column name="exercise_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_conversation_exam_id -->
+    <changeSet id="20270101181808-25-drop-conversation-exam-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="conversation" indexName="fk_exam_channel"/>
+        </preConditions>
+        <dropIndex tableName="conversation" indexName="fk_exam_channel"/>
+        <rollback>
+            <createIndex tableName="conversation" indexName="fk_exam_channel">
+                <column name="exam_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uq_course_learner_profile_pair -->
+    <changeSet id="20270101181808-26-drop-course-learner-profile-learner-profile-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="course_learner_profile" indexName="idx_clp_learner_profile"/>
+        </preConditions>
+        <dropIndex tableName="course_learner_profile" indexName="idx_clp_learner_profile"/>
+        <rollback>
+            <createIndex tableName="course_learner_profile" indexName="idx_clp_learner_profile">
+                <column name="learner_profile_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by the primary key -->
+    <changeSet id="20270101181808-27-drop-course-organization-course-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="course_organization" indexName="FK71cxcwaglhos8x0qxs61vpxkb"/>
+        </preConditions>
+        <dropIndex tableName="course_organization" indexName="FK71cxcwaglhos8x0qxs61vpxkb"/>
+        <rollback>
+            <createIndex tableName="course_organization" indexName="FK71cxcwaglhos8x0qxs61vpxkb">
+                <column name="course_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uc_exam_room_assignment_exam_room -->
+    <changeSet id="20270101181808-28-drop-exam-room-exam-assignment-exam-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="exam_room_exam_assignment" indexName="idx_exam_room_assignment_exam_id"/>
+        </preConditions>
+        <dropIndex tableName="exam_room_exam_assignment" indexName="idx_exam_room_assignment_exam_id"/>
+        <rollback>
+            <createIndex tableName="exam_room_exam_assignment" indexName="idx_exam_room_assignment_exam_id">
+                <column name="exam_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uq_exam_user_exam_id_student_id -->
+    <changeSet id="20270101181808-29-drop-exam-user-exam-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="exam_user" indexName="FK_exam_id"/>
+        </preConditions>
+        <dropIndex tableName="exam_user" indexName="FK_exam_id"/>
+        <rollback>
+            <createIndex tableName="exam_user" indexName="FK_exam_id">
+                <column name="exam_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_grading_scale_course_id -->
+    <changeSet id="20270101181808-30-drop-grading-scale-course-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="grading_scale" indexName="FKiub3uexsbasdas24v9ns656n"/>
+        </preConditions>
+        <dropIndex tableName="grading_scale" indexName="FKiub3uexsbasdas24v9ns656n"/>
+        <rollback>
+            <createIndex tableName="grading_scale" indexName="FKiub3uexsbasdas24v9ns656n">
+                <column name="course_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_grading_scale_exam_id -->
+    <changeSet id="20270101181808-31-drop-grading-scale-exam-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="grading_scale" indexName="FKiub3ue9adasdas2789ns656n"/>
+        </preConditions>
+        <dropIndex tableName="grading_scale" indexName="FKiub3ue9adasdas2789ns656n"/>
+        <rollback>
+            <createIndex tableName="grading_scale" indexName="FKiub3ue9adasdas2789ns656n">
+                <column name="exam_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by idx_iris_message_session_sent_at -->
+    <changeSet id="20270101181808-32-drop-iris-message-session-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="iris_message" indexName="fk_iris_message_session_id"/>
+        </preConditions>
+        <dropIndex tableName="iris_message" indexName="fk_iris_message_session_id"/>
+        <rollback>
+            <createIndex tableName="iris_message" indexName="fk_iris_message_session_id">
+                <column name="session_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by the primary key -->
+    <changeSet id="20270101181808-33-drop-jhi-persistent-audit-evt-data-event-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="jhi_persistent_audit_evt_data" indexName="idx_persistent_audit_evt_data"/>
+        </preConditions>
+        <dropIndex tableName="jhi_persistent_audit_evt_data" indexName="idx_persistent_audit_evt_data"/>
+        <rollback>
+            <createIndex tableName="jhi_persistent_audit_evt_data" indexName="idx_persistent_audit_evt_data">
+                <column name="event_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uc_layout_strategy_exam_room_name -->
+    <changeSet id="20270101181808-34-drop-layout-strategy-exam-room-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="layout_strategy" indexName="idx_layout_strategy_exam_room_id"/>
+        </preConditions>
+        <dropIndex tableName="layout_strategy" indexName="idx_layout_strategy_exam_room_id"/>
+        <rollback>
+            <createIndex tableName="layout_strategy" indexName="idx_layout_strategy_exam_room_id">
+                <column name="exam_room_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by idx_processing_state_retry -->
+    <changeSet id="20270101181808-35-drop-lecture-unit-processing-state-phase" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="lecture_unit_processing_state" indexName="idx_processing_state_phase"/>
+        </preConditions>
+        <dropIndex tableName="lecture_unit_processing_state" indexName="idx_processing_state_phase"/>
+        <rollback>
+            <createIndex tableName="lecture_unit_processing_state" indexName="idx_processing_state_phase">
+                <column name="phase"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by idx_llm_token_usage_request_trace_usd -->
+    <changeSet id="20270101181808-36-drop-llm-token-usage-request-trace-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="llm_token_usage_request" indexName="FK_LLM_TOKEN_USAGE_REQUEST_ON_TRACE"/>
+        </preConditions>
+        <dropIndex tableName="llm_token_usage_request" indexName="FK_LLM_TOKEN_USAGE_REQUEST_ON_TRACE"/>
+        <rollback>
+            <createIndex tableName="llm_token_usage_request" indexName="FK_LLM_TOKEN_USAGE_REQUEST_ON_TRACE">
+                <column name="trace_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by the unique constraint -->
+    <changeSet id="20270101181808-37-drop-passkey-credential-credential-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="passkey_credential" indexName="credential_id_index"/>
+        </preConditions>
+        <dropIndex tableName="passkey_credential" indexName="credential_id_index"/>
+        <rollback>
+            <createIndex tableName="passkey_credential" indexName="credential_id_index">
+                <column name="credential_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_plagiarism_submission_side -->
+    <changeSet id="20270101181808-38-drop-plagiarism-submission-plagiarism-comparison-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="plagiarism_submission" indexName="fk_plagiarism_submission_plagiarism_comparison_id"/>
+        </preConditions>
+        <dropIndex tableName="plagiarism_submission" indexName="fk_plagiarism_submission_plagiarism_comparison_id"/>
+        <rollback>
+            <createIndex tableName="plagiarism_submission" indexName="fk_plagiarism_submission_plagiarism_comparison_id">
+                <column name="plagiarism_comparison_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by conversation_id_creation_date -->
+    <changeSet id="20270101181808-39-drop-post-conversation-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="post" indexName="fk_post_conversation_id"/>
+        </preConditions>
+        <dropIndex tableName="post" indexName="fk_post_conversation_id"/>
+        <rollback>
+            <createIndex tableName="post" indexName="fk_post_conversation_id">
+                <column name="conversation_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_post_plagiarism_case_id -->
+    <changeSet id="20270101181808-40-drop-post-plagiarism-case-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="post" indexName="fk_post_plagiarism_case_id"/>
+        </preConditions>
+        <dropIndex tableName="post" indexName="fk_post_plagiarism_case_id"/>
+        <rollback>
+            <createIndex tableName="post" indexName="fk_post_plagiarism_case_id">
+                <column name="plagiarism_case_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uc_presentation_instance_assessment_student -->
+    <changeSet id="20270101181808-41-drop-presentation-assessment-instance-presentation-assessment-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="presentation_assessment_instance" indexName="idx_presentation_instance_assessment_id"/>
+        </preConditions>
+        <dropIndex tableName="presentation_assessment_instance" indexName="idx_presentation_instance_assessment_id"/>
+        <rollback>
+            <createIndex tableName="presentation_assessment_instance" indexName="idx_presentation_instance_assessment_id">
+                <column name="presentation_assessment_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by the primary key -->
+    <changeSet id="20270101181808-42-drop-programming-exercise-task-test-case-task-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="programming_exercise_task_test_case" indexName="fk_programming_exercise_task_test_case_task_id"/>
+        </preConditions>
+        <dropIndex tableName="programming_exercise_task_test_case" indexName="fk_programming_exercise_task_test_case_task_id"/>
+        <rollback>
+            <createIndex tableName="programming_exercise_task_test_case" indexName="fk_programming_exercise_task_test_case_task_id">
+                <column name="task_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uc_quiz_question_progress_userid_quizquestionid -->
+    <changeSet id="20270101181808-43-drop-quiz-question-progress-user-id-quiz-question-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="quiz_question_progress" indexName="idx_quiz_question_progress_userid_quizquestionid"/>
+        </preConditions>
+        <dropIndex tableName="quiz_question_progress" indexName="idx_quiz_question_progress_userid_quizquestionid"/>
+        <rollback>
+            <createIndex tableName="quiz_question_progress" indexName="idx_quiz_question_progress_userid_quizquestionid">
+                <column name="user_id"/>
+                <column name="quiz_question_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_result_rating_result_id -->
+    <changeSet id="20270101181808-44-drop-result-rating-result-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="result_rating" indexName="fk_result_rating_result_id"/>
+        </preConditions>
+        <dropIndex tableName="result_rating" indexName="fk_result_rating_result_id"/>
+        <rollback>
+            <createIndex tableName="result_rating" indexName="fk_result_rating_result_id">
+                <column name="result_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uq_student_exam_real -->
+    <changeSet id="20270101181808-45-drop-student-exam-exam-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="student_exam" indexName="FKm3tx9n7w4hpjyu130hp3bueh7"/>
+        </preConditions>
+        <dropIndex tableName="student_exam" indexName="FKm3tx9n7w4hpjyu130hp3bueh7"/>
+        <rollback>
+            <createIndex tableName="student_exam" indexName="FKm3tx9n7w4hpjyu130hp3bueh7">
+                <column name="exam_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_submitted_answer_submission_question -->
+    <changeSet id="20270101181808-46-drop-submitted-answer-submission-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="submitted_answer" indexName="FKfwgc3a5vd0cxt5jsvvxm2tstf"/>
+        </preConditions>
+        <dropIndex tableName="submitted_answer" indexName="FKfwgc3a5vd0cxt5jsvvxm2tstf"/>
+        <rollback>
+            <createIndex tableName="submitted_answer" indexName="FKfwgc3a5vd0cxt5jsvvxm2tstf">
+                <column name="submission_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_text_block_feedback_id -->
+    <changeSet id="20270101181808-47-drop-text-block-feedback-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="text_block" indexName="fk_text_block_feedback_id"/>
+        </preConditions>
+        <dropIndex tableName="text_block" indexName="fk_text_block_feedback_id"/>
+        <rollback>
+            <createIndex tableName="text_block" indexName="fk_text_block_feedback_id">
+                <column name="feedback_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by idx_tutorial_group_registration_tutorial_group_id_student_id -->
+    <changeSet id="20270101181808-48-drop-tutorial-group-registration-tutorial-group-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="tutorial_group_registration" indexName="fk_tutorial_group_registration_tutorial_group_id"/>
+        </preConditions>
+        <dropIndex tableName="tutorial_group_registration" indexName="fk_tutorial_group_registration_tutorial_group_id"/>
+        <rollback>
+            <createIndex tableName="tutorial_group_registration" indexName="fk_tutorial_group_registration_tutorial_group_id">
+                <column name="tutorial_group_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_tutorial_group_schedule_tutorial_group_id -->
+    <changeSet id="20270101181808-49-drop-tutorial-group-schedule-tutorial-group-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="tutorial_group_schedule" indexName="fk_tutorial_group_schedule_tutorial_group_id"/>
+        </preConditions>
+        <dropIndex tableName="tutorial_group_schedule" indexName="fk_tutorial_group_schedule_tutorial_group_id"/>
+        <rollback>
+            <createIndex tableName="tutorial_group_schedule" indexName="fk_tutorial_group_schedule_tutorial_group_id">
+                <column name="tutorial_group_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by the primary key -->
+    <changeSet id="20270101181808-50-drop-user-organization-user-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="user_organization" indexName="FKnfyuy63doxihtl3pu8rnm46n4"/>
+        </preConditions>
+        <dropIndex tableName="user_organization" indexName="FKnfyuy63doxihtl3pu8rnm46n4"/>
+        <rollback>
+            <createIndex tableName="user_organization" indexName="FKnfyuy63doxihtl3pu8rnm46n4">
+                <column name="user_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+
+    <!-- covered by uk_user_recovery_key_reset_key_id -->
+    <changeSet id="20270101181808-51-drop-user-recovery-key-reset-key-id" author="krusche">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="user_recovery_key" indexName="idx_user_recovery_key_reset_key"/>
+        </preConditions>
+        <dropIndex tableName="user_recovery_key" indexName="idx_user_recovery_key_reset_key"/>
+        <rollback>
+            <createIndex tableName="user_recovery_key" indexName="idx_user_recovery_key_reset_key">
+                <column name="reset_key_id"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

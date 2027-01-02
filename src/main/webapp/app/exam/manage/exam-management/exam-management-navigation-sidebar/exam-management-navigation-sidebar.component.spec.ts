@@ -1,3 +1,4 @@
+import dayjs from 'dayjs/esm';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ExamManagementNavigationSidebarComponent } from './exam-management-navigation-sidebar.component';
@@ -309,18 +310,19 @@ describe('ExamManagementNavigationSidebarComponent', () => {
             expect(icon.componentInstance.icon()).toBe(faFlaskVial);
         });
 
-        it('should not render assessment dashboard for a tutor on a test exam', () => {
-            fixture.componentRef.setInput('course', {
-                id: 1,
-                isAtLeastInstructor: false,
-                isAtLeastEditor: false,
-                isAtLeastTutor: true,
-            } as Course);
-            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Test Exam', examMode: ExamMode.PRACTICE } as Exam]);
+        it.each([
+            { examMode: ExamMode.PRACTICE, publication: undefined, expected: [] },
+            { examMode: ExamMode.PRACTICE, publication: dayjs().add(1, 'day'), expected: [] },
+            { examMode: ExamMode.PRACTICE, publication: dayjs().subtract(1, 'day'), expected: ['sidebar-subpage-solutions'] },
+            { examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, publication: dayjs().subtract(1, 'day'), expected: ['sidebar-subpage-solutions'] },
+            { examMode: ExamMode.REAL, publication: dayjs().subtract(1, 'day'), expected: ['sidebar-subpage-assessment-dashboard'] },
+        ])('renders tutor subpages for $examMode with publication $publication', ({ examMode, publication, expected }) => {
+            fixture.componentRef.setInput('course', { id: 1, isAtLeastTutor: true } as Course);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Exam', examMode, exampleSolutionPublicationDate: publication } as Exam]);
             fixture.detectChanges();
 
-            const actualSubpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]'));
-            expect(actualSubpages).toHaveLength(0);
+            const subpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]')).map((el) => el.nativeElement.getAttribute('data-testid'));
+            expect(subpages).toEqual(expected);
         });
 
         it('should render the empty state when there are no exams', () => {

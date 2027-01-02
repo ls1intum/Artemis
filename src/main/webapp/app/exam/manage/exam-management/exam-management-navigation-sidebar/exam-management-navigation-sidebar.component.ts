@@ -1,3 +1,4 @@
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -47,6 +48,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 export class ExamManagementNavigationSidebarComponent {
     private router = inject(Router);
     private elementRef = inject(ElementRef<HTMLElement>);
+    protected readonly serverDateService = inject(ArtemisServerDateService);
 
     protected readonly isRealExam = isRealExam;
     protected readonly ExamMode = ExamMode;

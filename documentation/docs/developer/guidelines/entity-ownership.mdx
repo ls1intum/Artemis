@@ -65,9 +65,10 @@ private Post post;
 
 `EntityOwnershipArchitectureTest` holds every entity to one of the two statements and checks that the
 mapping requires a declared parent. `EntityOwnershipDatabaseTest` reads the migrated schema and checks
-that the column is `NOT NULL` there, or that the named constraint exists — so an entity cannot claim a
-guarantee the schema does not make. The first test also holds the list of entities that do not satisfy
-this yet. That list may only shrink.
+that the column is `NOT NULL` there and has a foreign key, or that the named constraint exists — so an
+entity cannot claim a guarantee the schema does not make. `EntityMappingDatabaseTest` does the same for
+[every other column](/developer/guidelines/database#mapping-and-schema). The first test also holds the list
+of entities that do not satisfy this yet. That list may only shrink.
 
 ## Ownership by module
 

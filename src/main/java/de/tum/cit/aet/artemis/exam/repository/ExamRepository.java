@@ -48,6 +48,8 @@ import de.tum.cit.aet.artemis.exam.dto.ExamSearchMetadataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStatisticsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
+import de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionAccessDTO;
+import de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
@@ -143,6 +145,35 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     List<CourseEntityIdDTO> findExamIdCourseIdPairsForCourses(@Param("courseIds") Collection<Long> courseIds);
 
     List<Exam> findByCourseId(long courseId);
+
+    /**
+     * Reads the publication policy without loading the exam and its course.
+     *
+     * @param examId the requested exam
+     * @return the fields required for the access check
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionAccessDTO(exam.course.id, exam.examMode, exam.exampleSolutionPublicationDate)
+            FROM Exam exam
+            WHERE exam.id = :examId
+            """)
+    Optional<PracticeExamSolutionAccessDTO> findPracticeExamSolutionAccessById(long examId);
+
+    /**
+     * Lists the variants of a published practice exam. Quiz answers are feedback on individual submitted attempts.
+     *
+     * @param examId the authorized exam
+     * @return one row per non-quiz exercise in group order
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionGroupDTO$PracticeExamSolutionRowDTO(
+                exerciseGroup.id, exerciseGroup.title, exercise.id, exercise.title, TYPE(exercise) = ProgrammingExercise)
+            FROM ExerciseGroup exerciseGroup
+                JOIN exerciseGroup.exercises exercise
+            WHERE exerciseGroup.exam.id = :examId AND TYPE(exercise) <> QuizExercise
+            ORDER BY exerciseGroup.sortOrder, exerciseGroup.id, exercise.id
+            """)
+    List<PracticeExamSolutionGroupDTO.PracticeExamSolutionRowDTO> findPracticeExamSolutionGroupRows(long examId);
 
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO(
