@@ -140,7 +140,7 @@ export class ExerciseAddModalComponent {
     protected readonly exportingExerciseId = signal<number | undefined>(undefined);
     protected readonly faDownload = faDownload;
     private readonly briefDialog = viewChild(HyperionBriefDialogComponent);
-    protected readonly generationEnabled = computed(() => this.programmingEnabled() && this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION_EXERCISE_GENERATION));
+    readonly generationEnabled = computed(() => this.programmingEnabled() && this.profileService.isModuleFeatureActive(MODULE_FEATURE_HYPERION_EXERCISE_GENERATION));
     protected readonly facArtemisIntelligence = facArtemisIntelligence;
 
     protected readonly faArrowRight = faArrowRight;
@@ -150,6 +150,7 @@ export class ExerciseAddModalComponent {
 
     /** Whether the next opening returns from a dialog that was started here, and so shows the tab it was started from. */
     private returning = false;
+    private briefOpenedFromModal = false;
 
     constructor() {
         effect(() => {
@@ -186,18 +187,23 @@ export class ExerciseAddModalComponent {
     }
 
     /** Hands over to the brief dialog. Deliberately no navigation: the exercise does not exist until the brief is sent. */
-    protected openProgrammingGeneration(): void {
+    openProgrammingGeneration(): void {
         if (!this.generationEnabled() || this.courseId() === undefined) {
             return;
         }
         this.briefDialog()?.reset();
-        this.close();
+        this.briefOpenedFromModal = this.visible();
+        if (this.briefOpenedFromModal) {
+            this.close();
+        }
         this.briefDialogVisible.set(true);
     }
 
     protected backToGenerationTypes(): void {
         this.briefDialogVisible.set(false);
-        this.returnTo('generate');
+        if (this.briefOpenedFromModal) {
+            this.returnTo('generate');
+        }
     }
 
     /**

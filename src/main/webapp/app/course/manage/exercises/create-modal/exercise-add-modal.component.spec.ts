@@ -243,7 +243,7 @@ describe('ExerciseAddModalComponent', () => {
         it('opens the brief dialog without navigating to the programming-exercise create page', () => {
             fixture.componentRef.setInput('courseId', 42);
 
-            (component as unknown as { openProgrammingGeneration: () => void }).openProgrammingGeneration();
+            component.openProgrammingGeneration();
 
             expect(navigateSpy).not.toHaveBeenCalled();
             expect(component.briefDialogVisible()).toBe(true);
@@ -252,13 +252,15 @@ describe('ExerciseAddModalComponent', () => {
         it('returns to the generate tab when the brief dialog asks to go back', () => {
             const emitted: boolean[] = [];
             component.visibleChange.subscribe((v) => emitted.push(v));
-            component.briefDialogVisible.set(true);
+            fixture.componentRef.setInput('courseId', 42);
+            fixture.componentRef.setInput('visible', true);
+            component.openProgrammingGeneration();
 
             (component as unknown as { backToGenerationTypes: () => void }).backToGenerationTypes();
 
             expect(component.briefDialogVisible()).toBe(false);
             expect(component.activeTab()).toBe('generate');
-            expect(emitted).toEqual([true]);
+            expect(emitted).toEqual([false, true]);
         });
     });
 

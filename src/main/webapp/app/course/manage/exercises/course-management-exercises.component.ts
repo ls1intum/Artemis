@@ -36,6 +36,7 @@ import { ProgrammingExerciseEditSelectedComponent } from 'app/programming/manage
 import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-check/consistency-check.component';
 import { ProgrammingAssessmentRepoExportButtonComponent } from 'app/programming/manage/assess/repo-export/export-button/programming-assessment-repo-export-button.component';
 import { ExerciseScoresExportButtonComponent } from 'app/exercise/exercise-scores/export-button/exercise-scores-export-button.component';
+import { facArtemisIntelligence } from 'app/foundation/icons/icons';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -143,6 +144,7 @@ export class CourseManagementExercisesComponent implements OnInit {
     private readonly featureToggleService = inject(FeatureToggleService);
 
     protected readonly faPlus = faPlus;
+    protected readonly facArtemisIntelligence = facArtemisIntelligence;
     protected readonly faFileImport = faFileImport;
     protected readonly faFileExport = faFileExport;
     protected readonly faCircleInfo = faCircleInfo;
