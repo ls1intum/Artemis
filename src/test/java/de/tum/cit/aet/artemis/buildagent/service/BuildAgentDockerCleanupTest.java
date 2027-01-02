@@ -90,6 +90,33 @@ class BuildAgentDockerCleanupTest {
     }
 
     @Test
+    void cleanupPreservesAJobClaimedBeforeTheFirstSweepAndReclaimsItAfterCompletion() {
+        Container active = container("current", new String[] { "/local-ci-42" }, 0);
+        Container orphan = container("orphan", new String[] { "/local-ci-4" }, 0);
+        when(listContainers.exec()).thenReturn(List.of(active, orphan));
+        when(distributed.getProcessingJobIds()).thenReturn(List.of("42")).thenReturn(List.of("42")).thenReturn(List.of());
+
+        service.cleanUpContainers();
+        service.cleanUpContainers();
+        verify(containers, never()).stopUnresponsiveContainer("current");
+        verify(containers, times(2)).stopUnresponsiveContainer("orphan");
+
+        service.cleanUpContainers();
+        verify(containers).stopUnresponsiveContainer("current");
+    }
+
+    @Test
+    void skipsCleanupWhenTheProcessingRegistryIsUnavailable() {
+        Container active = container("current", new String[] { "/local-ci-42" }, 0);
+        when(listContainers.exec()).thenReturn(List.of(active));
+        when(distributed.getProcessingJobIds()).thenThrow(new IllegalStateException("unavailable"));
+
+        service.cleanUpContainers();
+
+        verify(containers, never()).stopUnresponsiveContainer(any());
+    }
+
+    @Test
     void failedInitialListingStillAdvancesToAgeFilteredCleanup() {
         Container young = container("young", new String[] { "/local-ci-young" }, Instant.now().getEpochSecond());
         when(listContainers.exec()).thenThrow(new IllegalStateException("daemon error")).thenReturn(List.of(young)).thenThrow(new RuntimeException("Connection refused"));

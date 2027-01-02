@@ -280,22 +280,8 @@ public class BuildAgentDockerService implements EnvironmentAware {
     }
 
     /**
-     * Cleans up dangling build containers from the system. This method differentiates between the initial cleanup
-     * and subsequent cleanups to handle containers differently based on their age and status.
-     * <p>
-     * For the initial cleanup, it removes all containers that match the build container prefix, assuming these containers
-     * are left from before the application started. For subsequent cleanups, it only removes containers that are older
-     * than a specified age threshold (defaulted to 5 minutes), targeting containers likely stuck or inactive.
-     * <p>
-     * Detailed steps include:
-     * - Logging the start of the cleanup process.
-     * - Determining whether it's the initial or a subsequent cleanup.
-     * - Listing all containers, filtering them based on name prefix and, for subsequent cleanups, their age.
-     * - Forcibly removing the identified dangling containers.
-     * - Logging the results and completion of the cleanup process.
-     *
-     * @implNote The method uses Docker commands to list and remove containers. It handles state changes using a flag
-     *           (`isFirstCleanup`) to toggle the cleanup logic between the initial and subsequent runs.
+     * Removes orphaned build containers. The startup sweep considers all ages, subsequent sweeps only expired containers.
+     * A build may already be running when the startup sweep begins.
      */
     public void cleanUpContainers() {
         List<Container> danglingBuildContainers;
@@ -346,6 +332,20 @@ public class BuildAgentDockerService implements EnvironmentAware {
                 log.error("Error while listing containers for cleanup: {}", ex.getMessage(), ex);
                 return;
             }
+        }
+
+        if (!danglingBuildContainers.isEmpty()) {
+            // Jobs are registered before their containers start. Look up active IDs after listing Docker so a new job cannot be mistaken for an orphan.
+            Set<String> processingJobIds;
+            try {
+                processingJobIds = new HashSet<>(distributedDataAccessService.getProcessingJobIds());
+            }
+            catch (RuntimeException ex) {
+                log.warn("Skipping container cleanup because active build jobs could not be determined", ex);
+                return;
+            }
+            int jobIdStart = buildContainerPrefix.length() + 1; // Docker prefixes each container name with a slash.
+            danglingBuildContainers = danglingBuildContainers.stream().filter(container -> !processingJobIds.contains(container.getNames()[0].substring(jobIdStart))).toList();
         }
 
         if (!danglingBuildContainers.isEmpty()) {
