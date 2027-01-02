@@ -155,6 +155,9 @@
                     [repositoryType]="RepositoryType.TESTS"
                 />
             </div>
+            @if (data.localCIEnabled && exercise.isAtLeastInstructor) {
+                <jhi-test-repository-push-history class="w-full min-w-0" [exerciseId]="exercise.id" />
+            }
         } @else {
             <jhi-no-data />
         }
