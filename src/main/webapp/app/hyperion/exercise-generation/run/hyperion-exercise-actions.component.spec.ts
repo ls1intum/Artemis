@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
+import { exerciseFromCourseManagementDTO } from 'app/course/shared/entities/course-content-response.dto';
+import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ExerciseGenerationCapabilities } from 'app/openapi/model/exercise-generation-capabilities';
 import { HyperionJobRegistryService } from '../state/hyperion-job-registry.service';
@@ -130,6 +132,23 @@ describe('HyperionExerciseActionsComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="hyperion-ai-menu"]').getAttribute('title')).toContain('generation.status.' + status);
         expect(!!fixture.nativeElement.querySelector('[data-testid="hyperion-review-warning"]')).toBe(dot === 'warning');
     });
+
+    it.each([ProgrammingLanguage.OCAML, ProgrammingLanguage.PYTHON])(
+        'keeps the review warning and variant action when the %s row has no project type',
+        async (programmingLanguage) => {
+            const row = exerciseFromCourseManagementDTO({ id: 42, title: 'Bus Fare Calculator', type: ExerciseType.PROGRAMMING, programmingLanguage });
+            row.isAtLeastEditor = true;
+            registry.entries.mockReturnValue([{ courseId: 1, exerciseId: 42, jobId: 'draft', status: 'needsReview' }]);
+            fixture.componentRef.setInput('exercise', row);
+            fixture.componentRef.setInput('listRow', true);
+            await render();
+
+            expect(link()).toContain('authoring:42:draft');
+            expect(fixture.nativeElement.querySelector('[data-testid="hyperion-review-warning"]')).not.toBeNull();
+            expect(fixture.componentInstance['generationOffered']()).toBe(true);
+            expect(service.getStatus).not.toHaveBeenCalled();
+        },
+    );
 
     it('uses the latest matching owner run on the list without polling per row', async () => {
         registry.entries.mockReturnValue([

@@ -360,6 +360,8 @@ export function exerciseFromCourseManagementDTO(dto: CourseManagementExerciseDTO
         case ExerciseType.PROGRAMMING:
             return withParsedCategories(
                 hydrate(new ProgrammingExercise(undefined, undefined), dto, sharedDateOverrides(dto), {
+                    // Python and OCaml omit the project type. Do not inherit the new-exercise form's Gradle default.
+                    projectType: dto.projectType,
                     exampleSolutionPublicationDate: convertDateStringFromServer(dto.exampleSolutionPublicationDate),
                     buildAndTestStudentSubmissionsAfterDueDate: convertDateStringFromServer(dto.buildAndTestStudentSubmissionsAfterDueDate),
                 }),
