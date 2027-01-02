@@ -1,3 +1,5 @@
+api/account-api.ts
+api/account-resources.ts
 api/admin-ai-worker-api.ts
 api/admin-ai-worker-resources.ts
 api/admin-exam-api.ts
@@ -261,6 +263,7 @@ api/tutorial-group-resources.ts
 api/tutorial-group-session-api.ts
 api/tutorial-groups-configuration-api.ts
 api/tutorial-groups-configuration-resources.ts
+api/user-api.ts
 api/user-course-notification-setting-api.ts
 api/user-course-notification-setting-resources.ts
 api/user-course-notification-status-api.ts
@@ -269,6 +272,7 @@ model/active-exam.ts
 model/active-generation.ts
 model/added-to-channel-course-notification.ts
 model/added-to-channel-payload.ts
+model/ai-selection-decision.ts
 model/answer-counter.ts
 model/answer-message.ts
 model/answer-option-create.ts
@@ -312,6 +316,7 @@ model/author.ts
 model/authoring-run-page.ts
 model/authoring-run.ts
 model/auxiliary-repository-snapshot.ts
+model/basic-information-update-result.ts
 model/bloom-radar.ts
 model/bonus-example.ts
 model/bonus-request.ts
@@ -399,6 +404,7 @@ model/conversation-user.ts
 model/conversation.ts
 model/correction-round-result.ts
 model/costs.ts
+model/course-access-rights.ts
 model/course-browser-data.ts
 model/course-competency-progress.ts
 model/course-competency-request.ts
@@ -434,6 +440,7 @@ model/course-notification-setting-specification-request-notification-type-channe
 model/course-notification-setting-specification-request.ts
 model/course-notification.ts
 model/course-ref.ts
+model/course-role.ts
 model/course-score-row.ts
 model/course-score-summary.ts
 model/course-with-id.ts
@@ -900,6 +907,7 @@ model/online-ide-experience-level.ts
 model/online-resource.ts
 model/online-unit.ts
 model/orchestrator-defaults.ts
+model/organization.ts
 model/own-student-exam.ts
 model/parent-post.ts
 model/participant-team.ts
@@ -917,6 +925,7 @@ model/participation-submission.ts
 model/participation-update.ts
 model/participation-with-exercise.ts
 model/participation.ts
+model/pending-email-change.ts
 model/phase.ts
 model/placement-type.ts
 model/plagiarism-answer-post-create-request.ts
@@ -1174,6 +1183,7 @@ model/search-result-page-dto-submission-response.ts
 model/search-result-page-dto-text-exercise-list-item.ts
 model/seat-condition.ts
 model/seats-of-exam-room.ts
+model/selected-llm-usage.ts
 model/severity.ts
 model/short-answer-mapping-create.ts
 model/short-answer-mapping-from-editor.ts
@@ -1376,6 +1386,7 @@ model/user-public-info.ts
 model/user-role.ts
 model/user-summary.ts
 model/user-with-id-and-login.ts
+model/user.ts
 model/variant-generation-request.ts
 model/variant-job-detail.ts
 model/variant-job-phase.ts

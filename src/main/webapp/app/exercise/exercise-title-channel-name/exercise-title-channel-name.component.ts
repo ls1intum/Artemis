@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, output, viewChild } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { EMPTY } from 'rxjs';
+import isEqual from 'lodash-es/isEqual';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { Course, isCommunicationEnabled } from 'app/course/shared/entities/course.model';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -53,9 +54,10 @@ export class ExerciseTitleChannelNameComponent {
      * are derived from courseId + exercise type via a switchMap'd stream. While the key is incomplete (or on error) the
      * stream stays silent (EMPTY), so the previously loaded names are kept — matching the former "only fetch when both
      * are present" behaviour — and toSignal owns the subscription lifecycle.
+     * The key is compared by value: names that are loaded again after this exercise was renamed would contain its own new title.
      */
     readonly alreadyUsedExerciseNames = toSignal(
-        toObservable(computed(() => ({ courseId: this.courseId() ?? this.course()?.id, type: this.exercise().type }))).pipe(
+        toObservable(computed(() => ({ courseId: this.courseId() ?? this.course()?.id, type: this.exercise().type }), { equal: isEqual })).pipe(
             switchMap(({ courseId, type }) =>
                 courseId && type
                     ? this.exerciseService.getExistingExerciseDetailsInCourse(courseId, type).pipe(

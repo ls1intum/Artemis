@@ -1,21 +1,13 @@
 import { Service, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { User } from 'app/account/user/user.model';
+import { Observable } from 'rxjs';
+import { AccountApi } from 'app/openapi/api/account-api';
+import { User } from 'app/openapi/model/user';
 
 @Service()
 export class UserSettingsService {
-    private http = inject(HttpClient);
+    private readonly accountApi = inject(AccountApi);
 
-    public profilePictureResourceUrl = 'api/account/profile-picture';
-
-    public updateProfilePicture(file: Blob) {
-        const formData = new FormData();
-        formData.append('file', file, 'placeholderName.jpeg');
-
-        return this.http.put<User>(`${this.profilePictureResourceUrl}`, formData, { observe: 'response' });
-    }
-
-    public removeProfilePicture() {
-        return this.http.delete<User>(`${this.profilePictureResourceUrl}`, { observe: 'response' });
+    updateProfilePicture(picture: Blob): Observable<User> {
+        return this.accountApi.updateProfilePicture(new File([picture], 'placeholderName.jpeg', { type: picture.type }));
     }
 }

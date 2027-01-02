@@ -283,6 +283,22 @@ describe('Posting message editor integration', () => {
         expect(component.content()).toBe('$$x^2$$');
     });
 
+    it('names the shown conversation by its new name after a rename', () => {
+        const conversation = { id: 42, name: 'project-kickoff' } as ConversationDTO;
+        fixture.componentRef.setInput('activeConversation', { id: 42 });
+        shownConversation.next(conversation);
+        fixture.detectChanges();
+        const editor = fixture.debugElement.query(By.directive(MessageEditorComponent)).componentInstance as MessageEditorComponent;
+        expect(editor.conversationName()).toBe('project-kickoff');
+
+        // The service updates the open conversation in place and publishes the same object again.
+        (conversation as { name?: string }).name = 'sprint-planning';
+        shownConversation.next(conversation);
+        fixture.detectChanges();
+
+        expect(editor.conversationName()).toBe('sprint-planning');
+    });
+
     it('marks the control touched when focus leaves the composer', () => {
         const touched = vi.fn();
         component.registerOnTouched(touched);
