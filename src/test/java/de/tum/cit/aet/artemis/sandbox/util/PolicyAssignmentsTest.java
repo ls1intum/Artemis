@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -250,5 +251,36 @@ class PolicyAssignmentsTest {
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> PolicyAssignments.assignTestCases(repository, List.of(missing)))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestSourceNotRewritable"));
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void listsVeryManyTestClassesOfOneFileQuickly() {
+        // The tests of all classes come from one analysis of the file, which is not read again for each class.
+        StringBuilder source = new StringBuilder("package de.example;\n\nimport org.junit.jupiter.api.Test;\n\n");
+        for (int index = 0; index < 4_000; index++) {
+            source.append("class Sorting").append(index).append("Test {\n    @Test\n    void sorts() {\n    }\n}\n");
+        }
+
+        SandboxTestStructureDTO structure = PolicyAssignments.testStructure(Map.of("test/de/example/SortingTests.java", source.toString()));
+
+        assertThat(structure.testClasses()).hasSize(4_000).allSatisfy(testClass -> assertThat(testClass.testCases()).containsExactly("sorts"));
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void findsTheInheritedTestsOfALargeClassQuickly() {
+        // The methods of the subclass are looked up by their signature, not compared one by one with each test of the superclass.
+        StringBuilder tests = new StringBuilder();
+        StringBuilder methods = new StringBuilder("    void sorts0() {\n    }\n");
+        for (int index = 0; index < 30_000; index++) {
+            tests.append("@Test void sorts").append(index).append("() {}\n");
+            methods.append("void helps").append(index).append("() {}\n");
+        }
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java",
+                "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nclass SortingTest {\n" + tests + "}\n", "test/de/example/MoreSortingTest.java",
+                subclass(methods.toString()));
+
+        assertThat(PolicyAssignments.read(sources).get("de.example.MoreSortingTest").inheritedTests()).hasSize(29_999).doesNotContain("sorts0").contains("sorts1");
     }
 }

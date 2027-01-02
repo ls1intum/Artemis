@@ -76,15 +76,17 @@ final class AresTestInheritance {
             Map<String, AresTestSources.TypeDeclaration> typesByName) {
         List<AresTestSources.TypeDeclaration> chain = testClassChain(testClass, testClassesByName, typesByName);
         List<MethodPolicyInEffect> policies = new ArrayList<>();
+        SubclassMethods subclassMethods = new SubclassMethods();
         for (int index = 0; index < chain.size(); index++) {
             AresTestSources.TypeDeclaration type = chain.get(index);
             Map<String, List<AresTestCases.TestSignature>> testSignatures = testSignaturesByName(type);
             for (Map.Entry<String, AresPolicyAnnotations.Annotation> methodPolicy : type.methodPolicies().entrySet()) {
                 List<AresTestCases.TestSignature> signatures = testSignatures.getOrDefault(methodPolicy.getKey(), List.of());
-                if (!isOverridden(type, signatures, chain.subList(0, index))) {
+                if (!subclassMethods.override(type, signatures)) {
                     policies.add(new MethodPolicyInEffect(methodPolicy.getValue(), index > 0));
                 }
             }
+            subclassMethods.add(type);
         }
         return policies;
     }
@@ -112,17 +114,19 @@ final class AresTestInheritance {
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, Set<String>> runBySubclasses = new HashMap<>();
         Map<String, Set<String>> runInherited = new HashMap<>();
+        Map<String, Map<String, List<AresTestCases.TestSignature>>> testSignatures = new HashMap<>();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             List<AresTestSources.TypeDeclaration> chain = testClassChain(testClass, testClassesByName, typesByName);
-            for (int index = 1; index < chain.size(); index++) {
-                AresTestSources.TypeDeclaration type = chain.get(index);
-                List<AresTestSources.TypeDeclaration> subclasses = chain.subList(0, index);
-                testSignaturesByName(type).forEach((method, signatures) -> {
-                    if (!isOverridden(type, signatures, subclasses)) {
+            SubclassMethods subclassMethods = new SubclassMethods();
+            subclassMethods.add(testClass);
+            for (AresTestSources.TypeDeclaration type : chain.subList(1, chain.size())) {
+                testSignatures.computeIfAbsent(type.qualifiedName(), _ -> testSignaturesByName(type)).forEach((method, signatures) -> {
+                    if (!subclassMethods.override(type, signatures)) {
                         runBySubclasses.computeIfAbsent(type.qualifiedName(), _ -> new HashSet<>()).add(method);
                         runInherited.computeIfAbsent(testClass.qualifiedName(), _ -> new HashSet<>()).add(method);
                     }
                 });
+                subclassMethods.add(type);
             }
         }
         return new Inheritance(runBySubclasses, runInherited);
@@ -150,25 +154,43 @@ final class AresTestInheritance {
     }
 
     /**
-     * Whether the subclasses override every test method of the type with a name, so that none of them runs as an inherited test. A name that several test
-     * methods of the type share counts as inherited as long as one of them is not overridden.
-     *
-     * @param signatures the test methods of the type with the name
-     * @param subclasses the classes between the class that runs the tests and the type, including the former
+     * The methods of the classes between the class that runs the tests and a type it extends, including the former, by which it is decided whether they
+     * override the test methods of the type.
      */
-    private static boolean isOverridden(AresTestSources.TypeDeclaration type, List<AresTestCases.TestSignature> signatures, List<AresTestSources.TypeDeclaration> subclasses) {
-        return !signatures.isEmpty() && signatures.stream().allMatch(signature -> isOverridden(type, signature, subclasses));
-    }
+    private static final class SubclassMethods {
 
-    /**
-     * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead, or no test at all if the override is
-     * no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. The signatures are
-     * compared as they are written, see {@link AresTestCases.TestSignature#text()}, so an override that writes a parameter type differently, e.g.
-     * {@code java.util.List} for {@code List}, counts as inherited, which can only report a class as not supported. Two types of the same simple name in
-     * different files, e.g. {@code java.util.Date} and {@code java.sql.Date}, are not told apart.
-     */
-    private static boolean isOverridden(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, List<AresTestSources.TypeDeclaration> subclasses) {
-        return subclasses.stream().filter(subclass -> signature.visibleInOtherPackages() || subclass.packageName().equals(type.packageName()))
-                .anyMatch(subclass -> subclass.methodSignatures().stream().anyMatch(candidate -> candidate.text().equals(signature.text())));
+        private final Set<String> signatures = new HashSet<>();
+
+        private final Map<String, Set<String>> signaturesByPackage = new HashMap<>();
+
+        void add(AresTestSources.TypeDeclaration subclass) {
+            Set<String> ofPackage = signaturesByPackage.computeIfAbsent(subclass.packageName(), _ -> new HashSet<>());
+            subclass.methodSignatures().forEach(signature -> {
+                signatures.add(signature.text());
+                ofPackage.add(signature.text());
+            });
+        }
+
+        /**
+         * Whether the subclasses override every test method of the type with a name, so that none of them runs as an inherited test. A name that several test
+         * methods of the type share counts as inherited as long as one of them is not overridden.
+         *
+         * @param testMethods the test methods of the type with the name
+         */
+        boolean override(AresTestSources.TypeDeclaration type, List<AresTestCases.TestSignature> testMethods) {
+            return !testMethods.isEmpty() && testMethods.stream().allMatch(testMethod -> override(type, testMethod));
+        }
+
+        /**
+         * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead, or no test at all if the override
+         * is no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. The signatures
+         * are compared as they are written, see {@link AresTestCases.TestSignature#text()}, so an override that writes a parameter type differently, e.g.
+         * {@code java.util.List} for {@code List}, counts as inherited, which can only report a class as not supported. Two types of the same simple name in
+         * different files, e.g. {@code java.util.Date} and {@code java.sql.Date}, are not told apart.
+         */
+        private boolean override(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature testMethod) {
+            Set<String> candidates = testMethod.visibleInOtherPackages() ? signatures : signaturesByPackage.getOrDefault(type.packageName(), Set.of());
+            return candidates.contains(testMethod.text());
+        }
     }
 }

@@ -345,13 +345,21 @@ final class AresTestSources {
             int[] depth, Set<Integer> testDeclarations, List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType, List<UnsupportedReasonType> problems) {
         List<List<AresPolicyAnnotations.Annotation>> policiesByType = new ArrayList<>();
         declarations.forEach(_ -> policiesByType.add(new ArrayList<>()));
+        int readTo = 0;
         for (AresPolicyAnnotations.Annotation annotation : annotations) {
             if (!annotation.isEvaluable()) {
                 addOnce(problems, UnsupportedReasonType.UNEVALUABLE_ARGUMENTS);
             }
             int owner = depth[annotation.start()] == 0 ? followingDeclaration(declarations, annotation.start()) : -1;
             if (owner < 0) {
-                if (!assignToTestMethod(annotation, masked, declarations, depth, testDeclarations, methodPoliciesByType)) {
+                MatchResult method = null;
+                // An annotation before the end of the last search is a second one on the same method, which may carry only one.
+                if (annotation.start() >= readTo) {
+                    AresTestCases.AnnotatedMethod annotated = AresTestCases.annotatedMethod(masked, annotation.end());
+                    method = annotated.name();
+                    readTo = annotated.end();
+                }
+                if (!assignToTestMethod(annotation, method, declarations, depth, testDeclarations, methodPoliciesByType)) {
                     // A field, a nested type, a method that is no test or one of several test methods with the same name: the editor cannot tell which test
                     // case the annotation belongs to.
                     addOnce(problems, UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
@@ -371,14 +379,14 @@ final class AresTestSources {
      * Assigns an annotation inside a top-level type to the test method it annotates. The annotation must be on a test declaration itself whose name no other
      * test method has: a method that is no test may share the name of one, e.g. an overload, and an entry could not tell overloaded test methods apart.
      *
+     * @param method the match of the name of the method the annotation annotates, see {@link AresTestCases#annotatedMethod(String, int)}
      * @return whether the annotation annotates such a test method and is its only {@code @Policy} annotation
      */
-    private static boolean assignToTestMethod(AresPolicyAnnotations.Annotation annotation, String masked, List<Declaration> declarations, int[] depth,
+    private static boolean assignToTestMethod(AresPolicyAnnotations.Annotation annotation, @Nullable MatchResult method, List<Declaration> declarations, int[] depth,
             Set<Integer> testDeclarations, List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType) {
         int enclosing = enclosingDeclaration(declarations, annotation.start(), depth);
-        String method = enclosing >= 0 && !declarations.get(enclosing).annotationType() ? AresTestCases.methodNameAfter(masked, annotation.end()) : null;
-        boolean onTest = method != null && testDeclarations.contains(AresTestCases.methodNameOffsetAfter(masked, annotation.end()));
-        return onTest && methodPoliciesByType.get(enclosing).putIfAbsent(method, annotation) == null;
+        boolean onTest = method != null && enclosing >= 0 && !declarations.get(enclosing).annotationType() && testDeclarations.contains(method.start(1));
+        return onTest && methodPoliciesByType.get(enclosing).putIfAbsent(method.group(1), annotation) == null;
     }
 
     /**

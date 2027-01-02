@@ -212,11 +212,18 @@ final class AresTestCases {
      */
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, AresTestSources.RepositoryTypes repositoryTypes) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
+        int readTo = 0;
         for (MatchResult annotation : testAnnotations(masked, index, repositoryTypes)) {
-            MatchResult method = methodAfter(masked, annotation.end());
-            if (method != null && !signatures.containsKey(method.start(1))) {
-                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method));
+            // All annotations before a declaration annotate the same one, so it is read once for the first of them.
+            if (annotation.start() < readTo) {
+                continue;
             }
+            AnnotatedMethod annotated = annotatedMethod(masked, annotation.end());
+            MatchResult method = annotated.name();
+            if (method != null) {
+                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start(), readTo), method));
+            }
+            readTo = method == null ? annotated.end() : endOfParameters(index, method);
         }
         return signatures;
     }
@@ -234,19 +241,27 @@ final class AresTestCases {
     static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
+        int readTo = 0;
         while (method.find()) {
-            if (isMethodDeclaration(masked, index, method)) {
-                signatures.put(method.start(1), signature(masked, index, memberStart(masked, method.start(1)), method.toMatchResult()));
+            // The parameters of a declaration declare no method, and the next declaration starts after them.
+            if (method.start() < readTo || !isFollowedLikeADeclaration(masked, index, method)) {
+                continue;
             }
+            int memberStart = memberStart(masked, method.start(1), readTo);
+            if (hasReturnType(masked.substring(memberStart, method.start(1)))) {
+                signatures.put(method.start(1), signature(masked, index, memberStart, method.toMatchResult()));
+            }
+            readTo = endOfParameters(index, method);
         }
         return signatures;
     }
 
     /**
      * @param method a name followed by a parenthesis, see {@link #IDENTIFIER_BEFORE_PARENTHESIS}
-     * @return whether the name is declared as a method there, see {@link #methodSignatures(String, JavaSourceIndex)}
+     * @return whether what stands before and after the name and its parentheses may declare a method or a constructor, see
+     *         {@link #methodSignatures(String, JavaSourceIndex)}
      */
-    private static boolean isMethodDeclaration(String masked, JavaSourceIndex index, Matcher method) {
+    private static boolean isFollowedLikeADeclaration(String masked, JavaSourceIndex index, Matcher method) {
         if (NOT_METHOD_NAMES.contains(method.group(1)) || NOT_A_RETURN_TYPE.contains(wordBefore(masked, method.start(1)))) {
             return false;
         }
@@ -261,17 +276,16 @@ final class AresTestCases {
             return false;
         }
         int after = skipDimensions(masked, index, close + 1);
-        boolean declares = after < masked.length() && (masked.charAt(after) == '{' || masked.charAt(after) == ';' || masked.startsWith(THROWS_KEYWORD, after));
-        return declares && hasReturnType(masked, method.start(1));
+        return after < masked.length() && (masked.charAt(after) == '{' || masked.charAt(after) == ';' || masked.startsWith(THROWS_KEYWORD, after));
     }
 
     /**
-     * @param declaration the offset of the name of a declaration with parameters
+     * @param declaration the masked text of a declaration with parameters, from its start to its name
      * @return whether a return type precedes the name, after the annotations, the modifiers and the type parameters of the declaration: a method has one,
      *         also if it has the name of its class, a constructor has none
      */
-    private static boolean hasReturnType(String masked, int declaration) {
-        String header = METHOD_MODIFIERS.matcher(withoutAnnotations(masked.substring(memberStart(masked, declaration), declaration))).replaceFirst("");
+    private static boolean hasReturnType(String declaration) {
+        String header = METHOD_MODIFIERS.matcher(withoutAnnotations(declaration)).replaceFirst("");
         // A call is no declaration: one in the initializer of a field, e.g. the checks() of Stream<DynamicTest> all = this.<String>checks(), whose header
         // holds an assignment, or one with explicit type arguments, e.g. this.<String>checks(), whose header ends with them after a dot.
         if (header.indexOf('=') >= 0 || endsWithTypeArgumentsOfACall(header)) {
@@ -375,23 +389,32 @@ final class AresTestCases {
     }
 
     /**
-     * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
-     * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
+     * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int, int)}
+     * @param method      the name of the method and its opening parenthesis, see {@link #annotatedMethod(String, int)}
      */
     private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method) {
         int close = index.closingBracket(method.end() - 1);
-        String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
+        String parameters = close < 0 ? "" : masked.substring(method.end(), close);
         boolean visible = VISIBLE_IN_OTHER_PACKAGES.matcher(masked.substring(memberStart, method.start(1))).find();
         return new TestSignature(method.group(1), method.group(1) + "(" + parameterTypes(parameters) + ")", visible);
     }
 
     /**
+     * @param method the name of a method and its opening parenthesis
+     * @return the offset after its parameters; the offset where they start if their parenthesis is not closed
+     */
+    private static int endOfParameters(JavaSourceIndex index, MatchResult method) {
+        return Math.max(method.end(), index.closingBracket(method.end() - 1) + 1);
+    }
+
+    /**
+     * @param from where to stop looking for the start of the member at the latest, e.g. after the parameters of the declaration before it
      * @return the offset after the semicolon or brace that ends the member before the offset; a brace within the arguments of an annotation, e.g.
      *         {@code @ValueSource(ints = { 1 })}, ends no member
      */
-    static int memberStart(String masked, int offset) {
+    private static int memberStart(String masked, int offset, int from) {
         int parentheses = 0;
-        for (int position = offset - 1; position >= 0; position--) {
+        for (int position = offset - 1; position >= from; position--) {
             char character = masked.charAt(position);
             if (character == ')') {
                 parentheses++;
@@ -403,7 +426,7 @@ final class AresTestCases {
                 return position + 1;
             }
         }
-        return 0;
+        return from;
     }
 
     /**
@@ -566,14 +589,6 @@ final class AresTestCases {
     }
 
     /**
-     * @return the offset of the name of the method that the annotation ending at the offset annotates; -1 if none follows before the next body or statement
-     */
-    static int methodNameOffsetAfter(String masked, int offset) {
-        MatchResult method = methodAfter(masked, offset);
-        return method == null ? -1 : method.start(1);
-    }
-
-    /**
      * The test methods of a top-level type.
      *
      * @param offsets    for each name, the offset of the first test annotation of the first method with it
@@ -587,23 +602,29 @@ final class AresTestCases {
         JavaSourceIndex index = JavaSourceIndex.of(masked);
         int[] depth = AresTestSources.braceDepths(masked);
         Map<String, Integer> offsets = new LinkedHashMap<>();
-        Map<String, Integer> declarations = new HashMap<>();
+        Set<String> names = new HashSet<>();
         Set<String> overloaded = new LinkedHashSet<>();
         List<AresTestSources.Declaration> types = AresTestSources.topLevelDeclarations(masked, index, depth);
         Optional<AresTestSources.Declaration> type = types.stream().filter(declaration -> declaration.simpleName().equals(typeName)).findFirst();
         if (type.isEmpty()) {
             return new TestMethods(offsets, overloaded);
         }
+        int readTo = 0;
         for (MatchResult annotation : testAnnotations(masked, index, repositoryTypes)) {
-            MatchResult method = methodAfter(masked, annotation.end());
+            // All annotations before a declaration annotate the same one, so it is read once for the first of them.
+            if (annotation.start() < readTo) {
+                continue;
+            }
+            AnnotatedMethod annotated = annotatedMethod(masked, annotation.end());
+            readTo = annotated.end();
+            MatchResult method = annotated.name();
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
             if (method != null && AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
                 String name = method.group(1);
                 offsets.putIfAbsent(name, annotation.start());
-                // Two test annotations of one method find the same declaration; another declaration with the name is an overload.
-                Integer declaration = declarations.putIfAbsent(name, method.start(1));
-                if (declaration != null && declaration != method.start(1)) {
+                // Another declaration with the name is an overload.
+                if (!names.add(name)) {
                     overloaded.add(name);
                 }
             }
@@ -612,27 +633,28 @@ final class AresTestCases {
     }
 
     /**
-     * @return the name of the method that the annotation ending at the offset annotates; null if none follows before the next body or statement
+     * The method that an annotation annotates.
+     *
+     * @param name the match of the name of the method, its group 1 being the name; null if none follows before the next body or statement
+     * @param end  the offset where the search for the name ended; every annotation before it annotates the same method
      */
-    static @Nullable String methodNameAfter(String masked, int offset) {
-        MatchResult method = methodAfter(masked, offset);
-        return method == null ? null : method.group(1);
+    record AnnotatedMethod(@Nullable MatchResult name, int end) {
     }
 
     /**
-     * @return the match of the name of the method that the annotation ending at the offset annotates, its group 1 being the name; null if none follows
+     * @return the method that the annotation ending at the offset annotates
      */
-    private static @Nullable MatchResult methodAfter(String masked, int offset) {
+    static AnnotatedMethod annotatedMethod(String masked, int offset) {
         int position = skipArguments(masked, skipWhitespace(masked, offset));
         while (position < masked.length()) {
             char character = masked.charAt(position);
             if (endsTheMember(character)) {
-                return null;
+                return new AnnotatedMethod(null, position);
             }
             if (character == '@') {
                 Matcher name = ANNOTATION_NAME.matcher(masked).region(position, masked.length());
                 if (!name.lookingAt()) {
-                    return null;
+                    return new AnnotatedMethod(null, position);
                 }
                 position = skipArguments(masked, skipWhitespace(masked, name.end()));
                 continue;
@@ -640,15 +662,15 @@ final class AresTestCases {
             // The annotation is on a nested type, not on a method. Transparent bounds let the look-behinds see the character before the region, so no match
             // starts inside an identifier.
             if (TYPE_DECLARATION.matcher(masked).region(position, masked.length()).useTransparentBounds(true).lookingAt()) {
-                return null;
+                return new AnnotatedMethod(null, position);
             }
             Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked).region(position, masked.length()).useTransparentBounds(true);
             if (method.lookingAt()) {
-                return asMethodName(method);
+                return new AnnotatedMethod(asMethodName(method), position);
             }
             position++;
         }
-        return null;
+        return new AnnotatedMethod(null, position);
     }
 
     private static boolean endsTheMember(char character) {
