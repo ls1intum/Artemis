@@ -3,7 +3,7 @@ id: localci-build-environment
 title: LocalCI Build Environment
 sidebar_label: LocalCI Build Environment
 description: What a LocalCI build sees and what an administrator can change - environment variables, user, network, Docker images and registries, dependency caches, templates and build logs.
-last_reviewed: 2026-12-31
+last_reviewed: 2027-01-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -15,6 +15,37 @@ and how to give builds a dependency mirror.
 How a build agent executes the build, and the choice between Docker and Kubernetes, is described in
 [LocalCI Build Runners](/admin/production-setup/build-runners). The statements below are about the default Docker runner, and
 name the Kubernetes runner where it differs.
+
+## Non-negotiable isolation requirements
+
+Treat every submission as untrusted from the first build step, including compilation. Keep the build agent's access to LocalVC and the job queue separate from the code it runs.
+These requirements apply to Docker and Kubernetes, including retries and exam builds.
+Artemis provides a separate execution environment for each job. Operators must also enforce isolation on the host or cluster.
+
+- **Use dedicated build hosts or worker nodes.** Keep student workloads off the machines that run the Artemis core, database, broker and queue.
+  Keep the host kernel, container runtime and grading images up to date.
+- **Give each job a clean workspace and its own processes.** If you prewarm a container, let it accept at most one job. After the job,
+  discard the container, including all writable files and running processes. Do the same on cancellation, timeout or failure. Start each retry in a fresh environment.
+  Never pass a running Gradle daemon from one job to another.
+- **Control what builds can reuse.** Use reviewed, [versioned images](#pull-policy) from [approved registries](#limiting-the-registries-of-exercise-images).
+  Prepare dependencies and build configuration in a separate environment using trusted inputs. Keep submissions and credentials out of it.
+  Give jobs read-only access or a private copy. Never publish files from a submission's workspace back to a shared cache.
+  If you cannot verify the origin, integrity or compatibility of cached files, start clean. Apply the same isolation, resource limits and grading checks either way.
+- **Keep credentials and host access out of the build.** Never expose the Docker socket, host directories, Kubernetes API tokens or agent credentials
+  to student code. Treat files, image layers and environment variables supplied to the build as readable by the submission.
+  Run the build without privileged mode and restrict [which privileges it can gain](#which-privileges-a-build-has).
+- **Deny network access by default.** Set the [default network](#container-defaults) to `none` when the images contain all dependencies.
+  If both the exercise and the default leave the network blank, ordinary Docker builds can make outbound connections. Where a build needs network access, allow only required destinations,
+  such as a read-only dependency mirror. Block access to the host, other builds, Artemis services and cloud metadata.
+  Enforce this with [firewall rules](/admin/production-setup/network-model#build-containers) or
+  [cluster network policies](/admin/production-setup/localci-on-kubernetes#what-is-left-to-the-cluster).
+- **Limit each job and the combined load.** Bound CPU, memory, process count, execution time, [disk use](#limiting-the-storage-of-a-build) and
+  [log volume](#build-logs). On Kubernetes, configure [process limits](https://kubernetes.io/docs/concepts/policy/pid-limiting/) on each build node.
+  Budget for every build slot, idle containers and background preparation on the same host. Stop optional preparation before it competes with grading.
+- **Treat build output as untrusted.** Collect only the expected reports and limit their size. Never execute submitted binaries or scripts on the agent to process results.
+
+Before accepting submissions, verify the [hardening checklist](/admin/production-setup/hardening-checklist#build-agents-and-student-code).
+If a runner cannot enforce a required restriction, keep it out of service until you restore and verify isolation.
 
 ## What a build sees
 
@@ -92,8 +123,18 @@ By default, the writable layer of a build container has no size limit of its own
 Set `artemis.continuous-integration.container-storage-limit` on the build agents to limit it, for example `10g`. The value is a number with an optional unit `k`, `m` or `g` and an optional `b` (for example `10g`, `512MB` or `2048`); a plain number is read as bytes. Surrounding whitespace is ignored. A value that is not a size stops the start of the build agent, and the agent logs the limit at startup.
 Artemis passes it to Docker as the `size` storage option of the container. Leave it blank (the default) to keep the behavior without a limit.
 
-Docker applies this option only on storage drivers and file systems that support quotas, for example `overlay2` on an `xfs` file system mounted with `pquota`. On other setups Docker
+Docker applies this option only on [storage drivers and file systems that support quotas](https://docs.docker.com/reference/cli/docker/container/run/#storage-opt), for example `overlay2` on an `xfs` file system mounted with `pquota`. On other setups Docker
 refuses to create the container, and every build on that agent fails, so test the setting on one agent first. The option applies to Docker only, not to Kubernetes.
+
+Budget disk space for **all concurrent jobs on the host**, including jobs from other agents. For example, eight Docker builds with a writable layer limit of
+2 GiB each can use 16 GiB before you account for images, agent checkouts, logs and shared caches. A cache copied into a job counts towards its writable layer limit.
+Allow for temporary copies during preparation and for an image pull while builds are running. Pausing a container retains its writable layer.
+On Kubernetes, check both the
+[workspace and ephemeral storage limits](/admin/production-setup/build-runners#configuration) and the capacity of the worker nodes.
+
+Monitor free space and free inodes on each filesystem that stores checkouts, caches or container data. [Rotate runtime logs](https://docs.docker.com/engine/logging/configure/) separately from the Artemis
+build log. If space runs low, stop optional preparation and pause affected agents before new jobs consume the reserve.
+Check for abandoned workspaces and containers before resuming. Scheduled image cleanup alone cannot protect running jobs from a full disk.
 
 ## Network access
 

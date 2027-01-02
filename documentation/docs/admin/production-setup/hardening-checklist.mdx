@@ -2,7 +2,7 @@
 id: hardening-checklist
 title: Hardening Checklist
 sidebar_label: Hardening Checklist
-last_reviewed: 2026-12-18
+last_reviewed: 2027-01-02
 ---
 
 This page collects what an operator has to check before an Artemis installation goes into production and when it is upgraded. Every item links to the page that explains it. The list does not replace
@@ -40,7 +40,14 @@ The remaining items depend on how and where you run Artemis, so only you can ver
 
 ## Build agents and student code
 
+Verify the [isolation requirements](/admin/production-setup/localci-build-environment#non-negotiable-isolation-requirements) on each type of build worker before deployment and after changes to images, caches or the runner.
+
 - [ ] Submissions run on build agents, in containers or Kubernetes jobs, not on the application host. See [Build Runners](/admin/production-setup/build-runners).
+- [ ] Two consecutive test jobs on the same worker get separate workspaces and processes. A file written by the first job in its workspace or local dependency cache is absent in the second.
+      Repeat with a cancelled first job and verify that the runner removes the abandoned environment. Run this check on a test system with synthetic submissions.
+- [ ] Build containers have no host mounts, runtime sockets or agent credentials. A job cannot modify the images or caches used by later jobs.
+- [ ] CPU, memory, process, time and [storage limits](/admin/production-setup/localci-build-environment#limiting-the-storage-of-a-build) apply at the configured concurrency.
+      Free space and inode alerts cover both the checkout and container filesystems.
 - [ ] Access to the container runtime socket is restricted to the build agent account.
 - [ ] Build containers cannot join the network of the host or of another container, and the container network is not the one of your internal services. Artemis refuses a network that shares the namespace of the host or of another
       container when it starts.
