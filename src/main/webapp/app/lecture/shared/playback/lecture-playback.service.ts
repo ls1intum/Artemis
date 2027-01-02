@@ -208,7 +208,7 @@ export class LecturePlaybackService {
         const lectureId = this.pending?.lectureId ?? this.lecture?.id;
         const lectureMatch = path[3] === 'lectures' && Number(path[4]) === lectureId && path.length === 5;
         const exerciseMatch =
-            exercise && path[3] === 'exercises' && (path.length === 5 ? Number(path[4]) === exercise : path[4].endsWith('-exercises') && Number(path[5]) === exercise);
+            exercise && path[3] === 'exercises' && (path.length === 5 ? Number(path[4]) === exercise : path[4]?.endsWith('-exercises') && Number(path[5]) === exercise);
         if (path[1] !== 'courses' || Number(path[2]) !== courseId || !(lectureMatch || exerciseMatch)) {
             this.generation++;
             this.stop();

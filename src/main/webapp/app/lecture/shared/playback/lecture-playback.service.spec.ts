@@ -194,6 +194,17 @@ describe('LecturePlaybackService', () => {
         expect(navigate).toHaveBeenCalledTimes(2);
     });
 
+    it('stops playback when leaving an exercise for the course exercise list', async () => {
+        playback.start(30);
+        await playback.advance();
+        route('/courses/1/exercises/9');
+        expect(playback.current()?.exerciseId).toBe(9);
+
+        route('/courses/1/exercises');
+        expect(playback.active()).toBe(false);
+        expect(playback.entries()).toEqual([]);
+    });
+
     it('drops the session on unrelated navigation and ignores late completion', async () => {
         playback.start(10);
         playback.finish(10);
