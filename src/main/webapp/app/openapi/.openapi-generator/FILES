@@ -623,6 +623,9 @@ model/exercise-overview.ts
 model/exercise-peer-comparison.ts
 model/exercise-peer-score.ts
 model/exercise-reference.ts
+model/exercise-refinement-change.ts
+model/exercise-refinement-preview.ts
+model/exercise-refinement-scope.ts
 model/exercise-response.ts
 model/exercise-result.ts
 model/exercise-scores.ts

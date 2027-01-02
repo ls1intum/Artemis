@@ -183,6 +183,14 @@ public class AgentLoopRunner {
     }
 
     /**
+     * @param schema the response schema for a tool-free review
+     * @return a runner with the same model and budget, leaving the authoring runner unchanged
+     */
+    public AgentLoopRunner withOutputSchema(String schema) {
+        return new AgentLoopRunner(this, chatModel, configuredOptionsBuilder().outputSchema(schema).build(), contextWindowTokens, repairModel);
+    }
+
+    /**
      * @param repairModel the model that may take over one stalled repair block, or {@code null} to disable the handoff; {@link #forSettings} keeps it
      * @return a runner with the same model, options and context window
      */

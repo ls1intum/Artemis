@@ -23,13 +23,13 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { MockProgrammingExerciseService } from 'test/helpers/mocks/service/mock-programming-exercise.service';
 import { BuildPlanConfigurationService } from 'app/programming/manage/services/build-plan-configuration.service';
 import { BUILD_PLAN_CONFIGURATION_MAX_LENGTH } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
+import { BuildPhasesTemplate, BuildPhasesTemplateService } from 'app/programming/shared/services/build-phases-template.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
-import { BuildContainer, BuildPhase, BuildPlanPhases } from 'app/programming/shared/entities/build-plan-phases.model';
+import { BuildContainer, BuildPhase } from 'app/programming/shared/entities/build-plan-phases.model';
 
 /**
  * Lightweight stand-in for the build configuration child. It exposes the timeout bounds that the editor reads through its
@@ -63,7 +63,7 @@ describe('LocalCIBuildPlanEditorComponent', () => {
     let alertService: MockAlertService;
     let programmingExerciseService: ProgrammingExerciseService;
     let buildPlanConfigurationService: BuildPlanConfigurationService;
-    let getTemplateSubject: Subject<BuildPlanPhases>;
+    let getTemplateSubject: Subject<BuildPhasesTemplate>;
     let getTemplateStub: ReturnType<typeof vi.fn>;
 
     const phases: BuildPhase[] = [{ name: 'compile', script: 'echo compile', condition: 'ALWAYS', forceRun: false, resultPaths: [] }];
@@ -72,7 +72,7 @@ describe('LocalCIBuildPlanEditorComponent', () => {
 
     beforeEach(() => {
         // a controllable subject so a test can decide when (and whether) the requested template resolves
-        getTemplateSubject = new Subject<BuildPlanPhases>();
+        getTemplateSubject = new Subject<BuildPhasesTemplate>();
         getTemplateStub = vi.fn(() => getTemplateSubject.asObservable());
         TestBed.configureTestingModule({
             imports: [LocalCIBuildPlanEditorComponent],
@@ -351,7 +351,7 @@ describe('LocalCIBuildPlanEditorComponent', () => {
         expect(comp.defaultDockerImage()).toBe('');
     });
 
-    it('should keep a saved plan and use the template image only as the placeholder', () => {
+    it('should keep a saved plan and show the runtime fallback when the template uses a prepared image', () => {
         const exercise = {
             id: 7,
             programmingLanguage: ProgrammingLanguage.JAVA,
@@ -364,11 +364,12 @@ describe('LocalCIBuildPlanEditorComponent', () => {
 
         comp.ngOnInit();
 
-        // the template is still requested: its image is the placeholder of a container without an image of its own
+        // A container without its own image uses the regular image, even for an eligible template.
         expect(getTemplateStub).toHaveBeenCalledOnce();
         getTemplateSubject.next({
             phases: [{ name: 'other', script: 'echo other', condition: 'ALWAYS', forceRun: false, resultPaths: [] }],
-            dockerImage: 'language-default-image',
+            dockerImage: 'prepared-image',
+            fallbackDockerImage: 'language-default-image',
         });
 
         expect(comp.containers()).toEqual([{ name: 'default', dockerImage: 'some-image', phases }]);

@@ -98,6 +98,8 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
 
         assertThat(userTestRepository.findById(targetId)).isEmpty();
         assertThat(counts(target)).as("nothing may be left pointing at the deleted account").isEmpty();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM test_repository_push WHERE new_sha = ? AND actor_id IS NULL", Long.class, "a".repeat(40)))
+                .as("the tests push remains without its former author").isOne();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM practice_log", Long.class)).as("practice logs are removed").isZero();
         assertThat(userTestRepository.findById(bystander.getId())).as("the account that shares the seeded parents survives").isPresent();
     }
@@ -314,6 +316,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.QUIZ_TRAINING_LEADERBOARD, userId,
                 values("course_id", courseId, "league", 1, "score", 0, "answered_correctly", 0, "answered_wrong", 0, "due_date", now, "streak", 0, "show_in_leaderboard", true));
         seed(UserDeletionReferencePolicy.LLM_USAGE_ACTOR, userId, values());
+        seed(UserDeletionReferencePolicy.TEST_REPOSITORY_PUSH_ACTOR, userId, values("exercise_id", exerciseId, "new_sha", "a".repeat(40), "accepted_at", now, "origin", "GIT"));
         seed(UserDeletionReferencePolicy.VCS_ACCESS_LOG, userId, values("participation_id", participationId, "name", "Deleted Account", "email", "deleted@localhost",
                 "repository_action_type", 0, "authentication_mechanism", 0, "timestamp", now));
         seed(UserDeletionReferencePolicy.VCS_STAFF_REPOSITORY_ACCESS_LOG, userId, values("exercise_id", exerciseId, "repository_type", "TESTS", "name", "Deleted Account", "email",

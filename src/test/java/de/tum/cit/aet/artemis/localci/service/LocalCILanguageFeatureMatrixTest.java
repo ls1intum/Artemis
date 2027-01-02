@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.service.LicenseService;
+import de.tum.cit.aet.artemis.programming.service.MavenCentralMirrorService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
 
 /**
@@ -55,7 +56,7 @@ class LocalCILanguageFeatureMatrixTest {
     @BeforeEach
     void setUp() {
         lenient().when(resourceLoaderService.getResource(any(Path.class))).thenAnswer(invocation -> new ClassPathResource(invocation.<Path>getArgument(0).toString()));
-        service = new BuildPhasesTemplateService(programmingLanguageConfiguration, resourceLoaderService, new BuildScriptProviderService());
+        service = new BuildPhasesTemplateService(programmingLanguageConfiguration, resourceLoaderService, new BuildScriptProviderService(), new MavenCentralMirrorService());
     }
 
     private static Set<ProgrammingLanguage> supportedLanguages() {
