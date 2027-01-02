@@ -102,6 +102,8 @@ public class UserResource {
      */
     @PutMapping("users/initialize")
     @EnforceAtLeastStudent
+    @Operation(summary = "Create the password of a new LTI user", description = "Works once, at the first sign-in through LTI.")
+    @ApiResponse(responseCode = "200", description = "The new password, or an empty object if no password was created.")
     public ResponseEntity<UserInitializationDTO> initializeUser() {
         User user = userRepository.findOneWithAuthoritiesByLogin(SecurityUtils.getCurrentUserLogin().orElseThrow()).orElseThrow();
         boolean initializationOutstanding = user.isInternal() && ltiApi.isPresent() && ltiApi.get().needsInitialization(user);

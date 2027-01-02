@@ -7,14 +7,15 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { PageableResult, SearchTermPageableSearch, toPageableResult } from 'app/foundation/pagination/pageable-table';
+import { OrganizationApi } from 'app/openapi/api/organization-api';
 import { UserForRegistration, UserSearchResult } from 'app/shared-ui/user-registration-modal/user-for-registration.model';
 
 @Service()
 export class OrganizationManagementService {
     private http = inject(HttpClient);
     private entityTitleService = inject(EntityTitleService);
+    private readonly organizationApi = inject(OrganizationApi);
 
-    public resourceUrl = 'api/account/organizations';
     public adminResourceUrl = 'api/admin/organizations';
 
     /**
@@ -56,7 +57,7 @@ export class OrganizationManagementService {
      * @param courseId the id of the course to retrieve the organizations from
      */
     getOrganizationsByCourse(courseId: number): Observable<Organization[]> {
-        return this.http.get<Organization[]>(`${this.resourceUrl}/courses/${courseId}`).pipe(tap((orgs) => orgs?.forEach(this.sendTitlesToEntityTitleService.bind(this))));
+        return this.organizationApi.getAllOrganizationsByCourse(courseId).pipe(tap((orgs) => orgs?.forEach(this.sendTitlesToEntityTitleService.bind(this))));
     }
 
     /**

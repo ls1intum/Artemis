@@ -21,6 +21,9 @@ import de.tum.cit.aet.artemis.account.repository.OrganizationRepository;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing the Organization entities
@@ -48,6 +51,9 @@ public class OrganizationResource {
      */
     @GetMapping("organizations/courses/{courseId}")
     @EnforceAtLeastTutorInCourse
+    @Operation(summary = "List the organizations of a course")
+    @ApiResponse(responseCode = "200", description = "The organizations, without the numbers of users and courses.")
+    @ApiResponse(responseCode = "403", description = "The user is not at least a tutor of the course.", content = @Content)
     public ResponseEntity<Set<OrganizationDTO>> getAllOrganizationsByCourse(@PathVariable Long courseId) {
         log.debug("REST request to get all organizations of course : {}", courseId);
         return new ResponseEntity<>(new HashSet<>(organizationRepository.findAllOrganizationsByCourseId(courseId)), HttpStatus.OK);

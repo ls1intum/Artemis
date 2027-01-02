@@ -20,6 +20,7 @@ import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } 
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AdminUserService } from 'app/account/user/shared/admin-user.service';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { FindLanguageFromKeyPipe } from 'app/foundation/language/find-language-from-key.pipe';
@@ -74,6 +75,7 @@ const VALIDATED_FIELDS: readonly (ValidationField & { control: string })[] = [
 export class UserManagementUpdateComponent implements OnInit {
     private readonly languageHelper = inject(JhiLanguageHelper);
     private readonly userService = inject(AdminUserService);
+    private readonly adminUserApi = inject(AdminUserApi);
     private readonly route = inject(ActivatedRoute);
     private readonly organizationService = inject(OrganizationManagementService);
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -178,7 +180,7 @@ export class UserManagementUpdateComponent implements OnInit {
             }
         });
         this.isJenkins = this.profileService.isProfileActive(PROFILE_JENKINS);
-        this.userService.authorities().subscribe((authorities) => {
+        this.adminUserApi.getAuthorities().subscribe((authorities) => {
             this.authorities.set(
                 this.accountService.isSuperAdmin() ? authorities : authorities.filter((authority) => authority !== Authority.SUPER_ADMIN && authority !== Authority.ADMIN),
             );

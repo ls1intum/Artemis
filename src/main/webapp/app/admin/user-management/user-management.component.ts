@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { HttpErrorResponse, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { CredentialRevocationConfirmationService } from 'app/account/shared/credential-revocation-confirmation.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -8,7 +8,6 @@ import { isErrorAlert, onError } from 'app/foundation/util/global.utils';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { finalize, switchMap, tap } from 'rxjs/operators';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { EventManager } from 'app/foundation/service/event-manager.service';
@@ -46,7 +45,10 @@ import { MODULE_FEATURE_LDAP, addPublicFilePrefix } from 'app/app.constants';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
 import { AdminTitleBarActionsDirective } from 'app/admin/shared/admin-title-bar-actions.directive';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
-import { BulkUserDeletionImpact, UserDeletionResult } from 'app/account/user/shared/user-deletion.model';
+import { AdminUserApi } from 'app/openapi/api/admin-user-api';
+import { BulkUserDeletionImpact } from 'app/openapi/model/bulk-user-deletion-impact';
+import { SortingOrder } from 'app/openapi/model/sorting-order';
+import { UserDeletionResult } from 'app/openapi/model/user-deletion-result';
 
 export class UserFilter {
     authorityFilter: Set<AuthorityFilter> = new Set();
@@ -56,19 +58,10 @@ export class UserFilter {
     noAuthority = false;
 
     /**
-     * Adds the http param options
-     * @param options request options
+     * Returns the authorities to filter by, as the server names them.
      */
-    adjustOptions(options: HttpParams) {
-        if (this.noAuthority) {
-            options = options.append('authorities', 'NO_AUTHORITY');
-        } else {
-            options = options.append('authorities', [...this.authorityFilter].join(','));
-        }
-        options = options.append('origins', [...this.originFilter].join(','));
-        options = options.append('registrationNumbers', [...this.registrationNumberFilter].join(','));
-        options = options.append('status', [...this.statusFilter].join(','));
-        return options;
+    get authorities(): string[] {
+        return this.noAuthority ? ['NO_AUTHORITY'] : [...this.authorityFilter];
     }
 
     /**
@@ -155,6 +148,7 @@ const MAX_LISTED_DELETION_ACCOUNTS = 10;
 })
 export class UserManagementComponent implements OnInit, OnDestroy {
     private readonly adminUserService = inject(AdminUserService);
+    private readonly adminUserApi = inject(AdminUserApi);
     private readonly alertService = inject(AlertService);
     private readonly accountService = inject(AccountService);
     private readonly activatedRoute = inject(ActivatedRoute);
@@ -261,9 +255,8 @@ export class UserManagementComponent implements OnInit, OnDestroy {
                             page: this.page() - 1,
                             pageSize: this.itemsPerPage(),
                             searchTerm: this.searchTerm(),
-                            sortingOrder: this.ascending() ? SortingOrder.ASCENDING : SortingOrder.DESCENDING,
+                            sortingOrder: this.ascending() ? SortingOrder.Ascending : SortingOrder.Descending,
                             sortedColumn: this.predicate(),
-                            filters: this.filters(),
                         },
                         this.filters(),
                     ),
@@ -499,8 +492,8 @@ export class UserManagementComponent implements OnInit, OnDestroy {
                 return;
             }
         }
-        const action = isActivated ? this.adminUserService.activate : this.adminUserService.deactivate;
-        action.call(this.adminUserService, user.id!).subscribe({
+        const request = isActivated ? this.adminUserApi.activateUser(user.id!) : this.adminUserApi.deactivateUser(user.id!);
+        request.subscribe({
             next: () => {
                 user.activated = isActivated;
                 this.loadAll();
@@ -670,12 +663,12 @@ export class UserManagementComponent implements OnInit, OnDestroy {
             return;
         }
         this.deletionLoading.set(true);
-        this.adminUserService
-            .getBulkDeletionImpact(logins)
+        this.adminUserApi
+            .getBulkUserDeletionImpact({ logins })
             .pipe(finalize(() => this.deletionLoading.set(false)))
             .subscribe({
-                next: (response) => {
-                    this.deletionImpact.set(response.body ?? undefined);
+                next: (impact) => {
+                    this.deletionImpact.set(impact);
                     this.deletionConfirmation.set('');
                     this.deletionDialogVisible.set(true);
                 },
@@ -713,14 +706,13 @@ export class UserManagementComponent implements OnInit, OnDestroy {
             return;
         }
         this.deletionLoading.set(true);
-        this.adminUserService
+        this.adminUserApi
             .deleteUsers({
                 users: impact.users.map((user) => ({ login: user.login, impactFingerprint: user.impactFingerprint })),
             })
             .pipe(finalize(() => this.deletionLoading.set(false)))
             .subscribe({
-                next: (response) => {
-                    const results = response.body ?? [];
+                next: (results) => {
                     if (results.some((result) => result.status === 'PLAN_CHANGED')) {
                         // Successful entries were already committed independently. Only a changed plan can be safely
                         // re-previewed; forbidden or failed entries need separate administrator review.
@@ -751,7 +743,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
             return;
         }
         this.deletionLoading.set(true);
-        forkJoin(impact.users.map((user) => this.adminUserService.deactivate(user.userId)))
+        forkJoin(impact.users.map((user) => this.adminUserApi.deactivateUser(user.userId)))
             .pipe(finalize(() => this.deletionLoading.set(false)))
             .subscribe({
                 next: () => this.finishAccountLifecycleChange([]),
@@ -775,7 +767,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
     }
 
     ldapSync(userId: number) {
-        this.adminUserService.syncLdap(userId).subscribe(() => {
+        this.adminUserApi.syncUserViaLdap(userId).subscribe(() => {
             this.loadAll();
         });
     }
