@@ -222,7 +222,7 @@ On startup the agent uses the first listed image until it receives a plan or obs
 ### Coordinate image selection across agents
 
 Set `artemis.continuous-integration.gradle-prewarm.image` on the **scheduling core** to the comma-separated list of candidate images.
-Use the same list on each Docker agent and set a positive `pool-size` there. Start with one spare per agent.
+List the images approved on each Docker agent and set a positive `pool-size` there. Start with one spare per agent.
 The core needs only the image list. Leave that list empty on the core to skip the query and use local selection.
 
 Every five minutes the scheduling core ranks configured images by the number of Java Gradle builds submitted over the past 24 hours.
@@ -232,17 +232,18 @@ An image with no recent submissions gets no spares.
 
 For example, 40 recent builds on one image and five on a second image request three spares across a fleet of 20 agents.
 The core places one copy of each active image first, in rank order, and distributes additional copies across registered Docker
-agents. For each active image it prefers shorter average execution times on that image in the last hour, places agents without
+agents. It keeps matching ready spares first, then spreads work across agents. It prefers shorter average execution times on that image in the last hour, places agents without
 a measurement last and breaks ties by short name. It excludes queue time, failed builds and jobs with missing or invalid timestamps.
 Differences in exercise mix can still affect the comparison.
-The core skips paused agents and limits assignments to each agent's build slots.
-The core sends image names and assignments only. It cannot see each agent's local approvals, prewarming limit or available resources.
-An agent can decline an assignment, so the actual number of spares can be lower. In a mixed rollout, an agent with prewarming
-disabled can still take a job immediately.
+Every five seconds each participating agent advertises its short name, pool limit, approved image names and ready JVM profiles
+on the distributed topic. Reports expire after 15 seconds. The core skips paused agents and agents without a fresh report.
+It assigns only locally approved images and uses the smaller of the pool limit and the build slot count. Agents can still decline
+work under memory or disk pressure. A mixed fleet can continue to run cold builds on agents without prewarming.
 
 An idle agent prepares only its assigned images that are also approved locally. It chooses wrapper, JVM settings and any
 verified Gradle preparation locally. Fewer assignments release unused spares. A new job can still build cold.
-On a queue notification, an agent without a matching spare gives an agent assigned that image up to 200 ms to claim the head.
+On a queue notification, an agent without a matching spare yields for up to 200 ms only when another agent has an assignment
+for the image and a peer recently reported the matching image and JVM profile ready. Otherwise it can claim immediately.
 Another arrival, a completion or an ordinary queue check can end the wait sooner. Agents never skip ahead in the queue.
 The assignment conveys no permission to reuse a container. Every claim still passes the normal checks.
 

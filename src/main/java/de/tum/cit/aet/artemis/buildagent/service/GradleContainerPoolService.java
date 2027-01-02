@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.buildagent.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,7 +10,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -46,6 +44,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localci.service.GradlePoolSnapshot;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 
 /** Keeps single-use Gradle containers on this Docker agent. Only the background worker waits for a warm-up. */
@@ -106,6 +105,8 @@ public class GradleContainerPoolService {
     private boolean assigned;
 
     private final Set<String> assignedElsewhere = new HashSet<>();
+
+    private final Map<String, GradlePoolSnapshot> peers = new HashMap<>();
 
     private Instant rankingExpires = Instant.MIN;
 
@@ -178,12 +179,20 @@ public class GradleContainerPoolService {
     }
 
     synchronized void updateRanking(String message, Instant now) {
+        if (message.startsWith("pool ")) {
+            peers.values().removeIf(pool -> !pool.expires().isAfter(now));
+            var pool = GradlePoolSnapshot.parse(message, now);
+            if (pool != null && !pool.agent().equals(GradlePoolSnapshot.encodedName(agentName))) {
+                peers.put(pool.agent(), pool);
+            }
+            return;
+        }
         String[] fields = message.split(",", 4);
         assignedElsewhere.clear();
         assigned = fields.length == 4 && (fields[3].equals("v1") || fields[3].startsWith("v1 "));
         if (assigned) {
             var local = new ArrayList<String>();
-            String name = Base64.getUrlEncoder().withoutPadding().encodeToString(agentName.getBytes(StandardCharsets.UTF_8));
+            String name = GradlePoolSnapshot.encodedName(agentName);
             for (String token : fields[3].split(" ")) {
                 if (token.length() < 3 || token.charAt(1) != ':' || token.charAt(0) < '0' || token.charAt(0) > '2') {
                     continue;
@@ -215,7 +224,11 @@ public class GradleContainerPoolService {
         }
         // The wrapper is only known after checkout. Match the image and script profile here.
         var expected = GradleWarmup.forJob(config, GradleWarmup.initial(config.dockerImage()).wrapper());
-        return expected != null && ready.values().stream()
+        if (expected == null
+                || peers.values().stream().noneMatch(peer -> peer.expires().isAfter(now) && peer.ready().contains((expected.tuned() ? "+" : "-") + expected.image()))) {
+            return false;
+        }
+        return ready.values().stream()
                 .noneMatch(spare -> spare.expires().isAfter(now) && spare.profile().image().equals(expected.image()) && spare.profile().tuned() == expected.tuned());
     }
 
@@ -256,7 +269,29 @@ public class GradleContainerPoolService {
             catch (RuntimeException e) {
                 log.warn("Cannot subscribe to Gradle image rankings, using local demand: {}", e.getMessage());
             }
-            worker.scheduleWithFixedDelay(() -> maintain(Instant.now()), 0, 5, TimeUnit.SECONDS);
+            worker.scheduleWithFixedDelay(() -> {
+                maintain(Instant.now());
+                announcePool();
+            }, 0, 5, TimeUnit.SECONDS);
+        }
+    }
+
+    private void announcePool() {
+        try {
+            String message;
+            synchronized (this) {
+                if (closed || queue.getObject().isPaused() || !agent.isDockerAvailable()) {
+                    return;
+                }
+                Instant now = Instant.now();
+                var profiles = ready.values().stream().filter(spare -> spare.expires().isAfter(now)).map(Spare::profile)
+                        .map(profile -> (profile.tuned() ? "+" : "-") + profile.image()).toList();
+                message = GradlePoolSnapshot.announcement(agentName, Math.min(size, agent.getThreadPoolSize()), images, profiles);
+            }
+            distributedData.getGradleImageRankingTopic().publish(message);
+        }
+        catch (RuntimeException e) {
+            log.debug("Cannot advertise Gradle capacity", e);
         }
     }
 

@@ -25,6 +25,8 @@ import (
 
 // Usage tells which containers and images are still needed.
 type Usage interface {
+	// AnnounceGradlePool reports spare capacity without changing the registration format.
+	AnnounceGradlePool(context.Context, string) error
 	// Processing returns the claimed jobs of all agents by their ID.
 	Processing(context.Context) (map[string]model.Job, error)
 	// ImageUsage returns when each image was last used.
@@ -56,7 +58,10 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, read
 	running.Go(func() {
 		// Each channel fires when its work is due. The ones that stay nil never fire,
 		// which switches off work that is not configured.
-		var scheduled, disk, probe <-chan time.Time
+		var scheduled, disk, probe, announce <-chan time.Time
+		if settings.PrewarmSize > 0 {
+			announce = time.After(5 * time.Second)
+		}
 		if schedule != nil {
 			scheduled = time.After(time.Until(schedule.Next(time.Now())))
 			disk = time.After(settings.DiskCheck)
@@ -87,6 +92,13 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, read
 					first = false
 					cleanup = time.After(settings.ContainerCleanup)
 				}
+			case <-announce:
+				if ready() {
+					report, cancel := context.WithTimeout(ctx, 2*time.Second)
+					err = usage.AnnounceGradlePool(report, runner.gradleAnnouncement(time.Now()))
+					cancel()
+				}
+				announce = time.After(5 * time.Second)
 			case <-probe:
 				err = runner.checkIsolation(ctx)
 				probe = nil

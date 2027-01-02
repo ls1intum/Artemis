@@ -181,6 +181,12 @@ class GradleContainerPoolServiceTest {
         pool.updateRanking(IMAGE + ",outside:1,,v1 1:YWdlbnQ 0:b3RoZXI", now);
         pool.maintain(now);
         verify(containers, never()).prepareGradleContainer(anyString(), any(), any());
+        assertThat(pool.yieldToWarmAgent(job)).isFalse();
+        pool.updateRanking("pool b3RoZXI 1 " + IMAGE + " -" + IMAGE, now);
+        assertThat(pool.yieldToWarmAgent(job)).isFalse();
+        pool.updateRanking("pool b3RoZXI 1 " + IMAGE + " +" + IMAGE, now.minusSeconds(16));
+        assertThat(pool.yieldToWarmAgent(job)).isFalse();
+        pool.updateRanking("pool b3RoZXI 1 " + IMAGE + " +" + IMAGE, now);
         assertThat(pool.yieldToWarmAgent(job)).isTrue();
         assertThat(pool.yieldToWarmAgent(scriptJob(markedScript("standard") + "echo custom", IMAGE, false, null))).isFalse();
 

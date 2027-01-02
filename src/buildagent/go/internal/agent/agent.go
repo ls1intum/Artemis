@@ -265,6 +265,7 @@ func (agent *Agent) Run(parent context.Context) error {
 	// retry fires when results that the store has not accepted are due again.
 	var retry <-chan time.Time
 	preferWarm := false
+	pollQueue := true
 	// handoff finishes an attempt. After an error it lets the other builds end, and the
 	// loop then returns this error.
 	handoff := func(done *completion) {
@@ -282,7 +283,7 @@ func (agent *Agent) Run(parent context.Context) error {
 		if shuttingDown && len(agent.active) == 0 {
 			return err
 		}
-		if !shuttingDown && agent.ready.Load() && agent.paused == "" && len(agent.active) < agent.config.Slots {
+		if pollQueue && !shuttingDown && agent.ready.Load() && agent.paused == "" && len(agent.active) < agent.config.Slots {
 			agent.fill(ctx, preferWarm)
 		}
 		if !agent.ready.Load() {
@@ -290,6 +291,7 @@ func (agent *Agent) Run(parent context.Context) error {
 			agent.runner.DrainGradle()
 		}
 		preferWarm = false
+		pollQueue = true
 		update := false
 		select {
 		case <-quit:
@@ -307,6 +309,8 @@ func (agent *Agent) Run(parent context.Context) error {
 			} else if !shuttingDown || command.Action == model.Cancel {
 				// Core has already removed a canceled job and still waits for
 				// its result, also while the agent shuts down.
+				// A pool announcement is informational. Avoid a fleet-wide queue read on every update.
+				pollQueue = command.Action != model.GradleImageRanking || !strings.HasPrefix(command.Target, "pool ")
 				preferWarm = command.Action == model.JobAvailable && agent.coldFallback == nil
 				update = agent.control(command)
 			}

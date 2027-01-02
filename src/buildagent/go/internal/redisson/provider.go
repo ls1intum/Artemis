@@ -238,3 +238,12 @@ func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, 
 	}()
 	return commands, nil
 }
+
+// AnnounceGradlePool shares an ephemeral hint with the scheduler and the other agents.
+func (provider *Provider) AnnounceGradlePool(ctx context.Context, message string) error {
+	data, err := wire.Encode(message)
+	if err != nil {
+		return err
+	}
+	return provider.client.Publish(ctx, rankingTopic, data).Err()
+}

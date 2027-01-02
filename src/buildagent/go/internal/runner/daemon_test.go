@@ -374,6 +374,9 @@ type fakeUsage map[string]model.Job
 // Processing returns the running jobs.
 func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error) { return usage, nil }
 
+// AnnounceGradlePool has no subscribers in these tests.
+func (fakeUsage) AnnounceGradlePool(context.Context, string) error { return nil }
+
 // ImageUsage is not needed to clean up containers.
 func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }
 

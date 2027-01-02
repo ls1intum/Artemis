@@ -68,6 +68,7 @@ type gradlePool struct {
 	recent         map[usageHour]demand
 	assigned       bool
 	elsewhere      []string
+	peers          map[string]peerPool
 	ranking        []string
 	rankingExpires time.Time
 	ready          []spare
@@ -79,11 +80,58 @@ type gradlePool struct {
 	tasks          sync.WaitGroup
 }
 
+type peerPool struct {
+	profiles []string
+	expires  time.Time
+}
+
+// Send only approved images and ready JVM profiles. The core cannot grant access to an image.
+func (runner *Runner) gradleAnnouncement(now time.Time) string {
+	settings := runner.config.Docker
+	name := base64.RawURLEncoding.EncodeToString([]byte(runner.config.Name))
+	pool := &runner.pool
+	pool.mutex.Lock()
+	defer pool.mutex.Unlock()
+	var profiles []string
+	for _, s := range pool.ready {
+		if now.Before(s.expires) {
+			profiles = append(profiles, profileLabel(s.target.profile.image, s.target.profile.jvmOptions))
+		}
+	}
+	return fmt.Sprintf("pool %s %d %s %s", name, min(settings.PrewarmSize, runner.config.Slots), strings.Join(settings.PrewarmImages, ","), strings.Join(profiles, ","))
+}
+
+func profileLabel(image, options string) string {
+	if options == "" {
+		return "-" + image
+	}
+	return "+" + image
+}
+
 // RankGradleImages accepts only local, operator-approved image names from the core.
 // A hint never changes a profile, starts Docker or carries an archive key.
 func (runner *Runner) RankGradleImages(message string) {
 	approved := runner.config.Docker.PrewarmImages
 	if runner.config.Docker.PrewarmSize == 0 {
+		return
+	}
+	if strings.HasPrefix(message, "pool ") {
+		parts := strings.Split(message, " ")
+		if len(parts) != 5 || parts[1] == "" || parts[1] == base64.RawURLEncoding.EncodeToString([]byte(runner.config.Name)) {
+			return
+		}
+		if capacity, err := strconv.Atoi(parts[2]); err != nil || capacity <= 0 {
+			return
+		}
+		pool := &runner.pool
+		pool.mutex.Lock()
+		defer pool.mutex.Unlock()
+		if pool.peers == nil {
+			pool.peers = make(map[string]peerPool)
+		}
+		now := time.Now()
+		maps.DeleteFunc(pool.peers, func(_ string, p peerPool) bool { return !now.Before(p.expires) })
+		pool.peers[parts[1]] = peerPool{strings.Split(parts[4], ","), now.Add(15 * time.Second)}
 		return
 	}
 	fields := strings.SplitN(message, ",", 4)
@@ -135,7 +183,17 @@ func (runner *Runner) YieldToWarmAgent(job model.Job) bool {
 		return false
 	}
 	options, ok := gradleScriptOptions(job.BuildConfig)
-	return ok && !slices.ContainsFunc(pool.ready, func(s spare) bool {
+	if !ok {
+		return false
+	}
+	matching := false
+	for _, peer := range pool.peers {
+		if now.Before(peer.expires) && slices.Contains(peer.profiles, profileLabel(image, options)) {
+			matching = true
+			break
+		}
+	}
+	return matching && !slices.ContainsFunc(pool.ready, func(s spare) bool {
 		return s.target.profile.image == image && s.target.profile.jvmOptions == options && now.Before(s.expires)
 	})
 }

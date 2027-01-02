@@ -554,6 +554,14 @@ func TestFleetAssignmentsAndWarmPreference(t *testing.T) {
 	r := Runner{config: settings}
 	now := time.Now()
 	r.RankGradleImages("grader:25,outside:1,,v1 1:YWdlbnQ 0:b3RoZXI")
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("an assignment alone cannot defer a cold build")
+	}
+	r.RankGradleImages("pool b3RoZXI 1 grader:25 -grader:25")
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("different JVM profile")
+	}
+	r.RankGradleImages("pool b3RoZXI 1 grader:25 +grader:25")
 	if len(r.pool.targets("grader:25", 1, now)) != 0 || !r.YieldToWarmAgent(job) {
 		t.Fatal("only another agent can warm this image")
 	}
@@ -568,6 +576,9 @@ func TestFleetAssignmentsAndWarmPreference(t *testing.T) {
 		t.Fatalf("pool limit ignored: %v", targets)
 	}
 	r.pool.ready = []spare{{target: targets[0], expires: now.Add(time.Hour)}}
+	if got := r.gradleAnnouncement(now); got != "pool YWdlbnQ 1 grader:25 +grader:25" {
+		t.Fatalf("incorrect pool announcement %q", got)
+	}
 	if r.YieldToWarmAgent(job) {
 		t.Fatal("deferred despite a matching spare")
 	}
@@ -575,6 +586,11 @@ func TestFleetAssignmentsAndWarmPreference(t *testing.T) {
 	if !r.YieldToWarmAgent(job) {
 		t.Fatal("expired spare treated as ready")
 	}
+	r.pool.peers["b3RoZXI"] = peerPool{[]string{"+grader:25"}, now}
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("expired spare announcement delayed a job")
+	}
+	r.RankGradleImages("pool b3RoZXI 1 grader:25 +grader:25")
 	r.pool.rankingExpires = now
 	if r.YieldToWarmAgent(job) {
 		t.Fatal("expired plan still delays claims")

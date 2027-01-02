@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -90,26 +91,46 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         var busy = new BuildAgentInformation(new BuildAgentDTO("b", "addr", "b"), 1, 1, List.of(), BuildAgentStatus.ACTIVE, "", null, 0);
         var paused = new BuildAgentInformation(new BuildAgentDTO("c", "addr", "c"), 2, 0, List.of(), BuildAgentStatus.PAUSED, "", null, 0);
         var agents = Map.of("a", idle, "b", busy, "c", paused);
+        var pools = Map.of("YQ", pool("a", 2), "Yg", pool("b", 1), "Yw", pool("c", 2));
         var spike = List.of(new GradleImageDemand("grader:1", 300), new GradleImageDemand("grader:2", 1));
-        assertThat(SharedQueueManagementService.gradlePlan(spike, agents, List.of())).isEqualTo("grader:1,grader:2,,v1 0:YQ 1:Yg 0:YQ");
-        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 30)), agents, List.of())).isEqualTo("grader:1,,,v1 0:YQ");
-        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 31)), agents, List.of())).isEqualTo("grader:1,,,v1 0:YQ 0:Yg");
-        assertThat(SharedQueueManagementService.gradlePlan(List.of(), agents, List.of())).isEqualTo(",,,v1");
+        assertThat(SharedQueueManagementService.gradlePlan(spike, agents, List.of(), pools)).isEqualTo("grader:1,grader:2,,v1 0:YQ 1:Yg 0:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 30)), agents, List.of(), pools)).isEqualTo("grader:1,,,v1 0:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 31)), agents, List.of(), pools)).isEqualTo("grader:1,,,v1 0:YQ 0:Yg");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(), agents, List.of(), pools)).isEqualTo(",,,v1");
     }
 
     @Test
     void sendsOneSpareToTheFastestMeasuredDockerAgentInAFleetOfTwenty() {
         var agents = new HashMap<String, BuildAgentInformation>();
+        var pools = new HashMap<String, GradlePoolSnapshot>();
         var times = new ArrayList<GradleBuildTime>();
         for (int i = 0; i < 20; i++) {
             var name = "agent-" + i;
+            pools.put(GradlePoolSnapshot.encodedName(name), pool(name, 1));
             agents.put(name, new BuildAgentInformation(new BuildAgentDTO(name, "member-" + i, name), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0));
             if (i > 0) {
                 times.add(new GradleBuildTime("grader:1", "member-" + i, 30 - i));
             }
         }
         times.add(new GradleBuildTime("grader:2", "member-0", 1));
-        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 1)), agents, times)).isEqualTo("grader:1,,,v1 0:YWdlbnQtMTk");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 1)), agents, times, pools)).isEqualTo("grader:1,,,v1 0:YWdlbnQtMTk");
+    }
+
+    private static GradlePoolSnapshot pool(String name, int capacity) {
+        return GradlePoolSnapshot.parse(GradlePoolSnapshot.announcement(name, capacity, List.of("grader:1", "grader:2"), List.of()), Instant.now());
+    }
+
+    @Test
+    void honorsTheAdvertisedLimitAndKeepsAReadySpareOnTheSlowerAgent() {
+        var a = new BuildAgentInformation(new BuildAgentDTO("a", "addr-a", "a"), 4, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+        var b = new BuildAgentInformation(new BuildAgentDTO("b", "addr-b", "b"), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+        var agents = Map.of("a", a, "b", b);
+        var pools = Map.of("YQ", pool("a", 1), "Yg", GradlePoolSnapshot.parse("pool Yg 1 grader:1 +grader:1", Instant.now()));
+        var ranking = List.of(new GradleImageDemand("grader:1", 1), new GradleImageDemand("grader:2", 150));
+        var times = List.of(new GradleBuildTime("grader:1", "addr-a", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(ranking, agents, times, pools)).isEqualTo("grader:1,grader:2,,v1 0:Yg 1:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(ranking, agents, times, Map.of())).isEqualTo("grader:1,grader:2,,v1");
+        assertThat(GradlePoolSnapshot.parse("pool Yg bad grader:1 +grader:1", Instant.now())).isNull();
     }
 
     @Test
