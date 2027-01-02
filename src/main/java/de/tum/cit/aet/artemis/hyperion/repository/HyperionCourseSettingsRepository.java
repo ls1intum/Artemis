@@ -31,7 +31,8 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
 
     @Query("""
             SELECT s.settings, s.onlyReviewedQuestions, s.studentPracticeEnabled, s.openStudentPracticeWhenComplete
-            FROM HyperionCourseSettingsEntity s WHERE s.courseId = :courseId
+            FROM HyperionCourseSettingsEntity s
+            WHERE s.courseId = :courseId
             """)
     Optional<HyperionCourseSettingsRowDTO> findManagementSettings(long courseId);
 

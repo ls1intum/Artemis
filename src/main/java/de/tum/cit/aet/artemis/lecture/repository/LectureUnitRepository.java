@@ -433,11 +433,17 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
 
     @Query("""
             SELECT lu.id, lu.name, lu.lecture.id, lu.lecture.title, a.attachmentType, a.link, a.version
-            FROM LectureUnit lu LEFT JOIN Attachment a ON a.attachmentVideoUnit.id = lu.id
+            FROM LectureUnit lu
+                LEFT JOIN Attachment a ON a.attachmentVideoUnit.id = lu.id
             WHERE lu.id IN :ids
             """)
     List<LectureUnitSlideSourceDTO> findSlideSources(Collection<Long> ids);
 
-    @Query("SELECT lu.id FROM LectureUnit lu WHERE lu.lecture.course.id = :courseId AND lu.id IN :ids")
+    @Query("""
+            SELECT lu.id
+            FROM LectureUnit lu
+            WHERE lu.lecture.course.id = :courseId
+                AND lu.id IN :ids
+            """)
     Set<Long> findIdsInCourse(long courseId, Collection<Long> ids);
 }

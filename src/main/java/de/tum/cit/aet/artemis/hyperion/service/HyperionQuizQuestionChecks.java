@@ -94,6 +94,9 @@ public final class HyperionQuizQuestionChecks {
     /** Fenced code blocks, code spans, and math in {@code $$…$$} or {@code $…$}, in which LaTeX commands are allowed. */
     private static final Pattern CODE_OR_MATH = Pattern.compile("```.*?```|`[^`]*`|\\$\\$.+?\\$\\$|\\$[^$]+\\$", Pattern.DOTALL);
 
+    /** A number such as -1 or 1.5 is a single answer, even when another option is 1. */
+    private static final Pattern NUMERIC_OPTION = Pattern.compile("[-+−]?[0-9]+(?:[.,][0-9]+)?");
+
     /** An option that refers to a statement of the question text by number or name: "Statement 1 is correct", "Aussage II", "Only (2) and (3)". */
     private static final Pattern STATEMENT_REFERENCE = Pattern.compile(
             "\\b(?:statements?|claims?|cases?|aussagen?|behauptungen?|fälle|fall)\\s*\\(?(?:\\d+|(?-i:[IVX]+|[A-D]))\\b|\\(\\d\\)\\s*(?:and|und|,)\\s*\\(\\d\\)|^\\s*(?:only|nur)\\s+(?:\\d+|(?-i:[IVX]+))\\b",
@@ -410,15 +413,15 @@ public final class HyperionQuizQuestionChecks {
         return question.options().stream().filter(option -> option.correct() == correct).mapToInt(option -> option.text().strip().length()).summaryStatistics();
     }
 
-    /**
-     * Detects one option appearing as a whole phrase inside another, which lets a student eliminate by overlap.
-     * Matching on word boundaries avoids flagging coincidental substrings such as "2" inside "12".
-     */
     /** The form in which two option texts are compared: lower case, whitespace collapsed, trailing punctuation removed. */
     private static String comparable(String text) {
         return TRAILING_PUNCTUATION.matcher(normalise(text)).replaceAll("").strip();
     }
 
+    /**
+     * Detects one option appearing as a whole phrase inside another, which lets a student eliminate by overlap.
+     * Matching on word boundaries avoids flagging coincidental substrings such as "2" inside "12".
+     */
     private static boolean hasContainedOption(List<GeneratedQuizAnswerOptionDTO> options) {
         List<String> normalised = options.stream().map(option -> comparable(option.text())).toList();
         for (int i = 0; i < normalised.size(); i++) {
@@ -428,7 +431,7 @@ public final class HyperionQuizQuestionChecks {
                 }
                 String shorter = normalised.get(i);
                 String longer = normalised.get(j);
-                if (shorter.length() < longer.length() && containsAsWholePhrase(longer, shorter)) {
+                if (shorter.length() < longer.length() && !NUMERIC_OPTION.matcher(longer).matches() && containsAsWholePhrase(longer, shorter)) {
                     return true;
                 }
             }
