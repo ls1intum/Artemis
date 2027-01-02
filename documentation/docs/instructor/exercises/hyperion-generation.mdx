@@ -8,6 +8,7 @@ last_reviewed: 2026-11-05
 import Image, { ImageSize } from '../../../src/components/Image/Image';
 import activityLight from './assets/hyperion-generation/activity-light.png';
 import activityDark from './assets/hyperion-generation/activity-dark.png';
+import comparison from './assets/hyperion-generation/compare-parcels.png';
 
 Hyperion drafts a problem statement, student template, reference solution, and
 tests together from a short brief. Artemis verifies the candidate before saving
@@ -294,6 +295,18 @@ after making changes.
   enabled. **Simulate a student** sends up to 8,000 characters of the task and
   starter source to the configured model. Inspect any ambiguity or shortcut it
   suggests before revising the exercise.
+
+For example, these two postage exercises each award ten points. The first uses
+five weighted tests and the second uses twelve. Check how many points a student
+loses for the same mistake in each version, such as charging the wrong rate at
+exactly 500 grams. Also compare how much help the starter comments give away.
+
+<Image
+    src={comparison}
+    alt="Two Python postage exercises with the same points and difficulty, different test weights and one versus four starter TODOs"
+    size={ImageSize.large}
+    caption="Compare how each variant rewards the same skills before assigning it."
+/>
 
 Choose **Adapt exercise** on an eligible draft to prepare a revision. The review
 does not change grades, edit the exercise or prevent its release.
