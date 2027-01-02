@@ -409,10 +409,7 @@ export class ProgrammingExerciseDetailComponent implements OnInit, OnDestroy {
             .getTemplate(this.isExamExercise(), exercise.programmingLanguage, exercise.projectType, exercise.staticCodeAnalysisEnabled, exercise.buildConfig?.sequentialTestRuns)
             .subscribe({
                 next: (template) => {
-                    if (!template.dockerImage) {
-                        return;
-                    }
-                    this.defaultDockerImage.set(template.dockerImage);
+                    this.defaultDockerImage.set(template.fallbackDockerImage ?? template.dockerImage);
                 },
                 // the section then falls back to naming the default without the image; not worth an alert
                 error: () => {},

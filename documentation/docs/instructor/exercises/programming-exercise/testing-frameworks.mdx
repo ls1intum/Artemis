@@ -2,7 +2,7 @@
 id: testing-frameworks
 title: Testing Frameworks for Programming Exercises
 sidebar_label: Testing Frameworks
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-31
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -91,7 +91,7 @@ The Java and Kotlin test templates use Ares 2. Each test class references a `Sec
 In new Java exercises with sequential tests, edit the [policy for the corresponding stage](/instructor/exercises/programming-exercise/security-framework#what-the-sandbox-restricts). Other templates use one policy at the root of the tests repository.
 Add every new test class to `theFollowingClassesAreTestClasses` in this policy and allow additional resources (e.g. package imports of libraries used in the exercise) in `theFollowingResourceAccessesArePermitted`.
 Exercises that were created before the introduction of Ares 2 keep their stored Docker image and keep working with Ares 1 (`artemis-java-test-sandbox`).
-The new default Docker images for Java (`ls1tum/artemis-maven-template:java25-9`) and Kotlin (`ghcr.io/ls1intum/artemis-kotlin-docker:v1.0.1`) do not contain the dependencies of Ares 1 anymore, and Ares 1 does not run on Java 25, because it relies on the Java security manager.
+The default Docker images for Java (`ls1tum/artemis-maven-template:java25-10` and its [prepared Gradle variant](/admin/production-setup/localci-build-environment#preconfigure-a-java-gradle-grading-image)) and Kotlin (`ghcr.io/ls1intum/artemis-kotlin-docker:v1.0.1`) do not contain the dependencies of Ares 1 anymore, and Ares 1 does not run on Java 25, because it relies on the Java security manager.
 
 Main features:
 

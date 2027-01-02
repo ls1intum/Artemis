@@ -190,6 +190,16 @@ public class ProgrammingLanguageConfiguration {
         }
     }
 
+    /**
+     * Only the paired release has a verified Gradle configuration cache. An explicit Gradle image always takes precedence.
+     *
+     * @return whether the Java default has a matching prepared image and no Gradle override
+     */
+    public boolean canUsePreparedJavaGradleImage() {
+        var javaImages = images.get(ProgrammingLanguage.JAVA);
+        return !javaImages.containsKey(GRADLE_PROJECT_TYPE) && "ls1tum/artemis-maven-template:java25-10".equals(javaImages.get(DEFAULT_PROJECT_TYPE).trim());
+    }
+
     private ProjectType getConfiguredProjectType(final ProjectType actualProjectType) {
         return switch (actualProjectType) {
             case MAVEN_MAVEN, PLAIN_MAVEN -> MAVEN_PROJECT_TYPE;

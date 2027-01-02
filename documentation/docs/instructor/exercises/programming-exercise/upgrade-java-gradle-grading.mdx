@@ -2,7 +2,7 @@
 id: upgrade-java-gradle-grading
 title: Upgrade grading for an existing Java Gradle exercise
 sidebar_label: Upgrade Java Gradle grading
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-31
 ---
 
 Use this guide for a **plain Java Gradle exercise with Ares 2 and LocalCI**. Artemis stores each exercise’s grading files in its **Test** repository and its phase commands in its **build plan**. An Artemis upgrade leaves both in place. Updating them speeds up future builds on the regular Java image. Students keep their repositories and can continue submitting as usual.
@@ -70,6 +70,6 @@ If grading changes unexpectedly, revert the grading-file commit in the **Test** 
 
 ## Optional prepared image
 
-For the standard two-phase plan, an administrator can supply a matching, versioned `<release>-gradle` image. First verify the upgrade on the regular Java image. To use the prepared image, align `build.gradle`, `settings.gradle`, the wrapper and applied scripts with the generated reference. Select the image in **Edit build plan** and rebuild the solution. Look for `Reusing configuration cache` in both phase logs. Custom mirrors, tasks and plugins can prevent reuse. Use the regular Java image for exercises with static analysis.
+Existing exercises keep their stored image. First verify the upgrade on the regular Java image. For the standard two-phase plan with the TUM Reposilite mirror, the matching prepared image is `ls1tum/artemis-maven-template:java25-10-gradle`. To use the prepared image, align `build.gradle`, `settings.gradle`, the wrapper and applied scripts with the generated reference. Select the image in **Edit build plan** and rebuild the solution. Look for `Reusing configuration cache` in both phase logs. Custom mirrors, tasks and plugins can prevent reuse. Use the regular Java image for static analysis or sequential test runs.
 
 See the [prepared image and runner requirements](/admin/production-setup/localci-build-environment#preconfigure-a-java-gradle-grading-image).
