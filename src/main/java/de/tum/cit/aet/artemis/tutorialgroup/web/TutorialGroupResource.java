@@ -419,7 +419,7 @@ public class TutorialGroupResource {
         checkIfGroupMatchesPathIds(tutorialGroup, Optional.of(courseId), Optional.of(tutorialGroupId));
 
         tutorialGroupChannelManagementService.deleteTutorialGroupChannel(tutorialGroup.getId());
-        tutorialGroupRepository.deleteById(tutorialGroup.getId());
+        tutorialGroupRepository.deleteWithSessionsAndRegistrationsAndSchedule(tutorialGroup.getId());
 
         var course = tutorialGroup.getCourse();
         var currentUser = userRepository.getUser();

@@ -115,8 +115,6 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             """)
     Optional<QuizQuestionPoolItemRowDTO> findItemRow(long courseId, long questionId);
 
-    boolean existsByCourseIdAndId(long courseId, long questionId);
-
     /**
      * Returns one page of the questions of a course's pool (see {@link #IN_POOL}), in use or not, in pool order: those that assess at least
      * one of the given competencies and belong to one of the given lecture units. An empty collection restricts nothing.
@@ -255,6 +253,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     List<Long> findIdsMatchingFilters(@Param("courseId") long courseId, @Param("anyCompetency") boolean anyCompetency,
             @Param("competencyIds") @Nullable Collection<Long> competencyIds, @Param("anyLectureUnit") boolean anyLectureUnit,
             @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds);
+
+    boolean existsByIdAndCourseId(long itemId, long courseId);
 
     /**
      * Finds the items of the given lecture units that assess no competency: pending items, which assess none yet, items whose generation failed,

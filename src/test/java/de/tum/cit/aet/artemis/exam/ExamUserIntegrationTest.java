@@ -55,9 +55,9 @@ import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUsersNotFoundDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
-import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamUserService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamUserTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
@@ -79,7 +79,7 @@ class ExamUserIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTes
     private static final String TEST_PREFIX = "examuser";
 
     @Autowired
-    private ExamUserRepository examUserRepository;
+    private ExamUserTestRepository examUserRepository;
 
     @Autowired
     private ExamUserService examUserService;

@@ -450,7 +450,11 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByConversationId(Long conversationId);
+    @Query("""
+            DELETE FROM ConversationParticipant cp
+            WHERE cp.conversation.id = :conversationId
+            """)
+    void deleteAllByConversationId(@Param("conversationId") Long conversationId);
 
     /**
      * Deletes all conversation participants (channel/conversation memberships and their read state) of every

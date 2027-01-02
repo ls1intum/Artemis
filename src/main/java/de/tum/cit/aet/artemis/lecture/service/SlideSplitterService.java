@@ -628,7 +628,7 @@ public class SlideSplitterService {
             boolean rowsUndone = true;
             try {
                 if (!createdSlideIds.isEmpty()) {
-                    slideRepository.deleteAllById(createdSlideIds);
+                    slideRepository.deleteAllByIdInBatch(createdSlideIds);
                 }
                 if (!restorePoint.isEmpty()) {
                     slideRepository.saveAll(restorePoint);

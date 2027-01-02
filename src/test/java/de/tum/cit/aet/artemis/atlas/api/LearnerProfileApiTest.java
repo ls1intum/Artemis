@@ -79,13 +79,6 @@ class LearnerProfileApiTest {
     }
 
     @Test
-    void deleteAllForCourse_shouldDelegateToService() {
-        Course course = new Course();
-        learnerProfileApi.deleteAllForCourse(course);
-        verify(courseLearnerProfileService).deleteAllForCourse(course);
-    }
-
-    @Test
     void deleteAllForCourseId_shouldDelegateToRepository() {
         long courseId = 1L;
         learnerProfileApi.deleteAllForCourseId(courseId);

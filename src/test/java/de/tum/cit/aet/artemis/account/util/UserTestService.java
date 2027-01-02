@@ -18,10 +18,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.stereotype.Service;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.util.LinkedMultiValueMap;
@@ -77,6 +77,8 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 @Profile(SPRING_PROFILE_TEST)
 public class UserTestService {
 
+    private static final byte[] JPEG_IMAGE = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0 };
+
     @Autowired
     private AuthorityRepository authorityRepository;
 
@@ -116,9 +118,6 @@ public class UserTestService {
 
     @Autowired
     private ScienceEventTestRepository scienceEventRepository;
-
-    @Autowired
-    private MockMvc mockMvc;
 
     @Autowired
     private StudentGitTokenRepository studentGitTokenRepository;
@@ -615,15 +614,12 @@ public class UserTestService {
         User userInDB = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         assertThat(userInDB.getImageUrl()).isNull();
 
-        MockMultipartFile mockImageFile = new MockMultipartFile("file", "test-image.jpeg", "image/jpeg", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0 });
+        MvcResult result = uploadProfilePicture(JPEG_IMAGE, "image/jpeg", HttpStatus.OK);
+        UserDTO answer = request.getObjectMapper().readValue(result.getResponse().getContentAsString(), UserDTO.class);
 
-        mockMvc.perform(MockMvcRequestBuilders.multipart("/api/account/profile-picture").file(mockImageFile).with(request -> {
-            request.setMethod("PUT");
-            return request;
-        })).andExpect(status().isOk());
-
-        userInDB = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        assertThat(userInDB.getImageUrl()).isNotNull();
+        // Account page and navbar show the address from the answer until the account is loaded again.
+        UserDTO account = request.get("/api/core/public/account", HttpStatus.OK, UserDTO.class);
+        assertThat(answer.getImageUrl()).isNotNull().isEqualTo(account.getImageUrl());
     }
 
     // Test
@@ -631,18 +627,33 @@ public class UserTestService {
         User userInDB = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         assertThat(userInDB.getImageUrl()).isNull();
 
-        MockMultipartFile mockImageFile = new MockMultipartFile("file", "test-image.jpeg", "image/jpeg", new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0 });
-
-        mockMvc.perform(MockMvcRequestBuilders.multipart("/api/account/profile-picture").file(mockImageFile).with(request -> {
-            request.setMethod("PUT");
-            return request;
-        })).andExpect(status().isOk());
+        uploadProfilePicture(JPEG_IMAGE, "image/jpeg", HttpStatus.OK);
         userInDB = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         assertThat(userInDB.getImageUrl()).isNotNull();
 
         request.delete("/api/account/profile-picture", HttpStatus.OK);
         userInDB = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         assertThat(userInDB.getImageUrl()).isNull();
+    }
+
+    public void updateUserProfilePicture_rejected_keepsPreviousPicture() throws Exception {
+        uploadProfilePicture(JPEG_IMAGE, "image/jpeg", HttpStatus.OK);
+        String imageUrl = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getImageUrl();
+
+        uploadProfilePicture(JPEG_IMAGE, "application/octet-stream", HttpStatus.BAD_REQUEST);
+        uploadProfilePicture(Arrays.copyOf(JPEG_IMAGE, 104858), "image/jpeg", HttpStatus.BAD_REQUEST);
+        request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/account/profile-picture")).andExpect(status().isBadRequest());
+        request.restoreSecurityContext();
+
+        assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "student1").getImageUrl()).isEqualTo(imageUrl);
+    }
+
+    private MvcResult uploadProfilePicture(byte[] content, String contentType, HttpStatus expectedStatus) throws Exception {
+        var file = new MockMultipartFile("file", "placeholderName.jpeg", contentType, content);
+        MvcResult result = request.performMvcRequest(MockMvcRequestBuilders.multipart(HttpMethod.PUT, "/api/account/profile-picture").file(file))
+                .andExpect(status().is(expectedStatus.value())).andReturn();
+        request.restoreSecurityContext();
+        return result;
     }
 
     // Test

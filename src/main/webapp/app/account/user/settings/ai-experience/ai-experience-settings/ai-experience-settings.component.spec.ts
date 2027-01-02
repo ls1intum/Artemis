@@ -16,7 +16,6 @@ import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.s
 import { IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Subject, of, throwError } from 'rxjs';
-import { HttpResponse } from '@angular/common/http';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { UserService } from 'app/account/user/shared/user.service';
@@ -196,7 +195,7 @@ describe('AiExperienceSettingsComponent', () => {
         });
 
         it('saves the preference without creating or requesting Iris', async () => {
-            const save = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
+            const save = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
             const iris = vi.spyOn(irisChatService, 'updateLLMUsageConsent');
             createComponent();
             fixture.detectChanges();
@@ -223,7 +222,7 @@ describe('AiExperienceSettingsComponent', () => {
         });
 
         it('does not start a second save while one is pending', async () => {
-            const response = new Subject<HttpResponse<void>>();
+            const response = new Subject<void>();
             const save = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(response);
             createComponent();
             fixture.detectChanges();
@@ -231,7 +230,7 @@ describe('AiExperienceSettingsComponent', () => {
             component.selectMode(LLMSelectionDecision.CLOUD_AI);
             component.selectMode(LLMSelectionDecision.LOCAL_AI);
             expect(component.isSavingConsent()).toBe(true);
-            response.next(new HttpResponse({ status: 200 }));
+            response.next();
             response.complete();
             await settled();
 
@@ -240,7 +239,7 @@ describe('AiExperienceSettingsComponent', () => {
         });
 
         it('does not apply a pending save to a different account', async () => {
-            const response = new Subject<HttpResponse<void>>();
+            const response = new Subject<void>();
             vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(response);
             const error = vi.spyOn(alertService, 'error');
             createComponent();
@@ -248,7 +247,7 @@ describe('AiExperienceSettingsComponent', () => {
 
             component.selectMode(LLMSelectionDecision.CLOUD_AI);
             accountService.userIdentity.set({ id: 2, internal: true, selectedLLMUsage: LLMSelectionDecision.NO_AI });
-            response.next(new HttpResponse({ status: 200 }));
+            response.next();
             response.complete();
             await settled();
 
@@ -257,7 +256,7 @@ describe('AiExperienceSettingsComponent', () => {
         });
 
         it('cancels a pending save when the settings page is destroyed', async () => {
-            const response = new Subject<HttpResponse<void>>();
+            const response = new Subject<void>();
             vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(response);
             const error = vi.spyOn(alertService, 'error');
             createComponent();
@@ -265,7 +264,7 @@ describe('AiExperienceSettingsComponent', () => {
 
             component.selectMode(LLMSelectionDecision.CLOUD_AI);
             fixture.destroy();
-            response.next(new HttpResponse({ status: 200 }));
+            response.next();
             await settled();
 
             expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.NO_AI);

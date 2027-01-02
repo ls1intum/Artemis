@@ -112,6 +112,24 @@ class IdePreferencesIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testDeleteIdePreferenceKeepsACustomIdeWhileItIsUsed() throws Exception {
+        Ide customIde = ideRepository.save(new Ide("Custom", "custom://clone?url={cloneUrl}"));
+        userIdeMappingRepository.save(new UserIdeMapping(student1, ProgrammingLanguage.SWIFT, customIde));
+        userIdeMappingRepository.save(new UserIdeMapping(student1, ProgrammingLanguage.JAVA, customIde));
+
+        MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("programmingLanguage", ProgrammingLanguage.SWIFT.toString());
+        request.delete("/api/programming/ide-settings", HttpStatus.OK, params);
+        assertThat(userIdeMappingRepository.findAllByUserId(student1.getId())).extracting(IdeMappingDTO::programmingLanguage).containsExactly(ProgrammingLanguage.JAVA);
+        assertThat(ideRepository.existsById(customIde.getId())).as("the IDE is still used for Java").isTrue();
+
+        params.set("programmingLanguage", ProgrammingLanguage.JAVA.toString());
+        request.delete("/api/programming/ide-settings", HttpStatus.OK, params);
+        assertThat(ideRepository.existsById(customIde.getId())).as("nobody uses the IDE any more").isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSetIdePreferenceForUnsupportedLanguage() throws Exception {
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("programmingLanguage", "UNSUPPORTED_LANGUAGE");

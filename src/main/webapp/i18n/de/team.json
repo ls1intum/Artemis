@@ -44,7 +44,8 @@
             },
             "teamName": {
                 "missingTeamName": "Studierende:r {{ studentName }} in Eintrag {{ entryNr }} ist kein Teamname zugeordnet.",
-                "pattern": "Der Teamname {{ teamName }} in Eintrag {{ entryNr }} beginnt nicht mit einem Buchstaben."
+                "pattern": "Der Teamname {{ teamName }} in Eintrag {{ entryNr }} beginnt nicht mit einem Buchstaben.",
+                "duplicateShortName": "Die Teamnamen \"{{ otherTeamName }}\" und \"{{ teamName }}\" (Eintrag {{ entryNr }}) führen zum gleichen Kurznamen {{ shortName }}. Bitte benenne eines dieser Teams in der Datei um."
             },
             "shortName": {
                 "label": "Kurzname",

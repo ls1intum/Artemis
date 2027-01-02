@@ -1,124 +1,104 @@
 package de.tum.cit.aet.artemis.communication.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
+import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.PostingType;
 import de.tum.cit.aet.artemis.communication.domain.SavedPost;
+import de.tum.cit.aet.artemis.communication.domain.SavedPostStatus;
 import de.tum.cit.aet.artemis.communication.test_repository.SavedPostTestRepository;
+import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 
-@ExtendWith(MockitoExtension.class)
-class SavedPostScheduleServiceTest {
+/**
+ * Uses the database, because the queries decide which bookmarks are deleted.
+ */
+class SavedPostScheduleServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
-    @Mock
-    private SavedPostTestRepository savedPostRepository;
+    private static final String TEST_PREFIX = "savedpostschedule";
 
+    private static final long MISSING_ID = Long.MAX_VALUE;
+
+    @Autowired
     private SavedPostScheduleService savedPostScheduleService;
 
-    @Captor
-    private ArgumentCaptor<List<SavedPost>> savedPostCaptor;
+    @Autowired
+    private SavedPostTestRepository savedPostRepository;
+
+    @Autowired
+    private ConversationUtilService conversationUtilService;
+
+    private User user;
+
+    private Post post;
+
+    private AnswerPost answerPost;
 
     @BeforeEach
     void setUp() {
-        savedPostScheduleService = new SavedPostScheduleService(savedPostRepository);
+        userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 0);
+        user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        Course course = courseUtilService.createCourse();
+        answerPost = conversationUtilService.addMessageWithReplyAndReactionInOneToOneChatOfCourseForUser(user.getLogin(), course, "message");
+        post = answerPost.getPost();
+    }
+
+    @AfterEach
+    void tearDown() {
+        savedPostRepository.deleteAllByUserId(user.getId());
     }
 
     @Test
-    void shouldDeleteArchivedSavedPostsWhenDateExceedsCutoff() {
-        List<SavedPost> oldPosts = List.of(createSavedPost(1L, ZonedDateTime.now().minusDays(101)), createSavedPost(2L, ZonedDateTime.now().minusDays(102)));
-        when(savedPostRepository.findByCompletedAtBefore(any())).thenReturn(oldPosts);
+    void shouldDeleteOnlySavedPostsCompletedBeforeTheCutoff() {
+        SavedPost expired = savePost(post.getId(), PostingType.POST, ZonedDateTime.now().minusDays(101));
+        SavedPost recent = savePost(answerPost.getId(), PostingType.ANSWER, ZonedDateTime.now().minusDays(99));
+        SavedPost inProgress = savePost(MISSING_ID, PostingType.POST, null);
 
         savedPostScheduleService.cleanupArchivedSavedPosts();
 
-        verify(savedPostRepository).deleteAll(savedPostCaptor.capture());
-        List<SavedPost> deletedPosts = savedPostCaptor.getValue();
-        assertThat(deletedPosts).hasSize(2);
-        assertThat(deletedPosts).containsExactlyElementsOf(oldPosts);
+        assertThat(savedPostRepository.existsById(expired.getId())).isFalse();
+        assertThat(savedPostRepository.existsById(recent.getId())).isTrue();
+        assertThat(savedPostRepository.existsById(inProgress.getId())).isTrue();
     }
 
     @Test
-    void shouldNotDeleteAnythingWhenNoSavedPostsAreFound() {
-        when(savedPostRepository.findByCompletedAtBefore(any())).thenReturn(new ArrayList<>());
-
-        savedPostScheduleService.cleanupArchivedSavedPosts();
-
-        verify(savedPostRepository, never()).deleteAll(any());
-    }
-
-    @Test
-    void shouldDeleteSavedPostsWhenTheyAreOrphaned() {
-        // Arrange
-        List<SavedPost> orphanedPosts = List.of(createSavedPost(1L, PostingType.POST), createSavedPost(2L, PostingType.POST));
-        when(savedPostRepository.findOrphanedPostReferences()).thenReturn(orphanedPosts);
-
-        // Act
-        savedPostScheduleService.cleanupOrphanedSavedPosts();
-
-        // Assert
-        verify(savedPostRepository).deleteAll(savedPostCaptor.capture());
-        List<SavedPost> deletedPosts = savedPostCaptor.getValue();
-        assertThat(deletedPosts).hasSize(2);
-        assertThat(deletedPosts).containsExactlyElementsOf(orphanedPosts);
-    }
-
-    @Test
-    void shouldNotDeleteAnythingWhenNoOrphanedPostsAreFound() {
-        when(savedPostRepository.findOrphanedPostReferences()).thenReturn(new ArrayList<>());
+    void shouldDeleteOnlySavedPostsWithoutPost() {
+        SavedPost orphaned = savePost(MISSING_ID, PostingType.POST, null);
+        SavedPost existing = savePost(post.getId(), PostingType.POST, null);
+        SavedPost orphanedAnswer = savePost(MISSING_ID, PostingType.ANSWER, null);
 
         savedPostScheduleService.cleanupOrphanedSavedPosts();
 
-        verify(savedPostRepository, never()).deleteAll(any());
+        assertThat(savedPostRepository.existsById(orphaned.getId())).isFalse();
+        assertThat(savedPostRepository.existsById(existing.getId())).isTrue();
+        assertThat(savedPostRepository.existsById(orphanedAnswer.getId())).isTrue();
     }
 
     @Test
-    void shouldDeleteSavedAnswerPostsWhenTheyAreOrphaned() {
-        List<SavedPost> orphanedAnswers = List.of(createSavedPost(1L, PostingType.ANSWER), createSavedPost(2L, PostingType.ANSWER));
-        when(savedPostRepository.findOrphanedAnswerReferences()).thenReturn(orphanedAnswers);
+    void shouldDeleteOnlySavedAnswerPostsWithoutAnswerPost() {
+        SavedPost orphaned = savePost(MISSING_ID, PostingType.ANSWER, null);
+        SavedPost existing = savePost(answerPost.getId(), PostingType.ANSWER, null);
+        SavedPost orphanedPost = savePost(MISSING_ID, PostingType.POST, null);
 
         savedPostScheduleService.cleanupOrphanedSavedAnswerPosts();
 
-        verify(savedPostRepository).deleteAll(savedPostCaptor.capture());
-        List<SavedPost> deletedPosts = savedPostCaptor.getValue();
-        assertThat(deletedPosts).hasSize(2);
-        assertThat(deletedPosts).containsExactlyElementsOf(orphanedAnswers);
+        assertThat(savedPostRepository.existsById(orphaned.getId())).isFalse();
+        assertThat(savedPostRepository.existsById(existing.getId())).isTrue();
+        assertThat(savedPostRepository.existsById(orphanedPost.getId())).isTrue();
     }
 
-    @Test
-    void shouldNotDeleteAnythingWhenNoOrphanedAnswerPostsAreFound() {
-        when(savedPostRepository.findOrphanedAnswerReferences()).thenReturn(new ArrayList<>());
-
-        savedPostScheduleService.cleanupOrphanedSavedAnswerPosts();
-
-        verify(savedPostRepository, never()).deleteAll(any());
-    }
-
-    private SavedPost createSavedPost(Long id, ZonedDateTime completedAt) {
-        SavedPost savedPost = new SavedPost();
-        savedPost.setId(id);
-        savedPost.setCompletedAt(completedAt);
-        return savedPost;
-    }
-
-    private SavedPost createSavedPost(Long id, PostingType postType) {
-        SavedPost savedPost = new SavedPost();
-        savedPost.setId(id);
-        savedPost.setPostType(postType);
-        savedPost.setCompletedAt(ZonedDateTime.now());
-        return savedPost;
+    private SavedPost savePost(long postId, PostingType postType, ZonedDateTime completedAt) {
+        SavedPostStatus status = completedAt == null ? SavedPostStatus.IN_PROGRESS : SavedPostStatus.ARCHIVED;
+        return savedPostRepository.save(new SavedPost(user, postId, postType, status, completedAt));
     }
 }

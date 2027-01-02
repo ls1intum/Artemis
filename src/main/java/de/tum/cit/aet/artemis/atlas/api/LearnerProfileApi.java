@@ -38,10 +38,6 @@ public class LearnerProfileApi extends AbstractAtlasApi {
         this.courseLearnerProfileRepository = courseLearnerProfileRepository;
     }
 
-    public void deleteAllForCourse(Course course) {
-        courseLearnerProfileService.deleteAllForCourse(course);
-    }
-
     /**
      * Delete all course learner profiles for a course by its ID.
      *

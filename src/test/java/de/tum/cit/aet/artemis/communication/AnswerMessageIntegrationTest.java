@@ -923,9 +923,13 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentB
     void testDeleteConversationPost() throws Exception {
         // conversation post of student1 must be deletable by them
         AnswerPost conversationAnswerPostToDelete = existingConversationPostsWithAnswers.get(2).getAnswers().iterator().next();
+        SavedPost savedPost = savedPostRepository
+                .save(new SavedPost(userTestRepository.getUser(), conversationAnswerPostToDelete.getId(), PostingType.ANSWER, SavedPostStatus.IN_PROGRESS, null));
+
         request.delete("/api/communication/courses/" + courseId + "/answer-messages/" + conversationAnswerPostToDelete.getId(), HttpStatus.OK);
 
         assertThat(answerPostRepository.findById(conversationAnswerPostToDelete.getId())).isEmpty();
+        assertThat(savedPostRepository.existsById(savedPost.getId())).isFalse();
 
         // both conversation participants should be notified
         verify(websocketMessagingService, timeout(2000).times(2)).sendMessage(aCanonicalPostBroadcastTopic(), (Object) argThat(

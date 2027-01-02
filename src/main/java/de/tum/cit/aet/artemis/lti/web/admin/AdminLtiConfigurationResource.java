@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -125,10 +126,11 @@ public class AdminLtiConfigurationResource {
     @DeleteMapping("lti-platforms/{platformId}")
     public ResponseEntity<Void> deleteLtiPlatformConfiguration(@PathVariable("platformId") Long platformId) {
         log.debug("REST request to delete configured LTI platform");
-        LtiPlatformConfiguration platform = ltiPlatformConfigurationRepository.findByIdElseThrow(platformId);
+        String registrationId = ltiPlatformConfigurationRepository.findRegistrationIdById(platformId)
+                .orElseThrow(() -> new EntityNotFoundException("LtiPlatformConfiguration", platformId));
 
-        ltiPlatformConfigurationRepository.delete(platform);
-        oAuth2JWKSService.updateKey(platform.getRegistrationId());
+        ltiPlatformConfigurationRepository.deletePlatform(platformId);
+        oAuth2JWKSService.updateKey(registrationId);
 
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, platformId.toString())).build();
     }

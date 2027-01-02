@@ -348,7 +348,14 @@ export class CourseConversationsComponent implements OnInit, OnDestroy, SidebarV
         this.isLoading.set(true);
         this.courseConversationsService.isServiceSetup$
             .pipe(
-                switchMap((isServiceSetUp) => (isServiceSetUp ? this.courseConversationsService.prepareConversationView() : of(false))),
+                switchMap((isServiceSetUp) =>
+                    isServiceSetUp
+                        ? this.activatedRoute.queryParams.pipe(
+                              take(1),
+                              switchMap((queryParams) => this.courseConversationsService.prepareConversationView(Number(queryParams.conversationId))),
+                          )
+                        : of(false),
+                ),
                 takeUntil(this.ngUnsubscribe),
             )
             .subscribe((isServiceSetUp: boolean) => {

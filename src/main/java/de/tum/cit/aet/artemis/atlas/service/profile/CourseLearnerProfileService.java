@@ -114,13 +114,4 @@ public class CourseLearnerProfileService {
     public void deleteCourseLearnerProfile(Course course, User user) {
         courseLearnerProfileRepository.deleteByCourseAndUser(course, user);
     }
-
-    /**
-     * Delete all course learner profiles for a course
-     *
-     * @param course the course for which the profiles are deleted
-     */
-    public void deleteAllForCourse(Course course) {
-        courseLearnerProfileRepository.deleteAllByCourse(course);
-    }
 }

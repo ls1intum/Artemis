@@ -415,7 +415,7 @@ public class LectureContentProcessingScheduler {
 
         if (freshState.getLectureUnit() == null) {
             log.warn("Cannot recover state {} - no associated lecture unit", freshState.getId());
-            processingStateRepository.delete(freshState);
+            processingStateRepository.deleteState(freshState.getId());
             return;
         }
 

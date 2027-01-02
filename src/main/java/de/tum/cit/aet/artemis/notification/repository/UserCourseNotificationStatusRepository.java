@@ -120,10 +120,15 @@ public interface UserCourseNotificationStatusRepository extends ArtemisJpaReposi
     List<UnseenCount> countUnseenByCourse(@Param("userId") long userId, @Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Find all course notification status by user id.
+     * Deletes the status of all course notifications of a user.
      *
-     * @param userId id to query for
-     * @return list of course notification status for the user
+     * @param userId the ID of the user
      */
-    List<UserCourseNotificationStatus> findAllByUserId(long userId);
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM UserCourseNotificationStatus s
+            WHERE s.user.id = :userId
+            """)
+    void deleteAllByUserId(@Param("userId") long userId);
 }

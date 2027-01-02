@@ -158,27 +158,36 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
     long countByCourseId(long courseId);
 
     /**
-     * Deletes all chat sessions for a given course.
+     * Deletes all chat sessions for a given course. The database deletes their messages and the content of the messages ({@code ON DELETE CASCADE}).
      *
      * @param courseId The ID of the course.
      */
     @Modifying
     @Transactional // ok because of delete
-    void deleteAllByCourseId(long courseId);
+    @Query("""
+            DELETE FROM IrisChatSession session
+            WHERE session.courseId = :courseId
+            """)
+    void deleteAllByCourseId(@Param("courseId") long courseId);
 
     /**
      * Deletes all chat sessions for a given entity (exercise or lecture) in a specific chat mode.
      * <p>
      * Scoping by {@code chatMode} is mandatory because {@code entityId} is not unique across modes:
      * the same numeric id may point to an exercise for {@code *_EXERCISE_CHAT} and to an unrelated
-     * lecture for {@code LECTURE_CHAT}. Messages and their content are removed via cascade
-     * (CascadeType.ALL + orphanRemoval on {@code IrisSession.messages}).
+     * lecture for {@code LECTURE_CHAT}. The database deletes the messages and their content
+     * ({@code ON DELETE CASCADE}).
      *
      * @param chatMode the chat mode (exercise or lecture)
      * @param entityId the id of the underlying entity (exerciseId or lectureId)
      */
     @Modifying
     @Transactional // ok because of delete
-    void deleteAllByChatModeAndEntityId(IrisChatMode chatMode, long entityId);
+    @Query("""
+            DELETE FROM IrisChatSession session
+            WHERE session.chatMode = :chatMode
+                AND session.entityId = :entityId
+            """)
+    void deleteAllByChatModeAndEntityId(@Param("chatMode") IrisChatMode chatMode, @Param("entityId") long entityId);
 
 }

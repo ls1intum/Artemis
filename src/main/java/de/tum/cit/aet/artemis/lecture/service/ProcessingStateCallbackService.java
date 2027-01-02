@@ -668,10 +668,9 @@ public class ProcessingStateCallbackService {
      * @param unitId the ID of the lecture unit whose transcription should be removed
      */
     void deleteTranscriptionForUnit(long unitId) {
-        transcriptionRepository.findByLectureUnit_Id(unitId).ifPresent(transcription -> {
-            log.info("Deleting existing transcription for unit {} (video content changed)", unitId);
-            transcriptionRepository.delete(transcription);
-        });
+        if (transcriptionRepository.deleteByLectureUnitId(unitId) > 0) {
+            log.info("Deleted existing transcription for unit {} (video content changed)", unitId);
+        }
     }
 
     // -------------------- Display Page Number Mapping --------------------

@@ -53,7 +53,7 @@ class LectureUnitServiceTest extends AbstractSpringIntegrationIndependentBatchTe
 
     @Test
     void testCompleteAllLectureUnits() {
-        lectureUnitService.setCompletedForAllLectureUnits(List.of(unit1, unit2), student1, true);
+        lectureUnitService.setCompletedForAllLectureUnits(List.of(unit1, unit2), student1);
 
         assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit1.getId(), student1.getId())).isPresent();
         assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit2.getId(), student1.getId())).isPresent();
@@ -67,24 +67,10 @@ class LectureUnitServiceTest extends AbstractSpringIntegrationIndependentBatchTe
         completion.setCompletedAt(ZonedDateTime.now().minusDays(2));
         lectureUnitCompletionRepository.save(completion);
 
-        lectureUnitService.setCompletedForAllLectureUnits(List.of(unit1, unit2), student1, true);
+        lectureUnitService.setCompletedForAllLectureUnits(List.of(unit1, unit2), student1);
 
         assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit1.getId(), student1.getId())).isPresent();
         assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit2.getId(), student1.getId())).isPresent();
-    }
-
-    @Test
-    void testUncompleteAllUnits() {
-        LectureUnitCompletion completion = new LectureUnitCompletion();
-        completion.setLectureUnit(unit1);
-        completion.setUser(student1);
-        completion.setCompletedAt(ZonedDateTime.now().minusDays(2));
-        lectureUnitCompletionRepository.save(completion);
-
-        lectureUnitService.setCompletedForAllLectureUnits(List.of(unit1, unit2), student1, false);
-
-        assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit1.getId(), student1.getId())).isEmpty();
-        assertThat(lectureUnitCompletionRepository.findByLectureUnitIdAndUserId(unit2.getId(), student1.getId())).isEmpty();
     }
 
     @Test

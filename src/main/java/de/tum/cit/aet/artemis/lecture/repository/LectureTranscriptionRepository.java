@@ -34,6 +34,20 @@ public interface LectureTranscriptionRepository extends ArtemisJpaRepository<Lec
     Optional<LectureTranscription> findByLectureUnit_Id(Long lectureUnitId);
 
     /**
+     * Deletes the transcription of a unit without loading its segments.
+     *
+     * @param lectureUnitId the unit whose transcription to delete
+     * @return the number of deleted rows, 0 if the unit has no transcription
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            DELETE FROM LectureTranscription t
+            WHERE t.lectureUnit.id = :lectureUnitId
+            """)
+    int deleteByLectureUnitId(@Param("lectureUnitId") long lectureUnitId);
+
+    /**
      * Find the transcriptions of the given units that are in the given status.
      *
      * @param lectureUnitIds the units to look at

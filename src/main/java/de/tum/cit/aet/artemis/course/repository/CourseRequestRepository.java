@@ -77,7 +77,11 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
 
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByCreatedCourseId(long courseId);
+    @Query("""
+            DELETE FROM CourseRequest courseRequest
+            WHERE courseRequest.createdCourseId = :courseId
+            """)
+    void deleteAllByCreatedCourseId(@Param("courseId") long courseId);
 
     /**
      * Finds all course requests with the given status and their requester, ordered by creation date descending.
