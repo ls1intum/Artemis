@@ -229,7 +229,7 @@
             },
             "teamAssignmentConfig": {
                 "teamSize": "Team-Größe",
-                "teamSizeTooltip": "Empfehlung für die Tutor:innen bezüglich minimaler und maximaler Anzahl an Studierenden pro Team.",
+                "teamSizeTooltip": "Empfehlung für die Tutor:innen bezüglich minimaler und maximaler Anzahl an Studierenden pro Team. ACHTUNG: Dies kann später nicht mehr geändert werden!",
                 "participants": "Mitglieder"
             },
             "categories": "Kategorien",
