@@ -112,7 +112,7 @@ export class LecturePlaybackService {
             const target = this.entry(id);
             // The Home snapshot may be stale. Only reopen the same exercise or an unfinished recording.
             const saved = target?.history?.progress();
-            const resumable = target?.exerciseId || (saved && saved.watchedSeconds < saved.duration && target.history?.resumeAt());
+            const resumable = target?.exerciseId || (saved && saved.watchedSeconds < saved.duration && target?.history?.resumeAt());
             if (target && (!home || (home.courseId === courseId && home.exerciseId === target.exerciseId && !target.unit.completed && resumable))) {
                 this.currentId.set(undefined);
                 await this.open(target);
