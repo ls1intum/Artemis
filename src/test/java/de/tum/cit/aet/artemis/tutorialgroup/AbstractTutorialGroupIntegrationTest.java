@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Pageable;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
@@ -35,6 +36,8 @@ import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseRequestUtilService;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
+import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
@@ -88,6 +91,9 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
 
     @Autowired
     protected PostTestRepository postRepository;
+
+    @Autowired
+    protected CourseNotificationService courseNotificationService;
 
     @Autowired
     protected TutorialGroupService tutorialGroupService;
@@ -369,6 +375,11 @@ public abstract class AbstractTutorialGroupIntegrationTest extends AbstractSprin
     }
 
     // === UTILS ===
+
+    List<CourseNotificationDTO> notificationsOf(String login) {
+        User user = userRepository.findOneByLogin(login).orElseThrow();
+        return courseNotificationService.getCourseNotifications(Pageable.ofSize(20), exampleCourseId, user.getId()).content();
+    }
 
     List<TutorialGroupSession> getTutorialGroupSessionsAscending(Long tutorialGroupId) {
         var sessions = new ArrayList<>(tutorialGroupSessionRepository.findAllByTutorialGroupId(tutorialGroupId).stream().toList());

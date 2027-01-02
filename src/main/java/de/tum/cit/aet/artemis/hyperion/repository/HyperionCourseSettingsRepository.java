@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettingsEntity;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsRowDTO;
 
 /**
  * Spring Data repository for the Hyperion course settings.
@@ -28,12 +29,38 @@ import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 @Conditional(HyperionEnabled.class)
 public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<HyperionCourseSettingsEntity, Long> {
 
-    Optional<HyperionCourseSettingsEntity> findByCourseId(Long courseId);
+    @Query("""
+            SELECT s.settings, s.onlyReviewedQuestions, s.studentPracticeEnabled, s.openStudentPracticeWhenComplete
+            FROM HyperionCourseSettingsEntity s
+            WHERE s.courseId = :courseId
+            """)
+    Optional<HyperionCourseSettingsRowDTO> findManagementSettings(long courseId);
 
     boolean existsByCourseIdAndStudentPracticeEnabledTrue(long courseId);
 
+    boolean existsByCourseIdAndOpenStudentPracticeWhenCompleteTrue(long courseId);
+
+    boolean existsByCourseIdAndOnlyReviewedQuestionsTrue(long courseId);
+
     /**
-     * Changes student access independently of the generation settings.
+     * Sets whether the course uses only the pool questions an instructor marked as reviewed, independently of the generation settings.
+     *
+     * @param courseId the course
+     * @param enabled  whether only reviewed questions are used
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE HyperionCourseSettingsEntity entity
+            SET entity.onlyReviewedQuestions = :enabled
+            WHERE entity.courseId = :courseId
+            """)
+    int updateOnlyReviewedQuestions(@Param("courseId") long courseId, @Param("enabled") boolean enabled);
+
+    /**
+     * Changes student access independently of the generation settings. An instructor's choice wins over opening practice once the first pool
+     * is complete, so the change clears that request.
      *
      * @param courseId the course whose access is changing
      * @param enabled  whether students may practise
@@ -43,10 +70,42 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
     @Transactional // ok because of the update
     @Query("""
             UPDATE HyperionCourseSettingsEntity entity
-            SET entity.studentPracticeEnabled = :enabled
+            SET entity.studentPracticeEnabled = :enabled, entity.openStudentPracticeWhenComplete = FALSE
             WHERE entity.courseId = :courseId
             """)
     int updateStudentPracticeEnabled(@Param("courseId") long courseId, @Param("enabled") boolean enabled);
+
+    /**
+     * Sets or clears whether student practice opens on its own once the course's first pool is complete.
+     *
+     * @param courseId the course
+     * @param enabled  whether practice opens then
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE HyperionCourseSettingsEntity entity
+            SET entity.openStudentPracticeWhenComplete = :enabled
+            WHERE entity.courseId = :courseId
+            """)
+    int updateOpenStudentPracticeWhenComplete(@Param("courseId") long courseId, @Param("enabled") boolean enabled);
+
+    /**
+     * Opens student practice and clears the request to do so in one statement, so that an instructor who turned practice on or off by hand
+     * in the meantime, which cleared the request, keeps their choice.
+     *
+     * @param courseId the course
+     * @return 1 when practice opened, 0 when the course had no such request
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE HyperionCourseSettingsEntity entity
+            SET entity.studentPracticeEnabled = TRUE, entity.openStudentPracticeWhenComplete = FALSE
+            WHERE entity.courseId = :courseId AND entity.openStudentPracticeWhenComplete = TRUE
+            """)
+    int openStudentPracticeRequestedWhenComplete(@Param("courseId") long courseId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
@@ -69,7 +128,7 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
         return findForSettingsUpdate(courseId).map(entity -> {
             HyperionCourseSettings updated = change.apply(entity.getSettings());
             updateSettings(courseId, updated);
-            return HyperionCourseSettingsDTO.of(updated, entity.isStudentPracticeEnabled());
+            return HyperionCourseSettingsDTO.of(updated, entity.isOnlyReviewedQuestions(), entity.isStudentPracticeEnabled(), entity.isOpenStudentPracticeWhenComplete());
         });
     }
 

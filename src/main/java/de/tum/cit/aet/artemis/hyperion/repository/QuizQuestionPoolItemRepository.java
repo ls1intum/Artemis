@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -23,16 +24,17 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDrawDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemRowDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPracticeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
@@ -48,7 +50,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
 @Lazy
 @Repository
 @Conditional(HyperionEnabled.class)
-public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<QuizQuestionPoolItem, Long> {
+public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<QuizQuestionPoolItem, Long>, QuizQuestionPoolReviewRepository {
 
     // Pool questions draw on the original PDF. Only use it when the student download serves the same file.
     String VISIBLE_PRACTICE_ITEMS = """
@@ -66,24 +68,22 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
                 AND restrictedSlide.id IS NULL
             """;
 
-    /**
-     * The condition under which a question belongs to the pool, whether it is in use or an instructor excluded it: the filter judged it and
-     * accepted it, which includes a question it repaired, and it has a question. Questions the filter rejected and questions still being
-     * generated or judged stay stored but are not part of the pool.
-     */
+    /** The pool lists accepted questions, including excluded questions and those awaiting review. */
     String IN_POOL = """
                 AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
                 AND item.accepted = TRUE
                 AND item.question IS NOT NULL
             """;
 
-    /**
-     * The condition under which a pool question is used, in student practice and in quizzes: it belongs to the pool (see {@link #IN_POOL})
-     * and no instructor excluded it. A change of a unit's material deletes the unit's questions.
-     */
+    String REVIEW_POLICY = """
+                AND (item.reviewedAt IS NOT NULL OR NOT EXISTS (SELECT settings.courseId FROM HyperionCourseSettingsEntity settings
+                    WHERE settings.courseId = item.course.id AND settings.onlyReviewedQuestions = TRUE))
+            """;
+
+    /** Practice and quiz creation skip excluded questions. Without a course setting, review is optional. */
     String IN_USE = IN_POOL + """
                 AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
-            """;
+            """ + REVIEW_POLICY;
 
     String PRACTICE_ELIGIBLE_ITEMS = VISIBLE_PRACTICE_ITEMS + IN_USE;
 
@@ -98,8 +98,25 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
                 AND (:anyLectureUnit = TRUE OR item.lectureUnitId IN :lectureUnitIds)
             """;
 
+    String ITEM_ROW = """
+            SELECT item.id, item.lectureUnitId, item.language, item.questionType, item.difficulty, item.reviewState, item.testedLines, item.question, item.generatorModel,
+                item.judgeModel, item.updatedAt, item.reviewedAt, item.editedAt, item.materialChanged, item.version
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """;
+
+    @Query(ITEM_ROW + """
+                AND item.id IN :ids
+            """ + IN_USE)
+    List<QuizQuestionPoolItemRowDTO> findDrawnItems(long courseId, Collection<Long> ids);
+
+    @Query(ITEM_ROW + """
+                AND item.id = :questionId
+            """)
+    Optional<QuizQuestionPoolItemRowDTO> findItemRow(long courseId, long questionId);
+
     /**
-     * Returns one page of the questions of a course's pool (see {@link #IN_POOL}), in use or excluded, in pool order: those that assess at least
+     * Returns one page of the questions of a course's pool (see {@link #IN_POOL}), in use or not, in pool order: those that assess at least
      * one of the given competencies and belong to one of the given lecture units. An empty collection restricts nothing.
      *
      * @param courseId       the course
@@ -124,12 +141,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @param pageable       the page to return
      * @return the page
      */
-    @Query(value = """
-            SELECT item.id, item.lectureUnitId, item.language, item.questionType, item.difficulty, item.reviewState, item.testedLines, item.question, item.generatorModel,
-                item.judgeModel, item.updatedAt
-            FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId
-            """ + MATCHES_FILTERS + IN_POOL + """
+    @Query(value = ITEM_ROW + MATCHES_FILTERS + IN_POOL + """
             ORDER BY item.lectureUnitId, item.language, item.questionType, item.difficulty, item.itemIndex
             """, countQuery = """
             SELECT COUNT(item)
@@ -177,11 +189,11 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @return the items still eligible to serve to the student
      */
     @Query("""
-            SELECT item
+            SELECT item.id, item.question
             """ + PRACTICE_ELIGIBLE_ITEMS + """
                 AND item.id IN :itemIds
             """)
-    List<QuizQuestionPoolItem> findPracticeEligibleItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
+    List<QuizQuestionPoolPracticeDTO> findPracticeEligibleItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**
      * @param courseId the course being practised
@@ -189,11 +201,11 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @return the retained pool items whose material is still visible to the student
      */
     @Query("""
-            SELECT item
-            """ + VISIBLE_PRACTICE_ITEMS + """
+            SELECT item.id, item.question
+            """ + VISIBLE_PRACTICE_ITEMS + REVIEW_POLICY + """
                 AND item.id IN :itemIds
             """)
-    List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
+    List<QuizQuestionPoolPracticeDTO> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**
      * Deletes every item of a course.
@@ -243,6 +255,50 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds);
 
     boolean existsByIdAndCourseId(long itemId, long courseId);
+
+    /**
+     * Finds the items of the given lecture units that assess no competency: pending items, which assess none yet, items whose generation failed,
+     * and items given up after such failures.
+     *
+     * @param courseId       the course
+     * @param lectureUnitIds the lecture units
+     * @return the ids of the items
+     */
+    @Query("""
+            SELECT item.id
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND item.lectureUnitId IN :lectureUnitIds
+                AND item.competencyIds IS EMPTY
+                AND (item.accepted IS NULL OR item.accepted = FALSE OR item.question IS NULL)
+            """)
+    List<Long> findIdsWithoutCompetenciesOfLectureUnits(@Param("courseId") long courseId, @Param("lectureUnitIds") Collection<Long> lectureUnitIds);
+
+    /**
+     * Counts the questions of a course's pool (see {@link #IN_POOL}), in use or not.
+     *
+     * @param courseId the course
+     * @return the number of questions
+     */
+    @Query("""
+            SELECT COUNT(item)
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """ + IN_POOL)
+    long countPoolQuestionsForCourse(@Param("courseId") long courseId);
+
+    /**
+     * Counts the questions of the pool (see {@link #IN_POOL}) among the given items.
+     *
+     * @param itemIds the items
+     * @return the number of questions among them
+     */
+    @Query("""
+            SELECT COUNT(item)
+            FROM QuizQuestionPoolItem item
+            WHERE item.id IN :itemIds
+            """ + IN_POOL)
+    long countPoolQuestionsAmong(@Param("itemIds") Collection<Long> itemIds);
 
     /**
      * Deletes the given items.
@@ -319,7 +375,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Lists the items of the given lecture units that hold a generated question but assess no competency, as after the only competency they
-     * assessed was deleted. Pending items, which assess no competency yet, hold no question.
+     * assessed was deleted, edited questions included, since no competency can draw them. Pending items, which assess no competency yet, hold no
+     * question.
      *
      * @param courseId       the course
      * @param lectureUnitIds the lecture units
@@ -358,7 +415,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @return the items ordered by selection count, then id
      */
     @Query("""
-            SELECT item
+            SELECT item.id, item.lectureUnitId, item.questionType, item.difficulty, item.selectionCount, item.lastSelectedAt
             FROM QuizQuestionPoolItem item
             WHERE item.course.id = :courseId
                 AND EXISTS (SELECT competency FROM QuizQuestionPoolItem owner JOIN owner.competencyIds competency
@@ -366,7 +423,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             """ + IN_USE + """
             ORDER BY item.selectionCount, item.id
             """)
-    List<QuizQuestionPoolItem> findAllForSelection(@Param("courseId") long courseId, @Param("competencyIds") Collection<Long> competencyIds);
+    List<QuizQuestionPoolDrawDTO> findAllForSelection(@Param("courseId") long courseId, @Param("competencyIds") Collection<Long> competencyIds);
 
     /**
      * Counts the items of a course per cell, together with the highest index any item of the cell uses. Cells without items are absent from
@@ -584,6 +641,24 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("now") ZonedDateTime now);
 
     /**
+     * Returns whether a course holds items whose last attempt failed on a model call or an unusable verdict, which the next build revives (see
+     * {@link #reviveTransientFailures}), so the pool is not complete while they wait.
+     *
+     * @param courseId       the course
+     * @param callFailed     the failure of a failed generation call
+     * @param filterUnusable the failure of an unusable verdict
+     * @return whether such an item exists
+     */
+    @Query("""
+            SELECT COUNT(item) > 0
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND ((item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_GENERATION AND item.failure = :callFailed)
+                    OR (item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER AND item.failure = :filterUnusable))
+            """)
+    boolean hasTransientFailures(@Param("courseId") long courseId, @Param("callFailed") String callFailed, @Param("filterUnusable") String filterUnusable);
+
+    /**
      * Finds the items of a course that ended the build that just ran without a usable question, see {@link #FAILED_FOR_GOOD}.
      *
      * @param courseId       the course
@@ -613,23 +688,6 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     List<QuizQuestionPoolStateCountDTO> countByStateForCourse(@Param("courseId") long courseId);
 
     /**
-     * Records whether an instructor excluded one item.
-     *
-     * @param itemId      the item
-     * @param reviewState {@link QuizQuestionReviewState#EXCLUDED} to exclude the item, {@link QuizQuestionReviewState#PENDING} to use it again
-     * @param now         the time of the decision
-     * @return the number of updated rows
-     */
-    @Modifying
-    @Transactional // ok because of the update
-    @Query("""
-            UPDATE QuizQuestionPoolItem item
-            SET item.reviewState = :reviewState, item.updatedAt = :now
-            WHERE item.id = :itemId
-            """)
-    int updateReviewState(@Param("itemId") long itemId, @Param("reviewState") QuizQuestionReviewState reviewState, @Param("now") ZonedDateTime now);
-
-    /**
      * Records a draw into a quiz on the given items: increments their selection count and sets their last selection and update time. Every
      * other column, including the exclusion, keeps its stored value.
      *
@@ -647,7 +705,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int recordSelection(@Param("itemIds") Collection<Long> itemIds, @Param("now") ZonedDateTime now);
 
     /**
-     * Deletes every item of a lecture unit, as when an instructor excluded it or its material changed.
+     * Deletes every item of a lecture unit, edited questions included, as when an instructor excluded it.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -692,7 +750,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Finds the material lines that the questions in use (see {@link #IN_USE}) of a course's pool test. Questions generated before the pool
-     * recorded tested lines are left out.
+     * recorded tested lines are left out, and so are questions marked as written for earlier material of their unit, since their lines belong
+     * to that material.
      *
      * @param courseId the course
      * @return the tested lines of every such question, with its lecture unit
@@ -700,7 +759,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Query("""
             SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO(item.lectureUnitId, item.testedLines)
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL
+            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL AND item.materialChanged = FALSE
             """ + IN_USE)
     List<QuizQuestionPoolTestedLinesDTO> findTestedLinesOfItemsForUseByCourseId(@Param("courseId") long courseId);
 }

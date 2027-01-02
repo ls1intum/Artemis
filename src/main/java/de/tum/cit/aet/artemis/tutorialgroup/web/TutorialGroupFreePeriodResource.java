@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSessionCountDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupFreePeriodRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupsConfigurationRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupFreePeriodService;
+import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupSessionNotificationService;
 
 @Conditional(TutorialGroupEnabled.class)
 @Lazy
@@ -83,11 +84,15 @@ public class TutorialGroupFreePeriodResource {
 
     private final TutorialGroupFreePeriodService tutorialGroupFreePeriodService;
 
+    private final TutorialGroupSessionNotificationService tutorialGroupSessionNotificationService;
+
     public TutorialGroupFreePeriodResource(TutorialGroupsConfigurationRepository tutorialGroupsConfigurationRepository,
-            TutorialGroupFreePeriodRepository tutorialGroupFreePeriodRepository, TutorialGroupFreePeriodService tutorialGroupFreePeriodService) {
+            TutorialGroupFreePeriodRepository tutorialGroupFreePeriodRepository, TutorialGroupFreePeriodService tutorialGroupFreePeriodService,
+            TutorialGroupSessionNotificationService tutorialGroupSessionNotificationService) {
         this.tutorialGroupsConfigurationRepository = tutorialGroupsConfigurationRepository;
         this.tutorialGroupFreePeriodRepository = tutorialGroupFreePeriodRepository;
         this.tutorialGroupFreePeriodService = tutorialGroupFreePeriodService;
+        this.tutorialGroupSessionNotificationService = tutorialGroupSessionNotificationService;
     }
 
     /**
@@ -152,11 +157,15 @@ public class TutorialGroupFreePeriodResource {
         isValidTutorialGroupPeriod(updatedFreePeriod);
 
         // activate previously cancelled sessions
-        tutorialGroupFreePeriodService.releaseCancelledSessions(configuration.getCourse(), existingFreePeriod, updatedFreePeriod);
+        var reactivatedSessions = tutorialGroupFreePeriodService.releaseCancelledSessions(configuration.getCourse(), existingFreePeriod, updatedFreePeriod);
         // update free period
         updatedFreePeriod = tutorialGroupFreePeriodRepository.save(updatedFreePeriod);
         // cancel now overlapping sessions
-        tutorialGroupFreePeriodService.cancelOverlappingSessions(configuration.getCourse(), updatedFreePeriod);
+        var cancelledSessions = tutorialGroupFreePeriodService.cancelOverlappingSessions(configuration.getCourse(), updatedFreePeriod);
+
+        // No session is in both sets: only sessions outside of the new time span are released, and only sessions inside of it are cancelled
+        tutorialGroupSessionNotificationService.notifyAboutReactivatedSessions(configuration.getCourse(), reactivatedSessions);
+        tutorialGroupSessionNotificationService.notifyAboutCancelledSessions(configuration.getCourse(), cancelledSessions, updatedFreePeriod.getReason());
 
         return ResponseEntity.ok(TutorialGroupFreePeriodDTO.from(updatedFreePeriod));
     }
@@ -199,7 +208,9 @@ public class TutorialGroupFreePeriodResource {
         trimStringFields(newTutorialGroupFreePeriod);
         var persistedTutorialGroupFreePeriod = tutorialGroupFreePeriodRepository.save(newTutorialGroupFreePeriod);
 
-        tutorialGroupFreePeriodService.cancelOverlappingSessions(tutorialGroupsConfiguration.getCourse(), persistedTutorialGroupFreePeriod);
+        var cancelledSessions = tutorialGroupFreePeriodService.cancelOverlappingSessions(tutorialGroupsConfiguration.getCourse(), persistedTutorialGroupFreePeriod);
+        tutorialGroupSessionNotificationService.notifyAboutCancelledSessions(tutorialGroupsConfiguration.getCourse(), cancelledSessions,
+                persistedTutorialGroupFreePeriod.getReason());
 
         return ResponseEntity.created(new URI("/api/tutorialgroup/courses/" + courseId + "/tutorial-groups-configurations/" + tutorialGroupsConfigurationId
                 + "/tutorial-free-periods/" + persistedTutorialGroupFreePeriod.getId())).body(TutorialGroupFreePeriodDTO.from(persistedTutorialGroupFreePeriod));
@@ -225,8 +236,9 @@ public class TutorialGroupFreePeriodResource {
         Optional<TutorialGroupsConfiguration> configurationOptional = tutorialGroupsConfigurationRepository.findByCourseIdWithEagerTutorialGroupFreePeriods(courseId);
         TutorialGroupsConfiguration configuration = configurationOptional
                 .orElseThrow(() -> new BadRequestException("The course has no tutorial groups configuration with ID " + tutorialGroupsConfigurationId));
-        tutorialGroupFreePeriodService.releaseCancelledSessions(configuration.getCourse(), tutorialGroupFreePeriod, null);
+        var reactivatedSessions = tutorialGroupFreePeriodService.releaseCancelledSessions(configuration.getCourse(), tutorialGroupFreePeriod, null);
         tutorialGroupFreePeriodRepository.deleteFreePeriod(tutorialGroupFreePeriodId);
+        tutorialGroupSessionNotificationService.notifyAboutReactivatedSessions(configuration.getCourse(), reactivatedSessions);
         return ResponseEntity.noContent().build();
     }
 

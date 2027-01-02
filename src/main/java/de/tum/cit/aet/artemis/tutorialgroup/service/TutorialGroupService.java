@@ -18,7 +18,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import jakarta.ws.rs.BadRequestException;
 
@@ -48,7 +47,6 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.DeregisteredFromTutorialGroupNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.RegisteredToTutorialGroupNotification;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationService;
-import de.tum.cit.aet.artemis.tutorialgroup.api.TutorialGroupRegistrationApi;
 import de.tum.cit.aet.artemis.tutorialgroup.config.TutorialGroupEnabled;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
@@ -98,13 +96,10 @@ public class TutorialGroupService {
 
     private final ChannelRepository channelRepository;
 
-    private final TutorialGroupRegistrationApi tutorialGroupRegistrationApi;
-
     public TutorialGroupService(TutorialGroupRegistrationRepository tutorialGroupRegistrationRepository, TutorialGroupRepository tutorialGroupRepository,
             UserRepository userRepository, TutorialGroupSessionRepository tutorialGroupSessionRepository,
             TutorialGroupChannelManagementService tutorialGroupChannelManagementService, ConversationDTOService conversationDTOService,
-            CourseNotificationService courseNotificationService, OneToOneChatRepository oneToOneChatRepository, ChannelRepository channelRepository,
-            TutorialGroupRegistrationApi tutorialGroupRegistrationApi) {
+            CourseNotificationService courseNotificationService, OneToOneChatRepository oneToOneChatRepository, ChannelRepository channelRepository) {
         this.tutorialGroupRegistrationRepository = tutorialGroupRegistrationRepository;
         this.tutorialGroupRepository = tutorialGroupRepository;
         this.userRepository = userRepository;
@@ -114,7 +109,6 @@ public class TutorialGroupService {
         this.courseNotificationService = courseNotificationService;
         this.oneToOneChatRepository = oneToOneChatRepository;
         this.channelRepository = channelRepository;
-        this.tutorialGroupRegistrationApi = tutorialGroupRegistrationApi;
     }
 
     /**
@@ -802,24 +796,5 @@ public class TutorialGroupService {
     public Set<CalendarEventDTO> getCalendarEventDTOsFromTutorialsGroups(long userId, long courseId) {
         Set<Long> tutorialGroupIds = tutorialGroupRepository.findTutorialGroupIdsWhereUserParticipatesForCourseId(courseId, userId);
         return tutorialGroupSessionRepository.getCalendarEventDTOsFromActiveSessionsForTutorialGroupIds(tutorialGroupIds);
-    }
-
-    /**
-     * Identifies users who should be notified about changes in a tutorial group.
-     * This method collects a set of users who need to be notified, including:
-     * - All students registered to the group
-     * - The teaching assistant of the group (if one exists)
-     * Only users with a valid email address are included in the final set.
-     *
-     * @param tutorialGroup the tutorial group for which to find users to notify
-     * @return a set of users who should receive notifications, filtered to include only those with valid email addresses
-     */
-    public Set<User> findUsersToNotify(TutorialGroup tutorialGroup) {
-        var potentiallyInterestedUsers = tutorialGroupRegistrationApi.findAllByTutorialGroupAndType(tutorialGroup, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION).stream()
-                .map(TutorialGroupRegistration::getStudent);
-        if (tutorialGroup.getTeachingAssistant() != null) {
-            potentiallyInterestedUsers = Stream.concat(potentiallyInterestedUsers, Stream.of(tutorialGroup.getTeachingAssistant()));
-        }
-        return potentiallyInterestedUsers.filter(user -> StringUtils.hasText(user.getEmail())).collect(Collectors.toSet());
     }
 }
