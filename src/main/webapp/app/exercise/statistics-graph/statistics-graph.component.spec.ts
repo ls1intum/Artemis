@@ -156,6 +156,27 @@ describe('StatisticsGraphComponent', () => {
         expect(component.dataForSpanType).toEqual(dayData);
     });
 
+    it.each([
+        [StatisticsView.COURSE, 12],
+        [StatisticsView.EXERCISE, 7],
+    ])('should ask for the previous period of one %s with a negative index', (view, entityId) => {
+        fixture.componentRef.setInput('graphType', Graphs.ACTIVE_USERS);
+        fixture.componentRef.setInput('currentSpan', SpanType.WEEK);
+        fixture.componentRef.setInput('statisticsView', view);
+        fixture.componentRef.setInput('entityId', entityId);
+        fixture.detectChanges();
+        httpMock
+            .expectOne(`/api/core/management/statistics/data-for-content?span=WEEK&periodIndex=0&graphType=ACTIVE_USERS&view=${view}&entityId=${entityId}`)
+            .flush([1, 2, 3, 4, 5, 6, 7]);
+
+        component.switchTimeSpan(component.LEFT);
+
+        httpMock
+            .expectOne(`/api/core/management/statistics/data-for-content?span=WEEK&periodIndex=-1&graphType=ACTIVE_USERS&view=${view}&entityId=${entityId}`)
+            .flush([7, 6, 5, 4, 3, 2, 1]);
+        expect(component.dataForSpanType).toEqual([7, 6, 5, 4, 3, 2, 1]);
+    });
+
     it('should not apply a response that arrives after the component was destroyed', () => {
         fixture.componentRef.setInput('graphType', Graphs.SUBMISSIONS);
         fixture.componentRef.setInput('currentSpan', SpanType.WEEK);

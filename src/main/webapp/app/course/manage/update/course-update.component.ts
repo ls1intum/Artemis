@@ -60,7 +60,7 @@ import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco
 import { FeatureToggleHideDirective } from 'app/foundation/feature-toggle/feature-toggle-hide.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
-import { FileService } from 'app/foundation/service/file.service';
+import { TemplateFileApi } from 'app/openapi/api/template-file-api';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -193,7 +193,7 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
     private readonly courseAdminService = inject(CourseAdminService);
     private readonly repositoryReopenService = inject(RepositoryReopenService);
     private readonly activatedRoute = inject(ActivatedRoute);
-    private readonly fileService = inject(FileService);
+    private readonly templateFileApi = inject(TemplateFileApi);
     private readonly alertService = inject(AlertService);
     private readonly profileService = inject(ProfileService);
     private readonly featureToggleService = inject(FeatureToggleService);
@@ -387,15 +387,15 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
                 );
                 this.requestMoreFeedbackEnabled.set(this.course.maxRequestMoreFeedbackTimeDays! > 0);
             } else {
-                this.fileService.getTemplateCodeOfConduct().subscribe({
-                    next: (res: HttpResponse<string>) => {
-                        if (res.body) {
+                this.templateFileApi.getCourseCodeOfConduct().subscribe({
+                    next: (codeOfConduct) => {
+                        if (codeOfConduct) {
                             const wasUnchanged = !this.hasUnsavedChanges();
-                            this.course.courseInformationSharingMessagingCodeOfConduct = res.body;
+                            this.course.courseInformationSharingMessagingCodeOfConduct = codeOfConduct;
                             this.commitCourse();
                             // Mirror the template content into the FormControl so the length counter and the
                             // Validators.maxLength check inspect the content the editor is actually showing.
-                            this.courseForm.controls['courseInformationSharingMessagingCodeOfConduct'].setValue(res.body);
+                            this.courseForm.controls['courseInformationSharingMessagingCodeOfConduct'].setValue(codeOfConduct);
                             if (wasUnchanged) {
                                 this.rememberSavedState();
                             }
@@ -1225,11 +1225,11 @@ export class CourseUpdateComponent implements OnInit, ComponentCanDeactivate {
     async changeCommunicationEnabled() {
         if (this.communicationEnabled() && !this.course.courseInformationSharingMessagingCodeOfConduct) {
             try {
-                const res = await firstValueFrom(this.fileService.getTemplateCodeOfConduct());
-                if (res.body) {
-                    this.course.courseInformationSharingMessagingCodeOfConduct = res.body;
+                const codeOfConduct = await firstValueFrom(this.templateFileApi.getCourseCodeOfConduct());
+                if (codeOfConduct) {
+                    this.course.courseInformationSharingMessagingCodeOfConduct = codeOfConduct;
                     this.commitCourse();
-                    this.courseForm.controls['courseInformationSharingMessagingCodeOfConduct'].setValue(res.body);
+                    this.courseForm.controls['courseInformationSharingMessagingCodeOfConduct'].setValue(codeOfConduct);
                 }
             } catch (err) {
                 onError(this.alertService, err);

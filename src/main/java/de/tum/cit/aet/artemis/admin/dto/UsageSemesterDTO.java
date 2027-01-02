@@ -4,7 +4,11 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.Map;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Aggregated, anonymous usage numbers of one semester. Contains no per-course or per-user data.
@@ -30,9 +34,14 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param competencies       number of competencies in these courses, without prerequisites, absent if the atlas module is not enabled
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record UsageSemesterDTO(String label, long courses, long students, long enrollments, long instructors, long tutors, long activeStudents, long submissions, long lectures,
-        long lectureUnits, Map<String, Long> exercisesByType, BuildUsageDTO builds, CommunicationUsageDTO communication, Long irisMessages, Long tutorialGroups, Long exams,
-        Long examRegistrations, Long examParticipations, Long competencies) implements Serializable {
+public record UsageSemesterDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String label, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long courses,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long students, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long enrollments,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long instructors, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long tutors,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long activeStudents, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long submissions,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long lectures, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long lectureUnits,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Long> exercisesByType, @Nullable BuildUsageDTO builds,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CommunicationUsageDTO communication, @Nullable Long irisMessages, @Nullable Long tutorialGroups, @Nullable Long exams,
+        @Nullable Long examRegistrations, @Nullable Long examParticipations, @Nullable Long competencies) implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;

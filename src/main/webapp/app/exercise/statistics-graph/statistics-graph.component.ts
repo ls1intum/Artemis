@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StatisticsService } from 'app/exercise/statistics-graph/service/statistics.service';
+import { StatisticsApi } from 'app/openapi/api/statistics-api';
 import dayjs from 'dayjs/esm';
 import { GraphColors, Graphs, SpanType, StatisticsView } from 'app/exercise/shared/entities/statistics.model';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
@@ -21,6 +22,7 @@ import { EMPTY, Observable, Subject, catchError, switchMap } from 'rxjs';
 })
 export class StatisticsGraphComponent {
     private service = inject(StatisticsService);
+    private readonly statisticsApi = inject(StatisticsApi);
     private translateService = inject(TranslateService);
 
     readonly graphType = input.required<Graphs>();
@@ -98,7 +100,9 @@ export class StatisticsGraphComponent {
             const entityId = this.entityId();
             // Without an entity there is nothing to request, but a pending response for the previous chart must not arrive either.
             this.chartDataRequests.next(
-                entityId === undefined ? EMPTY : this.service.getChartDataForContent(this.currentSpan(), this.currentPeriod, this.graphType(), this.statisticsView(), entityId),
+                entityId === undefined
+                    ? EMPTY
+                    : this.statisticsApi.getChartData(`${this.currentSpan()}`, this.currentPeriod, `${this.graphType()}`, `${this.statisticsView()}`, entityId),
             );
         }
     }

@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HealthModalComponent } from 'app/admin/health/health-modal.component';
-import { ServiceHealth } from 'app/admin/health/health.model';
+import { ServiceHealth } from 'app/openapi/model/service-health';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 

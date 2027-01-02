@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { Subject, of, throwError } from 'rxjs';
 
 import { ErrorAnalysisComponent } from './error-analysis.component';
-import { ErrorAnalysisService } from './error-analysis.service';
-import { ErrorAnalysisPage, ErrorAnalysisQuery, ErrorGroup } from './error-analysis.model';
+import { AdminErrorAnalysisApi } from 'app/openapi/api/admin-error-analysis-api';
+import { ErrorAnalysisPage } from 'app/openapi/model/error-analysis-page';
+import { ErrorGroup } from 'app/openapi/model/error-group';
 import { AlertService } from 'app/foundation/service/alert.service';
 
 function group(overrides: Partial<ErrorGroup> = {}): ErrorGroup {
@@ -28,7 +31,7 @@ function page(groups: ErrorGroup[], totalGroups = groups.length, totalErrors = g
 describe('ErrorAnalysisComponent', () => {
     let fixture: ComponentFixture<ErrorAnalysisComponent>;
     let component: ErrorAnalysisComponent;
-    let getGroups: ReturnType<typeof vi.fn<(query: ErrorAnalysisQuery) => unknown>>;
+    let getErrorAnalysis: ReturnType<typeof vi.fn<AdminErrorAnalysisApi['getErrorAnalysis']>>;
     let alertError: ReturnType<typeof vi.fn>;
 
     const create = async () => {
@@ -39,15 +42,19 @@ describe('ErrorAnalysisComponent', () => {
     };
 
     const rows = () => Array.from(fixture.nativeElement.querySelectorAll('[data-testid="error-analysis-row"]')) as HTMLElement[];
-    const lastQuery = () => getGroups.mock.calls[getGroups.mock.calls.length - 1][0];
+    /** What the page asked for last, by the names of the parameters of the request. */
+    const lastQuery = () => {
+        const [span, location, minSeverity, sortBy, direction, pageNumber, size] = getErrorAnalysis.mock.lastCall!;
+        return { span, location, minSeverity, sortBy, direction, page: pageNumber, size };
+    };
 
     beforeEach(() => {
-        getGroups = vi.fn().mockReturnValue(of(page([group()])));
+        getErrorAnalysis = vi.fn<AdminErrorAnalysisApi['getErrorAnalysis']>().mockReturnValue(of(page([group()])));
         alertError = vi.fn();
         TestBed.configureTestingModule({
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
-                { provide: ErrorAnalysisService, useValue: { getGroups } },
+                { provide: AdminErrorAnalysisApi, useValue: { getErrorAnalysis } },
                 { provide: AlertService, useValue: { error: alertError } },
             ],
         });
@@ -57,15 +64,8 @@ describe('ErrorAnalysisComponent', () => {
         it('should show the errors of the release that is running, the most frequent first, on the first page', async () => {
             await create();
 
-            expect(getGroups).toHaveBeenCalledExactlyOnceWith({
-                span: 'RELEASE',
-                location: 'ALL',
-                minSeverity: 'ERROR',
-                sortField: 'COUNT',
-                ascending: false,
-                page: 0,
-                pageSize: 25,
-            });
+            expect(getErrorAnalysis).toHaveBeenCalledOnce();
+            expect(lastQuery()).toEqual({ span: 'RELEASE', location: undefined, minSeverity: 'ERROR', sortBy: 'COUNT', direction: 'DESC', page: 0, size: 25 });
         });
 
         it('should offer the release before the time spans', async () => {
@@ -83,7 +83,7 @@ describe('ErrorAnalysisComponent', () => {
 
     describe('rows', () => {
         it('should show a row with the severity, location, message, count and when the error happened first and last', async () => {
-            getGroups.mockReturnValue(of(page([group({ location: 'CLIENT', severity: 'CRITICAL', message: 'Cannot start', count: 12 })])));
+            getErrorAnalysis.mockReturnValue(of(page([group({ location: 'CLIENT', severity: 'CRITICAL', message: 'Cannot start', count: 12 })])));
 
             await create();
 
@@ -98,7 +98,7 @@ describe('ErrorAnalysisComponent', () => {
         });
 
         it('should show the totals of all pages and not only of the page', async () => {
-            getGroups.mockReturnValue(of(page([group()], 61, 480)));
+            getErrorAnalysis.mockReturnValue(of(page([group()], 61, 480)));
 
             await create();
 
@@ -108,7 +108,8 @@ describe('ErrorAnalysisComponent', () => {
         });
 
         it('should say so if there are no errors, and show no table and no pages', async () => {
-            getGroups.mockReturnValue(of(page([])));
+            // the server leaves out an empty list of groups
+            getErrorAnalysis.mockReturnValue(of({ totalGroups: 0, totalErrors: 0 }));
 
             await create();
 
@@ -131,12 +132,13 @@ describe('ErrorAnalysisComponent', () => {
             ['minSeverity', 'WARN', { minSeverity: 'WARN' }],
         ] as const)('should load again when the %s filter changes', async (filter, value, expectedChange) => {
             await create();
-            getGroups.mockClear();
+            getErrorAnalysis.mockClear();
 
             (component[filter] as unknown as { set(value: string): void }).set(value);
             await fixture.whenStable();
 
-            expect(getGroups).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expectedChange));
+            expect(getErrorAnalysis).toHaveBeenCalledOnce();
+            expect(lastQuery()).toEqual(expect.objectContaining(expectedChange));
         });
 
         it.each([
@@ -155,18 +157,56 @@ describe('ErrorAnalysisComponent', () => {
         });
     });
 
+    describe('request', () => {
+        const request = (change: (component: ErrorAnalysisComponent) => void) => {
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+                providers: [
+                    provideHttpClient(),
+                    provideHttpClientTesting(),
+                    { provide: TranslateService, useClass: MockTranslateService },
+                    { provide: AlertService, useValue: { error: alertError } },
+                ],
+            });
+            fixture = TestBed.createComponent(ErrorAnalysisComponent);
+            component = fixture.componentInstance;
+            change(component);
+            fixture.detectChanges();
+            return TestBed.inject(HttpTestingController).expectOne((candidate) => candidate.method === 'GET').request.urlWithParams;
+        };
+
+        it('should send every choice as the parameter with its name', () => {
+            const url = request((page) => {
+                page.span.set('WEEK');
+                page.location.set('SERVER');
+                page.minSeverity.set('CRITICAL');
+                page.sortField.set('LAST_SEEN');
+                page.sortAscending.set(true);
+                page.page.set(2);
+                page.pageSize.set(50);
+            });
+
+            expect(url).toBe('/api/core/admin/error-analysis?span=WEEK&location=SERVER&minSeverity=CRITICAL&sortBy=LAST_SEEN&direction=ASC&page=2&size=50');
+        });
+
+        it('should leave the location out to ask for the errors of the server and the clients', () => {
+            expect(request(() => {})).toBe('/api/core/admin/error-analysis?span=RELEASE&minSeverity=ERROR&sortBy=COUNT&direction=DESC&page=0&size=25');
+        });
+    });
+
     describe('sorting', () => {
         // many groups, so that every page exists
-        beforeEach(() => getGroups.mockReturnValue(of(page([group()], 500, 2000))));
+        beforeEach(() => getErrorAnalysis.mockReturnValue(of(page([group()], 500, 2000))));
 
         it('should sort by the column that was chosen and take the direction of the table', async () => {
             await create();
-            getGroups.mockClear();
+            getErrorAnalysis.mockClear();
 
             component['onSort']({ field: 'LAST_SEEN', order: 1 });
             await fixture.whenStable();
 
-            expect(getGroups).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sortField: 'LAST_SEEN', ascending: true }));
+            expect(getErrorAnalysis).toHaveBeenCalledOnce();
+            expect(lastQuery()).toEqual(expect.objectContaining({ sortBy: 'LAST_SEEN', direction: 'ASC' }));
         });
 
         it('should sort descending when the table says so', async () => {
@@ -175,7 +215,7 @@ describe('ErrorAnalysisComponent', () => {
             component['onSort']({ field: 'MESSAGE', order: -1 });
             await fixture.whenStable();
 
-            expect(lastQuery()).toEqual(expect.objectContaining({ sortField: 'MESSAGE', ascending: false }));
+            expect(lastQuery()).toEqual(expect.objectContaining({ sortBy: 'MESSAGE', direction: 'DESC' }));
         });
 
         it('should start again at the first page, because the page belongs to the sort order', async () => {
@@ -187,7 +227,7 @@ describe('ErrorAnalysisComponent', () => {
             component['onSort']({ field: 'COUNT', order: 1 });
             await fixture.whenStable();
 
-            expect(lastQuery()).toEqual(expect.objectContaining({ sortField: 'COUNT', ascending: true, page: 0 }));
+            expect(lastQuery()).toEqual(expect.objectContaining({ sortBy: 'COUNT', direction: 'ASC', page: 0 }));
         });
 
         it('should make every column sortable by the field that the server knows', async () => {
@@ -207,18 +247,19 @@ describe('ErrorAnalysisComponent', () => {
 
     describe('paging', () => {
         // many groups, so that every page exists
-        beforeEach(() => getGroups.mockReturnValue(of(page([group()], 500, 2000))));
+        beforeEach(() => getErrorAnalysis.mockReturnValue(of(page([group()], 500, 2000))));
 
         it('should ask for the page that was chosen and keep the sort order', async () => {
             await create();
             component['onSort']({ field: 'MESSAGE', order: 1 });
             await fixture.whenStable();
-            getGroups.mockClear();
+            getErrorAnalysis.mockClear();
 
             component['onPageChange'](2);
             await fixture.whenStable();
 
-            expect(getGroups).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ page: 2, sortField: 'MESSAGE', ascending: true }));
+            expect(getErrorAnalysis).toHaveBeenCalledOnce();
+            expect(lastQuery()).toEqual(expect.objectContaining({ page: 2, sortBy: 'MESSAGE', direction: 'ASC' }));
         });
 
         it('should start again at the first page when the size of a page changes', async () => {
@@ -229,7 +270,7 @@ describe('ErrorAnalysisComponent', () => {
             component['onPageSizeChange'](50);
             await fixture.whenStable();
 
-            expect(lastQuery()).toEqual(expect.objectContaining({ page: 0, pageSize: 50 }));
+            expect(lastQuery()).toEqual(expect.objectContaining({ page: 0, size: 50 }));
         });
 
         it('should offer sizes that the server accepts', async () => {
@@ -241,7 +282,7 @@ describe('ErrorAnalysisComponent', () => {
 
         it('should go to the last page that exists when the page that was shown is gone', async () => {
             await create();
-            getGroups.mockReturnValueOnce(of(page([], 30, 120))).mockReturnValue(of(page([group()], 30, 120)));
+            getErrorAnalysis.mockReturnValueOnce(of(page([], 30, 120))).mockReturnValue(of(page([group()], 30, 120)));
 
             component['onPageChange'](5);
             await fixture.whenStable();
@@ -254,7 +295,7 @@ describe('ErrorAnalysisComponent', () => {
 
     describe('loading', () => {
         it('should tell the user if the analysis cannot be loaded', async () => {
-            getGroups.mockReturnValue(throwError(() => new Error('boom')));
+            getErrorAnalysis.mockReturnValue(throwError(() => new Error('boom')));
 
             await create();
 
@@ -265,7 +306,7 @@ describe('ErrorAnalysisComponent', () => {
         it('should show the answer of the last query even if an earlier request answers later', async () => {
             const first = new Subject<ErrorAnalysisPage>();
             const second = new Subject<ErrorAnalysisPage>();
-            getGroups.mockReturnValueOnce(first).mockReturnValueOnce(second);
+            getErrorAnalysis.mockReturnValueOnce(first).mockReturnValueOnce(second);
             await create();
 
             component['setSpan']('WEEK');

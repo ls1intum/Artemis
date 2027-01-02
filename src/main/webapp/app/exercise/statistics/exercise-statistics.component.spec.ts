@@ -174,10 +174,7 @@ describe('ExerciseStatisticsComponent explicit course capability', () => {
         http = TestBed.inject(HttpTestingController);
         fixture.detectChanges();
         const exerciseRequest = http.expectOne((request) => request.url.startsWith(`/api/exercise/exercises/${exerciseId}/`));
-        const statisticsRequest = http.expectOne((request) => request.url === 'api/core/management/statistics/exercise-statistics');
-        expect(statisticsRequest.request.method).toBe('GET');
-        expect(statisticsRequest.request.params.keys()).toEqual(['exerciseId']);
-        expect(statisticsRequest.request.params.get('exerciseId')).toBe(String(exerciseId));
+        const statisticsRequest = http.expectOne({ method: 'GET', url: `/api/core/management/statistics/exercise-statistics?exerciseId=${exerciseId}` });
         statisticsRequest.flush({
             averageScoreOfExercise: 50,
             maxPointsOfExercise: 10,

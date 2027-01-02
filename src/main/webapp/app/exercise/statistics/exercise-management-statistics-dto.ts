@@ -1,19 +1,7 @@
-export interface ExerciseManagementStatisticsDto {
-    // average score
-    averageScoreOfExercise: number;
-    maxPointsOfExercise: number;
-    scoreDistribution: number[];
-    numberOfExerciseScores: number;
+import { ExerciseManagementStatistics } from 'app/openapi/model/exercise-management-statistics';
 
-    // participation rate
-    numberOfParticipations: number;
-    numberOfStudentsOrTeamsInCourse: number;
-
-    // posts
-    numberOfPosts: number;
-    numberOfResolvedPosts: number;
-
-    // helper
+/** The statistics of an exercise with the numbers that the client computes from them. */
+export interface ExerciseManagementStatisticsDto extends ExerciseManagementStatistics {
     absoluteAveragePoints?: number;
     participationsInPercent?: number;
     resolvedPostsInPercent?: number;

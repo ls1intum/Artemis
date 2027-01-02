@@ -7,6 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * The health of one service that Artemis depends on or talks to.
  *
@@ -22,8 +25,13 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param history        the status in each minute of the last 30 minutes, oldest first, {@code NO_DATA} where nothing was recorded
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ServiceHealthDTO(String key, String group, String status, @Nullable String product, @Nullable String version, @Nullable String url, long responseTimeMs,
-        List<HealthMetricDTO> metrics, Map<String, Object> details, List<String> history) {
+public record ServiceHealthDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String key, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String group,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {
+                "UP", "DEGRADED", "DOWN", "UNKNOWN" }) String status,
+        @Nullable String product, @Nullable String version, @Nullable String url, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long responseTimeMs,
+        @Nullable List<HealthMetricDTO> metrics, @Schema(description = "What else the service reports. The values can have any type.") @Nullable Map<String, Object> details,
+        @ArraySchema(arraySchema = @Schema(description = "One status for each interval, the oldest first. Absent if the service has no history."), schema = @Schema(allowableValues = {
+                "UP", "DEGRADED", "DOWN", "UNKNOWN", "NO_DATA" })) @Nullable List<String> history){
 
     /**
      * @param newHistory the status in each minute of the last 30 minutes

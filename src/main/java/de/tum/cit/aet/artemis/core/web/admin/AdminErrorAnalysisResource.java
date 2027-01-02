@@ -22,6 +22,10 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the error analysis, which shows the errors of the server and the clients that are alike as one group.
@@ -65,10 +69,18 @@ public class AdminErrorAnalysisResource {
      * @throws BadRequestAlertException {@code 400 (Bad Request)} if the page or the size is out of range
      */
     @GetMapping("error-analysis")
-    public ResponseEntity<ErrorAnalysisPageDTO> getErrorAnalysis(@RequestParam(defaultValue = "RELEASE") ErrorAnalysisSpan span,
-            @RequestParam(required = false) ErrorLocation location, @RequestParam(defaultValue = "ERROR") ErrorSeverity minSeverity,
-            @RequestParam(defaultValue = "COUNT") ErrorAnalysisSortField sortBy, @RequestParam(defaultValue = "DESC") Sort.Direction direction,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
+    @Operation(summary = "Get the errors of the server and the clients, grouped by what they have in common")
+    @ApiResponse(responseCode = "200", description = "One page of the groups, with the totals of all pages.")
+    @ApiResponse(responseCode = "400", description = "A parameter is invalid, or the page or its size is out of range.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not an administrator.", content = @Content)
+    public ResponseEntity<ErrorAnalysisPageDTO> getErrorAnalysis(
+            @Parameter(description = "How far to look back from now, or the release that is running.") @RequestParam(defaultValue = "RELEASE") ErrorAnalysisSpan span,
+            @Parameter(description = "Where the errors happened. Without it, the errors of the server and the clients.") @RequestParam(required = false) ErrorLocation location,
+            @Parameter(description = "The least serious errors to include.") @RequestParam(defaultValue = "ERROR") ErrorSeverity minSeverity,
+            @Parameter(description = "What to sort the groups by.") @RequestParam(defaultValue = "COUNT") ErrorAnalysisSortField sortBy,
+            @Parameter(description = "The direction of the sort order.") @RequestParam(defaultValue = "DESC") Sort.Direction direction,
+            @Parameter(description = "The number of the page, starting at 0.") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "How many groups a page has, from 1 to 100.") @RequestParam(defaultValue = "25") int size) {
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestAlertException("The page must not be negative and the size must be between 1 and " + MAX_PAGE_SIZE, "ErrorAnalysis", "invalidPage");
         }

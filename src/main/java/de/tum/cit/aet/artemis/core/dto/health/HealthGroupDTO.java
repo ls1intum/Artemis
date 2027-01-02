@@ -4,6 +4,8 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * Services that belong together on the health page, for example everything the build system needs.
  *
@@ -12,5 +14,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param services the services in the group
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record HealthGroupDTO(String id, String status, List<ServiceHealthDTO> services) {
+public record HealthGroupDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) String id,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The worst status of a service of the group.", allowableValues = {
+                "UP", "DEGRADED", "DOWN", "UNKNOWN" }) String status,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ServiceHealthDTO> services){
 }

@@ -30,7 +30,7 @@
                     } @else if (o.status === 'UP') {
                         {{ 'health.overall.summary.unknown' | artemisTranslate: { unknown: o.unknownCount, total: o.serviceCount } }}
                     } @else {
-                        {{ 'health.overall.summary.issues' | artemisTranslate: { down: o.downCount ?? 0, degraded: o.degradedCount ?? 0, total: o.serviceCount } }}
+                        {{ 'health.overall.summary.issues' | artemisTranslate: { down: o.downCount, degraded: o.degradedCount, total: o.serviceCount } }}
                     }
                 </p>
                 @if (affectedServices().length > 0) {
@@ -176,10 +176,10 @@
                     ><span class="size-2 rounded-full bg-state-success"></span>{{ 'health.footer.up' | artemisTranslate: { count: upCount() } }}</span
                 >
                 <span class="inline-flex items-center gap-1" data-testid="footer-degraded"
-                    ><span class="size-2 rounded-full bg-state-warning"></span>{{ 'health.footer.degraded' | artemisTranslate: { count: o.degradedCount ?? 0 } }}</span
+                    ><span class="size-2 rounded-full bg-state-warning"></span>{{ 'health.footer.degraded' | artemisTranslate: { count: o.degradedCount } }}</span
                 >
                 <span class="inline-flex items-center gap-1" data-testid="footer-down"
-                    ><span class="size-2 rounded-full bg-state-danger"></span>{{ 'health.footer.down' | artemisTranslate: { count: o.downCount ?? 0 } }}</span
+                    ><span class="size-2 rounded-full bg-state-danger"></span>{{ 'health.footer.down' | artemisTranslate: { count: o.downCount } }}</span
                 >
                 <span class="text-muted-color" jhiTranslate="health.footer.legend"></span>
             </div>

@@ -5,6 +5,8 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * The health of the whole installation as the administrator sees it on the health page.
  *
@@ -19,6 +21,13 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param ageSeconds             how old the result for the services of the cluster is, 0 for a check that was just made
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SystemHealthOverviewDTO(String status, int serviceCount, int degradedCount, int downCount, int unknownCount, Instant checkedAt, int historyIntervalSeconds,
-        List<HealthGroupDTO> groups, int ageSeconds) {
+public record SystemHealthOverviewDTO(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "The worst status of a service. An unknown status does not count.", allowableValues = {
+                "UP", "DEGRADED", "DOWN" }) String status,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int serviceCount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int degradedCount,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int downCount, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int unknownCount,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant checkedAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "How many seconds one entry of the history of a service covers.") int historyIntervalSeconds,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<HealthGroupDTO> groups,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "How many seconds ago the services were checked.") int ageSeconds){
 }

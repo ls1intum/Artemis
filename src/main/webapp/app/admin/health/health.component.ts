@@ -3,10 +3,13 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { filter, fromEvent, timeout, timer } from 'rxjs';
 
-import { HealthService } from './health.service';
 import { HealthModalComponent } from './health-modal.component';
 import { HealthHistoryBarComponent } from './health-history-bar.component';
-import { HealthGroup, HealthMetric, HealthStatus, ServiceHealth, SystemHealthOverview } from 'app/admin/health/health.model';
+import { AdminHealthApi } from 'app/openapi/api/admin-health-api';
+import { HealthGroup } from 'app/openapi/model/health-group';
+import { HealthMetric } from 'app/openapi/model/health-metric';
+import { ServiceHealth, ServiceHealthStatusEnum } from 'app/openapi/model/service-health';
+import { SystemHealthOverview, SystemHealthOverviewStatusEnum } from 'app/openapi/model/system-health-overview';
 import { HealthMetricSeverity, formatMetricValue, metricSeverity } from 'app/admin/health/health-metric.util';
 import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
 import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
@@ -44,7 +47,7 @@ const AGE_TICK_MS = 1_000;
 const REFRESH_TIMEOUT_MS = 30_000;
 
 /** The look of the banner at the top for each overall status. The classes are complete strings so that Tailwind finds them. */
-const BANNER_STYLE: Record<Exclude<HealthStatus, 'UNKNOWN'>, { container: string; icon: string }> = {
+const BANNER_STYLE: Record<SystemHealthOverviewStatusEnum, { container: string; icon: string }> = {
     UP: { container: 'border-state-success bg-state-success/10', icon: 'text-state-success' },
     DEGRADED: { container: 'border-state-warning bg-state-warning/10', icon: 'text-state-warning' },
     DOWN: { container: 'border-state-danger bg-state-danger/10', icon: 'text-state-danger' },
@@ -77,7 +80,7 @@ const BANNER_STYLE: Record<Exclude<HealthStatus, 'UNKNOWN'>, { container: string
     ],
 })
 export class HealthComponent implements OnInit {
-    private readonly healthService = inject(HealthService);
+    private readonly adminHealthApi = inject(AdminHealthApi);
     private readonly websocketService = inject(WebsocketService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
@@ -90,7 +93,7 @@ export class HealthComponent implements OnInit {
     /** How old the shown check is now: the age that the server gave when it answered, plus the time since then. */
     readonly shownAgeSeconds = computed(() => {
         const overview = this.overview();
-        return overview ? (overview.ageSeconds ?? 0) + Math.max(0, Math.floor((this.clock() - this.shownSince()) / 1000)) : 0;
+        return overview ? overview.ageSeconds + Math.max(0, Math.floor((this.clock() - this.shownSince()) / 1000)) : 0;
     });
     /** True if the latest check could not be completed, for example because the server could not be reached. */
     readonly loadFailed = signal(false);
@@ -116,7 +119,7 @@ export class HealthComponent implements OnInit {
 
     readonly upCount = computed(() => {
         const overview = this.overview();
-        return overview ? overview.serviceCount - (overview.degradedCount ?? 0) - (overview.downCount ?? 0) - (overview.unknownCount ?? 0) : 0;
+        return overview ? overview.serviceCount - overview.degradedCount - overview.downCount - overview.unknownCount : 0;
     });
 
     protected readonly bannerStyle = computed(() => BANNER_STYLE[this.overview()?.status ?? 'UP']);
@@ -162,7 +165,7 @@ export class HealthComponent implements OnInit {
             .subscribe(() => this.load());
     }
 
-    getBadgeSeverity(status: HealthStatus): TumAetUiTagSeverity {
+    getBadgeSeverity(status: ServiceHealthStatusEnum): TumAetUiTagSeverity {
         switch (status) {
             case 'UP':
                 return 'success';
@@ -184,8 +187,8 @@ export class HealthComponent implements OnInit {
             return;
         }
         this.isRefreshing.set(true);
-        this.healthService
-            .getLatestHealth()
+        this.adminHealthApi
+            .getHealth()
             .pipe(timeout(REFRESH_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (overview) => {
@@ -197,8 +200,7 @@ export class HealthComponent implements OnInit {
                     }
                     this.show(overview);
                     this.loadFailed.set(false);
-                    // An absent age counts as a check that was just made
-                    if ((overview.ageSeconds ?? 0) >= SNAPSHOT_STALE_AFTER_SECONDS) {
+                    if (overview.ageSeconds >= SNAPSHOT_STALE_AFTER_SECONDS) {
                         this.runLiveCheck();
                     } else {
                         this.isRefreshing.set(false);
@@ -219,8 +221,8 @@ export class HealthComponent implements OnInit {
 
     /** Checks all services now. The result replaces what is shown, and if the check fails, what is shown stays. */
     private runLiveCheck(): void {
-        this.healthService
-            .checkHealth()
+        this.adminHealthApi
+            .getHealth(true)
             .pipe(timeout(REFRESH_TIMEOUT_MS), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (overview) => {

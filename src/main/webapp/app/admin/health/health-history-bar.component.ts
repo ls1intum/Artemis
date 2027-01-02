@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { HealthHistoryStatus } from 'app/admin/health/health.model';
+import { ServiceHealthHistoryEnum } from 'app/openapi/model/service-health';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 interface Beat {
-    status: HealthHistoryStatus;
+    status: ServiceHealthHistoryEnum;
     minutesAgo: number;
 }
 
@@ -19,7 +19,7 @@ interface Beat {
 })
 export class HealthHistoryBarComponent {
     /** The status of each minute, oldest first. */
-    readonly history = input.required<HealthHistoryStatus[]>();
+    readonly history = input.required<ServiceHealthHistoryEnum[]>();
 
     /** How many minutes one bar covers. */
     readonly intervalMinutes = input(1);
@@ -42,7 +42,7 @@ export class HealthHistoryBarComponent {
         return counts;
     });
 
-    protected barClass(status: HealthHistoryStatus): string {
+    protected barClass(status: ServiceHealthHistoryEnum): string {
         switch (status) {
             case 'UP':
                 return 'bg-state-success';

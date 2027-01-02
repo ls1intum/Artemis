@@ -17,6 +17,8 @@ import de.tum.cit.aet.artemis.admin.service.PublicUsageStatisticsService;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceNothing;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the public usage dashboard. The numbers are aggregated and anonymous, see {@link PublicUsageStatisticsService}.
@@ -42,6 +44,8 @@ public class PublicUsageStatisticsResource {
      */
     @GetMapping("usage-statistics")
     @EnforceNothing
+    @Operation(summary = "Get the public usage statistics", description = "Everybody can read them without signing in. They hold only totals of whole semesters.")
+    @ApiResponse(responseCode = "200", description = "The usage of the last semesters.")
     public ResponseEntity<PublicUsageStatisticsDTO> getUsageStatistics() {
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePublic()).body(publicUsageStatisticsService.getUsageStatistics());
     }

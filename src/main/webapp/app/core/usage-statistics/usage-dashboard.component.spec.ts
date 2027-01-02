@@ -4,7 +4,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { UsageDashboardComponent } from 'app/core/usage-statistics/usage-dashboard.component';
-import { PublicUsageStatistics } from 'app/core/usage-statistics/usage-statistics.model';
+import { PublicUsageStatistics } from 'app/openapi/model/public-usage-statistics';
+import { UsageSemester } from 'app/openapi/model/usage-semester';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import enUsageDashboard from 'src/main/webapp/i18n/en/usageDashboard.json';
 import deUsageDashboard from 'src/main/webapp/i18n/de/usageDashboard.json';
@@ -13,43 +14,45 @@ describe('UsageDashboardComponent', () => {
     let fixture: ComponentFixture<UsageDashboardComponent>;
     let httpMock: HttpTestingController;
 
-    const statistics: PublicUsageStatistics = {
-        generatedAt: '2026-11-01T10:00:00Z',
-        semesters: [
-            {
-                label: 'WS 2026/27',
-                courses: 12,
-                students: 3400,
-                enrollments: 5100,
-                instructors: 21,
-                tutors: 130,
-                activeStudents: 2000,
-                submissions: 150000,
-                lectures: 80,
-                lectureUnits: 640,
-                exercisesByType: { programming: 40, quiz: 10, text: 5, modeling: 3, 'file-upload': 2 },
-                builds: { count: 25000, averageDurationSeconds: 41.6 },
-                communication: { posts: 900, replies: 1800, reactions: 3200, faqs: 14 },
-                irisMessages: 5400,
-                tutorialGroups: 36,
-                exams: 28,
-                examRegistrations: 9600,
-                examParticipations: 8900,
-                competencies: 410,
-            },
-            {
-                label: 'SS 2026',
-                courses: 8,
-                students: 2000,
-                activeStudents: 1000,
-                submissions: 90000,
-                lectures: 50,
-                exercisesByType: { programming: 20, quiz: 0, text: 0, modeling: 0, 'file-upload': 0 },
-                builds: { count: 0 },
-                communication: { posts: 0, replies: 0, reactions: 0, faqs: 0 },
-            },
-        ],
-    };
+    const semesters: UsageSemester[] = [
+        {
+            label: 'WS 2026/27',
+            courses: 12,
+            students: 3400,
+            enrollments: 5100,
+            instructors: 21,
+            tutors: 130,
+            activeStudents: 2000,
+            submissions: 150000,
+            lectures: 80,
+            lectureUnits: 640,
+            exercisesByType: { programming: 40, quiz: 10, text: 5, modeling: 3, 'file-upload': 2 },
+            builds: { count: 25000, averageDurationSeconds: 41.6 },
+            communication: { posts: 900, replies: 1800, reactions: 3200, faqs: 14 },
+            irisMessages: 5400,
+            tutorialGroups: 36,
+            exams: 28,
+            examRegistrations: 9600,
+            examParticipations: 8900,
+            competencies: 410,
+        },
+        {
+            label: 'SS 2026',
+            courses: 8,
+            students: 2000,
+            enrollments: 2600,
+            instructors: 9,
+            tutors: 70,
+            activeStudents: 1000,
+            submissions: 90000,
+            lectures: 50,
+            lectureUnits: 300,
+            exercisesByType: { programming: 20, quiz: 0, text: 0, modeling: 0, 'file-upload': 0 },
+            builds: { count: 0 },
+            communication: { posts: 0, replies: 0, reactions: 0, faqs: 0 },
+        },
+    ];
+    const statistics: PublicUsageStatistics = { generatedAt: '2026-11-01T10:00:00Z', semesters };
 
     const text = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`)?.textContent ?? '';
 
@@ -67,7 +70,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('requests the public endpoint and shows the newest semester first', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         expect(text('usage-courses')).toContain('12');
@@ -79,7 +82,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('groups the numbers into courses, exercises and exams', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         const inSection = (section: string, testId: string) => fixture.nativeElement.querySelector(`[data-testid="${section}"] [data-testid="${testId}"]`) !== null;
@@ -95,7 +98,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows the non-unique enrollments and exam registrations next to the unique students', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         expect(text('usage-students')).toContain('3,400');
@@ -104,7 +107,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('explains every number in a tooltip button next to its heading instead of a block of definitions', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         const cards: Record<string, string> = {
@@ -143,7 +146,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows the staff, the lecture units and the exam participations next to the related numbers', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         expect(text('usage-instructors')).toContain('21');
@@ -156,8 +159,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('hides the new numbers in the response of a server that predates them', async () => {
-        const { instructors, tutors, lectureUnits, examParticipations, ...older } = statistics.semesters[0];
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ ...statistics, semesters: [older] });
+        const { instructors, tutors, lectureUnits, examParticipations, ...older } = semesters[0];
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ ...statistics, semesters: [older] });
         await fixture.whenStable();
 
         for (const testId of ['usage-instructors', 'usage-tutors', 'usage-lecture-units', 'usage-exam-participations']) {
@@ -169,8 +172,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('hides the whole exam section if exams are not enabled', async () => {
-        const { exams: _exams, examRegistrations: _registrations, ...withoutExams } = statistics.semesters[0];
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutExams] });
+        const { exams: _exams, examRegistrations: _registrations, ...withoutExams } = semesters[0];
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutExams] });
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('[data-testid="usage-exams-section"]')).toBeNull();
@@ -178,7 +181,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows builds, tutorial groups, communication and Iris messages', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         expect(text('usage-builds')).toContain('25,000');
@@ -194,7 +197,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('hides the cards of modules that are not enabled and builds that did not run', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         fixture.nativeElement.querySelector('[data-testid="usage-semester-SS 2026"]').click();
@@ -225,8 +228,8 @@ describe('UsageDashboardComponent', () => {
             enrollments: _enrollments,
             competencies: _competencies,
             ...olderShape
-        } = statistics.semesters[0];
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [olderShape] });
+        } = semesters[0];
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [olderShape] });
         await fixture.whenStable();
 
         expect(text('usage-courses')).toContain('12');
@@ -244,8 +247,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows zero Iris messages but names Iris in the heading only if Iris is enabled', async () => {
-        const withIris = { ...statistics.semesters[0], irisMessages: 0 };
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withIris] });
+        const withIris = { ...semesters[0], irisMessages: 0 };
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withIris] });
         await fixture.whenStable();
 
         expect(text('usage-iris-messages')).toContain('0');
@@ -253,8 +256,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('names only communication in the heading if Iris is not enabled', async () => {
-        const { irisMessages: _iris, ...withoutIris } = statistics.semesters[0];
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutIris] });
+        const { irisMessages: _iris, ...withoutIris } = semesters[0];
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutIris] });
         await fixture.whenStable();
 
         expect(text('usage-communication')).toContain('artemisApp.usageDashboard.communication');
@@ -262,8 +265,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('hides the exam card if the exam module is not enabled and still shows the competencies', async () => {
-        const { exams: _exams, ...withoutExams } = statistics.semesters[0];
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutExams] });
+        const { exams: _exams, ...withoutExams } = semesters[0];
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutExams] });
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('[data-testid="usage-exams"]')).toBeNull();
@@ -271,8 +274,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows zero exams if the exam module is enabled but no real exam exists', async () => {
-        const { competencies: _competencies, ...withoutCompetencies } = { ...statistics.semesters[0], exams: 0 };
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutCompetencies] });
+        const { competencies: _competencies, ...withoutCompetencies } = { ...semesters[0], exams: 0 };
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [withoutCompetencies] });
         await fixture.whenStable();
 
         expect(text('usage-exams')).toContain('0');
@@ -280,8 +283,8 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows the number of builds without an average duration if no build was successful', async () => {
-        const noSuccess = { ...statistics.semesters[0], builds: { count: 7 } };
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [noSuccess] });
+        const noSuccess = { ...semesters[0], builds: { count: 7 } };
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt, semesters: [noSuccess] });
         await fixture.whenStable();
 
         expect(text('usage-builds')).toContain('7');
@@ -289,7 +292,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('switches the headline numbers when another semester is selected', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush(statistics);
+        httpMock.expectOne('/api/core/public/usage-statistics').flush(statistics);
         await fixture.whenStable();
 
         fixture.nativeElement.querySelector('[data-testid="usage-semester-SS 2026"]').click();
@@ -300,7 +303,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows a hint instead of numbers when no semester has enough courses', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('[data-testid="usage-empty"]')).not.toBeNull();
@@ -309,7 +312,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('shows an error message when the request fails', async () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush('error', { status: 500, statusText: 'Server Error' });
+        httpMock.expectOne('/api/core/public/usage-statistics').flush('error', { status: 500, statusText: 'Server Error' });
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('[data-testid="usage-error"]')).not.toBeNull();
@@ -317,7 +320,7 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('uses the placeholder syntax of the translator in the accessible name of the hint buttons', () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
         // the translator replaces {{ name }}, a single brace would stay literal and every button would have the same name
         for (const translations of [enUsageDashboard, deUsageDashboard]) {
             expect(translations.artemisApp.usageDashboard.hintsLabel).toContain('{{ name }}');
@@ -326,13 +329,13 @@ describe('UsageDashboardComponent', () => {
     });
 
     it('keeps the caveat of the builds in the tooltip, because the cards vanish for semesters older than the build job retention', () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
         expect(enUsageDashboard.artemisApp.usageDashboard.hints.builds).toContain('only shown for semesters that started within that period');
         expect(deUsageDashboard.artemisApp.usageDashboard.hints.builds).toContain('nur für Semester angezeigt, die innerhalb dieser Zeit begonnen haben');
     });
 
     it('has the same translation keys in English and German', () => {
-        httpMock.expectOne('api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
+        httpMock.expectOne('/api/core/public/usage-statistics').flush({ generatedAt: statistics.generatedAt });
         const keys = (value: object, prefix = ''): string[] =>
             Object.entries(value).flatMap(([key, child]) => (typeof child === 'object' ? keys(child, `${prefix}${key}.`) : [`${prefix}${key}`]));
 

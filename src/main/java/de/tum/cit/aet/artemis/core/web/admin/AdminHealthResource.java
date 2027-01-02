@@ -16,6 +16,10 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.health.SystemHealthService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the health page of the administration, which shows the status of Artemis and every service it depends on.
@@ -45,7 +49,12 @@ public class AdminHealthResource {
      * @return the overview of all services, grouped
      */
     @GetMapping("health")
-    public ResponseEntity<SystemHealthOverviewDTO> getHealth(@RequestParam(defaultValue = "false") boolean live) {
+    @Operation(summary = "Get the health of all services", description = "The answer has the status 200 also if a service is down, which its body tells.")
+    @ApiResponse(responseCode = "200", description = "The health of all services, in groups.")
+    @ApiResponse(responseCode = "400", description = "The parameter is invalid.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not an administrator.", content = @Content)
+    public ResponseEntity<SystemHealthOverviewDTO> getHealth(
+            @Parameter(description = "Whether to check all services now instead of returning the latest check.") @RequestParam(defaultValue = "false") boolean live) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(systemHealthService.getOverview(live));
     }
 }

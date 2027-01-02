@@ -40,6 +40,10 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for data exports.
@@ -75,6 +79,9 @@ public class DataExportResource {
      */
     @PostMapping("data-exports")
     @EnforceAtLeastStudent
+    @Operation(summary = "Request an export of the own data", description = "The server creates the export later and tells the user by email.")
+    @ApiResponse(responseCode = "200", description = "The export that was requested.")
+    @ApiResponse(responseCode = "403", description = "The last request is too recent.", content = @Content)
     public ResponseEntity<RequestDataExportDTO> requestDataExport() {
         if (!canRequestDataExport()) {
             throw new AccessForbiddenException("You can only request a data export every " + DAYS_BETWEEN_DATA_EXPORTS + " days");
@@ -140,7 +147,11 @@ public class DataExportResource {
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @PutMapping("data-exports/{dataExportId}/mark-as-downloaded")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> markDataExportAsDownloaded(@PathVariable long dataExportId) {
+    @Operation(summary = "Store that the user downloaded an export of the own data", description = "The client calls this when the server starts to send the file.")
+    @ApiResponse(responseCode = "200", description = "The time of the download is stored.")
+    @ApiResponse(responseCode = "403", description = "The export belongs to another user, or it cannot be downloaded in its current state.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The export or its file does not exist.", content = @Content)
+    public ResponseEntity<Void> markDataExportAsDownloaded(@Parameter(description = "The id of the export.") @PathVariable long dataExportId) {
         DataExport dataExport = dataExportRepository.findByIdElseThrow(dataExportId);
         currentlyLoggedInUserIsOwnerOfDataExportElseThrow(dataExport);
         dataExportService.recordDownload(dataExport);
@@ -181,6 +192,8 @@ public class DataExportResource {
      */
     @GetMapping("data-exports/can-request")
     @EnforceAtLeastStudent
+    @Operation(summary = "Check whether the user can request an export of the own data")
+    @ApiResponse(responseCode = "200", description = "True if the user can request an export now.")
     public ResponseEntity<Boolean> canRequestExport() {
         return ResponseEntity.ok(canRequestDataExport());
     }
@@ -193,6 +206,8 @@ public class DataExportResource {
      */
     @GetMapping("data-exports/can-download")
     @EnforceAtLeastStudent
+    @Operation(summary = "Get the export of the own data that can be downloaded")
+    @ApiResponse(responseCode = "200", description = "The newest export that can be downloaded, or the newest one without its id if none can be downloaded. Without any export, all fields are absent.")
     public ResponseEntity<DataExportDTO> canDownloadAnyExport() {
         return ResponseEntity.ok(dataExportService.canDownloadAnyDataExport());
     }
@@ -205,7 +220,11 @@ public class DataExportResource {
      */
     @GetMapping("data-exports/{dataExportId}/can-download")
     @EnforceAtLeastStudent
-    public ResponseEntity<Boolean> canDownloadSpecificExport(@PathVariable long dataExportId) {
+    @Operation(summary = "Check whether a certain export of the own data can be downloaded")
+    @ApiResponse(responseCode = "200", description = "True if the export can be downloaded.")
+    @ApiResponse(responseCode = "403", description = "The export belongs to another user.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The export does not exist.", content = @Content)
+    public ResponseEntity<Boolean> canDownloadSpecificExport(@Parameter(description = "The id of the export.") @PathVariable long dataExportId) {
         return ResponseEntity.ok(canDownloadSpecificDataExport(dataExportId));
     }
 

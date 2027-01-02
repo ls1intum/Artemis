@@ -85,7 +85,7 @@ describe('FileService', () => {
     describe('getTemplateFile', () => {
         it('should fetch the template file without project type', () => {
             const language = ProgrammingLanguage.JAVA;
-            const expectedUrl = `api/core/files/templates/JAVA`;
+            const expectedUrl = `/api/core/files/templates/JAVA`;
             const response = 'template content';
 
             fileService.getTemplateFile(language).subscribe((data) => {
@@ -103,7 +103,7 @@ describe('FileService', () => {
         it('should fetch the template file with project type', () => {
             const language = ProgrammingLanguage.JAVA;
             const projectType = ProjectType.PLAIN_MAVEN;
-            const expectedUrl = `api/core/files/templates/JAVA/PLAIN_MAVEN`;
+            const expectedUrl = `/api/core/files/templates/JAVA/PLAIN_MAVEN`;
             const response = 'template content';
 
             fileService.getTemplateFile(language, projectType).subscribe((data) => {
@@ -144,24 +144,6 @@ describe('FileService', () => {
             fileService.completeUnitsOfMergedFile(123).subscribe();
 
             httpMock.expectOne({ url: 'api/core/files/attachments/lectures/123/merge-pdf/completion', method: 'PUT' }).flush(null);
-        });
-    });
-
-    describe('getTemplateCodeOfConduct', () => {
-        it('should fetch the template code of conduct', () => {
-            const expectedUrl = `api/core/files/templates/code-of-conduct`;
-            const response = 'code of conduct content';
-
-            fileService.getTemplateCodeOfConduct().subscribe((data) => {
-                expect(data.body).toEqual(response);
-            });
-
-            const req = httpMock.expectOne({
-                url: expectedUrl,
-                method: 'GET',
-            });
-            expect(req.request.responseType).toBe('text');
-            req.flush(response);
         });
     });
 

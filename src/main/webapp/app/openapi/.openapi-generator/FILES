@@ -2,12 +2,16 @@ api/account-api.ts
 api/account-resources.ts
 api/admin-ai-worker-api.ts
 api/admin-ai-worker-resources.ts
+api/admin-error-analysis-api.ts
+api/admin-error-analysis-resources.ts
 api/admin-exam-api.ts
 api/admin-exam-resources.ts
 api/admin-exam-room-management-api.ts
 api/admin-exam-room-management-resources.ts
 api/admin-exercise-api.ts
 api/admin-exercise-resources.ts
+api/admin-health-api.ts
+api/admin-health-resources.ts
 api/admin-hyperion-generation-api.ts
 api/admin-hyperion-generation-monitoring-api.ts
 api/admin-hyperion-generation-monitoring-resources.ts
@@ -69,6 +73,8 @@ api/course-competency-resources.ts
 api/course-learner-profile-api.ts
 api/course-notification-api.ts
 api/course-notification-resources.ts
+api/data-export-api.ts
+api/data-export-resources.ts
 api/exam-api.ts
 api/exam-resources.ts
 api/exam-room-distribution-api.ts
@@ -215,6 +221,8 @@ api/public-privacy-statement-api.ts
 api/public-privacy-statement-resources.ts
 api/public-system-notification-api.ts
 api/public-system-notification-resources.ts
+api/public-usage-statistics-api.ts
+api/public-usage-statistics-resources.ts
 api/push-notification-api.ts
 api/query-params.ts
 api/quiz-assessment-api.ts
@@ -249,6 +257,8 @@ api/science-api.ts
 api/science-resources.ts
 api/standardized-competency-api.ts
 api/standardized-competency-resources.ts
+api/statistics-api.ts
+api/statistics-resources.ts
 api/student-exam-api.ts
 api/student-exam-conduction-api.ts
 api/student-exam-resources.ts
@@ -256,6 +266,8 @@ api/submission-api.ts
 api/submission-resources.ts
 api/team-api.ts
 api/team-resources.ts
+api/template-file-api.ts
+api/template-file-resources.ts
 api/text-assessment-api.ts
 api/text-assessment-resources.ts
 api/text-exercise-api.ts
@@ -346,6 +358,7 @@ model/bonus-strategy.ts
 model/bonus.ts
 model/build-config-advanced-settings.ts
 model/build-time-window.ts
+model/build-usage.ts
 model/bulk-user-deletion-impact-request.ts
 model/bulk-user-deletion-impact.ts
 model/bulk-user-deletion-request.ts
@@ -372,6 +385,7 @@ model/comment-thread-location-type.ts
 model/comment-thread.ts
 model/comment-type.ts
 model/comment.ts
+model/communication-usage.ts
 model/compatibility-verdict.ts
 model/competency-contribution.ts
 model/competency-exercise-link-response.ts
@@ -453,6 +467,7 @@ model/course-grade-score.ts
 model/course-info.ts
 model/course-information-sharing-configuration.ts
 model/course-learner-profile.ts
+model/course-management-statistics.ts
 model/course-notification-category.ts
 model/course-notification-info.ts
 model/course-notification-page.ts
@@ -466,6 +481,7 @@ model/course-ref.ts
 model/course-role.ts
 model/course-score-row.ts
 model/course-score-summary.ts
+model/course-statistics-average-score.ts
 model/course-with-id.ts
 model/course-with-team-exercises.ts
 model/course.ts
@@ -483,6 +499,8 @@ model/create-post.ts
 model/create-test-run.ts
 model/created-agent-token.ts
 model/credential-revocation-choice.ts
+model/data-export-state.ts
+model/data-export.ts
 model/deep-linking-target.ts
 model/deep-linking-type.ts
 model/deregistered-from-tutorial-group-course-notification.ts
@@ -529,6 +547,12 @@ model/entity-deletion-progress.ts
 model/entity-deletion-status.ts
 model/entity-deletion-type.ts
 model/entity-id-ref.ts
+model/error-analysis-page.ts
+model/error-analysis-sort-field.ts
+model/error-analysis-span.ts
+model/error-group.ts
+model/error-location.ts
+model/error-severity.ts
 model/exam-attendance-check-event.ts
 model/exam-attendance-update.ts
 model/exam-checklist.ts
@@ -649,6 +673,7 @@ model/exercise-group-with-id-and-exam.ts
 model/exercise-group.ts
 model/exercise-import.ts
 model/exercise-info.ts
+model/exercise-management-statistics.ts
 model/exercise-mode.ts
 model/exercise-open-for-practice-course-notification.ts
 model/exercise-open-for-practice-payload.ts
@@ -742,8 +767,12 @@ model/grading-scale-id.ts
 model/grading-scale-update-grade-step.ts
 model/grading-scale-update.ts
 model/grading-scale.ts
+model/graph-type.ts
 model/group-chat-creation.ts
 model/group-chat.ts
+model/health-group.ts
+model/health-metric-unit.ts
+model/health-metric.ts
 model/health-status.ts
 model/hidden-page-info.ts
 model/hyperion-course-settings.ts
@@ -1051,6 +1080,7 @@ model/programming-submission-with-results.ts
 model/programming-test-cases-changed-course-notification.ts
 model/programming-test-cases-changed-payload.ts
 model/project-type.ts
+model/public-usage-statistics.ts
 model/push-notification-api-type.ts
 model/push-notification-device-type.ts
 model/push-notification-register-body.ts
@@ -1157,6 +1187,7 @@ model/relation-type.ts
 model/removed-from-channel-course-notification.ts
 model/removed-from-channel-payload.ts
 model/rendered-problem-statement.ts
+model/request-data-export.ts
 model/reseat-information.ts
 model/responsible-user.ts
 model/result-after-evaluation-with-submission.ts
@@ -1226,6 +1257,7 @@ model/search-result-page-dto-text-exercise-list-item.ts
 model/seat-condition.ts
 model/seats-of-exam-room.ts
 model/selected-llm-usage.ts
+model/service-health.ts
 model/severity.ts
 model/short-answer-mapping-create.ts
 model/short-answer-mapping-from-editor.ts
@@ -1262,11 +1294,13 @@ model/slide-order.ts
 model/slide.ts
 model/sorting-order.ts
 model/source.ts
+model/span-type.ts
 model/standardized-competency-catalog.ts
 model/standardized-competency-for-catalog.ts
 model/standardized-competency-request.ts
 model/standardized-competency-result.ts
 model/static-code-analysis-category-snapshot.ts
+model/statistics-view.ts
 model/stats-for-dashboard.ts
 model/status.ts
 model/step-output.ts
@@ -1323,6 +1357,7 @@ model/submitted-answer-from-student.ts
 model/suggested-difficulty.ts
 model/suspicious-exam-sessions.ts
 model/suspicious-session-reason.ts
+model/system-health-overview.ts
 model/system-notification-type.ts
 model/system-notification-update.ts
 model/system-notification.ts
@@ -1419,6 +1454,7 @@ model/update-programming-exercise-build-config.ts
 model/update-quiz-exercise.ts
 model/update-text-exercise.ts
 model/update-thread-resolved-state.ts
+model/usage-semester.ts
 model/user-comment-content.ts
 model/user-course-notification-seen-request.ts
 model/user-course-notification-setting-preset.ts

@@ -3,10 +3,17 @@ package de.tum.cit.aet.artemis.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import java.time.Instant;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.dto.health.ServiceHealthDTO;
 import de.tum.cit.aet.artemis.core.dto.health.SystemHealthOverviewDTO;
@@ -17,6 +24,9 @@ class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTes
     private static final String TEST_PREFIX = "adminhealth";
 
     private static final String HEALTH_ENDPOINT = "/api/core/admin/health";
+
+    @Autowired
+    private JsonMapper jsonMapper;
 
     @BeforeEach
     void setUp() {
@@ -71,6 +81,14 @@ class AdminHealthIntegrationTest extends AbstractSpringIntegrationIndependentTes
 
         assertThat(response.getStatus()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
+    }
+
+    @Test
+    void theCountsAndTheAgeAreWrittenWhenTheyAreZero() {
+        // The health page shows these numbers without a fallback for a missing one.
+        JsonNode overview = jsonMapper.valueToTree(new SystemHealthOverviewDTO("UP", 1, 0, 0, 0, Instant.EPOCH, 60, List.of(), 0));
+
+        assertThat(overview.propertyNames()).contains("degradedCount", "downCount", "unknownCount", "ageSeconds");
     }
 
     @Test

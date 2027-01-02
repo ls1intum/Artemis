@@ -278,6 +278,13 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
                 .andExpect(content().bytes("python".getBytes(StandardCharsets.UTF_8)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "/api/core/files/templates/UNKNOWN", "/api/core/files/templates/JAVA/UNKNOWN" })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void templateRefusesUnknownLanguageOrProjectType(String url) throws Exception {
+        mockMvc.perform(get(url)).andExpect(status().isBadRequest());
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void templateReturnsNotFoundWhenReadmeCannotBeRead() throws Exception {

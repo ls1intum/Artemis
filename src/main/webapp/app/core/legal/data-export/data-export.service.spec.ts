@@ -26,23 +26,20 @@ describe('DataExportService', () => {
         vi.restoreAllMocks();
     });
 
-    it('should make POST request to request data export', async () => {
-        const dataExport = new DataExport();
-        dataExport.user = new User();
-        dataExport.user.id = 1;
-        dataExport.id = 1;
-        dataExport.createdDate = dayjs();
-        dataExport.creationFinishedDate = dayjs();
+    it('should request a data export without a body and convert its date', async () => {
         const promise = firstValueFrom(service.requestDataExport());
-        const req = httpMock.expectOne({ method: 'POST', url: `api/core/data-exports` });
-        req.flush(dataExport);
-        const resp = await promise;
-        expect(resp).toEqual(dataExport);
+        const req = httpMock.expectOne({ method: 'POST', url: `/api/core/data-exports` });
+        expect(req.request.body).toBeNull();
+        req.flush({ id: 1, dataExportState: 'REQUESTED', createdDate: '2026-12-01T10:00:00Z' });
+        const dataExport = await promise;
+        expect(dataExport.id).toBe(1);
+        expect(dataExport.dataExportState).toBe('REQUESTED');
+        expect(dataExport.createdDate?.isSame(dayjs('2026-12-01T10:00:00Z'))).toBe(true);
     });
 
     describe('download', () => {
         const startedCookie = 'data-export-1-download-started';
-        const markAsDownloaded = { method: 'PUT', url: 'api/core/data-exports/1/mark-as-downloaded' };
+        const markAsDownloaded = { method: 'PUT', url: '/api/core/data-exports/1/mark-as-downloaded' };
 
         beforeEach(() => vi.useFakeTimers());
 
@@ -98,24 +95,20 @@ describe('DataExportService', () => {
         expect(resp).toEqual(dataExport);
     });
 
-    it('should make GET request to check if any data export can be downloaded', async () => {
+    it('should convert the dates of a data export that can be downloaded', async () => {
         const promise = firstValueFrom(service.canDownloadAnyDataExport());
-        const req = httpMock.expectOne({ method: 'GET', url: `api/core/data-exports/can-download` });
-        req.flush(true);
-        await promise;
+        httpMock
+            .expectOne({ method: 'GET', url: `/api/core/data-exports/can-download` })
+            .flush({ id: 5, dataExportState: 'EMAIL_SENT', createdDate: '2026-12-01T10:00:00Z', nextRequestDate: '2026-12-15T10:00:00Z' });
+        const dataExport = await promise;
+        expect(dataExport.id).toBe(5);
+        expect(dataExport.createdDate?.isSame(dayjs('2026-12-01T10:00:00Z'))).toBe(true);
+        expect(dataExport.nextRequestDate?.isSame(dayjs('2026-12-15T10:00:00Z'))).toBe(true);
     });
 
-    it('should make GET request to check if a specific data export can be downloaded', async () => {
-        const promise = firstValueFrom(service.canDownloadSpecificDataExport(1));
-        const req = httpMock.expectOne({ method: 'GET', url: `api/core/data-exports/1/can-download` });
-        req.flush(true);
-        await promise;
-    });
-
-    it('should make GET request to check if a data export can be requested', async () => {
-        const promise = firstValueFrom(service.canRequestDataExport());
-        const req = httpMock.expectOne({ method: 'GET', url: `api/core/data-exports/can-request` });
-        req.flush(true);
-        await promise;
+    it('should have no dates if the user never requested a data export', async () => {
+        const promise = firstValueFrom(service.canDownloadAnyDataExport());
+        httpMock.expectOne({ method: 'GET', url: `/api/core/data-exports/can-download` }).flush({});
+        expect(await promise).toEqual({});
     });
 });
