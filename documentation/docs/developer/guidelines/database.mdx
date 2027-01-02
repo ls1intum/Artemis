@@ -168,6 +168,8 @@ A `DELETE` query does not run the cascades of the entity. Check the children fir
 2. Look up the foreign key of each child in the changelog. With `ON DELETE CASCADE` the database removes the child. Check the children of the child too.
 3. Otherwise, delete the children first with their own query, or keep the method of Spring Data. If a child has no meaning
    without its parent, use `ON DELETE CASCADE` and an index on the foreign key instead. Never cascade to submissions, results or complaints.
+   MySQL can leave rows behind when a cascade passes several rows with children of their own. In that case, delete the
+   first level with its own query before the parent, as `ConversationRepository.deleteConversation` does.
 4. Hibernate also removes the rows of join tables and element collections for a JPQL query, but not for native SQL.
 5. Read file paths before you delete the rows, and delete the files afterwards.
 6. Test that the children are gone.
