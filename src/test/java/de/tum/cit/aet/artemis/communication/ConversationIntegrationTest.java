@@ -1036,10 +1036,7 @@ class ConversationIntegrationTest extends AbstractConversationTest {
             Channel channel = conversationUtilService.createPublicChannel(exampleCourse, "removed-member");
             channel.setIsPublic(false);
             conversation = channelRepository.save(channel);
-            var participant = new ConversationParticipant();
-            participant.setConversation(conversation);
-            participant.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-            var participantId = conversationParticipantRepository.save(participant).getId();
+            conversationUtilService.addParticipantToConversation(conversation, TEST_PREFIX + "student1");
         }
         conversationParticipantRepository
                 .delete(conversationParticipantRepository.findConversationParticipantByConversationIdAndUserIdElseThrow(conversation.getId(), student.getId()));
