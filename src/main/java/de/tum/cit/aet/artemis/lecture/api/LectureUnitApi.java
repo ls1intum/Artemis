@@ -74,17 +74,27 @@ public class LectureUnitApi extends AbstractLectureApi {
         return lectureUnitRepository.findAllByIdsWithLecture(ids);
     }
 
-    /** @return availability of text, slides and transcripts in lecture order */
+    /**
+     * @param courseId the course to inspect
+     * @return availability of text, slides and transcripts in lecture order
+     */
     public List<LectureUnitMaterialDTO> findMaterialByCourseId(long courseId) {
         return lectureUnitRepository.findMaterialByCourseId(courseId);
     }
 
-    /** @return lecture names and attachment metadata of the requested units */
+    /**
+     * @param ids the lecture unit ids
+     * @return lecture names and attachment metadata of the requested units
+     */
     public List<LectureUnitSlideSourceDTO> findSlideSources(Collection<Long> ids) {
         return lectureUnitRepository.findSlideSources(ids);
     }
 
-    /** @return which of the requested lecture units belong to the course */
+    /**
+     * @param courseId the course to check
+     * @param ids      the requested lecture unit ids
+     * @return which of the requested lecture units belong to the course
+     */
     public Set<Long> findIdsInCourse(long courseId, Collection<Long> ids) {
         return lectureUnitRepository.findIdsInCourse(courseId, ids);
     }

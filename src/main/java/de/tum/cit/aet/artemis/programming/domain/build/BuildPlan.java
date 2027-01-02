@@ -12,13 +12,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.Size;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 
 @Entity
-@Table(name = "build_plan", uniqueConstraints = { @UniqueConstraint(columnNames = { "build_plan" }) })
+@Table(name = "build_plan")
 public class BuildPlan extends DomainObject {
 
     @Size(max = 10_000)

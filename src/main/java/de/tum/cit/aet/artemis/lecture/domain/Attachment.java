@@ -187,7 +187,11 @@ public class Attachment extends DomainObject implements Serializable {
         return isStoredPdf(attachmentType, link);
     }
 
-    /** @return whether the projected type and filename identify a stored PDF */
+    /**
+     * @param attachmentType the attachment type
+     * @param link           the stored file reference
+     * @return whether the projected type and filename identify a stored PDF
+     */
     public static boolean isStoredPdf(AttachmentType attachmentType, String link) {
         return attachmentType == AttachmentType.FILE && FileSystemLocation.refersToStoredFile(link) && link.toLowerCase(Locale.ROOT).endsWith(".pdf");
     }

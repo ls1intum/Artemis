@@ -83,6 +83,7 @@ import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationPar
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.notification.test_repository.UserCourseNotificationStatusTestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBatchTest;
+import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -105,6 +106,9 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentB
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private TextExerciseUtilService textExerciseUtilService;
 
     @Autowired
     private CourseNotificationTestRepository courseNotificationRepository;
@@ -329,8 +333,9 @@ class AnswerMessageIntegrationTest extends AbstractSpringIntegrationIndependentB
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCreateAnswerInExerciseChannel() throws Exception {
-        Course course = courseRepository.findWithEagerExercisesById(courseId);
-        Exercise exercise = course.getExercises().iterator().next();
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        ZonedDateTime now = ZonedDateTime.now();
+        Exercise exercise = textExerciseUtilService.createIndividualTextExercise(course, now.minusDays(1), now.plusDays(1), now.plusDays(2));
         Channel channel = conversationUtilService.addChannelToExercise(exercise);
         testCreateChannelAnswer(channel, 1);
     }

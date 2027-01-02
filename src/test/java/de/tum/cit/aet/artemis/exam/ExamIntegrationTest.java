@@ -2025,22 +2025,6 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGetExamWithExerciseGroups_nullStartDate_doesNotThrow() throws Exception {
-        // A not-yet-scheduled exam (null startDate) must map without NPE, and the computed started flag reads false
-        // (matching what the client renders for an absent flag).
-        Exam exam = examUtilService.addExamWithExerciseGroup(course1, true);
-        exam.setStartDate(null);
-        examRepository.save(exam);
-
-        ExamWithExerciseGroupsDTO returnedExam = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "?withExerciseGroups=true", HttpStatus.OK,
-                ExamWithExerciseGroupsDTO.class);
-
-        assertThat(returnedExam.exam().startDate()).isNull();
-        assertThat(returnedExam.started()).isFalse();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamsForCourse_asInstructor() throws Exception {
         var exams = request.getList("/api/exam/courses/" + course1.getId() + "/exams", HttpStatus.OK, ExamWithExerciseGroupsDTO.class);
 

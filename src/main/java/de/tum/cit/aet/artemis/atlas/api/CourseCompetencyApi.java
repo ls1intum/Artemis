@@ -57,7 +57,10 @@ public class CourseCompetencyApi extends AbstractAtlasApi {
         return courseCompetencyRepository.existsByCourseId(courseId);
     }
 
-    /** @return the competency ids and titles of the course, ordered by id */
+    /**
+     * @param courseId the course to list competencies for
+     * @return the competency ids and titles of the course, ordered by id
+     */
     public List<CompetencyTitleDTO> findTitlesByCourseId(long courseId) {
         return courseCompetencyRepository.findTitlesByCourseId(courseId);
     }
