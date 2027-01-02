@@ -2,7 +2,7 @@
 id: course-management
 title: Course Management
 sidebar_label: Course Management
-last_reviewed: 2026-12-15
+last_reviewed: 2027-01-02
 ---
 
 This guide covers administrative operations for course management, including course reset and course archiving functionality. These operations are only available to system administrators.
@@ -12,6 +12,11 @@ This guide covers administrative operations for course management, including cou
 Grades are available as soon as the result is saved. The scheduling node updates competency and learning path progress in the background. Set
 `artemis.atlas.progress-refresh-interval` to change the delay between runs. The default is 60 seconds. A large grading run can take several
 cycles to process. The scheduler resumes from its last completed batch after a restart.
+
+For [linked recordings](/instructor/analytics/adaptive-learning#how-lecture-units-count), Artemis refreshes
+progress after the first watched section and as the watched share crosses five-percentage-point boundaries.
+Pausing, leaving or finishing the recording also saves any remaining progress. Clearing a recording’s
+history triggers a recalculation. Students can still save their place and resume when Atlas is disabled.
 
 ## Course Reset
 
@@ -59,6 +64,7 @@ The following tables show exactly what data is affected by a course reset:
 | | Exam submissions | All exam submissions and results |
 | | Exam grades | All exam grading data |
 | **Learning Analytics** | Competency progress | Student progress on competencies |
+| | Lecture video history | Resume positions and watched sections, including when Atlas is disabled |
 | | Learner profiles | Course-specific learner profile data |
 | **Communication** | Posts | All posts in channels and conversations |
 | | Answer posts | All replies to posts |
@@ -143,6 +149,7 @@ Every repository of a programming exercise is stored as its own ZIP inside the e
 | **Course Structure** | Course settings | Can be recreated; not student data |
 | | Exercise definitions | Embedded in exercise exports |
 | | Lecture content | Not part of archival scope |
+| **Learning Analytics** | Lecture video history | Students can retrieve their own positions and watched sections in their [personal export](/student/tools-reference/exports#lecture-playback). |
 | | Competency definitions | Can be recreated; only progress is archived |
 | | Tutorial group definitions | Can be recreated; only registrations are archived |
 | **Communication** | Reactions | Derived from posts; not separately archived |
@@ -217,15 +224,17 @@ Contains all posts and answer posts from course conversations:
 
 #### competency-progress.csv
 
-Contains student progress on course competencies:
+Each row reports one student’s progress on a competency. If the only linked material is a recording,
+the percentage can reveal approximate viewing progress. A completion checkmark also gives full credit.
+See the [privacy statement templates](/admin/production-setup/legal-documents) when preparing your deployment’s notice.
 
 | Column | Description |
 |--------|-------------|
 | CompetencyId | Unique identifier of the competency |
 | CompetencyTitle | Name of the competency |
 | UserLogin | Student's login username |
-| Progress | Progress value (0.0 to 1.0) |
-| Confidence | Confidence value (0.0 to 1.0) |
+| Progress | Percentage from 0 to 100, including partial credit for supported recordings |
+| Confidence | Factor from 0 to 2 used to calculate mastery |
 | LastModified | When the progress was last updated |
 
 #### learner-profiles.csv

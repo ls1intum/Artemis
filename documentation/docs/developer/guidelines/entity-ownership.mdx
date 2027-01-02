@@ -2,7 +2,7 @@
 id: entity-ownership
 title: Entity Ownership and Orphans
 sidebar_label: Entity Ownership
-last_reviewed: 2026-12-15
+last_reviewed: 2027-01-02
 ---
 
 Every row in the Artemis database belongs to something. A quiz question belongs to its quiz, a
@@ -259,7 +259,8 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Lecture` | Course `course_id` | Required | No |  |
 | `LectureTranscription` | LectureUnit `lecture_unit_id` | Required | No | Cascades. |
 | `LectureUnit` and 4 subclasses | Lecture `lecture_id` | Required | No |  |
-| `LectureUnitCompletion` | LectureUnit `lecture_unit_id` and User `user_id` | Required (all) | No |  |
+| `LectureUnitCompletion` | LectureUnit `lecture_unit_id` and User `user_id` | Required (all) | No | A row in `lecture_unit_user` gives full credit, even when playback history also exists. |
+| `LectureUnitProgress` | LectureUnit `lecture_unit_id` and User `user_id` | Required (all) | No | One row in `lecture_unit_progress` per user and unit. Both foreign keys cascade on deletion. Clearing history leaves the completion row intact. |
 | `LectureUnitProcessingState` | LectureUnit `lecture_unit_id` | Required | No | Cascades. |
 | `Slide` | AttachmentVideoUnit `attachment_unit_id` | Required | No | Cascades. A slide the instructor replaced is marked `superseded` rather than detached. |
 | `TumLiveRecordingCleanup` | — | Root | No | Work queue of recordings to delete in TUM.Live; an entry outlives the unit, lecture and course it came from. |

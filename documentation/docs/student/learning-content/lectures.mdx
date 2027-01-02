@@ -2,7 +2,7 @@
 id: lectures
 title: Lectures
 sidebar_label: Lectures
-last_reviewed: 2026-11-06
+last_reviewed: 2027-01-02
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -24,7 +24,8 @@ import trailerStudent from './assets/trailer-student.mp4';
 
 ## Overview
 
-You can find published lectures of a course by clicking on the tab labeled *Lectures*.
+Open **Lectures** in your course and choose a lecture. You can [work through the units in order](#work-through-a-lecture)
+or [resume a recording](#resume-a-recording) where you left off.
 
 This one-minute trailer shows how you find a lecture, work through its units and ask Iris about what you are viewing:
 
@@ -63,8 +64,8 @@ Students see all released lecture units on the lecture details page.
 Clicking on a unit opens its contents.
 If a unit is linked to a competency, expanding the unit reveals the associated competency information.
 
-Use the checkmark on a unit to mark it complete or undo completion. Some actions, such as downloading an attachment,
-also mark the unit complete.
+Use the checkmark on a unit to mark it complete or undo completion. On a recording, the checkmark and
+the percentage watched are independent. See [how each affects your competency progress](#competencies).
 
 ### Unit Types
 
@@ -72,32 +73,40 @@ Lectures can be divided into lecture units, which can be of the following types:
 
 - **Text unit:** A text with markup.
 - **Exercise unit:** An exercise from the same course.
-- **Attachment Video unit:** A file that the student may download and an embedded video stream or video from an external source. Students complete this unit when they download the attachment.
+- An **attachment video unit** can contain slides, a recording or both. Downloading a slide-only unit marks it
+  complete. If the slides accompany a supported recording, downloading them leaves the checkmark unchanged,
+  even when you download all the lecture slides together.
 - **Online unit:** A link to an external website. Students complete this unit once they navigate to the external website.
 
 ### Work through a Lecture
 
-Choose **Start lecture** to begin with the first available unit, or **Play** on a recording to start there.
-Artemis opens the lecture across the window, even if your browser blocks fullscreen. Use **Back to lecture** to return to the list.
+Choose **Start lecture** to begin with the first available unit, **Play** to start a recording or
+**Open in lecture** to join the sequence at an exercise. The player requests fullscreen. If your browser
+blocks it, the player fills the window. Choose **Back to lecture** to return to the list.
 
 <Image src={lecturePlayer} alt="A programming recording with Slides off, the current transcript line highlighted below the video and Iris on the right."
        size={ImageSize.large} caption="Select a line in the transcript to replay that part of the recording." />
 
-When a recording ends, **Auto-next** opens the following item after eight seconds. Choose **Stay here** to review
-the material, or turn off **Auto-next** to move at your own pace. For text, choose **Mark as read** when you finish.
-Use **Next unit** to move on without changing the checkmark. Links and downloads require your own action.
+**Auto-next** is on by default. When a recording ends or you choose **Mark as read** on a text unit,
+the player waits eight seconds before opening the next available unit. Select the countdown to continue
+immediately or **Stay here** to cancel it. Switch off **Auto-next** to move at your own pace.
 
-When you finish the last unit, the same countdown takes you to the next available lecture.
-Choose **Stay here** to cancel, or select the countdown to continue immediately. With **Auto-next** off,
-choose **Start lecture** when you are ready. If your instructor announced an upcoming item, the player
-shows its release time in your time zone. Choose **Refresh** to check availability again without leaving the current unit.
+**Previous unit** and **Next unit** let you move between units without changing their checkmarks.
+You open links and downloads yourself.
+
+After the last unit, the same countdown can take you to the next scheduled lecture. With **Auto-next** off,
+choose **Start lecture** when you are ready. If the next unit or lecture has an announced release time,
+the player shows it in your time zone and waits. Choose **Refresh** to check again.
+Once the item becomes available, choose **Next unit** or **Start lecture** to continue.
+Your instructor sets the [order and release dates](/instructor/lectures/lectures#set-the-playback-order).
 
 <Image src={lectureNext} alt="The final reading names Algorithms and Complexity as the next lecture and offers Stay here and Next in 8s."
        size={ImageSize.large} caption="Check the name of the next lecture before continuing." />
 
 #### Quizzes and programming exercises
 
-You choose when to start a quiz. A new practice result or a finished live quiz can start the countdown.
+The player shows the quiz details first. Choose **Open quiz** only when you are ready, because opening a live
+quiz can start your attempt. A new practice result or the end of a live quiz can start the countdown.
 In the online programming editor, a new full-score result can start it once your changes are committed.
 Choose **Stay here** to review feedback. Editing your code also cancels the countdown.
 
@@ -122,28 +131,25 @@ Choose **Stay here** to review feedback. Editing your code also cancels the coun
 
 ### Resume a Recording
 
-Artemis saves your position in supported recordings as you watch and when you pause. When you play the unit again,
-even on another device, the recording resumes automatically. This also works when **Auto-next** takes you there.
-**Resume** shows the saved time. Choose **Start over** to replay from the beginning.
+Artemis saves your position in supported TUM.Live and YouTube recordings as you watch and when you pause.
+The same lecture unit resumes where you left off in **Lectures**, **Competencies** and **Learning Path**,
+including on another device signed in to your account. This also works when **Auto-next** opens the recording.
+
+On the lecture page, the resume button shows the saved time. Choose **Start over** to replay from the
+beginning and keep your watched sections. A finished recording starts from the beginning the next time you play it.
 
 <Image src={lectureResume} alt="The recording shows About 50% watched, Clear history, Start over and Resume at 0:27."
        size={ImageSize.medium} caption="The percentage estimates how much you watched. Resume takes you back to your saved position." />
 
-On the lecture page, the percentage next to **Clear history** counts each ten-second section once if you played
-past its midpoint. The last section may be shorter. For example, watching the first 27 seconds of a one-minute
-video shows about 50% watched. **Resume** still starts at 0:27. Skipping ahead does not count the sections you
-skip. A link to a particular moment opens there. External players that do not report playback support manual
-navigation only.
+The percentage next to **Clear history** counts each ten-second section once if you play past its midpoint.
+The last section may be shorter. For example, watching the first 27 seconds of a one-minute video shows
+**About 50% watched** and **Resume at 0:27**. Skipped sections earn no credit. A link to a particular
+moment opens there. With external players that do not report playback, use **Next unit** to continue.
 
-**Clear history** removes your position and watched sections for that recording. Playing it again starts a new
-history. Your instructor cannot see this history in the course view. You can review it in your
-[personal data export](/student/tools-reference/exports#lecture-playback).
-For a [linked competency](/student/progress-analytics/adaptive-learning), watching half a video counts as
-half a lecture unit. You can also mark the unit complete after studying the slides or transcript. A checkmark
-gives full credit. Downloading slides for a supported video does not set it.
-
-Clearing history or replacing the recording removes its contribution to competency progress. Existing
-checkmarks and grades stay the same. Course exports can include your resulting competency progress.
+**Clear history** removes your saved position and watched sections for this unit. Playing it again starts a new
+history. You can inspect the saved values in your [personal data export](/student/tools-reference/exports#lecture-playback).
+Your instructor can see the resulting competency progress in a course archive. Your playback position and watched
+sections stay out of that archive.
 
 ## Viewing an Attachment Video Unit
 
@@ -212,5 +218,8 @@ content no longer exists.
 
 ## Competencies
 
-Instructors can create competencies, which are desired learning objectives, and link lecture units to them.
-See the [Adaptive Learning](/student/progress-analytics/adaptive-learning) documentation for more information.
+If a recording is linked to a competency, watching half of it counts as half a unit. Marking it complete
+gives full credit, for example after you study the transcript. Removing the checkmark restores the watched
+share. Clearing history removes that share and leaves any checkmark in place. Your grades stay the same.
+
+See [how this affects your progress and learning path](/student/progress-analytics/adaptive-learning#competencies).

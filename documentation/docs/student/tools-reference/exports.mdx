@@ -2,7 +2,7 @@
 id: exports
 title: Exports
 sidebar_label: Exports
-last_reviewed: 2026-11-17
+last_reviewed: 2027-01-02
 ---
 
 Artemis lets you download your own work and your own data. As a student you can export three things:
@@ -141,8 +141,11 @@ If competency-based learning is enabled:
 If you have [saved video progress](/student/learning-content/lectures#resume-a-recording), each row identifies a
 lecture unit and recording version. It includes the video duration, your last playback position, the progress
 version and the time of the last update. Watched time and ranges are estimates based on ten-second intervals.
-The final interval can be shorter. The file gives all playback times in seconds.
-Watched sections contribute to linked competencies. The separate competency export shows the resulting progress.
+The final interval can be shorter. For example, if you pause 27 seconds into a new video, `position_seconds`
+can be `27` while `watched_seconds` is `30` and `watched_ranges_seconds` is `0-30`.
+
+**Clear history** removes the unit from future exports until you watch it again. If you have no saved history,
+the file is omitted. The separate `competency_progress.csv` shows your resulting progress on linked competencies.
 
 #### Science Events (`science_events.csv`)
 If Artemis holds science events for you (see [Science Data Collection](/student/progress-analytics/science-data-collection)):

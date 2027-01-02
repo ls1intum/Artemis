@@ -2,7 +2,7 @@
 id: adaptive-learning
 title: Adaptive Learning
 sidebar_label: Adaptive Learning
-last_reviewed: 2026-11-06
+last_reviewed: 2027-01-02
 ---
 
 import Image, { ImageSize } from '../../../src/components/Image/Image';
@@ -25,43 +25,51 @@ Students can track their progress on the **Competencies** tab and view the next 
 
 Competencies allow students to understand the learning goals of the course and measure their progress toward achieving them.
 
-Artemis measures two metrics for each competency: **progress** and **mastery**.
-Progress reflects your exercise scores and the lecture units linked to the competency. For supported recordings,
-the [estimated share you have watched](/student/learning-content/lectures#resume-a-recording) counts proportionally.
-For example, a completed reading, half a video and a 75% exercise score give 75% progress when these are the
-only three items. Replaying a section adds no extra credit. Marking a unit complete gives full credit, even
-if you studied the slides. Removing that checkmark restores the video contribution. Clearing video history
-can lower progress and mastery and change your learning path. Grades are unaffected.
+**Progress** reflects your exercise scores and the lecture units linked to the competency.
+For supported recordings, the [estimated share you have watched](/student/learning-content/lectures#resume-a-recording)
+counts proportionally. Replaying a section adds no extra credit.
 
-When a competency has just one linked recording, watching half of it gives you 50% progress. The checkmark stays
-empty until you mark the unit complete.
+For example, if the only linked material is a recording, watching half gives you 50% progress.
+The checkmark stays empty until you mark the unit complete.
 
 <Image src={competencyCoverageImg} alt="A half-watched recording and its unchecked unit next to 50% competency progress" size={ImageSize.large} />
 
-The mastery is a weighted metric of the student's progress. It can be influenced by different factors, e.g., if the latest exercise scores are higher or lower than the student's average score in the competency.
-In Artemis, a competency is considered mastered by a student when the mastery is greater than or equal to the threshold the instructor sets.
+Each unit counts once. Suppose a competency has three linked items. You finished the reading and scored
+75% on the exercise. Your progress now depends on how much of the video you watch.
 
-In case competencies are defined, students can get an overview of their individual progress and confidence on the competencies tab.
-The page lists all competencies with their title, description, and <a href="https://en.wikipedia.org/wiki/Bloom%27s_taxonomy">taxonomy</a>.
+| What you do | Video contribution | Competency progress |
+|---|---|---|
+| Open the video | None | 58% |
+| Watch half, then replay that half | Half a unit | 75% |
+| Mark the unit complete after studying the transcript | One unit | 92% |
+| Undo the checkmark | Half a unit | 75% |
+| Clear the video history | None | 58% |
+
+If you clear history while the unit is checked, it still counts as complete. Your grades stay the same.
+
+**Mastery** adjusts progress based on factors such as how your recent exercise scores compare with earlier
+ones. You master a competency when your mastery reaches the threshold your instructor sets.
+
+Open **Competencies** to see your progress and mastery alongside each competency’s title, description and <a href="https://en.wikipedia.org/wiki/Bloom%27s_taxonomy">taxonomy</a>.
 
 Expanding the prerequisites section shows the student all competencies the instructor has selected as a prerequisite for this course.
 
 <Image src={studentsLearningGoalsStatisticsImg} alt={'students-learning-goals-statistics'} size={ImageSize.large} />
 
-When clicking on a competency, a page displays detailed statistics about the competency and all linked lecture units and exercises.
-The two rings show the student's advancement:
-The **green ring describes the progress**, including partially watched recordings, completed units and exercise scores.
-The **red ring indicates the mastery**, which shows the overall advancement toward competency completion.
-
-If the mastery diverges from the progress, the student can see the main reason for this divergence as a tooltip next to the mastery value.
+Open a competency to see its linked units and exercises. The **green ring** shows progress, including
+partially watched recordings. The **red ring** shows mastery. If the values differ, the tooltip beside
+mastery explains the main reason. Your instructor chooses [how strongly each link influences mastery](/instructor/analytics/adaptive-learning#how-lecture-units-count).
 
 <Image src={studentsLearningGoalsStatisticsDetailImg} alt={'Competency with its learning objects and the mastery and progress values'} size={ImageSize.large} />
 
 ## Learning Paths
 
-Students can access their learning path in the learning path tab. Here, they can access recommended lecture units and participate in exercises.
-Recommendations are generated via an intelligent agent that accounts for multiple metrics, e.g., prior performance, confidence, relations, and due dates, to support students in selecting learning resources.
-Students can use the "Previous" and "Next" buttons to navigate to the previous or next recommendation, respectively.
+Open **Learning Path** to work through recommended lecture units and exercises. Use **Previous** and **Next**
+to move between recommendations. These take your performance, confidence, competency relations and due dates into account.
+
+You can resume a recording you started on the lecture or competency page. Once you have watched all sections,
+the path shows the recording as finished even if its checkmark is empty. If you clear the history while the
+unit is unchecked, the path can recommend it again.
 
 <Image src={studentsLearningPathParticipationImg} alt={'Learning path with the current learning object and the Next button'} size={ImageSize.large} />
 
