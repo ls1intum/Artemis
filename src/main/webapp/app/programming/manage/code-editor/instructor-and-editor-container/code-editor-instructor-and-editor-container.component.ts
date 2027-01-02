@@ -263,7 +263,11 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
                 if (!exercise || exercise.id !== requested.exerciseId || !actions || !editor || editor.repositoryLoading() || this.repositorySetupBusy()) return;
                 if (this.generationSupported() && this.generationActivity.statusLoading()) return;
                 if (requested.action === 'adapt' && this.generationCapabilities.isLoading()) return;
+                // Adaptation snapshots feedback and a consistency check needs the existing findings as its baseline.
+                const threads = requested.action === 'refine' ? 'ready' : this.exerciseReviewCommentService.threadLoadState();
+                if (threads === 'idle' || threads === 'loading') return;
                 pending.destroy();
+                if (threads === 'failed') return; // The review service already reported the error.
                 untracked(() => this.applyEditorAction(requested.action, exercise, actions));
             });
         }

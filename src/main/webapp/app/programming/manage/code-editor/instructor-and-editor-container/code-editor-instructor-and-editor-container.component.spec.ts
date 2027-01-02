@@ -61,6 +61,9 @@ import {
     CodeEditorInstructorBaseContainerComponent,
     LOADING_STATE,
 } from 'app/programming/manage/code-editor/instructor-and-editor-container/code-editor-instructor-base-container.component';
+import { HyperionEditorAction } from 'app/hyperion/code-editor/ai-actions/hyperion-editor-action';
+import { ExerciseReviewApi } from 'app/openapi/api/exercise-review-api';
+import { CommentThread } from 'app/openapi/model/comment-thread';
 import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-location-type';
 import { CommentType } from 'app/openapi/model/comment-type';
 import { ConsistencyIssueCommentContentContentTypeEnum } from 'app/openapi/model/consistency-issue-comment-content';
@@ -72,6 +75,7 @@ import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 
 type ComponentInternalsOverrides = {
+    aiActions: Signal<unknown>;
     codeEditorContainer: Signal<any>;
     editableInstructions: Signal<any>;
     showConsistencyIssuesToolbar: WritableSignal<boolean>;
@@ -224,6 +228,65 @@ async function configureTestBed(additionalProviders: Provider[] = [], renderTemp
         })
         .compileComponents();
 }
+
+describe('AI tools navigation', () => {
+    it.each([
+        ['adapt', true],
+        ['check', true],
+        ['check', false],
+    ] as const)('waits for review threads before %s and consumes the request once (loaded=%s)', async (action, loaded) => {
+        const response = new Subject<CommentThread[]>();
+        const router = new MockRouter();
+        router.currentNavigation.mockReturnValue({ extras: { info: new HyperionEditorAction(42, action) } });
+        await configureTestBed([
+            { provide: Router, useValue: router },
+            { provide: ExerciseReviewApi, useValue: { getThreads: () => response } },
+        ]);
+        const profiles = TestBed.inject(ProfileService);
+        vi.spyOn(profiles, 'isModuleFeatureActive').mockReturnValue(true);
+        vi.spyOn(profiles, 'isProfileActive').mockImplementation((profile) => profile === PROFILE_LOCALCI);
+        const fixture = TestBed.createComponent(CodeEditorInstructorAndEditorContainerComponent);
+        const comp = fixture.componentInstance;
+        const reviews = TestBed.inject(ExerciseReviewCommentService);
+        const check = vi.spyOn(comp, 'checkConsistencies').mockImplementation(() => {});
+        internals(comp).aiActions = signal({ close: vi.fn() });
+        setCodeEditorContainer(comp, createDefaultContainerStub());
+        reviews.setExercise(42);
+        reviews.reloadThreads();
+        comp.exercise.set(createMockExercise({ programmingLanguage: ProgrammingLanguage.JAVA, isAtLeastEditor: true, releaseDate: dayjs().add(1, 'day') }));
+        TestBed.tick();
+        expect(comp.adaptDialogVisible()).toBe(false);
+        expect(check).not.toHaveBeenCalled();
+
+        if (!loaded) {
+            const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
+            response.error(new Error('Review unavailable'));
+            TestBed.tick();
+            expect(check).not.toHaveBeenCalled();
+            expect(alert).toHaveBeenCalledWith('artemisApp.review.loadFailed');
+            return;
+        }
+        response.next([
+            {
+                id: 7,
+                targetType: CommentThreadLocationType.SolutionRepo,
+                comments: [{ id: 1, type: CommentType.User, content: { contentType: UserCommentContentContentTypeEnum.User, text: 'Rename the method' } }],
+            } as CommentThread,
+        ]);
+        TestBed.tick();
+        if (action === 'adapt') {
+            expect(comp.adaptDialogFindings().map((finding) => finding.threadId)).toEqual([7]);
+            comp.adaptDialogVisible.set(false);
+        } else {
+            expect(check).toHaveBeenCalledOnce();
+        }
+        reviews.reloadThreads();
+        response.next([]);
+        TestBed.tick();
+        expect(comp.adaptDialogVisible()).toBe(false);
+        expect(check).toHaveBeenCalledTimes(action === 'check' ? 1 : 0);
+    });
+});
 
 describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     let fixture: ComponentFixture<CodeEditorInstructorAndEditorContainerComponent>;
