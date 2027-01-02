@@ -8,7 +8,8 @@ import dayjs from 'dayjs/esm';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { Authority } from 'app/foundation/constants/authority.constants';
-import { PendingEmailChangeDTO, UpdateBasicInformationResponseDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
+import { BasicInformationUpdateResult } from 'app/openapi/model/basic-information-update-result';
+import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
 
 export class MockAccountService implements IAccountService {
     userIdentity = signal<User | undefined>(undefined);
@@ -47,10 +48,8 @@ export class MockAccountService implements IAccountService {
     isOwnerOfParticipation = () => true;
     readonly isAdmin = signal(true);
     readonly isSuperAdmin = signal(true);
-    save = (account: any) => of({ pendingEmailChange: null } as UpdateBasicInformationResponseDTO);
-    getPendingEmailChange = () => of(undefined as PendingEmailChangeDTO | undefined);
-    cancelPendingEmailChange = () => of(undefined as void);
-    resendPendingEmailChange = () => of({} as PendingEmailChangeDTO);
+    save = (account: any) => of<BasicInformationUpdateResult>({});
+    getPendingEmailChange = () => of(undefined as PendingEmailChange | undefined);
     getStudentGitToken = (participationId: number) => of();
     createStudentGitToken = (participationId: number) => of();
     getToolToken = () => of();

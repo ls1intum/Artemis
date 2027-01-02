@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
@@ -1108,7 +1108,7 @@ describe('ComprehensionCheckPanelComponent', () => {
             accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as User);
             metisService.startCheck.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
             llmModalService.open.mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            userService.updateLLMSelectionDecision.mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
+            userService.updateLLMSelectionDecision.mockReturnValue(of(undefined));
             createPanel(studentCheck());
             button('metis-start-button').click();
             fixture.detectChanges();
@@ -1128,7 +1128,7 @@ describe('ComprehensionCheckPanelComponent', () => {
             accountService.userIdentity.set({ login: 'student1' } as User);
             const setDecisionSpy = vi.spyOn(accountService, 'setUserLLMSelectionDecision');
             llmModalService.open.mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            userService.updateLLMSelectionDecision.mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
+            userService.updateLLMSelectionDecision.mockReturnValue(of(undefined));
             createPanel(studentCheck({ status: MetisCheckStatus.SKIPPED, failureReason: 'NO_AI_CONSENT' }));
             metisService.studentCheck.mockReturnValue(of(studentCheck({ status: MetisCheckStatus.PENDING })));
 
@@ -1149,7 +1149,7 @@ describe('ComprehensionCheckPanelComponent', () => {
         it('should hand the dialog the current decision of a student who chose on-premise AI', async () => {
             accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as User);
             llmModalService.open.mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            userService.updateLLMSelectionDecision.mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
+            userService.updateLLMSelectionDecision.mockReturnValue(of(undefined));
             createPanel(studentCheck({ status: MetisCheckStatus.SKIPPED, failureReason: 'CLOUD_AI_REQUIRED' }));
 
             button('metis-consent-button').click();
@@ -1216,7 +1216,7 @@ describe('ComprehensionCheckPanelComponent', () => {
             accountService.userIdentity.set({ login: 'student1' } as User);
             let resolveChoice: (choice: LLMSelectionDecision) => void = () => undefined;
             llmModalService.open.mockReturnValue(new Promise<LLMSelectionDecision>((resolve) => (resolveChoice = resolve)));
-            userService.updateLLMSelectionDecision.mockReturnValue(of(new HttpResponse<void>({ status: 200 })));
+            userService.updateLLMSelectionDecision.mockReturnValue(of(undefined));
             createPanel(studentCheck({ status: MetisCheckStatus.SKIPPED, failureReason: 'NO_AI_CONSENT' }));
 
             const dialog = component['openConsentDialog']();

@@ -49,6 +49,7 @@ api/push-notification-resources.ts
 api/quiz-assessment-resources.ts
 api/quiz-exercise-batch-resources.ts
 api/student-exam-conduction-resources.ts
+api/user-resources.ts
 api/one-to-one-chat-resources.ts
 api/hyperion-assessment-criteria-generation-resources.ts
 api/apollon-conversion-resources.ts

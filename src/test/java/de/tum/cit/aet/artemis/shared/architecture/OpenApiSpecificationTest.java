@@ -123,6 +123,13 @@ class OpenApiSpecificationTest {
                 .noneMatch(parameter -> parameter.startsWith("plagiarismCaseId"));
     }
 
+    @Test
+    void applicationSpecificationExposesExactlyTheOwnAccountOperations() {
+        assertThat(operationsWithPrefix("/api/account/")).containsExactlyInAnyOrder("put /api/account/basic-information", "get /api/account/pending-email-change",
+                "delete /api/account/pending-email-change", "post /api/account/pending-email-change/resend", "put /api/account/profile-picture",
+                "delete /api/account/profile-picture", "put /api/account/users/select-llm-usage");
+    }
+
     /**
      * The whole {@code fileupload.web} package is scanned, without a path exclusion.
      */
