@@ -73,7 +73,7 @@ class BuildAgentDockerCleanupTest {
     }
 
     @Test
-    void initialCleanupRemovesOwnOrphansAndLaterOnlyExpiredOnes() {
+    void initialCleanupRemovesAllOwnContainersAndLaterOnlyExpiredOnes() {
         Container old = container("old", new String[] { "/local-ci-old" }, Instant.now().minusSeconds(600).getEpochSecond());
         Container young = container("young", new String[] { "/local-ci-young" }, Instant.now().getEpochSecond());
         Container other = container("other", new String[] { "/other-service" }, 0);
