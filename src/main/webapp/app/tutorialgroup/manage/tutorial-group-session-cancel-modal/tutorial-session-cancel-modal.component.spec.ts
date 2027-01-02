@@ -46,7 +46,7 @@ describe('TutorialSessionCancelModalComponent', () => {
     }
 
     it('should emit the session with the trimmed reason and close', async () => {
-        const confirmSpy = vi.spyOn(component.onConfirm, 'emit');
+        const confirmSpy = vi.spyOn(component.confirmed, 'emit');
         component.open(7);
         await fixture.whenStable();
         expect(reasonInput().maxLength).toBe(255);
@@ -59,7 +59,7 @@ describe('TutorialSessionCancelModalComponent', () => {
     });
 
     it('should emit no reason when only spaces were entered', async () => {
-        const confirmSpy = vi.spyOn(component.onConfirm, 'emit');
+        const confirmSpy = vi.spyOn(component.confirmed, 'emit');
         component.open(7);
         await fixture.whenStable();
 
@@ -70,7 +70,7 @@ describe('TutorialSessionCancelModalComponent', () => {
     });
 
     it('should keep the session and start with an empty reason the next time', async () => {
-        const confirmSpy = vi.spyOn(component.onConfirm, 'emit');
+        const confirmSpy = vi.spyOn(component.confirmed, 'emit');
         component.open(7);
         await fixture.whenStable();
         await enterReason('The tutor is sick');

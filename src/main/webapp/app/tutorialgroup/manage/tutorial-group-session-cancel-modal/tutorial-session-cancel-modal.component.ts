@@ -27,7 +27,7 @@ export class TutorialSessionCancelModalComponent {
 
     readonly isOpen = signal(false);
     readonly reason = signal('');
-    readonly onConfirm = output<CancelTutorialGroupSessionData>();
+    readonly confirmed = output<CancelTutorialGroupSessionData>();
 
     open(sessionId: number) {
         this.sessionId.set(sessionId);
@@ -39,6 +39,6 @@ export class TutorialSessionCancelModalComponent {
         const tutorialGroupSessionId = this.sessionId();
         if (tutorialGroupSessionId === undefined) return;
         this.isOpen.set(false);
-        this.onConfirm.emit({ tutorialGroupSessionId, explanation: this.reason().trim() || undefined });
+        this.confirmed.emit({ tutorialGroupSessionId, explanation: this.reason().trim() || undefined });
     }
 }
