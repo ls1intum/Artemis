@@ -1,0 +1,91 @@
+---
+id: app-compatibility
+title: Compatibility of the Apps with the Server
+sidebar_label: App Compatibility
+last_reviewed: 2027-01-02
+---
+
+import Callout from "../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../src/components/Callout/Callout.types";
+
+The mobile apps, the Exam Participation Checker and the VS Code extension have their own version numbers and release dates.
+This page shows which versions work with which Artemis server, and what to do before you upgrade the server.
+
+## Required versions
+
+| Artemis server | iOS app | Android app | Exam Participation Checker (iPad) | VS Code extension |
+|---|---|---|---|---|
+| **10.11** | **3.4.0** | **3.3.0** | 3.2.2 | 1.3.0 |
+| 10.10 | 3.2.0 | 3.2.1 | 3.2.2 | 1.3.0 |
+| 10.9 | 3.2.0 | 3.2.1 | 3.2.2 | not checked |
+| 10.0 to 10.8 | 3.0.0 | 3.0.0 | not enforced | not checked |
+
+The apps and the extension read these versions from the server and ask users to update. The VS Code extension does this only in
+versions after 1.4.0. Versions up to 1.4.0 ignore the values, and versions before 1.3.0 cannot clone repositories from Artemis 10.10
+or later.
+
+We recommend the latest version of every app. New app versions also work with the previous server release, so users can update
+before the server does.
+
+| App version | Checked with server | Limits with the older server |
+|---|---|---|
+| iOS 3.4.0 and Android 3.3.0 | 10.10, 10.11 | No notifications about cancelled and reactivated tutorial group sessions. Conversations that you read on another device stay unread until the app loads them again. |
+| Exam Participation Checker 3.2.5 | 10.10, 10.11 | None |
+| VS Code extension 1.4.0 | 10.10, 10.11 | None |
+
+Combinations that are not listed were not checked. The VS Code extension shows a warning if the server is older than 9.9.0.
+
+## Update the apps before the server
+
+<Callout variant={CalloutVariant.warning}>
+  As soon as the new server runs, users with an older app version than the required one cannot use the app until they update it.
+  Upgrade only after the required versions are available in the App Store and on Google Play.
+</Callout>
+
+1. Check that the required versions are available in the stores. A review by Apple or Google can take several days.
+2. Ask your users to update. If your institution manages iPads for exams, update the Exam Participation Checker on them.
+3. Upgrade the server.
+4. Open `/management/info` on your server and check the values under `compatibleVersions`.
+
+Do not upgrade shortly before an exam if supervisors have to update their iPads first.
+
+## What users see
+
+| App | Version is lower than `min` | Version is lower than `recommended` |
+|---|---|---|
+| iOS and Android | The app shows an update page that cannot be skipped. | The app suggests the update, and users can skip it. |
+| Exam Participation Checker, 3.2.2 or later | The app shows an update page that cannot be closed. | The app suggests the update once per start. |
+| VS Code extension, after 1.4.0 | The sidebar shows an update button instead of the courses. Users can also switch to another server. | The extension shows a message once after VS Code starts. |
+| VS Code extension in an online IDE | Nothing, because users cannot update it there. Update the image of the IDE. | Nothing. |
+
+## Change the versions
+
+The defaults are part of each Artemis release. You can override them in your configuration, for example to recommend a newer
+version without requiring it:
+
+```yaml
+artemis:
+    compatible-versions:
+        ios:
+            min: "3.4.0"
+            recommended: "3.4.1"
+```
+
+Write versions with three numbers, such as `3.4.0`. The Android app does not accept another format. Do not lower `min` below the
+default, because older apps can show errors or crash with the new server.
+
+## The extension in an online IDE
+
+From Artemis 10.11 on, the sign-in of the extension in an online IDE such as EduIDE belongs to the browser session that opened the IDE.
+When students sign out of Artemis in the browser, the extension is signed out as well. They then open the IDE from Artemis again.
+
+## Raise a minimum version
+
+This section is for developers who change the server or an app.
+
+- Raise `min` in `src/main/resources/config/application.yml` when an older app shows errors or loses a function with the new server.
+  Raise only `recommended` when the older app still works.
+- Keep old requests working until the required app versions no longer use them. See
+  [Migrate a route without breaking clients](/developer/guidelines/rest-api#migrating-a-path-without-breaking-clients).
+- Release the apps first, then merge the change of `min`. Test servers run `develop`, so the change affects their users at once.
+- Add a row to [Required versions](#required-versions) for each server release that changes a version.

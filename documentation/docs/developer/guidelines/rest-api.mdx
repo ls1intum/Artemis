@@ -130,7 +130,8 @@ to collide.
 ### Migrate a route without breaking clients {/* #migrating-a-path-without-breaking-clients */}
 
 Mobile apps, the VS Code extension and open browser tabs can keep using an old URL. Keep the existing route as
-a deprecated alias on the same handler. Put the canonical path first and test both URLs.
+a deprecated alias on the same handler. Put the canonical path first and test both URLs. See
+[which app versions each server requires](/admin/app-compatibility#raise-a-minimum-version) before you remove an alias.
 
 ```java
 @RequestMapping({ "api/localci/public/", LocalCILegacyRestPaths.PROGRAMMING_PUBLIC_PREFIX })

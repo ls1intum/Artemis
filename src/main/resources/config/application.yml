@@ -145,12 +145,14 @@ artemis:
       exam-attendance:
         min: "3.2.2"
         recommended: "3.2.2"
+      # Older versions of the two apps do not know the notifications about cancelled and reactivated tutorial group sessions.
+      # iOS 3.3.3 then cannot open the notification settings, and Android 3.2.1 can crash.
       android:
-        min: "3.2.1"
-        recommended: "3.2.1"
+        min: "3.3.0"
+        recommended: "3.3.0"
       ios:
-        min: "3.2.0"
-        recommended: "3.2.0"
+        min: "3.4.0"
+        recommended: "3.4.0"
 
     # Theia configuration for online IDE functionality
     theia:
