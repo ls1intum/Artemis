@@ -232,7 +232,8 @@ An image with no recent submissions gets no spares.
 
 For example, 40 recent builds on one image and five on a second image request three spares across a fleet of 20 agents.
 The core places one copy of each active image first, in rank order, and distributes additional copies across registered Docker
-agents. It keeps matching ready spares first, then spreads work across agents. It prefers shorter average execution times on that image in the last hour, places agents without
+agents. For the first copy, it reserves capacity for images with fewer eligible agents when this improves coverage.
+It counts each ready spare once, then spreads work across agents. It prefers shorter average execution times on that image in the last hour, places agents without
 a measurement last and breaks ties by short name. It excludes queue time, failed builds and jobs with missing or invalid timestamps.
 Differences in exercise mix can still affect the comparison.
 Every five seconds each participating agent advertises its short name, pool limit, approved image names and ready JVM profiles

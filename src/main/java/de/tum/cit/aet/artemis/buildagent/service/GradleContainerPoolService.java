@@ -121,6 +121,9 @@ public class GradleContainerPoolService {
 
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("gradle-container-prewarm").factory());
 
+    // A slow Docker warmup must not let the agent's capacity expire on the scheduling core.
+    private final ScheduledExecutorService announcements = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("gradle-pool-reports").factory());
+
     // A stalled Docker stop must not occupy the preparation worker after the agent resumes.
     private final ExecutorService disposal = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("gradle-container-disposal").factory());
 
@@ -216,7 +219,12 @@ public class GradleContainerPoolService {
         rankingExpires = now.plus(Duration.ofMinutes(10));
     }
 
-    /** This is a scheduling hint only. The actual claim still verifies the checkout, wrapper, image and Docker configuration. */
+    /**
+     * The claim still verifies the checkout, wrapper, image and Docker configuration.
+     *
+     * @param config the build settings of the job at the head of the queue
+     * @return whether a peer recently reported a compatible spare and this agent has none
+     */
     public synchronized boolean yieldToWarmAgent(BuildConfig config) {
         Instant now = Instant.now();
         if (!now.isBefore(rankingExpires) || !config.gradlePrewarmEligible() || !assignedElsewhere.contains(config.dockerImage())) {
@@ -269,10 +277,8 @@ public class GradleContainerPoolService {
             catch (RuntimeException e) {
                 log.warn("Cannot subscribe to Gradle image rankings, using local demand: {}", e.getMessage());
             }
-            worker.scheduleWithFixedDelay(() -> {
-                maintain(Instant.now());
-                announcePool();
-            }, 0, 5, TimeUnit.SECONDS);
+            worker.scheduleWithFixedDelay(() -> maintain(Instant.now()), 0, 5, TimeUnit.SECONDS);
+            announcements.scheduleWithFixedDelay(this::announcePool, 0, 5, TimeUnit.SECONDS);
         }
     }
 
@@ -574,6 +580,7 @@ public class GradleContainerPoolService {
             }
             closed = true;
         }
+        announcements.shutdownNow();
         if (rankingListener != null) {
             try {
                 distributedData.getGradleImageRankingTopic().removeMessageListener(rankingListener);

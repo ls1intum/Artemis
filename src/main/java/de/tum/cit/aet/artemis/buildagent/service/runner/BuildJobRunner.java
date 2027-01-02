@@ -35,7 +35,10 @@ public interface BuildJobRunner {
     default void prepareWhenIdle() {
     }
 
-    /** Whether another agent may have a matching spare for this job. */
+    /**
+     * @param job the current head of the queue
+     * @return whether a peer with a matching spare should get the first chance to claim the job
+     */
     default boolean yieldToWarmAgent(BuildJobQueueItem job) {
         return false;
     }

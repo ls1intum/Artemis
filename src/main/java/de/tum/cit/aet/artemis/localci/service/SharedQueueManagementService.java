@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -178,20 +177,19 @@ public class SharedQueueManagementService {
             remaining[i] = Math.ceilDiv(ranking.get(i).recentBuilds(), 30L);
         }
         var plan = new StringBuilder(String.join(",", images)).append(",v1");
-        record Candidate(String name, String member, GradlePoolSnapshot pool, int capacity) {
-        }
-        var available = new ArrayList<Candidate>();
+        var available = new ArrayList<GradleCandidate>();
         agents.forEach((name, info) -> {
             String encoded = GradlePoolSnapshot.encodedName(name);
             var pool = pools.get(encoded);
             if (pool != null && (info.status() == BuildAgentStatus.IDLE || info.status() == BuildAgentStatus.ACTIVE)
                     && (info.buildAgentDetails() == null || "Docker".equalsIgnoreCase(info.buildAgentDetails().buildRunner()))) {
-                available.add(new Candidate(encoded, info.buildAgent().memberAddress(), pool, Math.min(pool.capacity(), info.maxNumberOfConcurrentBuildJobs())));
+                available.add(
+                        new GradleCandidate(encoded, info.buildAgent().memberAddress(), pool, Math.min(pool.capacity(), info.maxNumberOfConcurrentBuildJobs()), new ArrayList<>()));
             }
         });
 
-        // Cover each active image first. Preserve ready spares, distribute the remaining work and break timing ties deterministically.
-        var assigned = new HashMap<String, Integer>();
+        // Cover active images before assigning extra copies. Look ahead only for the first copy of each of the top three.
+        boolean first = true;
         while (Arrays.stream(remaining).anyMatch(count -> count > 0)) {
             for (int i = 0; i < remaining.length; i++) {
                 if (remaining[i] == 0) {
@@ -199,20 +197,56 @@ public class SharedQueueManagementService {
                 }
                 String image = images[i];
                 var byAgent = durations.getOrDefault(image, Map.of());
-                var best = available.stream().filter(agent -> assigned.getOrDefault(agent.name(), 0) < agent.capacity() && agent.pool().images().contains(image))
-                        .min(Comparator.comparing((Candidate agent) -> !agent.pool().hasReadyImage(image)).thenComparingInt(agent -> assigned.getOrDefault(agent.name(), 0))
-                                .thenComparingDouble(agent -> byAgent.getOrDefault(agent.member(), Double.MAX_VALUE)).thenComparing(Candidate::name))
+                var later = new ArrayList<String>(2);
+                for (int j = i + 1; first && j < remaining.length; j++) {
+                    if (remaining[j] > 0) {
+                        later.add(images[j]);
+                    }
+                }
+                var best = available.stream().filter(agent -> agent.accepts(image))
+                        .min(Comparator.comparingInt((GradleCandidate agent) -> remainingCoverage(agent, available, later)).reversed()
+                                .thenComparing(agent -> !agent.hasUnusedSpare(image)).thenComparingInt(agent -> agent.assigned().size())
+                                .thenComparingDouble(agent -> byAgent.getOrDefault(agent.member(), Double.MAX_VALUE)).thenComparing(GradleCandidate::name))
                         .orElse(null);
                 if (best == null) {
                     remaining[i] = 0;
                     continue;
                 }
                 plan.append(' ').append(i).append(':').append(best.name());
-                assigned.merge(best.name(), 1, Integer::sum);
+                best.assigned().add(image);
                 remaining[i]--;
             }
+            first = false;
         }
         return plan.toString();
+    }
+
+    private record GradleCandidate(String name, String member, GradlePoolSnapshot pool, int capacity, List<String> assigned) {
+
+        boolean accepts(String image) {
+            return assigned.size() < capacity && pool.images().contains(image);
+        }
+
+        boolean hasUnusedSpare(String image) {
+            return pool.readyCopies(image) > Collections.frequency(assigned, image);
+        }
+    }
+
+    // At most two images remain from the top three. Both fit exactly when both are supported and their combined set of eligible slots has at least two entries.
+    private static int remainingCoverage(GradleCandidate selected, List<GradleCandidate> agents, List<String> later) {
+        if (later.isEmpty()) {
+            return 0;
+        }
+        var supported = new HashSet<String>();
+        int slots = 0;
+        for (var agent : agents) {
+            int free = agent.capacity() - agent.assigned().size() - (agent.equals(selected) ? 1 : 0);
+            if (free > 0 && !Collections.disjoint(agent.pool().images(), later)) {
+                slots += free;
+                later.stream().filter(agent.pool().images()::contains).forEach(supported::add);
+            }
+        }
+        return Math.min(slots, supported.size());
     }
 
     /**

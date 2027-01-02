@@ -55,13 +55,32 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, read
 	}
 	runner.usage = usage
 	var running sync.WaitGroup
+	// Docker maintenance can outlast the 15-second lifetime of a pool announcement.
+	if settings.PrewarmSize > 0 {
+		running.Go(func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if ready() {
+						report, done := context.WithTimeout(ctx, 2*time.Second)
+						err := usage.AnnounceGradlePool(report, runner.gradleAnnouncement(time.Now()))
+						done()
+						if err != nil && ctx.Err() == nil {
+							slog.Debug("Gradle pool announcement failed", "error", err)
+						}
+					}
+				}
+			}
+		})
+	}
 	running.Go(func() {
 		// Each channel fires when its work is due. The ones that stay nil never fire,
 		// which switches off work that is not configured.
-		var scheduled, disk, probe, announce <-chan time.Time
-		if settings.PrewarmSize > 0 {
-			announce = time.After(5 * time.Second)
-		}
+		var scheduled, disk, probe <-chan time.Time
 		if schedule != nil {
 			scheduled = time.After(time.Until(schedule.Next(time.Now())))
 			disk = time.After(settings.DiskCheck)
@@ -92,13 +111,6 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, read
 					first = false
 					cleanup = time.After(settings.ContainerCleanup)
 				}
-			case <-announce:
-				if ready() {
-					report, cancel := context.WithTimeout(ctx, 2*time.Second)
-					err = usage.AnnounceGradlePool(report, runner.gradleAnnouncement(time.Now()))
-					cancel()
-				}
-				announce = time.After(5 * time.Second)
 			case <-probe:
 				err = runner.checkIsolation(ctx)
 				probe = nil

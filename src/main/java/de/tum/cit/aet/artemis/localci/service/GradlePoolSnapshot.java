@@ -36,7 +36,7 @@ public record GradlePoolSnapshot(String agent, int capacity, List<String> images
     }
 
     /** A plus sign denotes the tuned JVM profile, a minus sign the original image settings. */
-    public boolean hasReadyImage(String image) {
-        return ready.contains("+" + image) || ready.contains("-" + image);
+    public long readyCopies(String image) {
+        return ready.stream().filter(profile -> profile.equals("+" + image) || profile.equals("-" + image)).count();
     }
 }
