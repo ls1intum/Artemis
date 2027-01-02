@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.notification.domain.UserCourseNotificationStatusType;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.CourseNotificationCategory;
 import de.tum.cit.aet.artemis.notification.dto.CourseNotificationDTO;
@@ -57,15 +58,20 @@ class CourseNotificationDTOTest {
     }
 
     @Test
-    void shouldWriteTheSameParametersAsThePushBody() throws Exception {
+    void shouldSendTheTypedPayloadInThePushBody() {
         CourseNotificationDTO notification = notification(PAYLOAD);
 
-        JsonNode fromRest = MAPPER.valueToTree(notification).path("parameters");
-        JsonNode fromPush = MAPPER.valueToTree(new CourseNotificationSerializedDTO(notification)).path("parameters");
+        JsonNode fromRest = MAPPER.valueToTree(notification);
+        JsonNode data = JsonObjectMapper.get().valueToTree(new PushNotificationDataDTO(new CourseNotificationSerializedDTO(notification)));
+        JsonNode fromPush = data.path("courseNotificationDTO");
 
-        // One implementation behind both, so a client reading either transport sees the same values under the same
-        // names. A push notification and the list entry it links to disagreeing would be a bug nobody looks for.
-        assertThat(fromRest).isEqualTo(fromPush);
+        // The apps read version 2 as the typed payload with the title and the icon of the course beside it
+        assertThat(data.path("version").asInt()).isEqualTo(2);
+        assertThat(fromPush.path("payload").path("postId").asLong()).isEqualTo(90037L);
+        assertThat(fromPush.path("payload")).isEqualTo(fromRest.path("payload"));
+        assertThat(fromPush.path("courseTitle").asString()).isEqualTo("Course Title");
+        assertThat(fromPush.path("courseIconUrl").asString()).isEqualTo("icon.url");
+        assertThat(fromPush.has("parameters")).isFalse();
     }
 
     @Test
@@ -122,7 +128,7 @@ class CourseNotificationDTOTest {
     }
 
     @Test
-    void shouldKeepEmptyAndAbsentPayloadsAndNullableLegacyIconWithoutChangingPushShape() {
+    void shouldKeepEmptyAndAbsentPayloadsAndNullableLegacyIcon() {
         var empty = new CourseNotificationDTO("newAnnouncementNotification", 1, 42, ZonedDateTime.parse("2026-03-29T01:30:00Z"), CourseNotificationCategory.COMMUNICATION, "Course",
                 null, new NewAnnouncementPayloadDTO(null, null, null, null, null, null, null), UserCourseNotificationStatusType.UNSEEN, null);
         JsonNode json = MAPPER.valueToTree(empty);
@@ -130,13 +136,11 @@ class CourseNotificationDTOTest {
         assertThat(json.path("payload").isEmpty()).isTrue();
         assertThat(json.path("parameters").has("courseIconUrl")).isTrue();
         assertThat(json.path("parameters").path("courseIconUrl").isNull()).isTrue();
-        JsonNode push = MAPPER.valueToTree(new CourseNotificationSerializedDTO(empty));
-        assertThat(push.has("payload")).isFalse();
-        assertThat(push.path("parameters")).isEqualTo(json.path("parameters"));
+        JsonNode push = JsonObjectMapper.get().valueToTree(new CourseNotificationSerializedDTO(empty));
+        // The iOS app cannot read a notification without the payload key, so an empty payload has to be sent as well
+        assertThat(push.path("payload").isObject()).isTrue();
+        assertThat(push.path("payload").isEmpty()).isTrue();
         assertThat(push.path("creationDate").asString()).isEqualTo(empty.creationDate().toString());
-        JsonNode data = MAPPER.valueToTree(new PushNotificationDataDTO(new CourseNotificationSerializedDTO(empty)));
-        assertThat(data.path("version").asInt()).isEqualTo(1);
-        assertThat(data.path("courseNotificationDTO")).isEqualTo(push);
         assertThat(MAPPER.valueToTree(notification(null)).has("payload")).isFalse();
     }
 
