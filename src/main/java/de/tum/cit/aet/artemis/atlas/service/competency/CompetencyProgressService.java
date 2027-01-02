@@ -374,15 +374,12 @@ public class CompetencyProgressService {
      * @return the current progress keyed by competency id
      */
     public Map<Long, CompetencyProgress> updateProgressForLearningPath(Set<CourseCompetency> competencies, User user) {
-        return calculateProgress(competencies, user, Instant.now().minusSeconds(1));
-    }
-
-    private Map<Long, CompetencyProgress> calculateProgress(Set<CourseCompetency> competencies, User user, Instant cutoff) {
         if (competencies.isEmpty()) {
             return Map.of();
         }
         var ids = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toSet());
         var learners = Set.of(user.getId());
+        var cutoff = Instant.now().minusSeconds(1);
         Map<Long, CompetencyProgress> results = new HashMap<>();
         Map<Long, Set<ExerciseLink>> exerciseOnlyInserts = new HashMap<>();
         var batches = competencyProgressRepository.withProgressSnapshot(ids, learners, rows -> {
@@ -392,6 +389,10 @@ public class CompetencyProgressService {
                 if (row.modified() != null && row.modified().isAfter(cutoff)) {
                     results.put(row.competencyId(), fromSnapshot(row));
                 }
+            }
+            // A pause or clear can follow another checkpoint inside the one-second reuse window.
+            if (!results.isEmpty()) {
+                courseCompetencyRepository.findCompetencyIdsWithRecording(results.keySet()).forEach(results::remove);
             }
             var stale = ids.stream().filter(id -> !results.containsKey(id)).collect(Collectors.toSet());
             if (stale.isEmpty()) {
@@ -510,8 +511,7 @@ public class CompetencyProgressService {
         if (user == null) {
             return null;
         }
-        // An explicit recalculation can follow another checkpoint or a history deletion within one second.
-        return calculateProgress(Set.of(competency), user, Instant.MAX).get(competency.getId());
+        return updateProgressForLearningPath(Set.of(competency), user).get(competency.getId());
     }
 
     private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed, Set<Long> changed) {

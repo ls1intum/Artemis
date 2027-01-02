@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.iris.api.IrisSettingsApi;
+import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.notification.repository.CourseNotificationRepository;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationSettingPresetRepository;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationSettingSpecificationRepository;
@@ -125,6 +126,8 @@ public class CourseResetService {
 
     private final Optional<ExamRepositoryApi> examRepositoryApi;
 
+    private final Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi;
+
     private final Optional<CompetencyProgressApi> competencyProgressApi;
 
     private final Optional<LearnerProfileApi> learnerProfileApi;
@@ -162,9 +165,10 @@ public class CourseResetService {
     private final BonusRepository bonusRepository;
 
     public CourseResetService(ExerciseDeletionService exerciseDeletionService, ExerciseRepository exerciseRepository, Optional<ExamDeletionApi> examDeletionApi,
-            Optional<ExamRepositoryApi> examRepositoryApi, Optional<CompetencyProgressApi> competencyProgressApi, Optional<LearnerProfileApi> learnerProfileApi,
-            Optional<IrisSettingsApi> irisSettingsApi, Optional<TutorialGroupApi> tutorialGroupApi, ConversationDataCleanupService conversationDataCleanupService,
-            CourseNotificationRepository courseNotificationRepository, UserCourseNotificationSettingPresetRepository userCourseNotificationSettingPresetRepository,
+            Optional<ExamRepositoryApi> examRepositoryApi, Optional<LectureUnitRepositoryApi> lectureUnitRepositoryApi, Optional<CompetencyProgressApi> competencyProgressApi,
+            Optional<LearnerProfileApi> learnerProfileApi, Optional<IrisSettingsApi> irisSettingsApi, Optional<TutorialGroupApi> tutorialGroupApi,
+            ConversationDataCleanupService conversationDataCleanupService, CourseNotificationRepository courseNotificationRepository,
+            UserCourseNotificationSettingPresetRepository userCourseNotificationSettingPresetRepository,
             UserCourseNotificationSettingSpecificationRepository userCourseNotificationSettingSpecificationRepository,
             LLMTokenUsageRequestRepository llmTokenUsageRequestRepository, LLMTokenUsageTraceRepository llmTokenUsageTraceRepository,
             PresentationAssessmentInstanceRepository presentationAssessmentInstanceRepository, CourseOperationProgressService progressService,
@@ -176,6 +180,7 @@ public class CourseResetService {
         this.exerciseRepository = exerciseRepository;
         this.examDeletionApi = examDeletionApi;
         this.examRepositoryApi = examRepositoryApi;
+        this.lectureUnitRepositoryApi = lectureUnitRepositoryApi;
         this.competencyProgressApi = competencyProgressApi;
         this.learnerProfileApi = learnerProfileApi;
         this.irisSettingsApi = irisSettingsApi;
@@ -443,6 +448,7 @@ public class CourseResetService {
      * @param courseId the ID of the course whose competency progress should be deleted
      */
     private void deleteCompetencyProgress(long courseId) {
+        lectureUnitRepositoryApi.ifPresent(api -> api.deletePlaybackByCourseId(courseId));
         competencyProgressApi.ifPresent(api -> api.resetProgressByCourseId(courseId));
     }
 

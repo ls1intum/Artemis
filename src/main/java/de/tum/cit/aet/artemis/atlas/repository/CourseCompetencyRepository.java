@@ -239,6 +239,14 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
     Set<Long> findStudentVideoCompetencies(long unitId, long userId);
 
     @Query("""
+            SELECT DISTINCT link.competency.id
+            FROM CompetencyLectureUnitLink link
+                JOIN AttachmentVideoUnit unit ON unit.id = link.lectureUnit.id
+            WHERE link.competency.id IN :competencyIds AND unit.videoSource IS NOT NULL
+            """)
+    Set<Long> findCompetencyIdsWithRecording(Set<Long> competencyIds);
+
+    @Query("""
             SELECT EXISTS (
                 SELECT 1 FROM CourseCompetency c JOIN c.lectureUnitLinks link
                 WHERE c.id = :competencyId AND c.course.id = :courseId AND link.lectureUnit.id = :lectureUnitId

@@ -48,6 +48,7 @@ export class LearningPathNavComponent {
     readonly isLoadingSuccessor = signal<boolean>(false);
 
     private readonly learningPathNavigation = this.learningPathNavigationService.learningPathNavigation;
+    readonly currentCompleted = this.learningPathNavigationService.isCurrentLearningObjectCompleted;
     readonly learningPathProgress = computed(() => this.learningPathNavigation()?.progress ?? 0);
     readonly predecessorLearningObject = computed(() => this.learningPathNavigation()?.predecessorLearningObject);
     readonly currentLearningObject = computed(() => this.learningPathNavigation()?.currentLearningObject);

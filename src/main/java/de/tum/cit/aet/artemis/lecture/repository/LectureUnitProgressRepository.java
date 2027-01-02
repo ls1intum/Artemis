@@ -10,6 +10,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
+import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnitProgress;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressDTO;
 import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressRowDTO;
@@ -26,7 +28,17 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressUpdateDTO;
 @Conditional(LectureEnabled.class)
 @Lazy
 @Repository
-public interface LectureUnitProgressRepository extends ArtemisJpaRepository<LectureUnitProgress, Long> {
+public interface LectureUnitProgressRepository extends ArtemisJpaRepository<LectureUnitProgress, Long>, JpaSpecificationExecutor<LectureUnitProgress> {
+
+    /** Delete the course's playback summaries in one statement, even on deployments without Atlas. */
+    default void deletePlaybackByCourseId(long courseId) {
+        delete((progress, query, builder) -> {
+            var ids = query.subquery(Long.class);
+            var unit = ids.from(LectureUnit.class);
+            ids.select(unit.get("id")).where(builder.equal(unit.get("lecture").get("course").get("id"), courseId));
+            return progress.get("lectureUnitId").in(ids);
+        });
+    }
 
     /**
      * @param userId    the learner whose progress to read

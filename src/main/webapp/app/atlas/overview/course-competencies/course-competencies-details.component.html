@@ -64,7 +64,7 @@
                                     }
                                     @case (LectureUnitType.ATTACHMENT_VIDEO) {
                                         <jhi-attachment-video-unit
-                                            [trackPlayback]="true"
+                                            playbackContext="competency"
                                             (coverageChange)="refreshVideoProgress()"
                                             [courseId]="courseId()!"
                                             [lectureUnit]="lectureUnit"

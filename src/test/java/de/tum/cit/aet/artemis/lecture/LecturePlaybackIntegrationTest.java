@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyLectureUnitLinkTestRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.service.CourseResetService;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -111,6 +112,9 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
 
     @Autowired
     private LectureUnitService unitService;
+
+    @Autowired
+    private CourseResetService courseResetService;
 
     private Course course;
 
@@ -249,7 +253,8 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(atlasProgress.findStudentProgress(competency, userId).orElseThrow().progress()).isEqualTo(1);
         save(new LectureUnitProgressUpdateDTO(revision, 20.0, 1000.0, periodic.version(), List.of(), true));
         expectProgress(competency, 2);
-        atlasProgress.resetProgressByCourseId(course.getId());
+        courseResetService.resetStudentData(course.getId());
+        assertThat(atlasProgress.findStudentProgress(competency, userId)).isEmpty();
         assertThat(progress.findForUser(userId, lecture.getId())).isEmpty();
     }
 

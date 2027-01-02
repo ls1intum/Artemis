@@ -12,7 +12,7 @@
                 }
                 @case (LectureUnitType.ATTACHMENT_VIDEO) {
                     <jhi-attachment-video-unit
-                        [trackPlayback]="true"
+                        playbackContext="learningPath"
                         (coverageChange)="updateVideoCompletion($event)"
                         [courseId]="courseId()"
                         [lectureUnit]="lectureUnit"

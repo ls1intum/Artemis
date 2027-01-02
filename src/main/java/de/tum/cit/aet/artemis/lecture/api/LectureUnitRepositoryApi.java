@@ -91,6 +91,10 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
                 .collect(Collectors.toSet());
     }
 
+    public void deletePlaybackByCourseId(long courseId) {
+        lectureUnitProgressRepository.deletePlaybackByCourseId(courseId);
+    }
+
     public Set<Long> findViewers(long unitId) {
         return lectureUnitProgressRepository.findViewers(unitId, new byte[0]);
     }

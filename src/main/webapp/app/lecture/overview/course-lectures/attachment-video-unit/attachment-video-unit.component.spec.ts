@@ -424,7 +424,7 @@ describe('AttachmentVideoUnitComponent', () => {
 
     it('tracks a video in a competency without entering the lecture sequence or completing it by downloading slides', async () => {
         fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
-        fixture.componentRef.setInput('trackPlayback', true);
+        fixture.componentRef.setInput('playbackContext', 'competency');
         const complete = vi.spyOn(component.onCompletion, 'emit');
         const coverage = vi.spyOn(component.coverageChange, 'emit');
         component.handleDownload();
@@ -442,6 +442,19 @@ describe('AttachmentVideoUnitComponent', () => {
         write.flush({ position: 12.25, duration: 60, watchedSeconds: 20, version: 2 });
         await vi.waitFor(() => expect(coverage).toHaveBeenCalledExactlyOnceWith(false));
         expect(complete).not.toHaveBeenCalled();
+    });
+
+    it('reports full path coverage before the student expands the recording', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('playbackContext', 'learningPath');
+        const coverage = vi.spyOn(component.coverageChange, 'emit');
+        fixture.detectChanges();
+        httpMock
+            .expectOne('/api/lecture/lectures/8/playback')
+            .flush({ units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 60, duration: 60, watchedSeconds: 60, version: 1 } }] });
+        expect(coverage).toHaveBeenCalledExactlyOnceWith(true);
+        component.toggleCollapse(false);
+        httpMock.expectNone('/api/lecture/lectures/8/playback');
     });
 
     it('keeps download completion for slides alongside an unsupported iframe', () => {

@@ -398,6 +398,15 @@ class CompetencyProgressServiceTest {
     }
 
     @Test
+    void recomputesVideoProgressForACheckpointInsideTheReuseWindow() {
+        when(competencyProgressRepository.findProgressForRefresh(Set.of(COMPETENCY_ID), Set.of(USER_ID))).thenReturn(List.of(prior(Instant.now())));
+        when(courseCompetencyRepository.findCompetencyIdsWithRecording(Set.of(COMPETENCY_ID))).thenReturn(Set.of(COMPETENCY_ID));
+        when(courseCompetencyRepository.findMasteryLectureUnits(Set.of(COMPETENCY_ID), Set.of(USER_ID)))
+                .thenReturn(List.of(new MasteryLectureUnitDTO(COMPETENCY_ID, USER_ID, 9L, 1, false)));
+        assertThat(competencyProgressService.updateCompetencyProgress(competency, user).getProgress()).isZero();
+    }
+
+    @Test
     void skipsCalculationsForRecentlyRefreshedRead() {
         when(competencyProgressRepository.findProgressForRefresh(Set.of(COMPETENCY_ID), Set.of(USER_ID))).thenReturn(List.of(prior(Instant.now())));
         var result = competencyProgressService.updateCompetencyProgress(competency, user);

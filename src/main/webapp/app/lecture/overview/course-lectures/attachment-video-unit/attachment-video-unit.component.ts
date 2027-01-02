@@ -140,7 +140,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     readonly youtubeVideoId = computed(() => {
         const unit = this.lectureUnit();
         // Competency links contain the original URL but no pre-resolved YouTube id.
-        const source = this.trackPlayback() ? parseVideoUrl(unit.videoSource) : undefined;
+        const source = this.playbackContext() ? parseVideoUrl(unit.videoSource) : undefined;
         return unit.youtubeVideoId ?? (source?.provider === 'youtube' ? source.id : null);
     });
     /**
@@ -207,7 +207,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     // The positions the student had reached when the combined view and the split layout swapped, which recreated the video player and the PDF viewer.
     private readonly resumeVideoTimestamp = signal<number | undefined>(undefined);
     private readonly resumePdfPage = signal<number | undefined>(undefined);
-    readonly trackPlayback = input(false);
+    readonly playbackContext = input<'competency' | 'learningPath'>();
     readonly coverageChange = output<boolean>();
     protected readonly embeddedHistory = signal<WatchHistory | undefined>(undefined);
     protected readonly loadingHistory = signal(false);
@@ -329,6 +329,13 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
 
     constructor() {
         super();
+
+        // A path shows one unit at a time. Resolve coverage even if the student changes its checkmark before expanding it.
+        effect(() => {
+            if (this.playbackContext() === 'learningPath') {
+                untracked(() => this.loadEmbeddedHistory());
+            }
+        });
 
         // Reset the fallback latch whenever the lecture unit changes (panel reopen, new
         // unit selected). Without this, one transient YouTube init failure sticks this
@@ -722,11 +729,11 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         }
     }
 
-    /** Competency and learning path views keep their own navigation. Only load history for the expanded player. */
-    private loadEmbeddedHistory(generation: number): void {
+    /** Competency cards load on expansion. A learning path loads its selected unit once. */
+    private loadEmbeddedHistory(generation?: number): void {
         const { id, lecture } = this.lectureUnit();
         const lectureId = lecture?.id;
-        if (!this.trackPlayback() || !lectureId || !id || !this.hasRenderableVideo()) {
+        if (!this.playbackContext() || !lectureId || !id || !this.hasRenderableVideo()) {
             return;
         }
         this.loadingHistory.set(true);
@@ -735,7 +742,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (data) => {
-                    if (generation !== this.loadGeneration) {
+                    if (generation !== undefined && generation !== this.loadGeneration) {
                         return;
                     }
                     const entry = data.units.find((row) => row.unitId === id);
@@ -747,14 +754,14 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
                             }
                         });
                         this.embeddedHistory.set(history);
-                        if (entry.progress && entry.progress.watchedSeconds === entry.progress.duration) {
-                            this.coverageChange.emit(true);
+                        if (this.playbackContext() === 'learningPath') {
+                            this.coverageChange.emit(!!entry.progress && entry.progress.watchedSeconds === entry.progress.duration);
                         }
                     }
                     this.loadingHistory.set(false);
                 },
                 error: () => {
-                    if (generation === this.loadGeneration) {
+                    if (generation === undefined || generation === this.loadGeneration) {
                         this.loadingHistory.set(false);
                     }
                 },
@@ -768,7 +775,9 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!isCollapsed) {
             this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
-            this.loadEmbeddedHistory(loadGeneration);
+            if (this.playbackContext() === 'competency') {
+                this.loadEmbeddedHistory(loadGeneration);
+            }
             // reset stale state
             this.transcriptSegments.set([]);
             this.playlistUrl.set(undefined);
@@ -823,7 +832,9 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
             }
         } else {
             this.embeddedHistory()?.flush();
-            this.loadingHistory.set(false);
+            if (this.playbackContext() !== 'learningPath') {
+                this.loadingHistory.set(false);
+            }
             // The latch describes the player instance being torn down here, so it must not outlive it — reopening the
             // unit builds a fresh one, and a stale failure would make every later point-out for this unit be given up
             // on as unreachable.
@@ -924,7 +935,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     }
 
     ngOnDestroy(): void {
-        if (this.isFullscreen() || this.trackPlayback()) {
+        if (this.isFullscreen() || this.playbackContext()) {
             this.history()?.flush();
         }
         if (this.inPlayback()) {
