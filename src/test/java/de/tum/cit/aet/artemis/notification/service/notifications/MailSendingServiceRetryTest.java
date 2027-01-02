@@ -28,6 +28,9 @@ import jakarta.mail.internet.MimeMessage;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.MessageSource;
 import org.springframework.mail.MailAuthenticationException;
@@ -447,6 +450,26 @@ class MailSendingServiceRetryTest {
         // Nothing drains a disabled queue either, so a run is a no-op.
         mailSendingService.sendQueuedMails(Instant.now().plusSeconds(3600));
         verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = { "", " " })
+    void shouldNeitherSendNorQueueAMailWithoutAnAddress(String email) {
+        var recipientWithoutAddress = new MailRecipientDTO(email, "en", "student1", "First", "Last", null, null);
+
+        assertThat(mailSendingService.sendEmailSync(recipientWithoutAddress, "Subject", "Body", false, true, MailPriority.BULK)).isFalse();
+        assertThat(mailSendingService.buildAndSendSyncReporting(recipientWithoutAddress, "email.key", List.of(), "mail/template", Map.of())).isFalse();
+        assertThat(retryQueue.size()).isZero();
+
+        // While the node is paused, a mail goes straight to the queue
+        doThrow(quotaFailure()).when(javaMailSender).send(any(MimeMessage.class));
+        mailSendingService.sendEmailSync(recipient("student2"), "Subject", "Body", false, true, MailPriority.BULK);
+        assertThat(mailSendingService.sendEmailSync(recipientWithoutAddress, "Subject", "Body", false, true, MailPriority.BULK)).isFalse();
+
+        assertThat(retryQueue.size()).as("only the mail of the other student waits").isEqualTo(1);
+        verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+        assertThat(counted(Outcome.REJECTED)).isEqualTo(3);
     }
 
     @Test

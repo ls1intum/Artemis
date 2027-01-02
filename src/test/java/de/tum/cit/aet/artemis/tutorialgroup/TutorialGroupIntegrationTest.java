@@ -1461,6 +1461,77 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
 
     }
 
+    /** A group loses its tutor when the account of the tutor is deleted. */
+    @Nested
+    class GroupWithoutTutorTests {
+
+        private String groupPath;
+
+        @BeforeEach
+        void removeTutor() {
+            firstCourseTutorialGroup1.setTeachingAssistant(null);
+            tutorialGroupTestRepository.save(firstCourseTutorialGroup1);
+            groupPath = "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId();
+        }
+
+        private Set<User> channelMembers() {
+            return conversationParticipantRepository.findConversationParticipantsByConversationId(firstCourseChannel1.getId()).stream().map(ConversationParticipant::getUser)
+                    .collect(Collectors.toSet());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void batchRegister_asEditorOrInstructor_shouldRegisterAndNotifyStudent(String login) throws Exception {
+            userUtilService.changeUser(login);
+
+            request.postWithoutResponseBody(groupPath + "/batch-register", List.of(FIRST_COURSE_STUDENT3_LOGIN), HttpStatus.NO_CONTENT);
+
+            assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1)).extracting(TutorialGroupRegistration::getStudent)
+                    .containsExactlyInAnyOrder(firstCourseStudent1, firstCourseStudent3);
+            assertThat(channelMembers()).contains(firstCourseStudent1, firstCourseStudent3);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT3_LOGIN)).singleElement()
+                    .satisfies(notification -> assertThat(notification.notificationType()).isEqualTo("registeredToTutorialGroupNotification"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { FIRST_COURSE_EDITOR1_LOGIN, FIRST_COURSE_INSTRUCTOR1_LOGIN })
+        void deregisterStudent_asEditorOrInstructor_shouldDeregisterAndNotifyStudent(String login) throws Exception {
+            userUtilService.changeUser(login);
+
+            request.delete(groupPath + "/deregister/" + FIRST_COURSE_STUDENT1_LOGIN, HttpStatus.NO_CONTENT);
+
+            assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1)).isEmpty();
+            assertThat(channelMembers()).doesNotContain(firstCourseStudent1);
+            assertThat(notificationsOf(FIRST_COURSE_STUDENT1_LOGIN)).singleElement()
+                    .satisfies(notification -> assertThat(notification.notificationType()).isEqualTo("deregisteredFromTutorialGroupNotification"));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_EDITOR1_LOGIN, roles = "USER")
+        void update_shouldAssignAndNotifyNewTutor() throws Exception {
+            var update = new CreateOrUpdateTutorialGroupRequestDTO(firstCourseTutorialGroup1.getTitle(), firstCourseTutor2.getId(), "English", false, "Garching", 15,
+                    "Information.", null);
+
+            request.putWithoutResponseBody(groupPath, update, HttpStatus.NO_CONTENT);
+
+            var updatedGroup = tutorialGroupTestRepository.findByIdWithTeachingAssistantAndRegistrationsElseThrow(firstCourseTutorialGroup1.getId());
+            assertThat(updatedGroup.getTeachingAssistant()).isEqualTo(firstCourseTutor2);
+            assertThat(channelMembers()).contains(firstCourseTutor2);
+            assertThat(notificationsOf(FIRST_COURSE_TUTOR2_LOGIN)).singleElement()
+                    .satisfies(notification -> assertThat(notification.notificationType()).isEqualTo("tutorialGroupAssignedNotification"));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR2_LOGIN, roles = "USER")
+        void changeRegistrations_asTutorOfOtherGroup_shouldReturnForbidden() throws Exception {
+            request.postWithoutResponseBody(groupPath + "/batch-register", List.of(FIRST_COURSE_STUDENT3_LOGIN), HttpStatus.FORBIDDEN);
+            request.delete(groupPath + "/deregister/" + FIRST_COURSE_STUDENT1_LOGIN, HttpStatus.FORBIDDEN);
+
+            assertThat(tutorialGroupRegistrationTestRepository.findAllByTutorialGroup(firstCourseTutorialGroup1)).extracting(TutorialGroupRegistration::getStudent)
+                    .containsExactly(firstCourseStudent1);
+        }
+    }
+
     @Nested
     class SearchUnregisteredStudentsTests {
 

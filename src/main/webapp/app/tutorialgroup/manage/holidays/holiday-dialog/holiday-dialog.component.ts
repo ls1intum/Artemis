@@ -13,7 +13,7 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { Holiday, endOfHolidayDay, lastDayCovered, wallClockInCourseZone } from 'app/tutorialgroup/manage/holidays/holiday.model';
 
 /** Mirrors the `@Size` the server puts on the reason, so the field stops where the request would be rejected. */
-const REASON_MAX_LENGTH = 256;
+const REASON_MAX_LENGTH = 255;
 
 /** What the dialog hands back on save: the span exactly as it will be stored. */
 export interface HolidaySubmission {

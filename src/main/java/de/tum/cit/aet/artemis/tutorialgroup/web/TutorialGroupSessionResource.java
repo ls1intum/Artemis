@@ -6,6 +6,7 @@ import java.net.URISyntaxException;
 import java.time.DateTimeException;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -113,7 +114,7 @@ public class TutorialGroupSessionResource {
         log.debug("REST request to create TutorialGroupSession: {} for tutorial group: {}", createTutorialGroupSessionRequestDTO, tutorialGroupId);
         User user = userRepository.getUserWithAuthorities();
         TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithSessionsAndScheduleElseThrow(tutorialGroupId);
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can create sessions.");
@@ -152,7 +153,7 @@ public class TutorialGroupSessionResource {
         log.debug("REST request to update session: {} of tutorial group: {} of course {}", sessionId, tutorialGroupId, courseId);
         User user = userRepository.getUserWithAuthorities();
         TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithSessionsAndScheduleElseThrow(tutorialGroupId);
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can update sessions.");
@@ -204,7 +205,7 @@ public class TutorialGroupSessionResource {
         log.debug("REST request to delete session: {} of tutorial group: {} of course {}", sessionId, tutorialGroupId, courseId);
         User user = userRepository.getUserWithAuthorities();
         TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroupId);
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can delete sessions.");
@@ -234,7 +235,7 @@ public class TutorialGroupSessionResource {
         log.debug("REST request to cancel session: {} of tutorial group: {} of course {}", sessionId, tutorialGroupId, courseId);
         User user = userRepository.getUserWithAuthorities();
         TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithSessionsAndScheduleElseThrow(tutorialGroupId);
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can cancel sessions.");
@@ -273,7 +274,7 @@ public class TutorialGroupSessionResource {
         log.debug("REST request to activate session: {} of tutorial group: {} of course {}", sessionId, tutorialGroupId, courseId);
         User user = userRepository.getUserWithAuthorities();
         TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithSessionsAndScheduleElseThrow(tutorialGroupId);
-        boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
+        boolean userIsTutorOfGroup = Objects.equals(tutorialGroup.getTeachingAssistant(), user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can activate sessions.");

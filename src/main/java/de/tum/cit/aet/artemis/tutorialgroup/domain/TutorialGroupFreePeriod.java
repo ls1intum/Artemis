@@ -34,7 +34,7 @@ public class TutorialGroupFreePeriod extends DomainObject {
     private ZonedDateTime end;
 
     @Column(name = "reason")
-    @Size(min = 1, max = 256)
+    @Size(min = 1, max = 255)
     private String reason;
 
     public TutorialGroupsConfiguration getTutorialGroupsConfiguration() {

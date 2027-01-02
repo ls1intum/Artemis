@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -51,6 +52,8 @@ import de.tum.cit.aet.artemis.lecture.repository.LectureRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupChannelManagementService;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 /**
  * Integration tests for channel Weaviate indexing in {@link ChannelService}.
@@ -100,6 +103,12 @@ class ChannelWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILoc
 
     @Autowired
     private LectureRepository lectureRepository;
+
+    @Autowired
+    private TutorialGroupUtilService tutorialGroupUtilService;
+
+    @Autowired
+    private TutorialGroupChannelManagementService tutorialGroupChannelManagementService;
 
     private Course course;
 
@@ -422,6 +431,29 @@ class ChannelWeaviateIntegrationTest extends AbstractSpringIntegrationLocalCILoc
             channelService.deleteChannelForExerciseId(exercise.getId());
 
             assertChannelNotInWeaviate(weaviateService, channelId);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testDeleteTutorialGroupChannel_removesChannelAndPostsFromWeaviate() throws Exception {
+            var tutorialGroup = tutorialGroupUtilService.createTutorialGroup(course.getId(), "Group Monday 10", "Bring your laptop", 15, false, "Garching", "ENGLISH",
+                    userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"), Set.of());
+            Channel channel = tutorialGroupChannelManagementService.createChannelForTutorialGroup(tutorialGroup, true);
+            long channelId = channel.getId();
+            assertChannelExistsInWeaviate(weaviateService, channel);
+
+            Post post = ConversationFactory.createBasicPost(0, instructor);
+            post.setConversation(channel);
+            post = postRepository.save(post);
+            long postId = post.getId();
+            searchableEntityWeaviateService.upsertPostAsync(PostSearchableEntityDTO.fromPost(post, channel));
+            assertPostExistsInWeaviate(weaviateService, postId);
+
+            tutorialGroupChannelManagementService.deleteTutorialGroupChannel(tutorialGroup.getId());
+
+            assertThat(channelRepository.existsById(channelId)).isFalse();
+            assertChannelNotInWeaviate(weaviateService, channelId);
+            assertPostNotInWeaviate(weaviateService, postId);
         }
 
         @Test
