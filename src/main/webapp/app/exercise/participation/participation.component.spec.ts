@@ -242,6 +242,24 @@ describe('ParticipationComponent', () => {
             expect(teamCell.textContent).toContain('bob');
         });
 
+        it('should offer to show the complaint about the newest result', async () => {
+            const row = await render(
+                { ...exercise, isAtLeastInstructor: true },
+                {
+                    ...sampleDto,
+                    submissionId: 20,
+                    resultId: 30,
+                    assessmentType: AssessmentType.MANUAL,
+                    completionDate: dayjs(),
+                    correctionRoundResults: [
+                        { submissionId: 20, resultId: 30, correctionRound: 0, assessmentType: AssessmentType.MANUAL, completionDate: dayjs(), hasComplaint: true },
+                    ],
+                },
+            );
+
+            expect(row.querySelector('jhi-manage-assessment-buttons a')?.textContent).toContain('artemisApp.exerciseAssessmentDashboard.showComplaint');
+        });
+
         it('should mark a practice participation in its status', async () => {
             const row = await render({ ...exercise, isAtLeastInstructor: true }, { ...sampleDto, testRun: true, initializationState: 'INITIALIZED' });
 

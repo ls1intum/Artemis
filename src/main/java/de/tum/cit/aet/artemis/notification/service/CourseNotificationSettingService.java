@@ -327,10 +327,7 @@ public class CourseNotificationSettingService {
      * @param userId the user to delete for.
      */
     public void deleteAllForUser(long userId) {
-        var presets = userCourseNotificationSettingPresetRepository.findAllByUserId(userId);
-        var specifications = userCourseNotificationSettingSpecificationRepository.findAllByUserId(userId);
-
-        userCourseNotificationSettingPresetRepository.deleteAll(presets);
-        userCourseNotificationSettingSpecificationRepository.deleteAll(specifications);
+        userCourseNotificationSettingPresetRepository.deleteAllByUserId(userId);
+        userCourseNotificationSettingSpecificationRepository.deleteAllByUserId(userId);
     }
 }

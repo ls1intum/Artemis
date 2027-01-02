@@ -241,6 +241,19 @@ public interface UserRecoveryKeyRepository extends ArtemisJpaRepository<UserReco
     int clearPendingEmailChange(@Param("userId") long userId);
 
     /**
+     * Removes the row of an account with everything outstanding on it.
+     *
+     * @param userId the account
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            DELETE FROM UserRecoveryKey recoveryKey
+            WHERE recoveryKey.userId = :userId
+            """)
+    void deleteByUserId(@Param("userId") long userId);
+
+    /**
      * Removes the row of an account when nothing is outstanding on it any more.
      *
      * @param userId the account

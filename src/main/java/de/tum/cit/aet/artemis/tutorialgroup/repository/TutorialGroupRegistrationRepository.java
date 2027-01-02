@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.tutorialgroup.repository;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
@@ -29,9 +28,6 @@ import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO;
 @Lazy
 @Repository
 public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepository<TutorialGroupRegistration, Long> {
-
-    Optional<TutorialGroupRegistration> findTutorialGroupRegistrationByTutorialGroupAndStudentAndType(TutorialGroup tutorialGroup, User student,
-            TutorialGroupRegistrationType type);
 
     Set<TutorialGroupRegistration> findAllByTutorialGroupAndType(TutorialGroup tutorialGroup, TutorialGroupRegistrationType type);
 
@@ -89,13 +85,36 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
     void deleteImportedRegistrations(Set<User> students, TutorialGroupRegistrationType type, Course course, Set<TutorialGroupRegistration> registrationsToKeep);
 
     /**
+     * Deletes the registration of a student in a tutorial group.
+     *
+     * @param tutorialGroupId the ID of the tutorial group
+     * @param studentId       the ID of the student
+     * @param type            the registration type to delete
+     * @return the number of deleted registrations, 0 if the student is not registered with this type
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.tutorialGroup.id = :tutorialGroupId
+                AND registration.student.id = :studentId
+                AND registration.type = :type
+            """)
+    int deleteByTutorialGroupIdAndStudentIdAndType(@Param("tutorialGroupId") long tutorialGroupId, @Param("studentId") long studentId,
+            @Param("type") TutorialGroupRegistrationType type);
+
+    /**
      * Deletes all tutorial group registrations for a given course.
      *
      * @param courseId the ID of the course
      */
     @Transactional // ok because of delete
     @Modifying
-    void deleteAllByTutorialGroupCourseId(long courseId);
+    @Query("""
+            DELETE FROM TutorialGroupRegistration registration
+            WHERE registration.tutorialGroup.id IN (SELECT tg.id FROM TutorialGroup tg WHERE tg.course.id = :courseId)
+            """)
+    void deleteAllByTutorialGroupCourseId(@Param("courseId") long courseId);
 
     /**
      * @param courseId course being archived

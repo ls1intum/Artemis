@@ -267,7 +267,7 @@ public class CompetencyMappingToolsService {
                     CompetencyRelation existingRelation = existing.get();
                     // Delete old relation and create new one via service to ensure circular dependency validation
                     try {
-                        competencyRelationRepository.delete(existingRelation);
+                        competencyRelationRepository.deleteRelation(existingRelation.getId());
                         competencyRelationService.createCompetencyRelation(competencies.get().tail(), competencies.get().head(), rel.relationType(), course);
                         updateCount++;
                     }

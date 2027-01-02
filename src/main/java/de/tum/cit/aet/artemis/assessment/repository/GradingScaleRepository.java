@@ -15,9 +15,11 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradeStep;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
@@ -237,6 +239,50 @@ public interface GradingScaleRepository extends ArtemisJpaRepository<GradingScal
 
     @EntityGraph(type = LOAD, attributePaths = "bonusFrom")
     Optional<GradingScale> findWithEagerBonusFromByExamId(long examId);
+
+    /**
+     * Deletes the grading scale of a course together with its grade steps and the bonuses that apply to it.
+     *
+     * @param courseId the id of the course
+     */
+    @Transactional // ok because of delete
+    default void deleteByCourseId(long courseId) {
+        findSettingsByCourseId(courseId).ifPresent(gradingScale -> deleteWithGradeStepsAndBonuses(gradingScale.id()));
+    }
+
+    /**
+     * Deletes the grading scale of an exam together with its grade steps and the bonuses that apply to it.
+     *
+     * @param examId the id of the exam
+     */
+    @Transactional // ok because of delete
+    default void deleteByExamId(long examId) {
+        findSettingsByExamId(examId).ifPresent(gradingScale -> deleteWithGradeStepsAndBonuses(gradingScale.id()));
+    }
+
+    private void deleteWithGradeStepsAndBonuses(long gradingScaleId) {
+        // The database refuses to delete a grading scale that still has grade steps or bonuses.
+        // Bonuses that use the scale as their source are not deleted here and still block the delete.
+        deleteBonusesByGradingScaleId(gradingScaleId);
+        deleteGradeStepsByGradingScaleId(gradingScaleId);
+        deleteAllByIdInBatch(List.of(gradingScaleId));
+    }
+
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM Bonus bonus
+            WHERE bonus.bonusToGradingScale.id = :gradingScaleId
+            """)
+    void deleteBonusesByGradingScaleId(@Param("gradingScaleId") long gradingScaleId);
+
+    @Modifying
+    @Transactional // ok because of delete
+    @Query("""
+            DELETE FROM GradeStep gradeStep
+            WHERE gradeStep.gradingScale.id = :gradingScaleId
+            """)
+    void deleteGradeStepsByGradingScaleId(@Param("gradingScaleId") long gradingScaleId);
 
     /**
      * Maps a grade percentage to a valid grade step within the grading scale or throws an exception if no match was found

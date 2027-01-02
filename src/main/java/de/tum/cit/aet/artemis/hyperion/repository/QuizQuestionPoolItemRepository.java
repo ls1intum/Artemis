@@ -242,6 +242,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("competencyIds") @Nullable Collection<Long> competencyIds, @Param("anyLectureUnit") boolean anyLectureUnit,
             @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds);
 
+    boolean existsByIdAndCourseId(long itemId, long courseId);
+
     /**
      * Deletes the given items.
      *

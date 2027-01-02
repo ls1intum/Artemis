@@ -375,8 +375,7 @@ public class ConversationMessagingService extends PostingService {
         conversation = conversationService.getConversationById(conversation.getId());
 
         // Delete all connected saved posts
-        var savedPosts = savedPostRepository.findSavedPostByPostIdAndPostType(postId, PostingType.POST);
-        savedPostRepository.deleteAll(savedPosts);
+        savedPostRepository.deleteAllByPostIdAndPostType(postId, PostingType.POST);
 
         conversationService.notifyAllConversationMembersAboutUpdate(conversation);
         broadcastForPost(post, CommunicationCrudAction.DELETE, course.getId(), null, PostingDetailsDTO.withoutBookmarks(Map.of()));

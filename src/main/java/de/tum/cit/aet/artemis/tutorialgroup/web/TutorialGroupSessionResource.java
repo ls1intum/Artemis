@@ -203,17 +203,17 @@ public class TutorialGroupSessionResource {
     public ResponseEntity<Void> deleteSession(@PathVariable Long courseId, @PathVariable Long tutorialGroupId, @PathVariable Long sessionId) {
         log.debug("REST request to delete session: {} of tutorial group: {} of course {}", sessionId, tutorialGroupId, courseId);
         User user = userRepository.getUserWithAuthorities();
-        TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithSessionsAndScheduleElseThrow(tutorialGroupId);
+        TutorialGroup tutorialGroup = tutorialGroupRepository.findByIdWithTeachingAssistantAndCourseElseThrow(tutorialGroupId);
         boolean userIsTutorOfGroup = tutorialGroup.getTeachingAssistant().equals(user) && authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
         boolean userIsAtLeastEditorInCourse = authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
         if (!userIsTutorOfGroup && !userIsAtLeastEditorInCourse) {
             throw new AccessForbiddenException("Only the tutor of a tutorial group or a user that is at least editor in the course can delete sessions.");
         }
 
-        var sessionFromDatabase = this.tutorialGroupSessionRepository.findByIdElseThrow(sessionId);
-        checkIfSessionMatchesPathIds(sessionFromDatabase, Optional.of(courseId), Optional.of(tutorialGroupId), Optional.of(sessionId));
+        checkIfTutorialGroupMatchesPathId(tutorialGroupSessionRepository.findTutorialGroupIdByIdElseThrow(sessionId), tutorialGroupId);
+        checkIfCourseMatchesPathId(tutorialGroup, courseId);
 
-        tutorialGroupSessionRepository.deleteById(sessionId);
+        tutorialGroupSessionRepository.deleteSession(sessionId);
         return ResponseEntity.noContent().build();
     }
 
@@ -301,17 +301,20 @@ public class TutorialGroupSessionResource {
                 throw new BadRequestAlertException("The session id in the path does not match the id in the tutorial group session", ENTITY_NAME, "sessionIdMismatch");
             }
         });
-        tutorialGroupId.ifPresent(tutorialGroupIdValue -> {
-            if (!tutorialGroupSession.getTutorialGroup().getId().equals(tutorialGroupIdValue)) {
-                throw new BadRequestAlertException("The tutorialGroupId in the path does not match the tutorialGroupId in the tutorial group", ENTITY_NAME,
-                        "tutorialGroupIdMismatch");
-            }
-        });
-        courseId.ifPresent(courseIdValue -> {
-            if (!tutorialGroupSession.getTutorialGroup().getCourse().getId().equals(courseIdValue)) {
-                throw new BadRequestAlertException("The courseId in the path does not match the courseId in the tutorial group", ENTITY_NAME, "courseIdMismatch");
-            }
-        });
+        tutorialGroupId.ifPresent(tutorialGroupIdValue -> checkIfTutorialGroupMatchesPathId(tutorialGroupSession.getTutorialGroup().getId(), tutorialGroupIdValue));
+        courseId.ifPresent(courseIdValue -> checkIfCourseMatchesPathId(tutorialGroupSession.getTutorialGroup(), courseIdValue));
+    }
+
+    private void checkIfTutorialGroupMatchesPathId(long tutorialGroupIdOfSession, long tutorialGroupIdInPath) {
+        if (tutorialGroupIdOfSession != tutorialGroupIdInPath) {
+            throw new BadRequestAlertException("The tutorialGroupId in the path does not match the tutorialGroupId in the tutorial group", ENTITY_NAME, "tutorialGroupIdMismatch");
+        }
+    }
+
+    private void checkIfCourseMatchesPathId(TutorialGroup tutorialGroup, long courseIdInPath) {
+        if (tutorialGroup.getCourse().getId() != courseIdInPath) {
+            throw new BadRequestAlertException("The courseId in the path does not match the courseId in the tutorial group", ENTITY_NAME, "courseIdMismatch");
+        }
     }
 
     private void checkForOverlapWithOtherSessions(TutorialGroupSession session, ZoneId zoneId) {

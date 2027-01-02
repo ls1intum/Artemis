@@ -435,10 +435,10 @@ public class CompetencyResource {
         log.info("REST request to delete a Competency : {}", competencyId);
 
         var course = courseRepository.findByIdElseThrow(courseId);
-        var competency = courseCompetencyRepository.findByIdWithExercisesAndLectureUnitsBidirectionalElseThrow(competencyId);
+        var competency = courseCompetencyRepository.findByIdElseThrow(competencyId);
         checkCourseForCompetency(course.getId(), competency);
 
-        courseCompetencyService.deleteCourseCompetency(competency, course);
+        courseCompetencyService.deleteCourseCompetency(competencyId);
 
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(applicationName, true, ENTITY_NAME, competency.getTitle())).build();
     }

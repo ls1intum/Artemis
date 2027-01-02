@@ -48,9 +48,19 @@ public interface FeedbackRepository extends ArtemisJpaRepository<Feedback, Long>
             """)
     List<StoredFeedbackDTO> findStoredByResultIds(@Param("resultIds") Collection<Long> resultIds);
 
+    /**
+     * Deletes the feedback of a result. The database deletes the long feedback texts ({@code ON DELETE CASCADE}) and keeps the text blocks without their feedback
+     * ({@code ON DELETE SET NULL}).
+     *
+     * @param resultId the id of the result
+     */
     @Modifying
     @Transactional // ok because of delete
-    void deleteByResult_Id(long resultId);
+    @Query("""
+            DELETE FROM Feedback feedback
+            WHERE feedback.result.id = :resultId
+            """)
+    void deleteByResult_Id(@Param("resultId") long resultId);
 
     @Query("""
             SELECT feedback

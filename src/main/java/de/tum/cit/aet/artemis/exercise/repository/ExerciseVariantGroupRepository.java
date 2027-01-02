@@ -52,27 +52,42 @@ public interface ExerciseVariantGroupRepository extends ArtemisJpaRepository<Exe
         return getValueElseThrow(findByIdAndCourseId(groupId, courseId), groupId);
     }
 
-    /**
-     * Loads the group <em>without</em> its member exercises. Used for deletion: pulling the members into the persistence
-     * context would make Hibernate's flush fail with a {@code TransientPropertyValueException} (the managed exercises
-     * would still reference the removed group). With the members left unloaded, the {@code ON DELETE SET NULL} foreign
-     * key on {@code exercise.exercise_variant_group_id} cleanly ungroups them.
-     *
-     * @param groupId  the id of the exercise variant group to load
-     * @param courseId the id of the course the group must belong to
-     * @return the matching group without its exercises, or empty if none matches
-     */
     @Query("""
-            SELECT evg
-            FROM Course c
-                JOIN c.exerciseVariantGroups evg
-            WHERE c.id = :courseId
-                AND evg.id = :groupId
+            SELECT g.title
+            FROM ExerciseVariantGroup g
+            WHERE g.id = :groupId
+                AND g.course.id = :courseId
             """)
-    Optional<ExerciseVariantGroup> findByIdAndCourseIdWithoutExercises(@Param("groupId") Long groupId, @Param("courseId") Long courseId);
+    Optional<String> findTitleByIdAndCourseId(@Param("groupId") long groupId, @Param("courseId") long courseId);
 
-    default ExerciseVariantGroup findByIdAndCourseIdWithoutExercisesElseThrow(Long groupId, Long courseId) throws EntityNotFoundException {
-        return getValueElseThrow(findByIdAndCourseIdWithoutExercises(groupId, courseId), groupId);
+    /**
+     * Deletes a group of a course. Its member exercises stay and lose their group, see the {@code ON DELETE SET NULL} foreign key on
+     * {@code exercise.exercise_variant_group_id}.
+     *
+     * @param groupId  the id of the exercise variant group to delete
+     * @param courseId the id of the course the group must belong to
+     * @return 1 if the group was deleted, or 0 if the course has no such group
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM ExerciseVariantGroup g
+            WHERE g.id = :groupId
+                AND g.course.id = :courseId
+            """)
+    int deleteByIdAndCourseId(@Param("groupId") long groupId, @Param("courseId") long courseId);
+
+    /**
+     * Deletes a group of a course, see {@link #deleteByIdAndCourseId}.
+     *
+     * @param groupId  the id of the exercise variant group to delete
+     * @param courseId the id of the course the group must belong to
+     * @throws EntityNotFoundException if the course has no such group
+     */
+    default void deleteByIdAndCourseIdElseThrow(long groupId, long courseId) throws EntityNotFoundException {
+        if (deleteByIdAndCourseId(groupId, courseId) == 0) {
+            throw new EntityNotFoundException("ExerciseVariantGroup", groupId);
+        }
     }
 
     /**

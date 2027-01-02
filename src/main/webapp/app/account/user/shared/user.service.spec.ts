@@ -50,11 +50,14 @@ describe('User Service', () => {
             expect(req.request.url).toBe(`${resourceUrl}`);
         });
 
-        it('should call correct URL to accept external LLM', () => {
-            service.updateLLMSelectionDecision(LLMSelectionDecision.CLOUD_AI).subscribe();
-            const req = httpMock.expectOne({ method: 'PUT' });
-            const resourceUrl = 'api/account/users/select-llm-usage';
-            expect(req.request.url).toBe(`${resourceUrl}`);
+        it.each(Object.values(LLMSelectionDecision))('should save %s as the choice of AI features', (selection) => {
+            const next = vi.fn();
+            service.updateLLMSelectionDecision(selection).subscribe(next);
+
+            const req = httpMock.expectOne({ method: 'PUT', url: '/api/account/users/select-llm-usage' });
+            expect(req.request.body).toEqual({ selection });
+            req.flush(null);
+            expect(next).toHaveBeenCalledOnce();
         });
     });
 });

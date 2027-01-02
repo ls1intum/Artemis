@@ -1342,6 +1342,25 @@ examples.forEach((activeConversation) => {
             expect(component.unreadPostsCount()).toBe(1);
         });
 
+        if (activeConversation instanceof ChannelDTO && !activeConversation.isAnnouncementChannel) {
+            it('removes the message box when the open channel is archived', () => {
+                const channel = generateExampleChannelDTO({ id: 987, isMember: true } as ChannelDTO);
+                const selected = new Subject<ConversationDTO>();
+                Object.defineProperty(courseConversationsService, 'activeConversation$', { get: () => selected.asObservable() });
+                component['subscribeToActiveConversation']();
+                selected.next(channel);
+                fixture.detectChanges();
+                expect(fixture.debugElement.query(By.directive(MessageInlineInputComponent))).not.toBeNull();
+
+                // The service updates the open conversation in place and publishes the same object again.
+                channel.isArchived = true;
+                selected.next(channel);
+                fixture.detectChanges(false);
+
+                expect(fixture.debugElement.query(By.directive(MessageInlineInputComponent))).toBeNull();
+            });
+        }
+
         it('moves the New divider when an already displayed message is explicitly marked unread', () => {
             const conversation: ConversationDTO = { id: 987, type: activeConversation.type, lastReadDate: dayjs('2026-01-01T12:00:00Z') };
             const selected = new Subject<ConversationDTO>();

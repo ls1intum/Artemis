@@ -33,7 +33,7 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentBa
  * holds exactly one retention class, which is the point of splitting them.
  * <p>
  * Deletion is asserted too: each log has an {@code @ElementCollection} child table, and the general log's foreign key is
- * {@code ON DELETE RESTRICT}, so deleting has to go through the entity rather than a bulk {@code DELETE} on the parent.
+ * {@code ON DELETE RESTRICT}, so the delete query of the cleanup only works if Hibernate deletes the child rows first.
  */
 class AuditEventRetentionIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest {
 
@@ -138,16 +138,15 @@ class AuditEventRetentionIntegrationTest extends AbstractSpringIntegrationIndepe
 
     @Test
     void deletingAnEventFromEachLogAlsoRemovesItsDataRows() {
-        // The child tables' foreign keys make this the only working shape: deleting through the entity cascades to the
-        // data rows, whereas a bulk DELETE on the parent table would be rejected by the database.
+        // The foreign key of the general log rejects the delete if Hibernate does not delete the data rows first.
         Instant longExpired = Instant.now().minus(2000, ChronoUnit.DAYS);
         PersistentAuditEvent general = addGeneralEvent(AuditEventConstants.AUTHENTICATION_SUCCESS, longExpired);
         SecurityAuditEvent security = addSecurityEvent(AuditEventConstants.PASSWORD_RESET_COMPLETED, longExpired);
         ApplicationAuditEvent application = addApplicationEvent(Constants.DELETE_EXERCISE, longExpired);
 
-        persistenceAuditEventRepository.deleteAllById(List.of(general.getId()));
-        securityAuditEventRepository.deleteAllById(List.of(security.getId()));
-        applicationAuditEventRepository.deleteAllById(List.of(application.getId()));
+        persistenceAuditEventRepository.deleteAllByIdInBatch(List.of(general.getId()));
+        securityAuditEventRepository.deleteAllByIdInBatch(List.of(security.getId()));
+        applicationAuditEventRepository.deleteAllByIdInBatch(List.of(application.getId()));
 
         assertThat(persistenceAuditEventRepository.findById(general.getId())).isEmpty();
         assertThat(securityAuditEventRepository.findById(security.getId())).isEmpty();

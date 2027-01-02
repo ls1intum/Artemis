@@ -6,12 +6,15 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.review.Comment;
@@ -67,11 +70,34 @@ public interface CommentRepository extends ArtemisJpaRepository<Comment, Long> {
             """)
     List<CommentDTO> findDTOsByExerciseId(@Param("exerciseId") long exerciseId);
 
+    /** The thread of a comment, with the exercise and the group of the thread. */
+    record CommentLocation(long exerciseId, long threadId, @Nullable Long groupId) {
+    }
+
     /**
-     * Count the number of comments belonging to a given thread.
+     * Read where a comment belongs.
      *
-     * @param threadId the thread id
-     * @return the number of comments in the thread
+     * @param commentId the comment id
+     * @return the thread, its exercise and its group, or empty if the comment does not exist
      */
-    long countByThreadId(long threadId);
+    @Query("""
+            SELECT thread.exercise.id, thread.id, thread.group.id
+            FROM Comment c
+                JOIN c.thread thread
+            WHERE c.id = :commentId
+            """)
+    Optional<CommentLocation> findLocationById(@Param("commentId") long commentId);
+
+    /**
+     * Delete a comment.
+     *
+     * @param commentId the comment id
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM Comment c
+            WHERE c.id = :commentId
+            """)
+    void deleteComment(@Param("commentId") long commentId);
 }

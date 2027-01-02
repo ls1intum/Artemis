@@ -335,7 +335,7 @@ public class ExerciseMappingToolsService {
             List<Long> newCompetencyIds = mappings.stream().map(ExerciseCompetencyMappingOperation::getCompetencyId).distinct().toList();
             Map<Long, CompetencyExerciseLink> existingLinksByCompetencyId = existingLinks.stream().collect(Collectors.toMap(link -> link.getCompetency().getId(), link -> link));
 
-            List<CompetencyExerciseLink> linksToDelete = existingLinks.stream().filter(link -> !newCompetencyIds.contains(link.getCompetency().getId())).toList();
+            Set<Long> competencyIdsToUnlink = existingLinksByCompetencyId.keySet().stream().filter(id -> !newCompetencyIds.contains(id)).collect(Collectors.toSet());
 
             // Only load competencies not yet linked — and validate they belong to this course
             List<Long> missingCompetencyIds = newCompetencyIds.stream().filter(id -> !existingLinksByCompetencyId.containsKey(id)).toList();
@@ -371,9 +371,9 @@ public class ExerciseMappingToolsService {
                 }
             }
 
-            if (!linksToDelete.isEmpty()) {
-                competencyExerciseLinkRepository.deleteAll(linksToDelete);
-                log.info("Deleted {} competency links for exercise {}", linksToDelete.size(), exerciseId);
+            if (!competencyIdsToUnlink.isEmpty()) {
+                competencyExerciseLinkRepository.deleteByExerciseIdAndCompetencyIds(exerciseId, competencyIdsToUnlink);
+                log.info("Deleted {} competency links for exercise {}", competencyIdsToUnlink.size(), exerciseId);
             }
 
             if (!linksToCreate.isEmpty()) {
@@ -389,7 +389,7 @@ public class ExerciseMappingToolsService {
             exerciseMappingPreview.remove();
 
             return success("Successfully updated exercise-competency mappings. Created %d, updated %d, deleted %d.".formatted(linksToCreate.size(), linksToUpdate.size(),
-                    linksToDelete.size()));
+                    competencyIdsToUnlink.size()));
 
         }
         catch (Exception e) {

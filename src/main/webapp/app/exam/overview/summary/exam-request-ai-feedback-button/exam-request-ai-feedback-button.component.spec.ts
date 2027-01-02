@@ -382,7 +382,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
         it('should trigger the feedback request when the user picks LOCAL_AI in the modal', async () => {
             const { llmModalService, userService, requestSpy } = setupForModal();
             vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.LOCAL_AI);
-            const updateSpy = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined) as any);
+            const updateSpy = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
 
             await component.requestAIFeedback();
 
@@ -394,7 +394,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
         it('should trigger the feedback request when the user picks CLOUD_AI in the modal', async () => {
             const { llmModalService, userService, requestSpy } = setupForModal();
             vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.CLOUD_AI);
-            const updateSpy = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined) as any);
+            const updateSpy = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
 
             await component.requestAIFeedback();
 
@@ -406,7 +406,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
         it('should not trigger the feedback request when the user picks NO_AI', async () => {
             const { llmModalService, userService, requestSpy } = setupForModal();
             vi.spyOn(llmModalService, 'open').mockResolvedValue(LLMSelectionDecision.NO_AI);
-            const updateSpy = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined) as any);
+            const updateSpy = vi.spyOn(userService, 'updateLLMSelectionDecision').mockReturnValue(of(undefined));
 
             await component.requestAIFeedback();
 

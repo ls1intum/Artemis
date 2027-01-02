@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastTutorInCourse;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -161,9 +162,9 @@ public class ApollonDiagramResource {
         log.debug("REST request to delete ApollonDiagram : {}", apollonDiagramId);
 
         // Scoped to the path course id so a caller authorized for this course cannot delete a diagram belonging to a different course.
-        ApollonDiagram apollonDiagram = apollonDiagramRepository.findByIdAndCourseIdElseThrow(apollonDiagramId, courseId);
-
-        apollonDiagramRepository.delete(apollonDiagram);
+        if (apollonDiagramRepository.deleteByIdAndCourseId(apollonDiagramId, courseId) == 0) {
+            throw new EntityNotFoundException("ApollonDiagram", apollonDiagramId);
+        }
         return ResponseEntity.ok().build();
     }
 }

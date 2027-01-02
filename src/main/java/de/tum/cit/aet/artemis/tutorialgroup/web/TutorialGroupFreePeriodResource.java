@@ -237,7 +237,7 @@ public class TutorialGroupFreePeriodResource {
         TutorialGroupsConfiguration configuration = configurationOptional
                 .orElseThrow(() -> new BadRequestException("The course has no tutorial groups configuration with ID " + tutorialGroupsConfigurationId));
         var reactivatedSessions = tutorialGroupFreePeriodService.releaseCancelledSessions(configuration.getCourse(), tutorialGroupFreePeriod, null);
-        tutorialGroupFreePeriodRepository.delete(tutorialGroupFreePeriod);
+        tutorialGroupFreePeriodRepository.deleteFreePeriod(tutorialGroupFreePeriodId);
         tutorialGroupSessionNotificationService.notifyAboutReactivatedSessions(configuration.getCourse(), reactivatedSessions);
         return ResponseEntity.noContent().build();
     }

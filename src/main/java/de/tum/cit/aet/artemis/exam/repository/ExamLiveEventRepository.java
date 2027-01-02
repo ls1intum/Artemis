@@ -81,5 +81,9 @@ public interface ExamLiveEventRepository extends ArtemisJpaRepository<ExamLiveEv
      */
     @Modifying
     @Transactional // ok because of delete
-    void deleteAllByExamId(long examId);
+    @Query("""
+            DELETE FROM ExamLiveEvent event
+            WHERE event.examId = :examId
+            """)
+    void deleteAllByExamId(@Param("examId") long examId);
 }

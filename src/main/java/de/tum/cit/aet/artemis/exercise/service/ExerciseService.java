@@ -39,9 +39,6 @@ import de.tum.cit.aet.artemis.assessment.repository.GradingCriterionRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.service.RatingService;
 import de.tum.cit.aet.artemis.assessment.service.TutorLeaderboardService;
-import de.tum.cit.aet.artemis.atlas.api.CompetencyRelationApi;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.calendar.dto.CalendarEventDTO;
 import de.tum.cit.aet.artemis.calendar.dto.NonQuizExerciseCalendarEventDTO;
 import de.tum.cit.aet.artemis.core.config.Constants;
@@ -129,8 +126,6 @@ public class ExerciseService {
 
     private final GroupNotificationScheduleService groupNotificationScheduleService;
 
-    private final Optional<CompetencyRelationApi> competencyRelationApi;
-
     private final ParticipationFilterService participationFilterService;
 
     private final TestCasePointsService testCasePointsService;
@@ -142,9 +137,9 @@ public class ExerciseService {
             ResultRepository resultRepository, SubmissionRepository submissionRepository, Optional<LtiApi> ltiApi, UserRepository userRepository,
             ComplaintRepository complaintRepository, TutorLeaderboardService tutorLeaderboardService, GradingCriterionRepository gradingCriterionRepository,
             FeedbackRepository feedbackRepository, RatingService ratingService, ExampleParticipationRepository exampleParticipationRepository,
-            Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, Optional<CompetencyRelationApi> competencyRelationApi,
-            ParticipationFilterService participationFilterService, TestCasePointsService testCasePointsService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, ExerciseScoringRepository exerciseScoringRepository) {
+            Optional<ExamLiveEventsApi> examLiveEventsApi, GroupNotificationScheduleService groupNotificationScheduleService, ParticipationFilterService participationFilterService,
+            TestCasePointsService testCasePointsService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
+            ExerciseScoringRepository exerciseScoringRepository) {
         this.exerciseRepository = exerciseRepository;
         this.exerciseScoringRepository = exerciseScoringRepository;
         this.resultRepository = resultRepository;
@@ -164,7 +159,6 @@ public class ExerciseService {
         this.exampleParticipationRepository = exampleParticipationRepository;
         this.examLiveEventsApi = examLiveEventsApi;
         this.groupNotificationScheduleService = groupNotificationScheduleService;
-        this.competencyRelationApi = competencyRelationApi;
         this.participationFilterService = participationFilterService;
         this.testCasePointsService = testCasePointsService;
         this.programmingFeedbackSynthesizerService = programmingFeedbackSynthesizerService;
@@ -590,17 +584,6 @@ public class ExerciseService {
             feedbackToBeDeleted = feedbackRepository.findFeedbackByGradingInstructionIds(gradingInstructionIdsToBeDeleted);
         }
         return feedbackToBeDeleted;
-    }
-
-    /**
-     * Removes competency from all exercises.
-     *
-     * @param exerciseLinks set of exercise links
-     * @param competency    competency to remove
-     */
-    public void removeCompetency(@NonNull Set<CompetencyExerciseLink> exerciseLinks, @NonNull CourseCompetency competency) {
-        competencyRelationApi.ifPresent(api -> api.deleteAllExerciseLinks(exerciseLinks));
-        competency.getExerciseLinks().removeAll(exerciseLinks);
     }
 
     /**

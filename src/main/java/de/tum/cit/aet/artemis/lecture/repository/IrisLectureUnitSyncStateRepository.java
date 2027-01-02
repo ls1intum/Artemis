@@ -10,6 +10,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -27,6 +28,14 @@ import de.tum.cit.aet.artemis.lecture.domain.IrisLectureUnitSyncState;
 public interface IrisLectureUnitSyncStateRepository extends ArtemisJpaRepository<IrisLectureUnitSyncState, Long> {
 
     Optional<IrisLectureUnitSyncState> findByLectureUnitId(Long lectureUnitId);
+
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM IrisLectureUnitSyncState state
+            WHERE state.lectureUnitId = :lectureUnitId
+            """)
+    void deleteByLectureUnitId(@Param("lectureUnitId") long lectureUnitId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

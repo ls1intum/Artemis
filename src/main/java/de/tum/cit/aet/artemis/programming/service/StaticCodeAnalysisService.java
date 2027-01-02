@@ -135,7 +135,6 @@ public class StaticCodeAnalysisService {
      */
     public Set<StaticCodeAnalysisCategory> importCategoriesFromExercise(ProgrammingExercise sourceExercise, ProgrammingExercise targetExercise) {
         var sourceCategories = staticCodeAnalysisCategoryRepository.findByExerciseId(sourceExercise.getId());
-        var oldCategories = staticCodeAnalysisCategoryRepository.findByExerciseId(targetExercise.getId());
 
         var newCategories = sourceCategories.stream().map(category -> {
             var copy = category.copy();
@@ -143,7 +142,7 @@ public class StaticCodeAnalysisService {
             return copy;
         }).collect(Collectors.toSet());
 
-        staticCodeAnalysisCategoryRepository.deleteAll(oldCategories);
+        staticCodeAnalysisCategoryRepository.deleteAllByExerciseId(targetExercise.getId());
         staticCodeAnalysisCategoryRepository.saveAll(newCategories);
 
         // We use this flag to inform the instructor about outdated student results.

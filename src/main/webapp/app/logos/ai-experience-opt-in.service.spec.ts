@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service';
 import { AccountService } from 'app/core/auth/account.service';
@@ -17,7 +16,7 @@ describe('AiExperienceOptInService', () => {
     let llmModalService: LLMSelectionModalService;
 
     const mockUserService = {
-        updateLLMSelectionDecision: vi.fn().mockReturnValue(of(new HttpResponse<void>())),
+        updateLLMSelectionDecision: vi.fn().mockReturnValue(of(undefined)),
     } as any;
 
     const mockAlertService = { error: vi.fn() };

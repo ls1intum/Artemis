@@ -105,7 +105,7 @@ class VariantPlacementServiceNewGroupTest {
         verify(exerciseVariantGroupService).assignToGroup(variant, createdGroup);
         verify(exerciseVariantGroupService, never()).assignToGroup(source, createdGroup);
         verify(exerciseVariantGroupService, never()).seedGroupDatesFromExercise(createdGroup, source);
-        verify(exerciseVariantGroupRepository, never()).delete(any());
+        verify(exerciseVariantGroupRepository, never()).deleteByIdAndCourseId(anyLong(), anyLong());
         assertThat(warnings).singleElement().asString().contains("its source exercise was not added").contains("started or ended");
     }
 
@@ -120,7 +120,7 @@ class VariantPlacementServiceNewGroupTest {
 
         verify(exerciseVariantGroupService, never()).assignToGroup(source, createdGroup);
         assertThat(source.getExerciseVariantGroup()).isNull();
-        verify(exerciseVariantGroupRepository).delete(createdGroup);
+        verify(exerciseVariantGroupRepository).deleteByIdAndCourseId(GROUP_ID, COURSE_ID);
         assertThat(warnings).singleElement().asString().contains("left ungrouped");
     }
 
@@ -142,7 +142,7 @@ class VariantPlacementServiceNewGroupTest {
         List<String> warnings = placementService.place(variant, SOURCE_ID, newGroupRequest());
 
         verify(exerciseVariantGroupService).assignToGroup(variant, createdGroup);
-        verify(exerciseVariantGroupRepository, never()).delete(any());
+        verify(exerciseVariantGroupRepository, never()).deleteByIdAndCourseId(anyLong(), anyLong());
         assertThat(warnings).singleElement().asString().contains("its source exercise was not added");
     }
 
@@ -154,7 +154,7 @@ class VariantPlacementServiceNewGroupTest {
         doThrow(invalidBuildPlan).when(exerciseVariantGroupService).assignToGroup(variant, createdGroup);
 
         assertThat(catchThrowable(() -> placementService.place(variant, SOURCE_ID, newGroupRequest()))).isSameAs(invalidBuildPlan);
-        verify(exerciseVariantGroupRepository, never()).delete(any());
+        verify(exerciseVariantGroupRepository, never()).deleteByIdAndCourseId(anyLong(), anyLong());
     }
 
     @Test
@@ -165,7 +165,7 @@ class VariantPlacementServiceNewGroupTest {
         assertThat(catchThrowable(() -> placementService.place(variant, SOURCE_ID, newGroupRequest()))).isSameAs(invalidBuildPlan);
         // The variant is placed before the source, so its membership — and the group holding it — survive the failure.
         verify(exerciseVariantGroupService).assignToGroup(variant, createdGroup);
-        verify(exerciseVariantGroupRepository, never()).delete(any());
+        verify(exerciseVariantGroupRepository, never()).deleteByIdAndCourseId(anyLong(), anyLong());
     }
 
     @Test
@@ -178,7 +178,7 @@ class VariantPlacementServiceNewGroupTest {
 
         verify(exerciseVariantGroupService).assignToGroup(variant, createdGroup);
         verify(exerciseVariantGroupService, never()).assignToGroup(source, createdGroup);
-        verify(exerciseVariantGroupRepository, never()).delete(any());
+        verify(exerciseVariantGroupRepository, never()).deleteByIdAndCourseId(anyLong(), anyLong());
         assertThat(warnings).singleElement().asString().contains("its source exercise was not added").contains("already belongs to another variant group");
     }
 

@@ -6,9 +6,11 @@ import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyExerciseLink;
@@ -79,4 +81,20 @@ public interface CompetencyExerciseLinkRepository extends ArtemisJpaRepository<C
 
     Optional<CompetencyExerciseLink> findByExerciseIdAndCompetencyId(long exerciseId, long competencyId);
 
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM CompetencyExerciseLink link
+            WHERE link.exercise.id = :exerciseId
+                AND link.competency.id IN :competencyIds
+            """)
+    void deleteByExerciseIdAndCompetencyIds(@Param("exerciseId") long exerciseId, @Param("competencyIds") Set<Long> competencyIds);
+
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM CompetencyExerciseLink link
+            WHERE link.competency.id = :competencyId
+            """)
+    void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
 }

@@ -108,6 +108,24 @@ public interface PushNotificationDeviceConfigurationRepository extends ArtemisJp
             @Param("versionCode") String versionCode);
 
     /**
+     * Deletes the registration of a device of a user.
+     *
+     * @param token      the device token
+     * @param deviceType the type of the device token
+     * @param ownerId    the id of the user the registration belongs to
+     * @return 1 if the registration was deleted, 0 if it does not exist
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM PushNotificationDeviceConfiguration p
+            WHERE p.token = :token
+                AND p.deviceType = :deviceType
+                AND p.owner.id = :ownerId
+            """)
+    int deleteRegistration(@Param("token") String token, @Param("deviceType") PushNotificationDeviceType deviceType, @Param("ownerId") long ownerId);
+
+    /**
      * @param token      the device token
      * @param deviceType the type of the device token
      * @param ownerId    the id of the user the registration belongs to

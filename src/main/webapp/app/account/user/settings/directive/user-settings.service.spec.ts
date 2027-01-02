@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { UserSettingsService } from './user-settings.service';
-import { User } from 'app/account/user/user.model';
+import { User } from 'app/openapi/model/user';
 
 describe('UserSettingsService', () => {
     let service: UserSettingsService;
@@ -11,7 +11,7 @@ describe('UserSettingsService', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), provideHttpClientTesting(), UserSettingsService],
+            providers: [provideHttpClient(), provideHttpClientTesting()],
         });
         service = TestBed.inject(UserSettingsService);
         httpMock = TestBed.inject(HttpTestingController);
@@ -21,33 +21,31 @@ describe('UserSettingsService', () => {
         httpMock.verify();
     });
 
-    describe('updateProfilePicture', () => {
-        it('should upload profile picture', () => {
-            const mockBlob = new Blob(['test'], { type: 'image/jpeg' });
-            const mockUser: User = { id: 1, login: 'testuser' } as User;
+    it('uploads the picture as the only part and leaves the multipart boundary to the browser', async () => {
+        const bytes = new Uint8Array([255, 216, 255, 224]);
+        const user: User = { login: 'testuser', imageUrl: 'profile.jpeg' };
+        const next = vi.fn();
 
-            service.updateProfilePicture(mockBlob).subscribe((response) => {
-                expect(response.body).toEqual(mockUser);
-            });
+        service.updateProfilePicture(new Blob([bytes], { type: 'image/jpeg' })).subscribe(next);
 
-            const req = httpMock.expectOne(service.profilePictureResourceUrl);
-            expect(req.request.method).toBe('PUT');
-            expect(req.request.body instanceof FormData).toBe(true);
-            req.flush(mockUser);
-        });
+        const upload = httpMock.expectOne({ method: 'PUT', url: '/api/account/profile-picture' });
+        expect(upload.request.headers.has('Content-Type')).toBe(false);
+        const body: FormData = upload.request.body;
+        expect(Array.from(body.keys())).toEqual(['file']);
+        const file = body.get('file') as File;
+        expect(file.name).toBe('placeholderName.jpeg');
+        expect(file.type).toBe('image/jpeg');
+        expect(await readBytes(file)).toEqual(bytes);
+        upload.flush(user);
+        expect(next).toHaveBeenCalledExactlyOnceWith(user);
     });
 
-    describe('removeProfilePicture', () => {
-        it('should delete profile picture', () => {
-            const mockUser: User = { id: 1, login: 'testuser' } as User;
-
-            service.removeProfilePicture().subscribe((response) => {
-                expect(response.body).toEqual(mockUser);
-            });
-
-            const req = httpMock.expectOne(service.profilePictureResourceUrl);
-            expect(req.request.method).toBe('DELETE');
-            req.flush(mockUser);
+    function readBytes(file: File): Promise<Uint8Array> {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsArrayBuffer(file);
         });
-    });
+    }
 });

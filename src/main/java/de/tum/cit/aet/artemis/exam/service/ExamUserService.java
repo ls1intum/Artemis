@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.core.util.ServedFileUrl;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExamUserFilesDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUsersNotFoundDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExportExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
@@ -178,13 +179,13 @@ public class ExamUserService {
     /**
      * Deletes signature and student image of an exam user if they exist
      *
-     * @param user the exam user whose images should be deleted
+     * @param files the stored files of the exam user
      */
-    public void deleteAvailableExamUserImages(ExamUser user) {
-        Optional.ofNullable(user.getSigningImagePath()).map(storedPath -> new FileSystemLocation.ExamUserSignature(storedPath).path())
+    public void deleteAvailableExamUserImages(ExamUserFilesDTO files) {
+        Optional.ofNullable(files.storedSignatureImage()).map(storedPath -> new FileSystemLocation.ExamUserSignature(storedPath).path())
                 .ifPresent(path -> fileService.schedulePathForDeletion(path, 0));
 
-        Optional.ofNullable(user.getStudentImagePath()).map(storedPath -> new FileSystemLocation.ExamUserImage(user.getId(), storedPath).path())
+        Optional.ofNullable(files.storedStudentImage()).map(storedPath -> new FileSystemLocation.ExamUserImage(files.examUserId(), storedPath).path())
                 .ifPresent(path -> fileService.schedulePathForDeletion(path, 0));
     }
 

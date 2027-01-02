@@ -145,6 +145,20 @@ public class SshSettingsTestService {
     }
 
     // Test
+    public void failToDeleteTheKeyOfAnotherUser() throws Exception {
+        User user = userTestRepository.getUser();
+        var otherUser = userTestRepository.getUserByLoginElseThrow(user.getLogin().replace("student1", "tutor1"));
+        var keyOfOtherUser = createNewValidSSHKey(otherUser, sshKey1);
+        keyOfOtherUser.setKeyHash(HashUtils.getSha512Fingerprint(AuthorizedKeyEntry.parseAuthorizedKeyEntry(sshKey1).resolvePublicKey(null, null, null)));
+        keyOfOtherUser.setCreationDate(ZonedDateTime.now());
+        keyOfOtherUser = userSshPublicKeyRepository.save(keyOfOtherUser);
+
+        request.delete(requestPrefix + "public-keys/" + keyOfOtherUser.getId(), HttpStatus.FORBIDDEN);
+
+        assertThat(userSshPublicKeyRepository.existsById(keyOfOtherUser.getId())).isTrue();
+    }
+
+    // Test
     public void failToAddKeyWithExpiryDateInThePast() throws Exception {
         User user = userTestRepository.getUser();
         var expiredKey = new CreateUserSshPublicKeyDTO("Key 1", sshKey1, ZonedDateTime.now().minusDays(1));

@@ -33,7 +33,11 @@ public interface AssessmentNoteRepository extends ArtemisJpaRepository<Assessmen
      */
     @Modifying
     @Transactional // ok because of delete
-    void deleteByResultId(long resultId);
+    @Query("""
+            DELETE FROM AssessmentNote note
+            WHERE note.resultId = :resultId
+            """)
+    void deleteByResultId(@Param("resultId") long resultId);
 
     /**
      * Reads the internal note of a result with its author.

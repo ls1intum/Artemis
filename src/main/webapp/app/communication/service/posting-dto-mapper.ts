@@ -121,7 +121,7 @@ export function toApprovedAnswerPost(source: AnswerMessage): AnswerPost {
  * @param source the message the server sent
  */
 export function toPost(source: PostResponse): Post {
-    return {
+    const post: Post = {
         id: source.id,
         author: source.author && toUser(source.author),
         authorRole: source.authorRole,
@@ -139,6 +139,13 @@ export function toPost(source: PostResponse): Post {
         reactions: source.reactions?.map(toReaction),
         answers: source.answers?.map(toAnswerPost),
     };
+    // The author of the message may mark an answer as resolving, but the reference an answer has to its message comes without the author.
+    post.answers?.forEach((answer) => {
+        if (answer.post) {
+            answer.post.author = post.author;
+        }
+    });
+    return post;
 }
 
 /**
