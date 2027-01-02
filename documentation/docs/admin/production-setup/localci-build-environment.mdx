@@ -217,11 +217,27 @@ ARTEMIS_CONTINUOUSINTEGRATION_GRADLEPREWARM_IMAGE=ls1tum/artemis-maven-template:
 ```
 
 All images share the **same pool size**, capped by the number of build slots. On startup the agent uses the first listed image.
-Each agent counts eligible builds across exercises, including misses, in the current hour and the previous 23 hours.
-With one slot the most frequently used approved image gets the spare. Larger pools cover up to three distinct images in order of demand.
-Any remaining slots go to the most popular image. For each image the agent selects the most frequent combination of Gradle wrapper
-and JVM settings. The most recent build breaks ties. The counters stay in memory and reset on restart.
-A frequently used image still needs explicit approval.
+With one spare, the most popular approved image gets the slot. Larger pools cover up to three distinct images in order of demand.
+Any remaining slots go to the most popular image.
+
+### Coordinate image selection across agents
+
+Set `artemis.continuous-integration.gradle-prewarm.image` on the **scheduling core** to the comma-separated list of candidate images.
+Use the same property on each agent to approve the images that agent may prepare. Set `pool-size` on the agents that should keep spares.
+A core without the build agent profile needs only the image list. Leave the list empty on the scheduling core to skip the ranking query.
+
+Every five minutes the scheduling core counts builds submitted in the past 24 hours for Java Gradle exercises across all agents.
+It ranks the configured images by build count, breaking ties by latest submission and then image name. It broadcasts up to three
+image names. No repositories, student identifiers, credentials or Gradle files travel with the ranking. A popular image can also
+have incompatible builds, so the ranking estimates demand. It never authorizes a job to use a spare.
+
+Each idle agent prefers the ranked images it has approved. It checks its own resources and chooses the wrapper, JVM settings
+and any verified preparation locally. A change in the ranking replaces only unused spares. Submissions still take priority,
+and the next available agent can take the next queued job even if it has no matching spare.
+
+Before the first update, after ten minutes without an update or when no ranked image is approved locally, the agent uses
+its own counts of eligible builds and misses from the current and previous 23 hours. It chooses the most frequent wrapper
+and JVM settings per image, breaking ties by the latest build. The local counts reset on restart.
 
 On a Go Docker agent you can combine prewarming with [Gradle preparation](https://github.com/ls1intum/Artemis/blob/develop/src/buildagent/go/README.md#gradle-preparation)
 for existing Java exercises. To try both on an isolated agent with the images above, also set the following values and restart the agent.

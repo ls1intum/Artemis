@@ -383,6 +383,20 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             """)
     Set<DockerImageBuild> findAllLastBuildDatesForDockerImages();
 
+    /** Rank only configured images used by Java Gradle exercises within the indexed submission window. */
+    @Query("""
+            SELECT b.dockerImage
+            FROM BuildJob b
+                JOIN ProgrammingExercise e ON e.id = b.exerciseId
+            WHERE b.buildSubmissionDate >= :since
+                AND b.dockerImage IN :images
+                AND e.programmingLanguage = de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.JAVA
+                AND e.projectType IN (de.tum.cit.aet.artemis.programming.domain.ProjectType.PLAIN_GRADLE, de.tum.cit.aet.artemis.programming.domain.ProjectType.GRADLE_GRADLE)
+            GROUP BY b.dockerImage
+            ORDER BY COUNT(b.id) DESC, MAX(b.buildSubmissionDate) DESC, b.dockerImage
+            """)
+    List<String> findPopularGradleImages(@Param("since") ZonedDateTime since, @Param("images") Collection<String> images, Pageable pageable);
+
     // The next three queries walk idx_build_job_docker_image_build_start_date one image at a time. Neither PostgreSQL nor MySQL
     // skips ahead to the next distinct value in a grouped scan on its own, but both answer a MIN above a value and a MAX for one value
     // with a single index probe, however many build jobs there are.

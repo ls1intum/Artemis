@@ -64,7 +64,7 @@ class GradlePrewarmedDockerTest {
         String image = System.getenv("ARTEMIS_GRADLE_PREWARM_TEST_IMAGE");
         var jobs = mock(BuildJobManagementService.class);
         var queue = mock(SharedQueueProcessingService.class);
-        var pool = new GradleContainerPoolService(configuration, containers, () -> jobs, () -> queue, 1, image, prefix);
+        var pool = new GradleContainerPoolService(configuration, containers, () -> jobs, () -> queue, mock(), 1, image, prefix);
         var runner = new DockerBuildJobRunner(configuration, containers, mock(BuildAgentDockerService.class), logs, Optional.of(pool), prefix);
         var repositories = gradingRepositories();
         try {

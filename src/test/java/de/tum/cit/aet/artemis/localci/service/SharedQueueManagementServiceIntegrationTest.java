@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
@@ -74,6 +76,47 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
         assertThat(pushTask.getIntervalDuration()).isGreaterThanOrEqualTo(ONE_YEAR);
         assertThat(pushTask.getInitialDelayDuration()).isGreaterThanOrEqualTo(ONE_YEAR);
+    }
+
+    @Test
+    void publishesOnlyThreeApprovedGradleImagesFromThePastDay() {
+        var gradle = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
+        gradle.setProjectType(ProjectType.PLAIN_GRADLE);
+        programmingExerciseRepository.save(gradle);
+        var maven = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
+        maven.setProjectType(ProjectType.PLAIN_MAVEN);
+        programmingExerciseRepository.save(maven);
+        var now = ZonedDateTime.now();
+        saveBuild(gradle.getId(), "a:1", now.minusHours(8));
+        saveBuild(gradle.getId(), "a:1", now.minusHours(7));
+        saveBuild(gradle.getId(), "b:1", now.minusHours(1));
+        saveBuild(gradle.getId(), "c:1", now.minusHours(2));
+        saveBuild(gradle.getId(), "d:1", now.minusHours(3));
+        saveBuild(gradle.getId(), "d:1", now.minusHours(25));
+        saveBuild(maven.getId(), "d:1", now);
+        saveBuild(gradle.getId(), "outside:1", now);
+
+        var topic = distributedDataAccessService.getGradleImageRankingTopic();
+        var message = new AtomicReference<String>();
+        var listener = topic.addMessageListener(message::set);
+        var original = ReflectionTestUtils.getField(sharedQueueManagementService, "prewarmImages");
+        try {
+            ReflectionTestUtils.setField(sharedQueueManagementService, "prewarmImages", List.of("d:1", "c:1", "b:1", "a:1"));
+            sharedQueueManagementService.publishGradleImageRanking();
+            await().untilAsserted(() -> assertThat(message.get()).isEqualTo("a:1,b:1,c:1"));
+        }
+        finally {
+            topic.removeMessageListener(listener);
+            ReflectionTestUtils.setField(sharedQueueManagementService, "prewarmImages", original);
+        }
+    }
+
+    private void saveBuild(long exerciseId, String image, ZonedDateTime submitted) {
+        var job = new BuildJob();
+        job.setExerciseId(exerciseId);
+        job.setDockerImage(image);
+        job.setBuildSubmissionDate(submitted);
+        buildJobRepository.save(job);
     }
 
     @Test

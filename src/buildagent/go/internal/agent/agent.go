@@ -55,6 +55,7 @@ type Runner interface {
 	// PrewarmGradle and DrainGradle never wait for Docker.
 	PrewarmGradle(context.Context)
 	DrainGradle()
+	RankGradleImages(string)
 	// Version returns the version of Docker, or an error if it is unavailable.
 	Version(context.Context) (string, error)
 	// OperatingSystem returns the system of the Docker host, or an empty text.
@@ -432,6 +433,10 @@ func (agent *Agent) execute(attempt *buildAttempt) (outcome runner.Outcome) {
 // control handles a command of the core. It returns true if the status of the
 // agent has changed and has to be published.
 func (agent *Agent) control(command model.Command) bool {
+	if command.Action == model.GradleImageRanking {
+		agent.runner.RankGradleImages(command.Target)
+		return false
+	}
 	if command.Action == model.Cancel {
 		if attempt := agent.active[command.Target]; attempt != nil {
 			attempt.canceled = true

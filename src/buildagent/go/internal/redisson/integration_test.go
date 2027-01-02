@@ -317,6 +317,7 @@ func TestSweepAndCommandSubscription(t *testing.T) {
 		{pauseTopic, model.Command{Action: model.Pause, Target: "go-agent"}},
 		{resumeTopic, model.Command{Action: model.Resume, Target: "go-agent"}},
 		{cancelTopic, model.Command{Action: model.Cancel, Target: job.ID}},
+		{rankingTopic, model.Command{Action: model.GradleImageRanking, Target: "grader:2,grader:1"}},
 	} {
 		payload, err := wire.Encode(test.want.Target)
 		if test.want.Action == model.JobAvailable {

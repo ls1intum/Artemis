@@ -61,15 +61,37 @@ type spare struct {
 // protects these transitions against concurrent builds, pause and cleanup.
 // Docker calls, filesystem checks and wrapper validation run outside it.
 type gradlePool struct {
-	mutex      sync.Mutex
-	recent     map[usageHour]demand
-	ready      []spare
-	preparing  string
-	cancel     context.CancelFunc
-	retryAfter time.Time
-	claimed    map[string]bool
-	running    int // jobs past the claim point, including cold jobs
-	tasks      sync.WaitGroup
+	retiring       int // displaced by a change in demand and still occupying a slot
+	mutex          sync.Mutex
+	recent         map[usageHour]demand
+	ranking        []string
+	rankingExpires time.Time
+	ready          []spare
+	preparing      string
+	cancel         context.CancelFunc
+	retryAfter     time.Time
+	claimed        map[string]bool
+	running        int // jobs past the claim point, including cold jobs
+	tasks          sync.WaitGroup
+}
+
+// RankGradleImages accepts only local, operator-approved image names from the core.
+// A hint never changes a profile, starts Docker or carries an archive key.
+func (runner *Runner) RankGradleImages(message string) {
+	approved := runner.config.Docker.PrewarmImages
+	if len(approved) < 2 || runner.config.Docker.PrewarmSize == 0 {
+		return
+	}
+	var ranking []string
+	for i, image := range strings.SplitN(message, ",", 4) {
+		if i < 3 && slices.Contains(approved, image) && !slices.Contains(ranking, image) {
+			ranking = append(ranking, image)
+		}
+	}
+	pool := &runner.pool
+	pool.mutex.Lock()
+	defer pool.mutex.Unlock()
+	pool.ranking, pool.rankingExpires = ranking, time.Now().Add(10*time.Minute)
 }
 
 // Keep hourly counters for approved profiles, independent of submission volume.
@@ -128,13 +150,23 @@ func (pool *gradlePool) targets(first string, size int, now time.Time) []warmTar
 		}
 	}
 	var targets []warmTarget
-	for _, profile := range best {
-		targets = append(targets, warmTarget{profile, profiles[profile].key})
+	if now.Before(pool.rankingExpires) && len(pool.ranking) != 0 {
+		for _, image := range pool.ranking {
+			profile, known := best[image]
+			if !known {
+				profile = initialProfile(image)
+			}
+			targets = append(targets, warmTarget{profile, profiles[profile].key})
+		}
+	} else {
+		for _, profile := range best {
+			targets = append(targets, warmTarget{profile, profiles[profile].key})
+		}
+		slices.SortFunc(targets, func(a, b warmTarget) int {
+			x, y := a.profile.image, b.profile.image
+			return cmp.Or(cmp.Compare(counts[y], counts[x]), last[y].Compare(last[x]), cmp.Compare(x, y))
+		})
 	}
-	slices.SortFunc(targets, func(a, b warmTarget) int {
-		x, y := a.profile.image, b.profile.image
-		return cmp.Or(cmp.Compare(counts[y], counts[x]), last[y].Compare(last[x]), cmp.Compare(x, y))
-	})
 	if len(targets) == 0 {
 		targets = append(targets, warmTarget{profile: initialProfile(first)})
 	}
@@ -182,10 +214,16 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 			missing = slices.Delete(missing, index, index+1)
 			return false
 		}
-		pool.tasks.Go(func() { runner.remove(s.id) })
+		pool.retiring++
+		pool.tasks.Go(func() {
+			runner.remove(s.id)
+			pool.mutex.Lock()
+			pool.retiring--
+			pool.mutex.Unlock()
+		})
 		return true
 	})
-	if len(missing) == 0 || time.Now().Before(pool.retryAfter) {
+	if pool.retiring > 0 || len(missing) == 0 || time.Now().Before(pool.retryAfter) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, time.Minute)

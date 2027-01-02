@@ -22,6 +22,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
@@ -76,6 +77,9 @@ public class SharedQueueManagementService {
 
     private final Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService;
 
+    @Value("${artemis.continuous-integration.gradle-prewarm.image:}")
+    private List<String> prewarmImages = List.of();
+
     private int buildAgentsCapacity;
 
     private int runningBuildJobCount;
@@ -126,6 +130,16 @@ public class SharedQueueManagementService {
                 distributedDataAccessService.removeBuildAgentRegistration(entry.getKey(), clientIdentifier, true);
             }
         }
+    }
+
+    /** Only the scheduling core ranks demand across the fleet. A missed update expires on the agents and never delays a job. */
+    @Scheduled(fixedRate = 300, initialDelay = 30, timeUnit = TimeUnit.SECONDS)
+    public void publishGradleImageRanking() {
+        if (prewarmImages.isEmpty() || !profileService.isSchedulingActive()) {
+            return;
+        }
+        var ranking = buildJobRepository.findPopularGradleImages(ZonedDateTime.now().minusHours(24), prewarmImages, PageRequest.ofSize(3));
+        distributedDataAccessService.getGradleImageRankingTopic().publish(String.join(",", ranking));
     }
 
     /**

@@ -278,6 +278,30 @@ func TestPrewarmRanksImagesAcrossProfilesWithinOneBudget(t *testing.T) {
 	}
 }
 
+func TestFleetRankingCannotAuthorizeAnImageOrSupplyAnArchive(t *testing.T) {
+	t.Parallel()
+	settings, _, _ := warmJob(t, false)
+	settings.Docker.PrewarmImages = []string{"grader:1", "grader:2"}
+	r := Runner{config: settings}
+	local := warmTarget{profile: initialProfile("grader:1"), key: "local"}
+	now := time.Now()
+	r.pool.observe(local, now)
+	r.RankGradleImages("outside:1,grader:2,grader:1")
+	targets := r.pool.targets("grader:1", 2, now)
+	if targets[0] != (warmTarget{profile: initialProfile("grader:2")}) || targets[1] != local {
+		t.Fatalf("unexpected targets %v", targets)
+	}
+	if got := r.pool.targets("grader:1", 1, r.pool.rankingExpires); got[0] != local {
+		t.Fatalf("stale ranking: %v", got)
+	}
+	for _, invalid := range []string{"", "outside:1", "grader:2 other"} {
+		r.RankGradleImages(invalid)
+		if got := r.pool.targets("grader:1", 1, now); got[0] != local {
+			t.Fatalf("unexpected target for %q: %v", invalid, got)
+		}
+	}
+}
+
 func TestPrewarmPreservesOtherReadyImages(t *testing.T) {
 	daemon, r, _ := startDaemon(t, nil)
 	r.config.Slots = 3
@@ -324,6 +348,11 @@ func TestPrewarmSwitchesProfilesOnlyWhenIdle(t *testing.T) {
 			t.Fatal("replaced a spare while a job was running")
 		}
 		r.pool.release("")
+	}
+	r.PrewarmGradle(t.Context())
+	r.pool.tasks.Wait()
+	if daemon.count("GET /images/grader:24/json") != 0 {
+		t.Fatal("started a replacement while the previous spare still occupied its slot")
 	}
 	r.PrewarmGradle(t.Context())
 	r.pool.tasks.Wait()

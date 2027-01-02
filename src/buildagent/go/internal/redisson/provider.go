@@ -44,6 +44,7 @@ const (
 	pauseTopic      = prefix + "{pauseBuildAgentTopic}"
 	resumeTopic     = prefix + "{resumeBuildAgentTopic}"
 	cancelTopic     = prefix + "{canceledBuildJobsTopic}"
+	rankingTopic    = prefix + "{gradleImageRankingTopic}"
 )
 
 // Provider implements agent.DistributedDataProvider. Every change of shared data is
@@ -187,7 +188,7 @@ func (provider *Provider) commit(ctx context.Context, script *redis.Script, keys
 // added to the queue. A goroutine fills it until ctx is canceled or the subscription ends,
 // and then closes it.
 func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, error) {
-	subscription := provider.client.Subscribe(ctx, pauseTopic, resumeTopic, cancelTopic, queue+queueEvents)
+	subscription := provider.client.Subscribe(ctx, pauseTopic, resumeTopic, cancelTopic, rankingTopic, queue+queueEvents)
 	if _, err := subscription.Receive(ctx); err != nil {
 		subscription.Close()
 		return nil, err
@@ -199,7 +200,7 @@ func (provider *Provider) Subscribe(ctx context.Context) (<-chan model.Command, 
 		messages := subscription.Channel()
 		// The queue channel is missing here. A map returns the zero value for a
 		// missing key, which is JobAvailable.
-		actions := map[string]model.Action{pauseTopic: model.Pause, resumeTopic: model.Resume, cancelTopic: model.Cancel}
+		actions := map[string]model.Action{pauseTopic: model.Pause, resumeTopic: model.Resume, cancelTopic: model.Cancel, rankingTopic: model.GradleImageRanking}
 		for {
 			select {
 			case <-ctx.Done():

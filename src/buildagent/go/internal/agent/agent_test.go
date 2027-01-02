@@ -83,6 +83,7 @@ func (*testLab) Sweep(context.Context) error                              { retu
 func (*testLab) Processing(context.Context) (map[string]model.Job, error) { return nil, nil }
 func (*testLab) RemoveAttempt(context.Context, model.Job) error           { return nil }
 func (*testLab) Version(context.Context) (string, error)                  { return "1.0", nil }
+func (*testLab) RankGradleImages(string)                                  {}
 func (*testLab) PrewarmGradle(context.Context)                            {}
 func (*testLab) DrainGradle()                                             {}
 func (*testLab) OperatingSystem(context.Context) (string, error)          { return "", nil }
