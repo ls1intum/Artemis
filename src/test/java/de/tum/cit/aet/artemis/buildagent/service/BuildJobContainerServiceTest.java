@@ -10,6 +10,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -292,7 +293,11 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         buildJobContainerService.runScriptInContainer(DUMMY_CONTAINER_ID, "job", script, new DockerRunConfig(List.of(jvmOptions), null, 0, 0, 0));
         verify(execCreateCmd).withEnv(List.of("SCRIPT=" + script));
         verify(execCreateCmd).withEnv(List.of("SCRIPT=" + script, jvmOptions));
-        verify(execCreateCmd).withCmd("bash", "-c", "echo \"$SCRIPT\" > /var/tmp/script.sh");
+        ArgumentCaptor<String[]> commands = ArgumentCaptor.forClass(String[].class);
+        verify(execCreateCmd, times(2)).withCmd(commands.capture());
+        var setup = commands.getAllValues().getFirst();
+        assertThat(setup).startsWith("bash", "-ec").endsWith("/var/tmp/script.sh");
+        assertThat(setup[2]).contains("cp -r", "$2/.", "$4/.", "$SCRIPT").doesNotContain(script);
         verify(execCreateCmd).withCmd("bash", "/var/tmp/script.sh");
     }
 

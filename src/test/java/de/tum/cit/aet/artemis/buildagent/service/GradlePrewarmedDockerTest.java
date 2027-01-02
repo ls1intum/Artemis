@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.buildagent.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,6 +34,7 @@ import com.github.dockerjava.api.model.HostConfig;
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.buildagent.service.runner.DockerBuildJobRunner;
 import de.tum.cit.aet.artemis.buildagent.service.runner.PreparedBuildJob;
@@ -56,10 +58,13 @@ class GradlePrewarmedDockerTest {
         when(configuration.isDockerAvailable()).thenReturn(true);
         when(configuration.getDockerClient()).thenReturn(docker);
         when(configuration.getThreadPoolSize()).thenReturn(1);
-        var host = HostConfig.newHostConfig().withNetworkMode("none").withCpuPeriod(100000L).withCpuQuota(200000L).withMemory(1024L * 1024 * 1024).withAutoRemove(true);
+        var host = HostConfig.newHostConfig().withNetworkMode("none").withCpuPeriod(100000L).withCpuQuota(200000L).withMemory(1024L * 1024 * 1024)
+                .withMemorySwap(1024L * 1024 * 1024).withAutoRemove(true);
         when(configuration.hostConfig()).thenReturn(BuildAgentConfiguration.restrictPrivileges(host, false));
+        when(configuration.applyStorageLimit(any())).thenAnswer(invocation -> invocation.getArgument(0));
         var logs = mock(BuildLogsMap.class);
         var containers = new BuildJobContainerService(configuration, logs, new TempFileUtilService(temp));
+        ReflectionTestUtils.setField(containers, "defaultBuildNetwork", "none");
         String prefix = "gradle-test-" + UUID.randomUUID() + "-";
         String image = System.getenv("ARTEMIS_GRADLE_PREWARM_TEST_IMAGE");
         var jobs = mock(BuildJobManagementService.class);
@@ -120,7 +125,7 @@ class GradlePrewarmedDockerTest {
     private static BuildJobQueueItem job(String id, String image) {
         String script = GradleContainerPoolServiceTest.markedScript(System.getenv("ARTEMIS_GRADLE_PREWARM_TEST_WRAPPER") == null ? "standard" : "split");
         var build = new BuildConfig(script, image, null, null, null, null, ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, false, false,
-                List.of("/var/tmp/testing-dir/grade.txt"), 60, null, null, null, null);
+                List.of("/var/tmp/testing-dir/grade.txt"), 60, null, null, null, new DockerRunConfig(List.of(), "none", 0, 0, 0));
         var job = mock(BuildJobQueueItem.class);
         when(job.id()).thenReturn(id);
         when(job.buildConfig()).thenReturn(build);
