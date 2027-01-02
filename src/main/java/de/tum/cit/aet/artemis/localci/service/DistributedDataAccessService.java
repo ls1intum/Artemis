@@ -67,6 +67,8 @@ public class DistributedDataAccessService {
 
     private DistributedTopic<String> pauseBuildAgentTopic;
 
+    private DistributedTopic<String> gradleImageRankingTopic;
+
     private DistributedTopic<String> resumeBuildAgentTopic;
 
     public DistributedDataAccessService(Optional<DistributedDataProvider> distributedDataProvider) {
@@ -402,6 +404,14 @@ public class DistributedDataAccessService {
             this.canceledBuildJobsTopic = this.distributedDataProvider.getTopic("canceledBuildJobsTopic");
         }
         return this.canceledBuildJobsTopic;
+    }
+
+    /** @return Replaceable core hints containing only comma-separated image names, in descending order of demand. */
+    public DistributedTopic<String> getGradleImageRankingTopic() {
+        if (gradleImageRankingTopic == null) {
+            gradleImageRankingTopic = distributedDataProvider.getTopic("gradleImageRankingTopic");
+        }
+        return gradleImageRankingTopic;
     }
 
     /**

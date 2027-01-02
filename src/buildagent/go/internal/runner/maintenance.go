@@ -25,6 +25,8 @@ import (
 
 // Usage tells which containers and images are still needed.
 type Usage interface {
+	// AnnounceGradlePool reports spare capacity without changing the registration format.
+	AnnounceGradlePool(context.Context, string) error
 	// Processing returns the claimed jobs of all agents by their ID.
 	Processing(context.Context) (map[string]model.Job, error)
 	// ImageUsage returns when each image was last used.
@@ -53,6 +55,28 @@ func (runner *Runner) StartMaintenance(parent context.Context, usage Usage, read
 	}
 	runner.usage = usage
 	var running sync.WaitGroup
+	// Docker maintenance can outlast the 15-second lifetime of a pool announcement.
+	if settings.PrewarmSize > 0 {
+		running.Go(func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if ready() {
+						report, done := context.WithTimeout(ctx, 2*time.Second)
+						err := usage.AnnounceGradlePool(report, runner.gradleAnnouncement(time.Now()))
+						done()
+						if err != nil && ctx.Err() == nil {
+							slog.Debug("Gradle pool announcement failed", "error", err)
+						}
+					}
+				}
+			}
+		})
+	}
 	running.Go(func() {
 		// Each channel fires when its work is due. The ones that stay nil never fire,
 		// which switches off work that is not configured.

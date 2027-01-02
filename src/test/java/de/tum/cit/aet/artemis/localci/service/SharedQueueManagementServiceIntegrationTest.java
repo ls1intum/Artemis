@@ -5,10 +5,15 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,11 +27,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
 import de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleBuildTime;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleImageDemand;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
@@ -74,6 +83,132 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
         assertThat(pushTask.getIntervalDuration()).isGreaterThanOrEqualTo(ONE_YEAR);
         assertThat(pushTask.getInitialDelayDuration()).isGreaterThanOrEqualTo(ONE_YEAR);
+    }
+
+    @Test
+    void schedulesAcrossTheFleetWithinAgentSlotsAndExcludesPausedAgents() {
+        var idle = new BuildAgentInformation(new BuildAgentDTO("a", "addr", "a"), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+        var busy = new BuildAgentInformation(new BuildAgentDTO("b", "addr", "b"), 1, 1, List.of(), BuildAgentStatus.ACTIVE, "", null, 0);
+        var paused = new BuildAgentInformation(new BuildAgentDTO("c", "addr", "c"), 2, 0, List.of(), BuildAgentStatus.PAUSED, "", null, 0);
+        var agents = Map.of("a", idle, "b", busy, "c", paused);
+        var pools = Map.of("YQ", pool("a", 2), "Yg", pool("b", 1), "Yw", pool("c", 2));
+        var spike = List.of(new GradleImageDemand("grader:1", 300), new GradleImageDemand("grader:2", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(spike, agents, List.of(), pools)).isEqualTo("grader:1,grader:2,,v1 0:YQ 1:Yg 0:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 30)), agents, List.of(), pools)).isEqualTo("grader:1,,,v1 0:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 31)), agents, List.of(), pools)).isEqualTo("grader:1,,,v1 0:YQ 0:Yg");
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(), agents, List.of(), pools)).isEqualTo(",,,v1");
+    }
+
+    @Test
+    void sendsOneSpareToTheFastestMeasuredDockerAgentInAFleetOfTwenty() {
+        var agents = new HashMap<String, BuildAgentInformation>();
+        var pools = new HashMap<String, GradlePoolSnapshot>();
+        var times = new ArrayList<GradleBuildTime>();
+        for (int i = 0; i < 20; i++) {
+            var name = "agent-" + i;
+            pools.put(GradlePoolSnapshot.encodedName(name), pool(name, 1));
+            agents.put(name, new BuildAgentInformation(new BuildAgentDTO(name, "member-" + i, name), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0));
+            if (i > 0) {
+                times.add(new GradleBuildTime("grader:1", "member-" + i, 30 - i));
+            }
+        }
+        times.add(new GradleBuildTime("grader:2", "member-0", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(List.of(new GradleImageDemand("grader:1", 1)), agents, times, pools)).isEqualTo("grader:1,,,v1 0:YWdlbnQtMTk");
+    }
+
+    private static GradlePoolSnapshot pool(String name, int capacity) {
+        return GradlePoolSnapshot.parse(GradlePoolSnapshot.announcement(name, capacity, List.of("grader:1", "grader:2"), List.of()), Instant.now());
+    }
+
+    @Test
+    void honorsTheAdvertisedLimitAndKeepsAReadySpareOnTheSlowerAgent() {
+        var a = new BuildAgentInformation(new BuildAgentDTO("a", "addr-a", "a"), 4, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+        var b = new BuildAgentInformation(new BuildAgentDTO("b", "addr-b", "b"), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+        var agents = Map.of("a", a, "b", b);
+        var pools = Map.of("YQ", pool("a", 1), "Yg", GradlePoolSnapshot.parse("pool Yg 1 grader:1 +grader:1", Instant.now()));
+        var ranking = List.of(new GradleImageDemand("grader:1", 1), new GradleImageDemand("grader:2", 150));
+        var times = List.of(new GradleBuildTime("grader:1", "addr-a", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(ranking, agents, times, pools)).isEqualTo("grader:1,grader:2,,v1 0:Yg 1:YQ");
+        assertThat(SharedQueueManagementService.gradlePlan(ranking, agents, times, Map.of())).isEqualTo("grader:1,grader:2,,v1");
+        assertThat(GradlePoolSnapshot.parse("pool Yg bad grader:1 +grader:1", Instant.now())).isNull();
+    }
+
+    @Test
+    void keepsTheOnlyCompatibleAgentForTheSecondImage() {
+        var agents = Map.of("a", availableAgent("a"), "b", availableAgent("b"));
+        var pools = Map.of("YQ", pool("a", 1), "Yg", GradlePoolSnapshot.parse("pool Yg 1 grader:1 ", Instant.now()));
+        var ranking = List.of(new GradleImageDemand("grader:1", 1), new GradleImageDemand("grader:2", 1));
+        assertThat(SharedQueueManagementService.gradlePlan(ranking, agents, List.of(), pools)).isEqualTo("grader:1,grader:2,,v1 0:Yg 1:YQ");
+    }
+
+    @Test
+    void countsEachMatchingReadyContainerOnlyOnce() {
+        var agents = Map.of("a", availableAgent("a"), "b", availableAgent("b"));
+        var pools = Map.of("YQ", GradlePoolSnapshot.parse("pool YQ 2 grader:1 +grader:1", Instant.now()), "Yg", pool("b", 1));
+        var demand = List.of(new GradleImageDemand("grader:1", 31));
+        assertThat(SharedQueueManagementService.gradlePlan(demand, agents, List.of(), pools)).isEqualTo("grader:1,,,v1 0:YQ 0:Yg");
+    }
+
+    private static BuildAgentInformation availableAgent(String name) {
+        return new BuildAgentInformation(new BuildAgentDTO(name, "addr-" + name, name), 2, 0, List.of(), BuildAgentStatus.IDLE, "", null, 0);
+    }
+
+    @Test
+    void comparesOnlyRecentSuccessfulExecutionsOfTheSameGradleImage() {
+        var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
+        exercise.setProjectType(ProjectType.PLAIN_GRADLE);
+        programmingExerciseRepository.save(exercise);
+        var now = ZonedDateTime.now().withNano(0);
+        for (int i = 0; i < 4; i++) {
+            var job = statisticsBuild(exercise.getId(), BuildStatus.SUCCESSFUL, now.minusSeconds(12), now.minusSeconds(3).plusNanos(i * 500_000_000L));
+            job.setBuildSubmissionDate(i == 2 ? now.minusHours(2) : now.minusMinutes(1));
+            job.setBuildFailed(i == 3);
+            job.setBuildAgentAddress("member");
+            job.setDockerImage("grader:1");
+            buildJobRepository.save(job);
+        }
+        assertThat(buildJobRepository.findGradleBuildTimes(now.minusHours(1), List.of("grader:1"))).containsExactly(new GradleBuildTime("grader:1", "member", 9_250_000_000.0));
+    }
+
+    @Test
+    void publishesOnlyThreeApprovedGradleImagesFromThePastDay() {
+        var gradle = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
+        gradle.setProjectType(ProjectType.PLAIN_GRADLE);
+        programmingExerciseRepository.save(gradle);
+        var maven = programmingExerciseUtilService.addProgrammingExerciseToCourse(courseUtilService.addEmptyCourse());
+        maven.setProjectType(ProjectType.PLAIN_MAVEN);
+        programmingExerciseRepository.save(maven);
+        var now = ZonedDateTime.now();
+        saveBuild(gradle.getId(), "a:1", now.minusHours(8));
+        saveBuild(gradle.getId(), "a:1", now.minusHours(7));
+        saveBuild(gradle.getId(), "b:1", now.minusHours(1));
+        saveBuild(gradle.getId(), "c:1", now.minusHours(2));
+        saveBuild(gradle.getId(), "d:1", now.minusHours(3));
+        saveBuild(gradle.getId(), "d:1", now.minusHours(25));
+        saveBuild(maven.getId(), "d:1", now);
+        saveBuild(gradle.getId(), "outside:1", now);
+
+        var topic = distributedDataAccessService.getGradleImageRankingTopic();
+        var message = new AtomicReference<String>();
+        var listener = topic.addMessageListener(message::set);
+        var original = ReflectionTestUtils.getField(sharedQueueManagementService, "prewarmImages");
+        try {
+            ReflectionTestUtils.setField(sharedQueueManagementService, "prewarmImages", List.of("d:1", "c:1", "b:1", "a:1"));
+            sharedQueueManagementService.publishGradleImageRanking();
+            await().untilAsserted(() -> assertThat(message.get()).isEqualTo("a:1,b:1,c:1,v1"));
+        }
+        finally {
+            topic.removeMessageListener(listener);
+            ReflectionTestUtils.setField(sharedQueueManagementService, "prewarmImages", original);
+        }
+    }
+
+    private void saveBuild(long exerciseId, String image, ZonedDateTime submitted) {
+        var job = new BuildJob();
+        job.setExerciseId(exerciseId);
+        job.setDockerImage(image);
+        job.setBuildSubmissionDate(submitted);
+        buildJobRepository.save(job);
     }
 
     @Test

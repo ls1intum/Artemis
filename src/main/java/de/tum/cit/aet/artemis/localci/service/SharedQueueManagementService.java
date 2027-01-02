@@ -3,15 +3,20 @@ package de.tum.cit.aet.artemis.localci.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALCI;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -22,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
@@ -33,6 +39,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
@@ -47,6 +54,8 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntry
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.FinishedJobRow;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleBuildTime;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository.GradleImageDemand;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 /**
@@ -76,6 +85,11 @@ public class SharedQueueManagementService {
 
     private final Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService;
 
+    @Value("${artemis.continuous-integration.gradle-prewarm.image:}")
+    private List<String> prewarmImages = List.of();
+
+    private final Map<String, GradlePoolSnapshot> gradlePools = new ConcurrentHashMap<>();
+
     private int buildAgentsCapacity;
 
     private int runningBuildJobCount;
@@ -97,6 +111,15 @@ public class SharedQueueManagementService {
     public void init() {
         this.distributedDataAccessService.getDistributedBuildAgentInformation().addEntryListener(new BuildAgentListener());
         this.updateBuildAgentCapacity();
+
+        if (!prewarmImages.isEmpty()) {
+            distributedDataAccessService.getGradleImageRankingTopic().addMessageListener(message -> {
+                var snapshot = GradlePoolSnapshot.parse(message, Instant.now());
+                if (snapshot != null) {
+                    gradlePools.put(snapshot.agent(), snapshot);
+                }
+            });
+        }
 
         // Register a listener for client (build agent) disconnections.
         // When a build agent disconnects, we remove its entry from the map which triggers
@@ -126,6 +149,104 @@ public class SharedQueueManagementService {
                 distributedDataAccessService.removeBuildAgentRegistration(entry.getKey(), clientIdentifier, true);
             }
         }
+    }
+
+    /** Only the scheduling core ranks demand across the fleet. A missed update expires on the agents and never delays a job. */
+    @Scheduled(fixedRate = 300, initialDelay = 30, timeUnit = TimeUnit.SECONDS)
+    public void publishGradleImageRanking() {
+        if (prewarmImages.isEmpty() || !profileService.isSchedulingActive()) {
+            return;
+        }
+        var now = ZonedDateTime.now();
+        var ranking = buildJobRepository.findPopularGradleImages(now.minusHours(24), now.minusMinutes(5), prewarmImages, PageRequest.ofSize(3));
+        var activeImages = ranking.stream().filter(image -> image.recentBuilds() > 0).map(GradleImageDemand::image).toList();
+        var agents = distributedDataAccessService.getBuildAgentInformationMap();
+        var times = activeImages.isEmpty() || agents.size() < 2 ? List.<GradleBuildTime>of() : buildJobRepository.findGradleBuildTimes(now.minusHours(1), activeImages);
+        gradlePools.values().removeIf(pool -> !pool.expires().isAfter(now.toInstant()));
+        distributedDataAccessService.getGradleImageRankingTopic().publish(gradlePlan(ranking, agents, times, Map.copyOf(gradlePools)));
+    }
+
+    // The first three fields remain readable by older agents. Each optional assignment names an image index and a base64url agent name.
+    static String gradlePlan(List<GradleImageDemand> ranking, Map<String, BuildAgentInformation> agents, List<GradleBuildTime> times, Map<String, GradlePoolSnapshot> pools) {
+        var durations = times.stream().collect(Collectors.groupingBy(GradleBuildTime::image, Collectors.toMap(GradleBuildTime::memberAddress, GradleBuildTime::averageNanos)));
+        var images = new String[] { "", "", "" };
+        var remaining = new long[ranking.size()];
+        for (int i = 0; i < ranking.size(); i++) {
+            images[i] = ranking.get(i).image();
+            // One spare for each ten seconds of average demand over the last five minutes.
+            remaining[i] = Math.ceilDiv(ranking.get(i).recentBuilds(), 30L);
+        }
+        var plan = new StringBuilder(String.join(",", images)).append(",v1");
+        var available = new ArrayList<GradleCandidate>();
+        agents.forEach((name, info) -> {
+            String encoded = GradlePoolSnapshot.encodedName(name);
+            var pool = pools.get(encoded);
+            if (pool != null && (info.status() == BuildAgentStatus.IDLE || info.status() == BuildAgentStatus.ACTIVE)
+                    && (info.buildAgentDetails() == null || "Docker".equalsIgnoreCase(info.buildAgentDetails().buildRunner()))) {
+                available.add(
+                        new GradleCandidate(encoded, info.buildAgent().memberAddress(), pool, Math.min(pool.capacity(), info.maxNumberOfConcurrentBuildJobs()), new ArrayList<>()));
+            }
+        });
+
+        // Cover active images before assigning extra copies. Look ahead only for the first copy of each of the top three.
+        boolean first = true;
+        while (Arrays.stream(remaining).anyMatch(count -> count > 0)) {
+            for (int i = 0; i < remaining.length; i++) {
+                if (remaining[i] == 0) {
+                    continue;
+                }
+                String image = images[i];
+                var byAgent = durations.getOrDefault(image, Map.of());
+                var later = new ArrayList<String>(2);
+                for (int j = i + 1; first && j < remaining.length; j++) {
+                    if (remaining[j] > 0) {
+                        later.add(images[j]);
+                    }
+                }
+                var best = available.stream().filter(agent -> agent.accepts(image))
+                        .min(Comparator.comparingInt((GradleCandidate agent) -> remainingCoverage(agent, available, later)).reversed()
+                                .thenComparing(agent -> !agent.hasUnusedSpare(image)).thenComparingInt(agent -> agent.assigned().size())
+                                .thenComparingDouble(agent -> byAgent.getOrDefault(agent.member(), Double.MAX_VALUE)).thenComparing(GradleCandidate::name))
+                        .orElse(null);
+                if (best == null) {
+                    remaining[i] = 0;
+                    continue;
+                }
+                plan.append(' ').append(i).append(':').append(best.name());
+                best.assigned().add(image);
+                remaining[i]--;
+            }
+            first = false;
+        }
+        return plan.toString();
+    }
+
+    private record GradleCandidate(String name, String member, GradlePoolSnapshot pool, int capacity, List<String> assigned) {
+
+        boolean accepts(String image) {
+            return assigned.size() < capacity && pool.images().contains(image);
+        }
+
+        boolean hasUnusedSpare(String image) {
+            return pool.readyCopies(image) > Collections.frequency(assigned, image);
+        }
+    }
+
+    // At most two images remain from the top three. Both fit exactly when both are supported and their combined set of eligible slots has at least two entries.
+    private static int remainingCoverage(GradleCandidate selected, List<GradleCandidate> agents, List<String> later) {
+        if (later.isEmpty()) {
+            return 0;
+        }
+        var supported = new HashSet<String>();
+        int slots = 0;
+        for (var agent : agents) {
+            int free = agent.capacity() - agent.assigned().size() - (agent.equals(selected) ? 1 : 0);
+            if (free > 0 && !Collections.disjoint(agent.pool().images(), later)) {
+                slots += free;
+                later.stream().filter(agent.pool().images()::contains).forEach(supported::add);
+            }
+        }
+        return Math.min(slots, supported.size());
     }
 
     /**

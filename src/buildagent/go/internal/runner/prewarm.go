@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,15 +63,139 @@ type spare struct {
 // protects these transitions against concurrent builds, pause and cleanup.
 // Docker calls, filesystem checks and wrapper validation run outside it.
 type gradlePool struct {
-	mutex      sync.Mutex
-	recent     map[usageHour]demand
-	ready      []spare
-	preparing  string
-	cancel     context.CancelFunc
-	retryAfter time.Time
-	claimed    map[string]bool
-	running    int // jobs past the claim point, including cold jobs
-	tasks      sync.WaitGroup
+	retiring       int // displaced by a change in demand and still occupying a slot
+	mutex          sync.Mutex
+	recent         map[usageHour]demand
+	assigned       bool
+	elsewhere      []string
+	peers          map[string]peerPool
+	ranking        []string
+	rankingExpires time.Time
+	ready          []spare
+	preparing      string
+	cancel         context.CancelFunc
+	retryAfter     time.Time
+	claimed        map[string]bool
+	running        int // jobs past the claim point, including cold jobs
+	tasks          sync.WaitGroup
+}
+
+type peerPool struct {
+	profiles []string
+	expires  time.Time
+}
+
+// Send only approved images and ready JVM profiles. The core cannot grant access to an image.
+func (runner *Runner) gradleAnnouncement(now time.Time) string {
+	settings := runner.config.Docker
+	name := base64.RawURLEncoding.EncodeToString([]byte(runner.config.Name))
+	pool := &runner.pool
+	pool.mutex.Lock()
+	defer pool.mutex.Unlock()
+	var profiles []string
+	for _, s := range pool.ready {
+		if now.Before(s.expires) {
+			profiles = append(profiles, profileLabel(s.target.profile.image, s.target.profile.jvmOptions))
+		}
+	}
+	return fmt.Sprintf("pool %s %d %s %s", name, min(settings.PrewarmSize, runner.config.Slots), strings.Join(settings.PrewarmImages, ","), strings.Join(profiles, ","))
+}
+
+func profileLabel(image, options string) string {
+	if options == "" {
+		return "-" + image
+	}
+	return "+" + image
+}
+
+// RankGradleImages accepts only local, operator-approved image names from the core.
+// A hint never changes a profile, starts Docker or carries an archive key.
+func (runner *Runner) RankGradleImages(message string) {
+	approved := runner.config.Docker.PrewarmImages
+	if runner.config.Docker.PrewarmSize == 0 {
+		return
+	}
+	if strings.HasPrefix(message, "pool ") {
+		parts := strings.Split(message, " ")
+		if len(parts) != 5 || parts[1] == "" || parts[1] == base64.RawURLEncoding.EncodeToString([]byte(runner.config.Name)) {
+			return
+		}
+		if capacity, err := strconv.Atoi(parts[2]); err != nil || capacity <= 0 {
+			return
+		}
+		pool := &runner.pool
+		pool.mutex.Lock()
+		defer pool.mutex.Unlock()
+		if pool.peers == nil {
+			pool.peers = make(map[string]peerPool)
+		}
+		now := time.Now()
+		maps.DeleteFunc(pool.peers, func(_ string, p peerPool) bool { return !now.Before(p.expires) })
+		pool.peers[parts[1]] = peerPool{strings.Split(parts[4], ","), now.Add(15 * time.Second)}
+		return
+	}
+	fields := strings.SplitN(message, ",", 4)
+	assigned := len(fields) == 4 && (fields[3] == "v1" || strings.HasPrefix(fields[3], "v1 "))
+	var ranking, elsewhere []string
+	if assigned {
+		name := base64.RawURLEncoding.EncodeToString([]byte(runner.config.Name))
+		for token := range strings.FieldsSeq(fields[3]) {
+			if len(token) < 3 || token[1] != ':' || token[0] < '0' || token[0] > '2' {
+				continue
+			}
+			image := fields[token[0]-'0']
+			if !slices.Contains(approved, image) {
+				continue
+			}
+			if token[2:] != name {
+				if !slices.Contains(elsewhere, image) {
+					elsewhere = append(elsewhere, image)
+				}
+			} else if len(ranking) < runner.config.Docker.PrewarmSize {
+				ranking = append(ranking, image)
+			}
+		}
+	} else {
+		for i, image := range fields {
+			if i < 3 && slices.Contains(approved, image) && !slices.Contains(ranking, image) {
+				ranking = append(ranking, image)
+			}
+		}
+	}
+	pool := &runner.pool
+	pool.mutex.Lock()
+	defer pool.mutex.Unlock()
+	pool.assigned, pool.elsewhere = assigned, elsewhere
+	pool.ranking, pool.rankingExpires = ranking, time.Now().Add(10*time.Minute)
+}
+
+// YieldToWarmAgent is a hint only. The claim still checks the wrapper, image, archive and Docker configuration.
+func (runner *Runner) YieldToWarmAgent(job model.Job) bool {
+	if runner.config.Docker.PrewarmSize == 0 {
+		return false
+	}
+	pool := &runner.pool
+	pool.mutex.Lock()
+	defer pool.mutex.Unlock()
+	now := time.Now()
+	image := job.BuildConfig.DockerImage
+	if !now.Before(pool.rankingExpires) || !slices.Contains(pool.elsewhere, image) {
+		return false
+	}
+	options, ok := gradleScriptOptions(job.BuildConfig)
+	if !ok {
+		return false
+	}
+	matching := false
+	for _, peer := range pool.peers {
+		if now.Before(peer.expires) && slices.Contains(peer.profiles, profileLabel(image, options)) {
+			matching = true
+			break
+		}
+	}
+	return matching && !slices.ContainsFunc(pool.ready, func(s spare) bool {
+		return s.target.profile.image == image && s.target.profile.jvmOptions == options && now.Before(s.expires)
+	})
 }
 
 // Keep hourly counters for approved profiles, independent of submission volume.
@@ -128,13 +254,26 @@ func (pool *gradlePool) targets(first string, size int, now time.Time) []warmTar
 		}
 	}
 	var targets []warmTarget
-	for _, profile := range best {
-		targets = append(targets, warmTarget{profile, profiles[profile].key})
+	if now.Before(pool.rankingExpires) && (pool.assigned || len(pool.ranking) != 0) {
+		for _, image := range pool.ranking {
+			profile, known := best[image]
+			if !known {
+				profile = initialProfile(image)
+			}
+			targets = append(targets, warmTarget{profile, profiles[profile].key})
+		}
+		if pool.assigned {
+			return targets[:min(size, len(targets))]
+		}
+	} else {
+		for _, profile := range best {
+			targets = append(targets, warmTarget{profile, profiles[profile].key})
+		}
+		slices.SortFunc(targets, func(a, b warmTarget) int {
+			x, y := a.profile.image, b.profile.image
+			return cmp.Or(cmp.Compare(counts[y], counts[x]), last[y].Compare(last[x]), cmp.Compare(x, y))
+		})
 	}
-	slices.SortFunc(targets, func(a, b warmTarget) int {
-		x, y := a.profile.image, b.profile.image
-		return cmp.Or(cmp.Compare(counts[y], counts[x]), last[y].Compare(last[x]), cmp.Compare(x, y))
-	})
 	if len(targets) == 0 {
 		targets = append(targets, warmTarget{profile: initialProfile(first)})
 	}
@@ -152,6 +291,27 @@ func (runner *Runner) hasWarmupSpace() bool {
 		(disk.Files == 0 || disk.Ffree > 0)
 }
 
+// As on the Java agent, leave 512 MiB available and budget 512 MiB for each additional daemon.
+func additionalSpares(availableKiB int64) int {
+	return int(availableKiB/(512*1024)) - 1
+}
+
+func memoryHeadroom(limit int) int {
+	data, err := os.ReadFile("/proc/meminfo")
+	if os.IsNotExist(err) {
+		return limit
+	}
+	for line := range strings.Lines(string(data)) {
+		if strings.HasPrefix(line, "MemAvailable:") {
+			var available int64
+			if _, err := fmt.Sscanf(line, "MemAvailable: %d kB", &available); err == nil {
+				return additionalSpares(available)
+			}
+		}
+	}
+	return -1
+}
+
 // PrewarmGradle is called after the agent found the queue empty with no
 // active builds. Prepare at most one spare at a time and never wait for it.
 func (runner *Runner) PrewarmGradle(parent context.Context) {
@@ -159,7 +319,8 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 	if settings.PrewarmSize == 0 {
 		return
 	}
-	if !runner.hasWarmupSpace() {
+	headroom := memoryHeadroom(settings.PrewarmSize)
+	if headroom < 0 || !runner.hasWarmupSpace() {
 		runner.DrainGradle()
 		return
 	}
@@ -170,7 +331,7 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 	if pool.cancel != nil || pool.running > 0 {
 		return
 	}
-	missing := pool.targets(settings.PrewarmImages[0], settings.PrewarmSize, time.Now())
+	missing := pool.targets(settings.PrewarmImages[0], min(settings.PrewarmSize, len(pool.ready)+headroom), time.Now())
 	for i, target := range missing {
 		if target.key != "" && !time.Now().Before(runner.gradle.Expiry(target.key)) {
 			missing[i].key = ""
@@ -182,10 +343,16 @@ func (runner *Runner) PrewarmGradle(parent context.Context) {
 			missing = slices.Delete(missing, index, index+1)
 			return false
 		}
-		pool.tasks.Go(func() { runner.remove(s.id) })
+		pool.retiring++
+		pool.tasks.Go(func() {
+			runner.remove(s.id)
+			pool.mutex.Lock()
+			pool.retiring--
+			pool.mutex.Unlock()
+		})
 		return true
 	})
-	if len(missing) == 0 || time.Now().Before(pool.retryAfter) {
+	if pool.retiring > 0 || len(missing) == 0 || time.Now().Before(pool.retryAfter) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, time.Minute)

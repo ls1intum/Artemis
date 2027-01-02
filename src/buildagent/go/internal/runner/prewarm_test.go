@@ -278,6 +278,30 @@ func TestPrewarmRanksImagesAcrossProfilesWithinOneBudget(t *testing.T) {
 	}
 }
 
+func TestFleetRankingCannotAuthorizeAnImageOrSupplyAnArchive(t *testing.T) {
+	t.Parallel()
+	settings, _, _ := warmJob(t, false)
+	settings.Docker.PrewarmImages = []string{"grader:1", "grader:2"}
+	r := Runner{config: settings}
+	local := warmTarget{profile: initialProfile("grader:1"), key: "local"}
+	now := time.Now()
+	r.pool.observe(local, now)
+	r.RankGradleImages("outside:1,grader:2,grader:1")
+	targets := r.pool.targets("grader:1", 2, now)
+	if targets[0] != (warmTarget{profile: initialProfile("grader:2")}) || targets[1] != local {
+		t.Fatalf("unexpected targets %v", targets)
+	}
+	if got := r.pool.targets("grader:1", 1, r.pool.rankingExpires); got[0] != local {
+		t.Fatalf("stale ranking: %v", got)
+	}
+	for _, invalid := range []string{"", "outside:1", "grader:2 other"} {
+		r.RankGradleImages(invalid)
+		if got := r.pool.targets("grader:1", 1, now); got[0] != local {
+			t.Fatalf("unexpected target for %q: %v", invalid, got)
+		}
+	}
+}
+
 func TestPrewarmPreservesOtherReadyImages(t *testing.T) {
 	daemon, r, _ := startDaemon(t, nil)
 	r.config.Slots = 3
@@ -324,6 +348,11 @@ func TestPrewarmSwitchesProfilesOnlyWhenIdle(t *testing.T) {
 			t.Fatal("replaced a spare while a job was running")
 		}
 		r.pool.release("")
+	}
+	r.PrewarmGradle(t.Context())
+	r.pool.tasks.Wait()
+	if daemon.count("GET /images/grader:24/json") != 0 {
+		t.Fatal("started a replacement while the previous spare still occupied its slot")
 	}
 	r.PrewarmGradle(t.Context())
 	r.pool.tasks.Wait()
@@ -516,5 +545,66 @@ func TestDockerDiskPressureDrainsReadySpares(t *testing.T) {
 	r.pool.tasks.Wait()
 	if len(r.pool.ready) > 0 || daemon.count("DELETE /containers/idle") != 1 {
 		t.Fatal("Docker cleanup did not release spare capacity")
+	}
+}
+
+func TestFleetAssignmentsAndWarmPreference(t *testing.T) {
+	t.Parallel()
+	settings, job, _ := warmJob(t, false)
+	r := Runner{config: settings}
+	now := time.Now()
+	r.RankGradleImages("grader:25,outside:1,,v1 1:YWdlbnQ 0:b3RoZXI")
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("an assignment alone cannot defer a cold build")
+	}
+	r.RankGradleImages("pool b3RoZXI 1 grader:25 -grader:25")
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("different JVM profile")
+	}
+	r.RankGradleImages("pool b3RoZXI 1 grader:25 +grader:25")
+	if len(r.pool.targets("grader:25", 1, now)) != 0 || !r.YieldToWarmAgent(job) {
+		t.Fatal("only another agent can warm this image")
+	}
+	custom := job
+	custom.BuildConfig.BuildScript += "echo custom"
+	if r.YieldToWarmAgent(custom) {
+		t.Fatal("deferred a custom build")
+	}
+	r.RankGradleImages("grader:25,,,v1 0:YWdlbnQ 0:YWdlbnQ 0:b3RoZXI")
+	targets := r.pool.targets("grader:25", 2, now)
+	if len(targets) != 1 || targets[0].profile != initialProfile("grader:25") {
+		t.Fatalf("pool limit ignored: %v", targets)
+	}
+	r.pool.ready = []spare{{target: targets[0], expires: now.Add(time.Hour)}}
+	if got := r.gradleAnnouncement(now); got != "pool YWdlbnQ 1 grader:25 +grader:25" {
+		t.Fatalf("incorrect pool announcement %q", got)
+	}
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("deferred despite a matching spare")
+	}
+	r.pool.ready[0].expires = now
+	if !r.YieldToWarmAgent(job) {
+		t.Fatal("expired spare treated as ready")
+	}
+	r.pool.peers["b3RoZXI"] = peerPool{[]string{"+grader:25"}, now}
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("expired spare announcement delayed a job")
+	}
+	r.RankGradleImages("pool b3RoZXI 1 grader:25 +grader:25")
+	r.pool.rankingExpires = now
+	if r.YieldToWarmAgent(job) {
+		t.Fatal("expired plan still delays claims")
+	}
+	r.RankGradleImages("grader:25,,,v1")
+	if len(r.pool.targets("grader:25", 1, now)) != 0 || r.YieldToWarmAgent(job) {
+		t.Fatal("no demand should drain the fleet")
+	}
+}
+
+func TestMemoryHeadroom(t *testing.T) {
+	for mib, want := range map[int64]int{511: -1, 512: 0, 1023: 0, 1024: 1, 1536: 2} {
+		if got := additionalSpares(mib * 1024); got != want {
+			t.Errorf("%d MiB: got %d, want %d", mib, got, want)
+		}
 	}
 }

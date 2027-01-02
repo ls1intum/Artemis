@@ -139,13 +139,13 @@ func TestRedissonPeer(t *testing.T) {
 	}
 	for _, phase := range []string{"queue", "map"} {
 		barrier(phase)
-		if job, err := provider.Claim(ctx, agent); !errors.Is(err, model.ErrContended) || job != nil {
+		if job, err := provider.Claim(ctx, agent, nil); !errors.Is(err, model.ErrContended) || job != nil {
 			t.Fatalf("ignored %s lock: %v", phase, err)
 		}
 		fmt.Fprint(input, "x")
 	}
 	barrier("claim")
-	job, err := provider.Claim(ctx, agent)
+	job, err := provider.Claim(ctx, agent, nil)
 	if err != nil || job == nil {
 		t.Fatalf("missing claim: %v", err)
 	}
@@ -186,7 +186,10 @@ func TestRequeueAndLateResult(t *testing.T) {
 		}
 	}
 	add("original", 5)
-	active, err := provider.Claim(ctx, agent)
+	if deferred, err := provider.Claim(ctx, agent, func(head model.Job) bool { return head.ID == "original" }); err != nil || deferred != nil || provider.client.LLen(ctx, queue).Val() != 1 || provider.client.HLen(ctx, processing).Val() != 0 {
+		t.Fatalf("yield mutated the queue or processing map: %v, %v", deferred, err)
+	}
+	active, err := provider.Claim(ctx, agent, nil)
 	if err != nil || active == nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -197,7 +200,7 @@ func TestRequeueAndLateResult(t *testing.T) {
 	}
 	var order []string
 	for range 3 {
-		current, err := provider.Claim(ctx, agent)
+		current, err := provider.Claim(ctx, agent, nil)
 		if err != nil || current == nil {
 			t.Fatalf("claim: %v", err)
 		}
@@ -219,7 +222,7 @@ func TestRequeueAndLateResult(t *testing.T) {
 	if err := provider.client.RPush(ctx, queue, "invalid input").Err(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.Claim(ctx, agent); err == nil || provider.client.LLen(ctx, queue).Val() != 1 {
+	if _, err := provider.Claim(ctx, agent, nil); err == nil || provider.client.LLen(ctx, queue).Val() != 1 {
 		t.Fatal("bad job was lost")
 	}
 }
@@ -262,7 +265,7 @@ func TestResultOfRemovedAttempt(t *testing.T) {
 	if err = provider.client.RPush(ctx, queue, payload).Err(); err != nil {
 		t.Fatal(err)
 	}
-	active, err := provider.Claim(ctx, model.NewAgent("go-agent", provider.member, "Go"))
+	active, err := provider.Claim(ctx, model.NewAgent("go-agent", provider.member, "Go"), nil)
 	if err != nil || active == nil {
 		t.Fatalf("claim: %v", err)
 	}
@@ -317,6 +320,7 @@ func TestSweepAndCommandSubscription(t *testing.T) {
 		{pauseTopic, model.Command{Action: model.Pause, Target: "go-agent"}},
 		{resumeTopic, model.Command{Action: model.Resume, Target: "go-agent"}},
 		{cancelTopic, model.Command{Action: model.Cancel, Target: job.ID}},
+		{rankingTopic, model.Command{Action: model.GradleImageRanking, Target: "grader:2,grader:1"}},
 	} {
 		payload, err := wire.Encode(test.want.Target)
 		if test.want.Action == model.JobAvailable {
@@ -366,11 +370,11 @@ func TestRejectedWritesChangeNothing(t *testing.T) {
 		}
 	}
 	agent := model.NewAgent("go-agent", provider.member, "Go")
-	finished, err := provider.Claim(ctx, agent)
+	finished, err := provider.Claim(ctx, agent, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	interrupted, err := provider.Claim(ctx, agent)
+	interrupted, err := provider.Claim(ctx, agent, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +403,7 @@ func TestRejectedWritesChangeNothing(t *testing.T) {
 		{"READONLY", func() { client.SlaveOf(ctx, "127.0.0.1", "1") }, func() { client.SlaveOf(ctx, "no", "one") }},
 	} {
 		test.refuse()
-		_, claimErr := provider.Claim(ctx, agent)
+		_, claimErr := provider.Claim(ctx, agent, nil)
 		_, completeErr := provider.Complete(ctx, result, false)
 		_, requeueErr := provider.Requeue(ctx, *interrupted)
 		for name, err := range map[string]error{"claim": claimErr, "complete": completeErr, "requeue": requeueErr} {
@@ -423,7 +427,7 @@ func TestRejectedWritesChangeNothing(t *testing.T) {
 		t.Fatalf("requeue after the outage: %v", err)
 	}
 	expect("after the outage", 2, 0, 1)
-	if claimed, err := provider.Claim(ctx, agent); claimed == nil || err != nil {
+	if claimed, err := provider.Claim(ctx, agent, nil); claimed == nil || err != nil {
 		t.Fatalf("claim after the outage: %v", err)
 	}
 	expect("after the last claim", 1, 1, 1)

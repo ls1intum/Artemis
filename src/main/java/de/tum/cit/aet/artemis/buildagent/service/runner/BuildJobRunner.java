@@ -31,6 +31,18 @@ public interface BuildJobRunner {
         return false;
     }
 
+    /** Signals the last local completion. Preparation must stay off the result thread. */
+    default void prepareWhenIdle() {
+    }
+
+    /**
+     * @param job the current head of the queue
+     * @return whether a peer with a matching spare should get the first chance to claim the job
+     */
+    default boolean yieldToWarmAgent(BuildJobQueueItem job) {
+        return false;
+    }
+
     /**
      * Releases resources reserved for future jobs before this agent closes its runner connections.
      */

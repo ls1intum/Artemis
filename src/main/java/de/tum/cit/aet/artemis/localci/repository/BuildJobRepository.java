@@ -383,6 +383,62 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             """)
     Set<DockerImageBuild> findAllLastBuildDatesForDockerImages();
 
+    record GradleImageDemand(String image, long recentBuilds) {
+    }
+
+    /**
+     * Rank configured images by Java Gradle submissions over the full window.
+     *
+     * @param since    start of the ranking window, inclusive
+     * @param recent   start of the shorter window used to size the pool, inclusive
+     * @param images   image references approved by the scheduling core
+     * @param pageable limits the number of images in the ranking
+     * @return the ranked images and their recent submission counts
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.localci.repository.BuildJobRepository$GradleImageDemand(
+                b.dockerImage, SUM(CASE WHEN b.buildSubmissionDate >= :recent THEN 1 ELSE 0 END)
+            )
+            FROM BuildJob b
+                JOIN ProgrammingExercise e ON e.id = b.exerciseId
+            WHERE b.buildSubmissionDate >= :since
+                AND b.dockerImage IN :images
+                AND e.programmingLanguage = de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.JAVA
+                AND e.projectType IN (de.tum.cit.aet.artemis.programming.domain.ProjectType.PLAIN_GRADLE, de.tum.cit.aet.artemis.programming.domain.ProjectType.GRADLE_GRADLE)
+            GROUP BY b.dockerImage
+            ORDER BY COUNT(b.id) DESC, MAX(b.buildSubmissionDate) DESC, b.dockerImage
+            """)
+    List<GradleImageDemand> findPopularGradleImages(@Param("since") ZonedDateTime since, @Param("recent") ZonedDateTime recent, @Param("images") Collection<String> images,
+            Pageable pageable);
+
+    record GradleBuildTime(String image, String memberAddress, double averageNanos) {
+    }
+
+    /**
+     * Compare completed Gradle executions on the same image, excluding queue delays and compilation failures.
+     *
+     * @param since  earliest submission time to include
+     * @param images active image references to compare
+     * @return average execution time in nanoseconds per image and agent process
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.localci.repository.BuildJobRepository$GradleBuildTime(
+                b.dockerImage, b.buildAgentAddress, AVG((b.buildCompletionDate - b.buildStartDate) BY NANOSECOND)
+            )
+            FROM BuildJob b
+                JOIN ProgrammingExercise e ON e.id = b.exerciseId
+            WHERE b.buildSubmissionDate >= :since
+                AND b.dockerImage IN :images
+                AND b.buildStatus = de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.SUCCESSFUL
+                AND b.buildFailed = FALSE
+                AND b.buildCompletionDate > b.buildStartDate
+                AND b.buildAgentAddress IS NOT NULL
+                AND e.programmingLanguage = de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage.JAVA
+                AND e.projectType IN (de.tum.cit.aet.artemis.programming.domain.ProjectType.PLAIN_GRADLE, de.tum.cit.aet.artemis.programming.domain.ProjectType.GRADLE_GRADLE)
+            GROUP BY b.dockerImage, b.buildAgentAddress
+            """)
+    List<GradleBuildTime> findGradleBuildTimes(@Param("since") ZonedDateTime since, @Param("images") Collection<String> images);
+
     // The next three queries walk idx_build_job_docker_image_build_start_date one image at a time. Neither PostgreSQL nor MySQL
     // skips ahead to the next distinct value in a grouped scan on its own, but both answer a MIN above a value and a MAX for one value
     // with a single index probe, however many build jobs there are.

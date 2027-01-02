@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.buildagent.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,6 +43,8 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localci.service.GradlePoolSnapshot;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 
 /** Keeps single-use Gradle containers on this Docker agent. Only the background worker waits for a warm-up. */
@@ -83,6 +87,29 @@ public class GradleContainerPoolService {
 
     private final ObjectFactory<SharedQueueProcessingService> queue;
 
+    private final DistributedDataAccessService distributedData;
+
+    private UUID rankingListener;
+
+    @Value("${artemis.continuous-integration.build-agent.short-name}")
+    private String agentName = "";
+
+    @Value("${artemis.checked-out-repos-path}")
+    private Path checkoutPath = Path.of(".");
+
+    @Value("${artemis.continuous-integration.image-cleanup.disk-space-threshold-mb:2000}")
+    private int diskReserveMiB;
+
+    private List<String> ranking = List.of();
+
+    private boolean assigned;
+
+    private final Set<String> assignedElsewhere = new HashSet<>();
+
+    private final Map<String, GradlePoolSnapshot> peers = new HashMap<>();
+
+    private Instant rankingExpires = Instant.MIN;
+
     private final int size;
 
     private final List<String> images;
@@ -94,8 +121,14 @@ public class GradleContainerPoolService {
 
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("gradle-container-prewarm").factory());
 
+    // A slow Docker warmup must not let the agent's capacity expire on the scheduling core.
+    private final ScheduledExecutorService announcements = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("gradle-pool-reports").factory());
+
     // A stalled Docker stop must not occupy the preparation worker after the agent resumes.
     private final ExecutorService disposal = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("gradle-container-disposal").factory());
+
+    // The disposal executor is serial. Finishing the last displaced spare means all earlier replacements have stopped too.
+    private CompletableFuture<Void> replacementCleanup = CompletableFuture.completedFuture(null);
 
     private final LinkedHashMap<String, Spare> ready = new LinkedHashMap<>();
 
@@ -115,13 +148,14 @@ public class GradleContainerPoolService {
     private Instant retryAfter = Instant.MIN;
 
     public GradleContainerPoolService(BuildAgentConfiguration agent, BuildJobContainerService containers, ObjectFactory<BuildJobManagementService> jobs,
-            ObjectFactory<SharedQueueProcessingService> queue, @Value("${artemis.continuous-integration.gradle-prewarm.pool-size:0}") int size,
-            @Value("${artemis.continuous-integration.gradle-prewarm.image:}") String image,
+            ObjectFactory<SharedQueueProcessingService> queue, DistributedDataAccessService distributedData,
+            @Value("${artemis.continuous-integration.gradle-prewarm.pool-size:0}") int size, @Value("${artemis.continuous-integration.gradle-prewarm.image:}") String image,
             @Value("${artemis.continuous-integration.build-container-prefix:local-ci-}") String buildPrefix) {
         this.agent = agent;
         this.containers = containers;
         this.jobs = jobs;
         this.queue = queue;
+        this.distributedData = distributedData;
         this.images = Arrays.stream(image.split(",", -1)).map(String::trim).distinct().toList();
         this.buildPrefix = buildPrefix;
         this.size = images.stream().allMatch(GradleContainerPoolService::hasVersion) ? Math.max(0, size) : 0;
@@ -147,6 +181,65 @@ public class GradleContainerPoolService {
         recent.keySet().removeIf(bucket -> !bucket.hour().isAfter(cutoff));
     }
 
+    synchronized void updateRanking(String message, Instant now) {
+        if (message.startsWith("pool ")) {
+            peers.values().removeIf(pool -> !pool.expires().isAfter(now));
+            var pool = GradlePoolSnapshot.parse(message, now);
+            if (pool != null && !pool.agent().equals(GradlePoolSnapshot.encodedName(agentName))) {
+                peers.put(pool.agent(), pool);
+            }
+            return;
+        }
+        String[] fields = message.split(",", 4);
+        assignedElsewhere.clear();
+        assigned = fields.length == 4 && (fields[3].equals("v1") || fields[3].startsWith("v1 "));
+        if (assigned) {
+            var local = new ArrayList<String>();
+            String name = GradlePoolSnapshot.encodedName(agentName);
+            for (String token : fields[3].split(" ")) {
+                if (token.length() < 3 || token.charAt(1) != ':' || token.charAt(0) < '0' || token.charAt(0) > '2') {
+                    continue;
+                }
+                String image = fields[token.charAt(0) - '0'];
+                if (!images.contains(image)) {
+                    continue;
+                }
+                if (!token.substring(2).equals(name)) {
+                    assignedElsewhere.add(image);
+                }
+                else if (local.size() < size) {
+                    local.add(image);
+                }
+            }
+            ranking = local;
+        }
+        else {
+            ranking = Arrays.stream(fields).limit(3).filter(images::contains).distinct().toList();
+        }
+        rankingExpires = now.plus(Duration.ofMinutes(10));
+    }
+
+    /**
+     * The claim still verifies the checkout, wrapper, image and Docker configuration.
+     *
+     * @param config the build settings of the job at the head of the queue
+     * @return whether a peer recently reported a compatible spare and this agent has none
+     */
+    public synchronized boolean yieldToWarmAgent(BuildConfig config) {
+        Instant now = Instant.now();
+        if (!now.isBefore(rankingExpires) || !config.gradlePrewarmEligible() || !assignedElsewhere.contains(config.dockerImage())) {
+            return false;
+        }
+        // The wrapper is only known after checkout. Match the image and script profile here.
+        var expected = GradleWarmup.forJob(config, GradleWarmup.initial(config.dockerImage()).wrapper());
+        if (expected == null
+                || peers.values().stream().noneMatch(peer -> peer.expires().isAfter(now) && peer.ready().contains((expected.tuned() ? "+" : "-") + expected.image()))) {
+            return false;
+        }
+        return ready.values().stream()
+                .noneMatch(spare -> spare.expires().isAfter(now) && spare.profile().image().equals(expected.image()) && spare.profile().tuned() == expected.tuned());
+    }
+
     /** Rank approved images by demand, then select the most common compatible profile on each. */
     private List<GradleWarmup> targets(Instant now, int capacity) {
         expireHistory(now);
@@ -158,9 +251,14 @@ public class GradleContainerPoolService {
         });
         Map<String, GradleWarmup> best = new HashMap<>();
         profiles.forEach((profile, demand) -> best.merge(profile.image(), profile, (previous, next) -> Demand.ORDER.compare(profiles.get(previous), demand) > 0 ? previous : next));
-        var selected = new ArrayList<>(best.values().stream()
-                .sorted(Comparator.comparing((GradleWarmup profile) -> totals.get(profile.image()), Demand.ORDER.reversed()).thenComparing(GradleWarmup::image))
-                .limit(Math.min(3, capacity)).toList());
+        // The core can select an image before this agent has seen it. Only local observations supply wrapper and JVM settings.
+        if (assigned && now.isBefore(rankingExpires)) {
+            return new ArrayList<>(ranking.stream().limit(capacity).map(image -> best.getOrDefault(image, GradleWarmup.initial(image))).toList());
+        }
+        var candidates = now.isBefore(rankingExpires) && !ranking.isEmpty() ? ranking.stream().map(image -> best.getOrDefault(image, GradleWarmup.initial(image)))
+                : best.values().stream()
+                        .sorted(Comparator.comparing((GradleWarmup profile) -> totals.get(profile.image()), Demand.ORDER.reversed()).thenComparing(GradleWarmup::image));
+        var selected = new ArrayList<>(candidates.limit(Math.min(3, capacity)).toList());
         if (selected.isEmpty() && capacity > 0) {
             selected.add(GradleWarmup.initial(images.getFirst()));
         }
@@ -173,7 +271,68 @@ public class GradleContainerPoolService {
     @EventListener(ApplicationReadyEvent.class)
     synchronized void start() {
         if (size > 0 && !closed) {
+            try {
+                rankingListener = distributedData.getGradleImageRankingTopic().addMessageListener(message -> updateRanking(message, Instant.now()));
+            }
+            catch (RuntimeException e) {
+                log.warn("Cannot subscribe to Gradle image rankings, using local demand: {}", e.getMessage());
+            }
             worker.scheduleWithFixedDelay(() -> maintain(Instant.now()), 0, 5, TimeUnit.SECONDS);
+            announcements.scheduleWithFixedDelay(this::announcePool, 0, 5, TimeUnit.SECONDS);
+        }
+    }
+
+    private void announcePool() {
+        try {
+            String message;
+            synchronized (this) {
+                if (closed || queue.getObject().isPaused() || !agent.isDockerAvailable()) {
+                    return;
+                }
+                Instant now = Instant.now();
+                var profiles = ready.values().stream().filter(spare -> spare.expires().isAfter(now)).map(Spare::profile)
+                        .map(profile -> (profile.tuned() ? "+" : "-") + profile.image()).toList();
+                message = GradlePoolSnapshot.announcement(agentName, Math.min(size, agent.getThreadPoolSize()), images, profiles);
+            }
+            distributedData.getGradleImageRankingTopic().publish(message);
+        }
+        catch (RuntimeException e) {
+            log.debug("Cannot advertise Gradle capacity", e);
+        }
+    }
+
+    // A daemon used about 330 MiB in the template benchmark. Budget 512 MiB per additional spare and leave 512 MiB free.
+    static int additionalSpares(long availableKiB) {
+        return (int) (availableKiB / (512 * 1024)) - 1;
+    }
+
+    private int resourceHeadroom() {
+        try {
+            Path directory = checkoutPath.toAbsolutePath();
+            while (directory != null && !Files.exists(directory)) {
+                directory = directory.getParent();
+            }
+            if (directory == null || Files.getFileStore(directory).getUsableSpace() < diskReserveMiB * 1024L * 1024L) {
+                return -1;
+            }
+            Path memory = Path.of("/proc/meminfo");
+            if (Files.exists(memory)) {
+                try (var lines = Files.lines(memory)) {
+                    return lines.filter(line -> line.startsWith("MemAvailable:")).mapToInt(line -> additionalSpares(Long.parseLong(line.split("\\s+")[1]))).findFirst().orElse(-1);
+                }
+            }
+            return size;
+        }
+        catch (IOException e) {
+            log.debug("Cannot check Gradle warmup capacity", e);
+            return -1;
+        }
+    }
+
+    /** Start replacing a consumed spare as soon as the last job finishes. The worker checks capacity and idleness again. */
+    public synchronized void replenish() {
+        if (size > 0 && !closed && preparingName == null) {
+            worker.execute(() -> maintain(Instant.now()));
         }
     }
 
@@ -182,6 +341,7 @@ public class GradleContainerPoolService {
         try {
             String name;
             GradleWarmup target;
+            int headroom = resourceHeadroom();
             synchronized (this) {
                 if (size == 0 || closed || now.isBefore(retryAfter) || !agent.isDockerAvailable() || queue.getObject().isPaused() || preparingName != null) {
                     return;
@@ -191,15 +351,16 @@ public class GradleContainerPoolService {
                 if (retireExpired(now) || !running.isEmpty()) {
                     return;
                 }
-                var missing = targets(now, Math.min(size, agent.getThreadPoolSize()));
+                int capacity = headroom < 0 ? 0 : Math.min(size, Math.min(agent.getThreadPoolSize(), ready.size() + headroom));
+                var missing = targets(now, capacity);
                 ready.entrySet().removeIf(entry -> {
                     if (missing.remove(entry.getValue().profile())) {
                         return false;
                     }
-                    discardIdle(entry.getKey());
+                    replacementCleanup = CompletableFuture.runAsync(() -> discard(entry.getKey()), disposal);
                     return true;
                 });
-                if (missing.isEmpty()) {
+                if (missing.isEmpty() || !replacementCleanup.isDone()) {
                     return;
                 }
                 target = missing.getFirst();
@@ -418,6 +579,15 @@ public class GradleContainerPoolService {
                 return;
             }
             closed = true;
+        }
+        announcements.shutdownNow();
+        if (rankingListener != null) {
+            try {
+                distributedData.getGradleImageRankingTopic().removeMessageListener(rankingListener);
+            }
+            catch (RuntimeException e) {
+                log.warn("Cannot unsubscribe from Gradle image rankings: {}", e.getMessage());
+            }
         }
         drain();
         synchronized (this) {

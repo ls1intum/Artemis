@@ -68,12 +68,8 @@ func jobProfile(settings config.Config, job model.Job, options client.ContainerC
 		!hasStandardLayout(repos) {
 		return gradleProfile{}
 	}
-	tuned, original := standardGradle, splitGradle
-	if build.ScaEnabled {
-		tuned, original = analysisGradle, splitAnalysisGradle
-	}
-	script := fmt.Sprintf("%x", sha256.Sum256([]byte(build.BuildScript)))
-	if script != tuned && script != original {
+	jvm, ok := gradleScriptOptions(build)
+	if !ok {
 		return gradleProfile{}
 	}
 	spare, err := prewarmOptions(settings, options.Config.Image)
@@ -84,11 +80,19 @@ func jobProfile(settings config.Config, job model.Job, options client.ContainerC
 	if distribution == "" {
 		return gradleProfile{}
 	}
-	profile := gradleProfile{image: options.Config.Image, distribution: distribution}
-	if script == tuned {
-		profile.jvmOptions = tunedJVMOptions
+	return gradleProfile{image: options.Config.Image, distribution: distribution, jvmOptions: jvm}
+}
+
+func gradleScriptOptions(build model.BuildConfig) (string, bool) {
+	tuned, original := standardGradle, splitGradle
+	if build.ScaEnabled {
+		tuned, original = analysisGradle, splitAnalysisGradle
 	}
-	return profile
+	script := fmt.Sprintf("%x", sha256.Sum256([]byte(build.BuildScript)))
+	if script == tuned {
+		return tunedJVMOptions, true
+	}
+	return "", script == original
 }
 
 // Hash the ordered digests of the three wrapper files. An update of the

@@ -204,6 +204,16 @@ public class DockerBuildJobRunner implements BuildJobRunner {
     }
 
     @Override
+    public void prepareWhenIdle() {
+        gradleContainerPool.ifPresent(GradleContainerPoolService::replenish);
+    }
+
+    @Override
+    public boolean yieldToWarmAgent(BuildJobQueueItem job) {
+        return gradleContainerPool.isPresent() && gradleContainerPool.get().yieldToWarmAgent(job.buildConfig());
+    }
+
+    @Override
     public void releaseIdleResources() {
         gradleContainerPool.ifPresent(GradleContainerPoolService::drain);
     }

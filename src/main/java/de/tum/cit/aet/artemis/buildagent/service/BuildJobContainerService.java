@@ -890,6 +890,29 @@ public class BuildJobContainerService implements EnvironmentAware {
         String defaultTestCheckoutPath = RepositoryCheckoutPath.TEST.forProgrammingLanguage(programmingLanguage);
         testCheckoutPath = (!StringUtils.isBlank(testCheckoutPath)) ? testCheckoutPath : defaultTestCheckoutPath;
 
+        if (adoptedBuildScript != null && testRepositoryPath != null && solutionRepositoryPath == null && auxiliaryRepositoriesPaths.length == 0) {
+            // Like the Go runner, set up both checkouts in one Docker exec. Keep paths as positional arguments and the script as data.
+            copyToContainer(testRepositoryPath, buildJobContainerId, buildJobId);
+            copyToContainer(assignmentRepositoryPath, buildJobContainerId, buildJobId);
+            String workspace = LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR;
+            int exit = executeDockerCommand(buildJobContainerId, null, true, DOCKER_SETUP_TIMEOUT_MINUTES, List.of("SCRIPT=" + adoptedBuildScript), "bash", "-ec", """
+                    mkdir -p "$1"
+                    chmod -R 777 "$1"
+                    mkdir -p "$3"
+                    cp -r "$2/." "$3"
+                    mkdir -p "$5"
+                    cp -r "$4/." "$5"
+                    printf '%s\\n' "$SCRIPT" > "$6"
+                    chmod +x "$6"
+                    """, "prepare", workspace, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + testRepositoryPath.getFileName(), workspace + "/" + testCheckoutPath,
+                    LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + assignmentRepositoryPath.getFileName(), workspace + "/" + assignmentCheckoutPath,
+                    LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/script.sh");
+            if (exit != 0) {
+                throw new LocalCIException("Could not prepare Gradle checkouts in container " + buildJobContainerId);
+            }
+            return;
+        }
+
         // Create the testing directory inside the container's working directory.
         // This must always be created so that the subsequent chmod and repository copy operations have a valid target.
         addDirectory(buildJobContainerId, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/" + TESTING_DIR, true);

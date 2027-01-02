@@ -29,11 +29,12 @@ const (
 	Pause
 	Resume
 	Cancel
+	GradleImageRanking
 )
 
 // Command is a message for the build agents. Every agent receives all of them and has to
 // check the target itself.
 type Command struct {
 	Action Action
-	Target string // the agent name for Pause and Resume, the job ID for Cancel, else empty
+	Target string // the agent name for Pause and Resume, the job ID for Cancel or comma-separated images for GradleImageRanking
 }

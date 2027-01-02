@@ -374,6 +374,9 @@ type fakeUsage map[string]model.Job
 // Processing returns the running jobs.
 func (usage fakeUsage) Processing(context.Context) (map[string]model.Job, error) { return usage, nil }
 
+// AnnounceGradlePool has no subscribers in these tests.
+func (fakeUsage) AnnounceGradlePool(context.Context, string) error { return nil }
+
 // ImageUsage is not needed to clean up containers.
 func (fakeUsage) ImageUsage(context.Context) (map[string]time.Time, error) { return nil, nil }
 
@@ -418,6 +421,42 @@ func TestContainerCleanup(t *testing.T) {
 			}
 		}
 	}
+}
+
+type reportingUsage struct {
+	fakeUsage
+	reports atomic.Int32
+}
+
+func (usage *reportingUsage) AnnounceGradlePool(context.Context, string) error {
+	usage.reports.Add(1)
+	return nil
+}
+
+func TestGradleAnnouncementsOutliveStalledDockerCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		docker := &hangingDocker{path: "/containers/json"}
+		connection, err := client.New(client.WithHTTPClient(&http.Client{Transport: docker}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		runner := &Runner{docker: connection, config: config.Config{Name: "local", Slots: 1, Docker: config.Docker{ContainerCleanup: time.Hour, PrewarmSize: 1, PrewarmImages: []string{"grader:25"}}}}
+		usage := &reportingUsage{}
+		stop, err := runner.StartMaintenance(t.Context(), usage, func() bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		time.Sleep(11 * time.Second)
+		if docker.count.Load() != 1 {
+			t.Fatal("cleanup has not started")
+		}
+		before := usage.reports.Load()
+		time.Sleep(21 * time.Second)
+		if got := usage.reports.Load() - before; got < 4 {
+			t.Fatalf("only %d announcements during blocked cleanup", got)
+		}
+	})
 }
 
 // Until the agent has registered, another process with its name can still run. The first cleanup
