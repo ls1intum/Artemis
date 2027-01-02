@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
-import { provideHttpClient } from '@angular/common/http';
+import { AuthServerProvider } from 'app/core/auth/auth-jwt.service';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { firstValueFrom } from 'rxjs';
@@ -19,6 +18,9 @@ describe('AuthServerProvider', () => {
     const tokenKey = 'authenticationToken';
     const storedToken = 'test token with some length';
     const respPayload = { id_token: storedToken };
+
+    const saml2Url = '/api/core/public/saml2';
+    const logoutUrl = '/api/core/public/logout';
 
     beforeEach(async () => {
         TestBed.configureTestingModule({
@@ -39,76 +41,38 @@ describe('AuthServerProvider', () => {
         vi.restoreAllMocks();
     });
 
-    describe('test login', () => {
-        let credentials: Credentials;
-
-        it('should login with credentials if they should be remembered', async () => {
-            credentials = new Credentials('Test user', 'password1234', true);
-
-            const loginPromise = firstValueFrom(service.login(credentials));
-
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/authenticate` });
-            req.flush(respPayload);
-
-            await loginPromise;
-        });
-
-        it('should login with credentials if they should not be remembered', async () => {
-            credentials = new Credentials('Test user', 'password1234', false);
-
-            const loginPromise = firstValueFrom(service.login(credentials));
-
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/authenticate` });
-            req.flush(respPayload);
-
-            await loginPromise;
-        });
-    });
-
     it('should logout', async () => {
         const logoutPromise = firstValueFrom(service.logout());
 
-        const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/logout` });
+        const req = httpMock.expectOne({ method: 'POST', url: logoutUrl });
+        expect(req.request.body).toBeNull();
         req.flush(respPayload);
 
         await logoutPromise;
     });
 
     describe('test login with SAML2', () => {
-        it('should login with SAML2 if login should be remembered', async () => {
-            const loginPromise = firstValueFrom(service.loginSAML2(true));
+        it.each([true, false])('should send as plain text whether the login should be remembered: %s', async (rememberMe) => {
+            const loginPromise = firstValueFrom(service.loginSAML2(rememberMe));
 
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/saml2` });
-            req.flush(respPayload);
+            const req = httpMock.expectOne({ method: 'POST', url: saml2Url });
+            // the server reads the body as it is, and only the bare word true remembers the user
+            expect(req.request.serializeBody()).toBe(String(rememberMe));
+            expect(req.request.headers.get('Content-Type') ?? req.request.detectContentTypeHeader()).toBe('text/plain');
+            req.flush(null);
 
             await loginPromise;
         });
 
-        it('should login with SAML2 if login should not be remembered', async () => {
+        it('should pass on the reason of a refused SAML2 login', async () => {
             const loginPromise = firstValueFrom(service.loginSAML2(false));
 
-            const req = httpMock.expectOne({ method: 'POST', url: `api/core/public/saml2` });
-            req.flush(respPayload);
+            httpMock.expectOne(saml2Url).flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-artemisApp-error': 'home.errors.internalAccount' } });
 
-            await loginPromise;
-        });
-    });
-
-    describe('test login with OIDC', () => {
-        afterEach(() => {
-            window.location.hash = '';
-        });
-
-        it('should redirect browser to OIDC authorization endpoint', async () => {
-            // jsdom cannot open another page, but it follows a link within the page
-            vi.spyOn(TestBed.inject(Location), 'prepareExternalUrl').mockImplementation((url) => `/#${url}`);
-
-            const loginPromise = firstValueFrom(service.loginOIDC(true));
-
-            expect(window.location.href).toBe(`${window.location.origin}/#/oauth2/authorization/oidc?rememberMe=true`);
-
-            const resp = await loginPromise;
-            expect(resp).toEqual({});
+            const error = await loginPromise.catch((refusal: HttpErrorResponse) => refusal);
+            expect(error).toBeInstanceOf(HttpErrorResponse);
+            expect((error as HttpErrorResponse).status).toBe(403);
+            expect((error as HttpErrorResponse).headers.get('X-artemisApp-error')).toBe('home.errors.internalAccount');
         });
     });
 

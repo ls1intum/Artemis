@@ -36,8 +36,8 @@ describe('AccountService', () => {
     let getStub: ReturnType<typeof vi.spyOn>;
     let httpMock: HttpTestingController;
 
-    const getUserUrl = 'api/core/public/account';
-    const updateLanguageUrl = 'api/core/public/account/change-language';
+    const getUserUrl = '/api/core/public/account';
+    const updateLanguageUrl = '/api/core/public/account/change-language';
     const user = { id: 1 } as User;
     const user2 = { id: 2 } as User;
     const user3 = { id: 3, authorities: [Authority.STUDENT] } as User;
@@ -89,9 +89,37 @@ describe('AccountService', () => {
 
         const userReceived = await identityPromise;
 
-        expect(userReceived).toEqual(user);
-        expect(accountService.userIdentity()).toEqual(user);
+        expect(userReceived).toEqual({ id: 1, internal: false });
+        expect(accountService.userIdentity()).toEqual({ id: 1, internal: false });
         expect(accountService.isAuthenticated()).toBe(true);
+    });
+
+    it('should keep every value of the signed-in user and turn its timestamps into dates', async () => {
+        const sameValues = {
+            id: 7,
+            login: 'ada',
+            email: 'ada@example.org',
+            langKey: 'de',
+            internal: true,
+            authorities: ['ROLE_USER'],
+            courseRoles: [{ courseId: 3, roles: ['EDITOR'] }],
+            askToSetupPasskey: false,
+            loggedInWithPasskey: true,
+            vcsAccessTokenExpiryDate: '2027-03-01T10:00:00Z',
+            selectedLLMUsage: 'LOCAL_AI',
+        };
+        const identityPromise = accountService.identity();
+
+        httpMock
+            .expectOne({ method: 'GET', url: getUserUrl })
+            .flush({ ...sameValues, createdDate: '2026-01-02T10:00:00Z', lastModifiedDate: '2026-02-03T10:00:00Z', selectedLLMUsageTimestamp: '2026-03-04T10:00:00Z' });
+
+        expect(await identityPromise).toEqual({
+            ...sameValues,
+            createdDate: new Date('2026-01-02T10:00:00Z'),
+            lastModifiedDate: new Date('2026-02-03T10:00:00Z'),
+            selectedLLMUsageTimestamp: dayjs('2026-03-04T10:00:00Z'),
+        });
     });
 
     it('should fetch the user on identity if the userIdentity is defined yet (force=true)', async () => {
@@ -106,8 +134,8 @@ describe('AccountService', () => {
 
         const userReceived = await identityPromise;
 
-        expect(userReceived).toEqual(user2);
-        expect(accountService.userIdentity()).toEqual(user2);
+        expect(userReceived).toEqual({ id: 2, internal: false });
+        expect(accountService.userIdentity()).toEqual({ id: 2, internal: false });
         expect(accountService.isAuthenticated()).toBe(true);
     });
 
@@ -818,12 +846,16 @@ describe('AccountService', () => {
         });
     });
 
-    it('should call update language url with language key', () => {
-        accountService.updateLanguage('EN').subscribe(() => {});
+    it('should send the language key as plain text', () => {
+        const next = vi.fn();
+        accountService.updateLanguage('de').subscribe(next);
 
         const req = httpMock.expectOne({ method: 'POST', url: updateLanguageUrl });
-        req.flush({});
-        expect(req.request.body).toBe('EN');
+        expect(req.request.serializeBody()).toBe('de');
+        expect(req.request.headers.get('Content-Type') ?? req.request.detectContentTypeHeader()).toBe('text/plain');
+        req.flush(null);
+        // the navigation bar switches the language when the server has answered, although the answer has no body
+        expect(next).toHaveBeenCalledOnce();
     });
 
     describe('test prefilled username', () => {
@@ -1117,28 +1149,6 @@ describe('AccountService', () => {
         });
     });
 
-    describe('pending email change', () => {
-        const url = '/api/account/pending-email-change';
-
-        it('should load the pending email change', () => {
-            const next = vi.fn();
-
-            accountService.getPendingEmailChange().subscribe(next);
-
-            httpMock.expectOne({ method: 'GET', url }).flush(pendingEmailChange);
-            expect(next).toHaveBeenCalledExactlyOnceWith(pendingEmailChange);
-        });
-
-        it('should return undefined when no email change is pending', () => {
-            const next = vi.fn();
-
-            accountService.getPendingEmailChange().subscribe(next);
-
-            httpMock.expectOne({ method: 'GET', url }).flush(null, { status: 204, statusText: 'No Content' });
-            expect(next).toHaveBeenCalledExactlyOnceWith(undefined);
-        });
-    });
-
     describe('test setImageUrl', () => {
         it('should set image url when user identity exists', () => {
             accountService.userIdentity.set({ id: 1 } as User);
@@ -1231,11 +1241,11 @@ describe('AccountService', () => {
             expect(accountService.userIdentity()).toBeUndefined();
         });
 
-        it('should set userIdentity to undefined when response body is null', async () => {
+        it('should set userIdentity to undefined when nobody is signed in', async () => {
             const identityPromise = accountService.identity();
 
             const req = httpMock.expectOne({ method: 'GET', url: getUserUrl });
-            req.flush(null);
+            req.flush(null, { status: 204, statusText: 'No Content' });
 
             const userReceived = await identityPromise;
 

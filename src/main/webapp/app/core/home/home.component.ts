@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { LoginService } from 'app/core/login/login.service';
+import { SignInService } from 'app/core/login/sign-in.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_PASSKEY, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from 'app/app.constants';
 import { EventManager } from 'app/foundation/service/event-manager.service';
@@ -19,8 +20,9 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { WebauthnService } from 'app/account/user/settings/credentials/passkey-settings/webauthn.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { LoginOptionsDTO } from '../auth/login-options.model';
+import { HttpErrorResponse } from '@angular/common/http';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
+import { LoginMethod, LoginMethodValues } from 'app/openapi/model/login-method';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -53,6 +55,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     private readonly activatedRoute = inject(ActivatedRoute);
     private readonly accountService = inject(AccountService);
     private readonly loginService = inject(LoginService);
+    private readonly signInService = inject(SignInService);
     private readonly sessionStorageService = inject(SessionStorageService);
     private readonly eventManager = inject(EventManager);
     private readonly profileService = inject(ProfileService);
@@ -60,7 +63,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     private readonly translateService = inject(TranslateService);
     private readonly webauthnService = inject(WebauthnService);
     private readonly destroyRef = inject(DestroyRef);
-    private readonly http = inject(HttpClient);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly ltiLoginContinuation = inject(LtiLoginContinuationService);
 
     protected readonly faCircleNotch = faCircleNotch;
@@ -85,7 +88,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     rememberMe = true;
 
     readonly currentStage = signal<1 | 2>(1);
-    readonly loginMethod = signal<'PASSWORD' | 'OIDC' | 'SAML2' | undefined>(undefined);
+    readonly loginMethod = signal<LoginMethod | undefined>(undefined);
     readonly externalIdpName = signal<string | null>(null);
     readonly isCheckingIdentifier = signal(false);
     readonly isIdentifierValid = signal(false);
@@ -332,42 +335,37 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
 
         this.isCheckingIdentifier.set(true);
 
-        this.http
-            .get<LoginOptionsDTO>('api/core/public/login-options', {
-                params: { usernameOrEmail: this.username },
-            })
-            .subscribe({
-                next: (options) => {
-                    this.isCheckingIdentifier.set(false);
+        this.publicAccountApi.getLoginOptions(this.username).subscribe({
+            next: (options) => {
+                this.isCheckingIdentifier.set(false);
 
-                    const allowedMethods: ('PASSWORD' | 'OIDC' | 'SAML2')[] = ['PASSWORD', 'OIDC', 'SAML2'];
-                    const resolvedMethod = allowedMethods.includes(options.loginMethod) ? options.loginMethod : 'PASSWORD';
+                const resolvedMethod = LoginMethodValues.includes(options.loginMethod) ? options.loginMethod : 'PASSWORD';
 
-                    this.loginMethod.set(resolvedMethod);
+                this.loginMethod.set(resolvedMethod);
 
-                    // If no university IdP name was provided
-                    let resolvedIdpName = options.idpName?.trim();
-                    if (!resolvedIdpName) {
-                        this.isUsingFallbackIdpName = true;
-                        resolvedIdpName = this.translateService.instant('home.login.form.universityCredentials') as string;
-                    } else {
-                        this.isUsingFallbackIdpName = false;
-                    }
-                    this.externalIdpName.set(resolvedIdpName);
+                // If no university IdP name was provided
+                let resolvedIdpName = options.idpName?.trim();
+                if (!resolvedIdpName) {
+                    this.isUsingFallbackIdpName = true;
+                    resolvedIdpName = this.translateService.instant('home.login.form.universityCredentials') as string;
+                } else {
+                    this.isUsingFallbackIdpName = false;
+                }
+                this.externalIdpName.set(resolvedIdpName);
 
-                    this.currentStage.set(2);
-                    this.clearAuthenticationErrors();
-                    this.mainElementFocused = false;
-                },
-                error: () => {
-                    this.isCheckingIdentifier.set(false);
-                    this.loginMethod.set('PASSWORD');
-                    this.externalIdpName.set(null);
-                    this.currentStage.set(2);
-                    this.clearAuthenticationErrors();
-                    this.mainElementFocused = false;
-                },
-            });
+                this.currentStage.set(2);
+                this.clearAuthenticationErrors();
+                this.mainElementFocused = false;
+            },
+            error: () => {
+                this.isCheckingIdentifier.set(false);
+                this.loginMethod.set('PASSWORD');
+                this.externalIdpName.set(null);
+                this.currentStage.set(2);
+                this.clearAuthenticationErrors();
+                this.mainElementFocused = false;
+            },
+        });
     }
 
     /**
@@ -393,7 +391,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
      */
     login() {
         this.isSubmittingLogin.set(true);
-        this.loginService
+        this.signInService
             .login({
                 username: this.username,
                 password: this.password,
@@ -417,7 +415,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
      */
     loginWithOidc() {
         this.isSubmittingLogin.set(true);
-        this.loginService
+        this.signInService
             .loginOIDC(this.rememberMe)
             .catch(() => {
                 this.authenticationError.set(true);

@@ -6,25 +6,25 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormBuilder } from '@angular/forms';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { of, throwError } from 'rxjs';
 import { ACCOUNT_REGISTRATION_BLOCKED, EMAIL_ALREADY_USED_TYPE, LOGIN_ALREADY_USED_TYPE } from 'app/foundation/constants/error.constants';
-import { RegisterService } from 'app/account/register/register.service';
 import { RegisterComponent } from 'app/account/register/register.component';
-import { User } from 'app/account/user/user.model';
 import { ElementRef } from '@angular/core';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_URL } from 'app/account/shared/email-allowed';
+import { EMAIL_ALLOWED_DEBOUNCE_MS } from 'app/account/shared/email-allowed';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
 describe('Register Component Tests', () => {
+    const registerUrl = '/api/core/public/register';
+    const emailAllowedUrl = '/api/core/public/email-allowed';
+
     describe('RegisterComponent', () => {
         let fixture: ComponentFixture<RegisterComponent>;
         let comp: RegisterComponent;
         let translateService: TranslateService;
-        let registerService: RegisterService;
+        let httpMock: HttpTestingController;
 
         beforeEach(async () => {
             await TestBed.configureTestingModule({
@@ -50,11 +50,13 @@ describe('Register Component Tests', () => {
 
             fixture = TestBed.createComponent(RegisterComponent);
             translateService = TestBed.inject(TranslateService);
-            registerService = TestBed.inject(RegisterService);
+            httpMock = TestBed.inject(HttpTestingController);
             comp = fixture.componentInstance;
             translateService.use('en');
             comp.registerForm.patchValue({ firstName: 'Test', lastName: 'User', login: 'testuser', email: 'test@example.org' });
         });
+
+        const registerRequest = () => httpMock.expectOne({ method: 'POST', url: registerUrl });
 
         describe('email restriction', () => {
             let http: HttpTestingController;
@@ -83,7 +85,7 @@ describe('Register Component Tests', () => {
                 email.setValue('ada@other.org');
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
 
-                const request = http.expectOne(EMAIL_ALLOWED_URL);
+                const request = http.expectOne(emailAllowedUrl);
                 expect(request.request.body).toEqual({ email: 'ada@other.org' });
                 request.flush({ allowed: false });
                 expect(email.errors?.['emailNotAllowed']).toBeTruthy();
@@ -91,7 +93,7 @@ describe('Register Component Tests', () => {
 
                 email.setValue('Ada@EXAMPLE.com');
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
-                http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+                http.expectOne(emailAllowedUrl).flush({ allowed: true });
                 expect(email.valid).toBe(true);
             });
 
@@ -101,7 +103,7 @@ describe('Register Component Tests', () => {
 
                 email.setValue('ada@example.com');
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
-                http.expectOne(EMAIL_ALLOWED_URL).flush('Too many requests', { status: 429, statusText: 'Too Many Requests' });
+                http.expectOne(emailAllowedUrl).flush('Too many requests', { status: 429, statusText: 'Too Many Requests' });
 
                 expect(email.valid).toBe(true);
             });
@@ -113,7 +115,7 @@ describe('Register Component Tests', () => {
 
                 email.setValue('Jörg.Müller@example.com');
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
-                http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+                http.expectOne(emailAllowedUrl).flush({ allowed: true });
 
                 expect(email.valid).toBe(true);
             });
@@ -124,13 +126,12 @@ describe('Register Component Tests', () => {
                 component.registerForm.controls.email.setValue('a@b');
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
 
-                http.expectNone(EMAIL_ALLOWED_URL);
+                http.expectNone(emailAllowedUrl);
                 expect(component.registerForm.controls.email.errors?.['minlength']).toBeTruthy();
             });
 
             it('should not send the form while the answer about the address is on its way', async () => {
                 const component = createWith({ allowedEmailPattern: '.*@example\\.com' });
-                const registerSpy = vi.spyOn(TestBed.inject(RegisterService), 'registerUser').mockReturnValue(of(undefined));
                 component.registerForm.patchValue({
                     firstName: 'Ada',
                     lastName: 'Lovelace',
@@ -142,13 +143,13 @@ describe('Register Component Tests', () => {
                 component.registerForm.controls.email.setValue('ada@example.com');
                 expect(component.registerForm.pending).toBe(true);
                 component.register();
-                expect(registerSpy).not.toHaveBeenCalled();
+                http.expectNone(registerUrl);
 
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
-                http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+                http.expectOne(emailAllowedUrl).flush({ allowed: true });
                 component.register();
 
-                expect(registerSpy).toHaveBeenCalledOnce();
+                http.expectOne({ method: 'POST', url: registerUrl });
             });
 
             it('should check the format only, and never ask the server, without a restriction', async () => {
@@ -158,7 +159,7 @@ describe('Register Component Tests', () => {
                 email.setValue('ada@example.org');
                 await vi.advanceTimersByTimeAsync(EMAIL_ALLOWED_DEBOUNCE_MS + 50);
 
-                http.expectNone(EMAIL_ALLOWED_URL);
+                http.expectNone(emailAllowedUrl);
                 expect(email.valid).toBe(true);
                 email.setValue('not-an-address');
                 expect(email.errors?.['email']).toBeTruthy();
@@ -177,7 +178,6 @@ describe('Register Component Tests', () => {
         });
 
         it('should update success to true after creating an account', () => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(of({} as any));
             comp.registerForm.patchValue({
                 password: 'password',
                 confirmPassword: 'password',
@@ -185,14 +185,16 @@ describe('Register Component Tests', () => {
 
             comp.register();
 
-            const expectedUser = new User();
-            expectedUser.email = 'test@example.org';
-            expectedUser.firstName = 'Test';
-            expectedUser.lastName = 'User';
-            expectedUser.password = 'password';
-            expectedUser.login = 'testuser';
-            expectedUser.langKey = 'en';
-            expect(registerService.registerUser).toHaveBeenCalledWith(expectedUser);
+            const request = registerRequest();
+            expect(JSON.parse(request.request.serializeBody() as string)).toStrictEqual({
+                email: 'test@example.org',
+                firstName: 'Test',
+                lastName: 'User',
+                password: 'password',
+                login: 'testuser',
+                langKey: 'en',
+            });
+            request.flush(null, { status: 201, statusText: 'Created' });
             expect(comp.success()).toBe(true);
             expect(comp.errorUserExists()).toBe(false);
             expect(comp.errorEmailExists()).toBe(false);
@@ -200,18 +202,13 @@ describe('Register Component Tests', () => {
         });
 
         it('should notify of user existence upon 400/login already in use', () => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(
-                throwError(() => ({
-                    status: 400,
-                    error: { type: LOGIN_ALREADY_USED_TYPE },
-                })),
-            );
             comp.registerForm.patchValue({
                 password: 'password',
                 confirmPassword: 'password',
             });
 
             comp.register();
+            registerRequest().flush({ type: LOGIN_ALREADY_USED_TYPE }, { status: 400, statusText: 'Bad Request' });
 
             expect(comp.errorUserExists()).toBe(true);
             expect(comp.errorEmailExists()).toBe(false);
@@ -219,18 +216,13 @@ describe('Register Component Tests', () => {
         });
 
         it('should notify of email existence upon 400/email address already in use', () => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(
-                throwError(() => ({
-                    status: 400,
-                    error: { type: EMAIL_ALREADY_USED_TYPE },
-                })),
-            );
             comp.registerForm.patchValue({
                 password: 'password',
                 confirmPassword: 'password',
             });
 
             comp.register();
+            registerRequest().flush({ type: EMAIL_ALREADY_USED_TYPE }, { status: 400, statusText: 'Bad Request' });
 
             expect(comp.errorEmailExists()).toBe(true);
             expect(comp.errorUserExists()).toBe(false);
@@ -238,41 +230,31 @@ describe('Register Component Tests', () => {
         });
 
         it('should tell the user that the email address is not allowed instead of a generic failure when the server refuses it', () => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(
-                throwError(() => ({
-                    status: 400,
-                    error: { errorKey: 'emailInvalid' },
-                })),
-            );
             comp.registerForm.patchValue({
                 password: 'password',
                 confirmPassword: 'password',
             });
 
             comp.register();
+            registerRequest().flush({ errorKey: 'emailInvalid' }, { status: 400, statusText: 'Bad Request' });
 
             expect(comp.errorEmailNotAllowed()).toBe(true);
             expect(comp.errorEmailExists()).toBe(false);
             expect(comp.error()).toBe(false);
 
             // the message disappears with the next attempt
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(of(undefined));
             comp.register();
             expect(comp.errorEmailNotAllowed()).toBe(false);
         });
 
         it('should notify of generic error', () => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(
-                throwError(() => ({
-                    status: 503,
-                })),
-            );
             comp.registerForm.patchValue({
                 password: 'password',
                 confirmPassword: 'password',
             });
 
             comp.register();
+            registerRequest().flush(null, { status: 503, statusText: 'Service Unavailable' });
 
             expect(comp.errorUserExists()).toBe(false);
             expect(comp.errorEmailExists()).toBe(false);
@@ -280,18 +262,13 @@ describe('Register Component Tests', () => {
         });
 
         it('should notify of account registration blocked upon 400/account registration blocked', () => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(
-                throwError(() => ({
-                    status: 400,
-                    error: { type: ACCOUNT_REGISTRATION_BLOCKED },
-                })),
-            );
             comp.registerForm.patchValue({
                 password: 'password',
                 confirmPassword: 'password',
             });
 
             comp.register();
+            registerRequest().flush({ type: ACCOUNT_REGISTRATION_BLOCKED }, { status: 400, statusText: 'Bad Request' });
 
             expect(comp.errorAccountRegistrationBlocked()).toBe(true);
             expect(comp.errorUserExists()).toBe(false);
@@ -300,25 +277,25 @@ describe('Register Component Tests', () => {
         });
 
         it.each(['ä'.repeat(37), '€'.repeat(25), '😀'.repeat(19), 'ä'.repeat(36) + 'a'])('should reject passwords over 72 UTF-8 bytes: %s', (password) => {
-            const registerSpy = vi.spyOn(registerService, 'registerUser').mockReturnValue(of(undefined));
             comp.registerForm.patchValue({ firstName: 'Test', lastName: 'User', login: 'testuser', email: 'test@example.org', password, confirmPassword: password });
 
             expect(comp.registerForm.controls.password.hasError('maxbytes')).toBe(true);
             comp.register();
 
-            expect(registerSpy).not.toHaveBeenCalled();
+            httpMock.expectNone(registerUrl);
             expect(comp.success()).toBe(false);
         });
 
         it.each(['ä'.repeat(36), '€'.repeat(24), '😀'.repeat(18)])('should register with a password at the 72-byte limit: %s', (password) => {
-            vi.spyOn(registerService, 'registerUser').mockReturnValue(of(undefined));
             comp.registerForm.patchValue({ firstName: 'Test', lastName: 'User', login: 'testuser', email: 'test@example.org', password, confirmPassword: password });
 
             expect(comp.registerForm.valid).toBe(true);
             comp.register();
 
+            const request = registerRequest();
+            expect(request.request.body.password).toBe(password);
+            request.flush(null, { status: 201, statusText: 'Created' });
             expect(comp.success()).toBe(true);
-            expect(registerService.registerUser).toHaveBeenCalledWith(expect.objectContaining({ password }));
         });
 
         it('should focus login input if login is defined', () => {

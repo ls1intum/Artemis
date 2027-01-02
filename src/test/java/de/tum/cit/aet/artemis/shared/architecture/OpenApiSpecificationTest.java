@@ -143,14 +143,17 @@ class OpenApiSpecificationTest {
     @Test
     void applicationSpecificationExposesExactlyTheMigratedOperationsOfCoreAndAdmin() {
         assertThat(operationsWithPrefix("/api/core/")).containsExactlyInAnyOrder("get /api/core/public/imprint", "get /api/core/public/privacy-statement",
-                "get /api/core/public/usage-statistics", "post /api/core/data-exports", "get /api/core/data-exports/can-request", "get /api/core/data-exports/can-download",
-                "get /api/core/data-exports/{dataExportId}/can-download", "put /api/core/data-exports/{dataExportId}/mark-as-downloaded",
-                "get /api/core/management/statistics/data-for-content", "get /api/core/management/statistics/course-statistics",
-                "get /api/core/management/statistics/exercise-statistics", "get /api/core/admin/health", "get /api/core/admin/error-analysis",
-                "get /api/core/files/templates/{language}/{projectType}", "get /api/core/files/templates/{language}", "get /api/core/files/templates/code-of-conduct",
-                "post /api/core/markdown-file-upload", "post /api/core/admin/markdown-file-upload", "post /api/core/files/courses/{courseId}/conversations/{conversationId}",
-                "get /api/core/files/courses/{courseId}/attachment-video-units/{attachmentVideoUnitId}", "get /api/core/files/attachments/lectures/{lectureId}/merge-pdf",
-                "put /api/core/files/attachments/lectures/{lectureId}/merge-pdf/completion");
+                "get /api/core/public/usage-statistics", "post /api/core/public/authenticate", "post /api/core/public/saml2", "post /api/core/public/logout",
+                "get /api/core/public/account", "post /api/core/public/account/change-language", "get /api/core/public/login-options", "post /api/core/public/register",
+                "post /api/core/public/email-allowed", "post /api/core/public/activate", "post /api/core/public/account/reset-password/init",
+                "post /api/core/public/account/reset-password/finish", "post /api/core/public/account/confirm-email-change", "post /api/core/data-exports",
+                "get /api/core/data-exports/can-request", "get /api/core/data-exports/can-download", "get /api/core/data-exports/{dataExportId}/can-download",
+                "put /api/core/data-exports/{dataExportId}/mark-as-downloaded", "get /api/core/management/statistics/data-for-content",
+                "get /api/core/management/statistics/course-statistics", "get /api/core/management/statistics/exercise-statistics", "get /api/core/admin/health",
+                "get /api/core/admin/error-analysis", "get /api/core/files/templates/{language}/{projectType}", "get /api/core/files/templates/{language}",
+                "get /api/core/files/templates/code-of-conduct", "post /api/core/markdown-file-upload", "post /api/core/admin/markdown-file-upload",
+                "post /api/core/files/courses/{courseId}/conversations/{conversationId}", "get /api/core/files/courses/{courseId}/attachment-video-units/{attachmentVideoUnitId}",
+                "get /api/core/files/attachments/lectures/{lectureId}/merge-pdf", "put /api/core/files/attachments/lectures/{lectureId}/merge-pdf/completion");
         assertThat(operationsWithPrefix("/api/admin/")).containsExactlyInAnyOrder("get /api/admin/imprint-for-update", "put /api/admin/imprint",
                 "get /api/admin/privacy-statement-for-update", "put /api/admin/privacy-statement");
     }

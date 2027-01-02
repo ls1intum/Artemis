@@ -320,6 +320,25 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ScorePageDTOStudentResultDTOExamScoreSummary'}
       x-http-method: QUERY
+  /api/core/public/email-allowed:
+    post:
+      tags: [public-account]
+      summary: Check whether an email address is allowed for an account
+      operationId: PublicAccount_checkEmailAllowed
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAllowedRequest'}
+        required: true
+      responses:
+        '200':
+          description: Whether the address is valid and allowed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAllowed'}
+        '400': {description: The address is missing or longer than 100 characters.}
+        '429': {description: There were too many requests.}
+      x-http-method: QUERY
   /api/assessment/courses/{courseId}/grade-scores/page:
     post:
       tags: [participant-score]
@@ -8063,6 +8082,150 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/core/public/saml2:
+    post:
+      tags: [public-user-jwt]
+      summary: Sign in after the login at the SAML2 identity provider
+      description: Sets the cookie of the session. The body is the word true to remember
+        the user.
+      operationId: PublicUserJwt_authorizeSAML2
+      requestBody:
+        content:
+          text/plain:
+            schema: {type: string}
+        required: true
+      responses:
+        '200': {description: The user is signed in.}
+        '400': {description: 'The body is missing, or the sign-in was refused.'}
+        '401': {description: The sign-in was refused.}
+        '403': {description: The sign-in was refused.}
+  /api/core/public/register:
+    post:
+      tags: [public-account]
+      summary: Register an account
+      description: Sends the activation link to the email address of the account.
+      operationId: PublicAccount_registerAccount
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManagedUser'}
+        required: true
+      responses:
+        '201': {description: The account is registered.}
+        '400': {description: 'The account cannot be registered with these values,
+            for example because the password is missing.'}
+        '403': {description: Registration is switched off.}
+        '429': {description: There were too many requests.}
+  /api/core/public/logout:
+    post:
+      tags: [public-user-jwt]
+      summary: Sign out
+      description: Ends the session of the request and removes its cookie. Does nothing
+        else if nobody is signed in.
+      operationId: PublicUserJwt_logout
+      responses:
+        '200': {description: The response has no body.}
+  /api/core/public/authenticate:
+    post:
+      tags: [public-user-jwt]
+      summary: Sign in with a password
+      description: Sets the cookie of the session.
+      operationId: PublicUserJwt_authenticate
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+        required: true
+      responses:
+        '200':
+          description: The user is signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {type: string}
+        '400': {description: The request is not valid.}
+        '401': {description: The sign-in was refused.}
+        '429': {description: There were too many requests.}
+  /api/core/public/activate:
+    post:
+      tags: [public-account]
+      summary: Activate a registered account
+      operationId: PublicAccount_activateAccount
+      parameters:
+      - name: key
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200': {description: The account is active.}
+        '400': {description: The key is missing or not valid.}
+        '403': {description: Registration is switched off.}
+        '429': {description: There were too many requests.}
+  /api/core/public/account/reset-password/init:
+    post:
+      tags: [public-account]
+      summary: Request a link to reset a password
+      description: The body is the login or the email address of the account.
+      operationId: PublicAccount_requestPasswordReset
+      requestBody:
+        content:
+          text/plain:
+            schema: {type: string}
+        required: true
+      responses:
+        '200': {description: The request is accepted.}
+        '400': {description: The request was refused.}
+        '429': {description: There were too many requests.}
+  /api/core/public/account/reset-password/finish:
+    post:
+      tags: [public-account]
+      summary: Set a new password with the key from the link
+      description: Revokes every other credential of the account if the request does
+        not choose which ones.
+      operationId: PublicAccount_finishPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KeyAndPassword'}
+        required: true
+      responses:
+        '200': {description: The new password is set.}
+        '400': {description: The new password is too short or too long.}
+        '403': {description: The key is not valid.}
+        '429': {description: There were too many requests.}
+  /api/core/public/account/confirm-email-change:
+    post:
+      tags: [public-email-change]
+      summary: Confirm an address of an email change with the key from the link
+      operationId: PublicEmailChange_confirmEmailChange
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailChangeKey'}
+        required: true
+      responses:
+        '200':
+          description: Which address is confirmed, and whether the change is complete.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailChangeConfirmationResult'}
+        '400': {description: 'The key is not valid, or the new address cannot be used.'}
+        '429': {description: There were too many requests.}
+  /api/core/public/account/change-language:
+    post:
+      tags: [public-account]
+      summary: Change the language of the own account
+      operationId: PublicAccount_changeLanguageKey
+      requestBody:
+        content:
+          text/plain:
+            schema: {type: string}
+        required: true
+      responses:
+        '200': {description: The language is saved.}
+        '400': {description: The language is missing or not supported.}
+        '404': {description: Nobody is signed in.}
   /api/core/markdown-file-upload:
     post:
       tags: [file]
@@ -15472,6 +15635,26 @@ paths:
         '400': {description: 'The language is missing or not supported, or there is
             no privacy statement in any language.'}
         '500': {description: The file of the privacy statement cannot be read.}
+  /api/core/public/login-options:
+    get:
+      tags: [public-account]
+      summary: Get the way to sign in with a login or an email address
+      operationId: PublicAccount_getLoginOptions
+      parameters:
+      - name: usernameOrEmail
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: The way to sign in. Also answered for an unknown login or email
+            address.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginOptions'}
+        '400': {description: The login or email address is missing or longer than
+            255 characters.}
+        '429': {description: There were too many requests.}
   /api/core/public/imprint:
     get:
       tags: [public-imprint]
@@ -15494,6 +15677,18 @@ paths:
         '400': {description: 'The language is missing or not supported, or there is
             no imprint in any language.'}
         '500': {description: The file of the imprint cannot be read.}
+  /api/core/public/account:
+    get:
+      tags: [public-account]
+      summary: Get the own account
+      operationId: PublicAccount_getAccount
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '204': {description: Nobody is signed in.}
   /api/core/management/statistics/exercise-statistics:
     get:
       tags: [statistics]
@@ -19870,6 +20065,16 @@ components:
           additionalProperties: {$ref: '#/components/schemas/ExerciseResult'}
         mostSeverePlagiarismVerdict: {$ref: '#/components/schemas/PlagiarismVerdict'}
         maxPoints: {type: number, format: double}
+    EmailAllowedRequest:
+      type: object
+      properties:
+        email: {type: string, maxLength: 100, minLength: 0}
+      required: [email]
+    EmailAllowed:
+      type: object
+      properties:
+        allowed: {type: boolean}
+      required: [allowed]
     CourseGradeInformationStudent:
       type: object
       properties:
@@ -23711,6 +23916,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/CourseRole'}
           uniqueItems: true
+      required: [courseId, roles]
     CourseRole:
       type: string
       enum: [STUDENT, TEACHING_ASSISTANT, EDITOR, INSTRUCTOR]
@@ -25885,6 +26091,42 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    Login:
+      type: object
+      properties:
+        username: {type: string, maxLength: 50, minLength: 4}
+        password: {type: string, maxLength: 100, minLength: 8}
+        rememberMe: {type: boolean}
+      required: [password, username]
+    CredentialRevocationChoice:
+      type: object
+      properties:
+        passkeys: {type: boolean}
+        sshKeys: {type: boolean}
+        gitTokens: {type: boolean}
+    KeyAndPassword:
+      type: object
+      properties:
+        keyId: {type: string}
+        keySecret: {type: string}
+        newPassword: {type: string}
+        revokeCredentials: {$ref: '#/components/schemas/CredentialRevocationChoice'}
+      required: [keyId, keySecret, newPassword]
+    EmailChangeKey:
+      type: object
+      properties:
+        keyId: {type: string}
+        keySecret: {type: string}
+      required: [keyId, keySecret]
+    EmailChangeAddress:
+      type: string
+      enum: [CURRENT, NEW]
+    EmailChangeConfirmationResult:
+      type: object
+      properties:
+        completed: {type: boolean}
+        address: {$ref: '#/components/schemas/EmailChangeAddress'}
+      required: [address, completed]
     FileUploadResponse:
       type: object
       properties:
@@ -26481,12 +26723,6 @@ components:
     ToolTokenType:
       type: string
       enum: [SCORPIO]
-    CredentialRevocationChoice:
-      type: object
-      properties:
-        passkeys: {type: boolean}
-        sshKeys: {type: boolean}
-        gitTokens: {type: boolean}
     PasswordChange:
       type: object
       properties:
@@ -30386,6 +30622,16 @@ components:
         competencies: {type: integer, format: int64}
       required: [activeStudents, communication, courses, enrollments, exercisesByType,
         instructors, label, lectureUnits, lectures, students, submissions, tutors]
+    LoginMethod:
+      type: string
+      enum: [PASSWORD, OIDC, SAML2]
+    LoginOptions:
+      type: object
+      properties:
+        loginMethod: {$ref: '#/components/schemas/LoginMethod'}
+        idpName:
+          type: [string, 'null']
+      required: [idpName, loginMethod]
     ExerciseManagementStatistics:
       type: object
       properties:

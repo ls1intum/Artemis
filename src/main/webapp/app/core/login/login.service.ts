@@ -3,9 +3,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs/operators';
 
-import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
+import { AuthServerProvider } from 'app/core/auth/auth-jwt.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { LtiLoginContinuationService } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 
 @Service()
@@ -14,68 +13,9 @@ export class LoginService {
     private authServerProvider = inject(AuthServerProvider);
     private router = inject(Router);
     private alertService = inject(AlertService);
-    private readonly ltiLoginContinuation = inject(LtiLoginContinuationService);
     private sessionStorageService = inject(SessionStorageService);
 
     logoutWasForceful = false;
-
-    /**
-     * Login the user with the given credentials.
-     * @param credentials {Credentials} Credentials of the user to login.
-     */
-    login(credentials: Credentials) {
-        return new Promise<void>((resolve, reject) => {
-            this.authServerProvider.login(credentials).subscribe({
-                next: () => {
-                    void this.accountService.identity(true).then(() => {
-                        resolve();
-                    });
-                },
-                error: (err) => {
-                    this.ltiLoginContinuation.preserveForLoginRetry(() => this.logout(false));
-                    this.logoutWasForceful = false;
-                    reject(err);
-                },
-            });
-        });
-    }
-
-    /**
-     * Login the user with SAML2.
-     * @param rememberMe whether or not to remember the user
-     */
-    loginSAML2(rememberMe: boolean) {
-        return new Promise<void>((resolve, reject) => {
-            this.authServerProvider.loginSAML2(rememberMe).subscribe({
-                next: () => {
-                    void this.accountService.identity(true).then(() => {
-                        resolve();
-                    });
-                },
-                error: (err) => {
-                    this.ltiLoginContinuation.preserveForLoginRetry(() => this.logout(false));
-                    this.logoutWasForceful = false;
-                    reject(err);
-                },
-            });
-        });
-    }
-
-    /**
-     * Login the user with OIDC.
-     * @param rememberMe whether or not to remember the user
-     */
-    loginOIDC(rememberMe: boolean): Promise<void> {
-        return new Promise<void>((resolve, reject) => {
-            try {
-                this.authServerProvider.loginOIDC(rememberMe);
-                resolve();
-            } catch (err) {
-                this.logoutWasForceful = false;
-                reject(err);
-            }
-        });
-    }
 
     /**
      * Log out the user and remove all traces of the login from the browser:

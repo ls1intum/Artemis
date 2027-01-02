@@ -9,12 +9,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TranslateService } from '@ngx-translate/core';
 import { RegisterComponent } from 'app/account/register/register.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_URL } from 'app/account/shared/email-allowed';
+import { EMAIL_ALLOWED_DEBOUNCE_MS } from 'app/account/shared/email-allowed';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 describe('RegisterComponent template', () => {
     let fixture: ComponentFixture<RegisterComponent>;
     let http: HttpTestingController;
+
+    const emailAllowedUrl = '/api/core/public/email-allowed';
 
     const emailInput = () => fixture.nativeElement.querySelector('input#email') as HTMLInputElement;
     const submitButton = () => fixture.nativeElement.querySelector('tumaet-ui-button[type="submit"], button[type="submit"]') as HTMLElement;
@@ -59,7 +61,7 @@ describe('RegisterComponent template', () => {
         await typeEmail('ada@other.org');
         // the question has been asked and the form is waiting for the answer
         expect(text()).not.toContain('global.messages.validate.email.notAllowed');
-        http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: false });
+        http.expectOne(emailAllowedUrl).flush({ allowed: false });
         // no detectChanges here on purpose: the page has to redraw by itself
         await letAngularRedraw();
 
@@ -77,12 +79,12 @@ describe('RegisterComponent template', () => {
         });
 
         await typeEmail('ada@other.org');
-        http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: false });
+        http.expectOne(emailAllowedUrl).flush({ allowed: false });
         await letAngularRedraw();
         expect(submitButton().querySelector('button')?.disabled ?? (submitButton() as HTMLButtonElement).disabled).toBe(true);
 
         await typeEmail('ada@example.com');
-        http.expectOne(EMAIL_ALLOWED_URL).flush({ allowed: true });
+        http.expectOne(emailAllowedUrl).flush({ allowed: true });
         await letAngularRedraw();
 
         expect(text()).not.toContain('global.messages.validate.email.notAllowed');

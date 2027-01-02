@@ -97,10 +97,10 @@ export class AccountInformationComponent implements OnInit {
         // Email changes are confirmed by mail, so only internal accounts that are not synchronized through SAML2 can have a pending request
         void this.accountService.identity().then((user) => {
             if (user?.internal && !this.profileService.isModuleFeatureActive(MODULE_FEATURE_SAML2)) {
-                this.accountService
+                this.accountApi
                     .getPendingEmailChange()
                     .pipe(takeUntilDestroyed(this.destroyRef))
-                    .subscribe((pendingEmailChange) => this.pendingEmailChange.set(pendingEmailChange));
+                    .subscribe((pendingEmailChange) => this.pendingEmailChange.set(pendingEmailChange ?? undefined));
             }
         });
     }

@@ -20,6 +20,9 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceNothing;
 import de.tum.cit.aet.artemis.core.security.annotations.LimitRequestsPerMinute;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for the public endpoint that confirms an e-mail change from the link in a confirmation mail. Kept apart from {@link PublicAccountResource}, whose constructor
@@ -52,6 +55,10 @@ public class PublicEmailChangeResource {
     @PostMapping("account/confirm-email-change")
     @EnforceNothing
     @LimitRequestsPerMinute(type = RateLimitType.ACCOUNT_MANAGEMENT)
+    @Operation(summary = "Confirm an address of an email change with the key from the link")
+    @ApiResponse(responseCode = "200", description = "Which address is confirmed, and whether the change is complete.")
+    @ApiResponse(responseCode = "400", description = "The key is not valid, or the new address cannot be used.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "There were too many requests.", content = @Content)
     public ResponseEntity<EmailChangeConfirmationResultDTO> confirmEmailChange(@RequestBody EmailChangeKeyDTO key) {
         if (StringUtils.isEmpty(key.keyId()) || StringUtils.isEmpty(key.keySecret()) || key.keyId().length() < 10 || key.keySecret().length() < 10) {
             throw new BadRequestAlertException("The key to confirm the e-mail change is invalid or has expired", "Account", "invalidEmailChangeKey");

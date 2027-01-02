@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Saml2LoginComponent } from './saml2-login.component';
-import { LoginService } from 'app/core/login/login.service';
+import { SignInService } from 'app/core/login/sign-in.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockProvider } from 'ng-mocks';
@@ -13,7 +13,7 @@ describe('Saml2LoginComponent', () => {
     let component: Saml2LoginComponent;
     let componentRef: ComponentRef<Saml2LoginComponent>;
     let fixture: ComponentFixture<Saml2LoginComponent>;
-    let loginService: LoginService;
+    let signInService: SignInService;
     let eventManager: EventManager;
     let alertService: AlertService;
 
@@ -27,13 +27,13 @@ describe('Saml2LoginComponent', () => {
 
         await TestBed.configureTestingModule({
             imports: [Saml2LoginComponent],
-            providers: [MockProvider(LoginService), MockProvider(EventManager), MockProvider(AlertService)],
+            providers: [MockProvider(SignInService), MockProvider(EventManager), MockProvider(AlertService)],
         }).compileComponents();
 
         fixture = TestBed.createComponent(Saml2LoginComponent);
         component = fixture.componentInstance;
         componentRef = fixture.componentRef;
-        loginService = TestBed.inject(LoginService);
+        signInService = TestBed.inject(SignInService);
         eventManager = TestBed.inject(EventManager);
         alertService = TestBed.inject(AlertService);
 
@@ -87,32 +87,32 @@ describe('Saml2LoginComponent', () => {
 
     describe('loginSAML2', () => {
         it('should broadcast authenticationSuccess on successful login', async () => {
-            vi.spyOn(loginService, 'loginSAML2').mockResolvedValue(undefined);
+            vi.spyOn(signInService, 'loginSAML2').mockResolvedValue(undefined);
             const broadcastSpy = vi.spyOn(eventManager, 'broadcast');
 
             await component.loginSAML2();
 
-            expect(loginService.loginSAML2).toHaveBeenCalledWith(true);
+            expect(signInService.loginSAML2).toHaveBeenCalledWith(true);
             expect(broadcastSpy).toHaveBeenCalledWith({
                 name: 'authenticationSuccess',
                 content: 'Sending Authentication Success',
             });
         });
 
-        it('should use rememberMe input value when calling loginService', async () => {
+        it('should use rememberMe input value when calling signInService', async () => {
             componentRef.setInput('rememberMe', false);
             fixture.detectChanges();
 
-            vi.spyOn(loginService, 'loginSAML2').mockResolvedValue(undefined);
+            vi.spyOn(signInService, 'loginSAML2').mockResolvedValue(undefined);
 
             await component.loginSAML2();
 
-            expect(loginService.loginSAML2).toHaveBeenCalledWith(false);
+            expect(signInService.loginSAML2).toHaveBeenCalledWith(false);
         });
 
         it('should set cookie on 401 error', async () => {
             const error401 = new HttpErrorResponse({ status: 401 });
-            vi.spyOn(loginService, 'loginSAML2').mockRejectedValue(error401);
+            vi.spyOn(signInService, 'loginSAML2').mockRejectedValue(error401);
 
             // Suppress JSDOM's "Not implemented: navigation" console.error
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -128,7 +128,7 @@ describe('Saml2LoginComponent', () => {
         it('should show warning with default message on 403 error without details', async () => {
             const headers = new HttpHeaders();
             const error403 = new HttpErrorResponse({ status: 403, headers });
-            vi.spyOn(loginService, 'loginSAML2').mockRejectedValue(error403);
+            vi.spyOn(signInService, 'loginSAML2').mockRejectedValue(error403);
             const warningSpy = vi.spyOn(alertService, 'warning').mockReturnValue({} as any);
 
             await component.loginSAML2();
@@ -140,7 +140,7 @@ describe('Saml2LoginComponent', () => {
         it('should show warning with details on 403 error with X-artemisApp-error header', async () => {
             const headers = new HttpHeaders().set('X-artemisApp-error', 'User is disabled');
             const error403 = new HttpErrorResponse({ status: 403, headers });
-            vi.spyOn(loginService, 'loginSAML2').mockRejectedValue(error403);
+            vi.spyOn(signInService, 'loginSAML2').mockRejectedValue(error403);
             const warningSpy = vi.spyOn(alertService, 'warning').mockReturnValue({} as any);
 
             await component.loginSAML2();
@@ -151,7 +151,7 @@ describe('Saml2LoginComponent', () => {
 
         it('should show the translation key of an account that the identity provider does not manage', async () => {
             const headers = new HttpHeaders().set('X-artemisApp-error', 'home.errors.internalAccount');
-            vi.spyOn(loginService, 'loginSAML2').mockRejectedValue(new HttpErrorResponse({ status: 403, headers }));
+            vi.spyOn(signInService, 'loginSAML2').mockRejectedValue(new HttpErrorResponse({ status: 403, headers }));
             const warningSpy = vi.spyOn(alertService, 'warning').mockReturnValue({} as any);
 
             await component.loginSAML2();
@@ -162,7 +162,7 @@ describe('Saml2LoginComponent', () => {
 
         it('should not show warning on other error status codes', async () => {
             const error500 = new HttpErrorResponse({ status: 500 });
-            vi.spyOn(loginService, 'loginSAML2').mockRejectedValue(error500);
+            vi.spyOn(signInService, 'loginSAML2').mockRejectedValue(error500);
             const warningSpy = vi.spyOn(alertService, 'warning');
 
             await component.loginSAML2();

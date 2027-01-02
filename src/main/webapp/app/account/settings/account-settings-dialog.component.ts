@@ -1,13 +1,15 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, model, output, signal } from '@angular/core';
-import { FormField, disabled, email, form, maxLength, minLength, required, validateHttp } from '@angular/forms/signals';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { FormField, disabled, email, form, maxLength, minLength, required, validateAsync } from '@angular/forms/signals';
 import { MODULE_FEATURE_SAML2 } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { PublicAccountApi } from 'app/openapi/api/public-account-api';
 import { PendingEmailChange } from 'app/openapi/model/pending-email-change';
-import { EMAIL_ALLOWED_DEBOUNCE_MS, EMAIL_ALLOWED_TIMEOUT_MS, EMAIL_ALLOWED_URL, EmailAllowedResponse, emailAllowedRequestContext } from 'app/account/shared/email-allowed';
+import { EMAIL_ALLOWED_DEBOUNCE_MS, isEmailAllowed } from 'app/account/shared/email-allowed';
 import { EMAIL_NOT_ALLOWED_ERROR_KEY } from 'app/foundation/constants/error.constants';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -43,6 +45,7 @@ interface AccountSettingsFormModel {
 export class AccountSettingsDialogComponent {
     private readonly accountService = inject(AccountService);
     private readonly profileService = inject(ProfileService);
+    private readonly publicAccountApi = inject(PublicAccountApi);
     private readonly profileInfo = this.profileService.getProfileInfo();
 
     readonly visible = model(false);
@@ -76,17 +79,12 @@ export class AccountSettingsDialogComponent {
             // With a restriction, the server alone judges the address. The check only runs once the other validators passed, and a failed request does not block the
             // form, because the decision is made again when the settings are saved. The address the account already has is not asked about: the server only checks an
             // address that changes, so a person whose address predates the restriction can still save the name.
-            validateHttp<string, EmailAllowedResponse>(path.email, {
-                request: ({ value }) => ({
-                    url: EMAIL_ALLOWED_URL,
-                    method: 'QUERY',
-                    body: { email: value() },
-                    context: emailAllowedRequestContext(),
-                    timeout: EMAIL_ALLOWED_TIMEOUT_MS,
-                }),
+            validateAsync(path.email, {
+                params: ({ value }) => value(),
+                factory: (address) => rxResource({ params: address, stream: ({ params }) => isEmailAllowed(this.publicAccountApi, params) }),
                 debounce: EMAIL_ALLOWED_DEBOUNCE_MS,
                 when: ({ value }) => value().toLowerCase() !== (this.accountService.userIdentity()?.email ?? '').toLowerCase(),
-                onSuccess: (response) => (response.allowed ? undefined : { kind: 'emailNotAllowed' }),
+                onSuccess: (allowed) => (allowed ? undefined : { kind: 'emailNotAllowed' }),
                 onError: () => undefined,
             });
         } else {
