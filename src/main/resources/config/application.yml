@@ -141,6 +141,11 @@ artemis:
             display-name: "Artemis Build Agent 1"
 
     compatible-versions:
+      # The VS Code extension (ls1intum/artemis-extension) has its own release numbers. Versions before 1.3.0 cannot clone repositories since Artemis 10.10.
+      # Versions up to 1.4.0 do not read these values.
+      vscode:
+        min: "1.3.0"
+        recommended: "1.3.0"
       # The exam attendance checker has its own release numbers. Version 3.2.2 supports the practice exam modes in Artemis 10.9.
       exam-attendance:
         min: "3.2.2"

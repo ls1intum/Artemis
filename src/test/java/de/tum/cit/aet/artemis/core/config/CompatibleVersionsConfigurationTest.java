@@ -30,11 +30,14 @@ class CompatibleVersionsInfoConfigurationTest {
 
         assertThat(resultConfig.getExamAttendance().getMin()).isEqualTo("3.2.1");
         assertThat(resultConfig.getExamAttendance().getRecommended()).isEqualTo("3.2.2");
+
+        assertThat(resultConfig.getVscode().getMin()).isEqualTo("1.3.0");
+        assertThat(resultConfig.getVscode().getRecommended()).isEqualTo("1.4.0");
     }
 
     @Test
-    void testShippedDefaultsOfTheExamAttendanceCheckerAreBound() throws Exception {
-        // The kebab case key of the main application.yml (the test classpath has its own) has to reach the property, otherwise the server would send no range to the app
+    void testShippedDefaultsAreBound() throws Exception {
+        // The kebab case key of the main application.yml (the test classpath has its own) has to reach the property, otherwise the server would send no range to the clients
         var environment = new StandardEnvironment();
         new YamlPropertySourceLoader().load("application", new FileSystemResource("src/main/resources/config/application.yml")).forEach(environment.getPropertySources()::addLast);
 
@@ -43,6 +46,9 @@ class CompatibleVersionsInfoConfigurationTest {
         assertThat(config.getExamAttendance()).isNotNull();
         assertThat(config.getExamAttendance().getMin()).isEqualTo("3.2.2");
         assertThat(config.getExamAttendance().getRecommended()).isEqualTo("3.2.2");
+        assertThat(config.getVscode()).isNotNull();
+        assertThat(config.getVscode().getMin()).isEqualTo("1.3.0");
+        assertThat(config.getVscode().getRecommended()).isEqualTo("1.3.0");
         assertThat(config.getIos().getMin()).isNotBlank();
     }
 
@@ -63,6 +69,11 @@ class CompatibleVersionsInfoConfigurationTest {
         examAttendance.setMin("3.2.1");
         examAttendance.setRecommended("3.2.2");
         config.setExamAttendance(examAttendance);
+
+        ArtemisCompatibleVersionsConfiguration.Platform vscode = new ArtemisCompatibleVersionsConfiguration.Platform();
+        vscode.setMin("1.3.0");
+        vscode.setRecommended("1.4.0");
+        config.setVscode(vscode);
 
         CompatibleVersionsInfoContributor contributor = new CompatibleVersionsInfoContributor(config);
 

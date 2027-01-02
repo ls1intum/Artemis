@@ -18,6 +18,11 @@ public class ArtemisCompatibleVersionsConfiguration {
      */
     private Platform examAttendance;
 
+    /**
+     * The versions of the VS Code extension (ls1intum/artemis-extension), which has its own version numbers.
+     */
+    private Platform vscode;
+
     public Platform getAndroid() {
         return android;
     }
@@ -40,6 +45,14 @@ public class ArtemisCompatibleVersionsConfiguration {
 
     public void setExamAttendance(Platform examAttendance) {
         this.examAttendance = examAttendance;
+    }
+
+    public Platform getVscode() {
+        return vscode;
+    }
+
+    public void setVscode(Platform vscode) {
+        this.vscode = vscode;
     }
 
     public static class Platform {
