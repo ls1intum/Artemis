@@ -5,9 +5,9 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExerciseGenerationRetainedArtifacts } from 'app/openapi/model/exercise-generation-retained-artifacts';
-import { TeachingReviewContext, teachingReview } from '../model/hyperion-teaching-review';
+import { TeachingReview, TeachingReviewContext, teachingReview } from '../model/hyperion-teaching-review';
 
-/** Read-only review of the generated version. Later edits and course links belong to the exercise form. */
+/** Show evidence for either the retained run or the saved exercise, keeping their different claims explicit. */
 @Component({
     selector: 'jhi-hyperion-teaching-review',
     templateUrl: './hyperion-teaching-review.component.html',
@@ -17,7 +17,8 @@ import { TeachingReviewContext, teachingReview } from '../model/hyperion-teachin
 export class HyperionTeachingReviewComponent {
     protected readonly atlas = inject(ProfileService).isModuleFeatureActive(MODULE_FEATURE_ATLAS);
 
-    readonly context = input.required<TeachingReviewContext>();
+    readonly context = input<TeachingReviewContext>();
+    readonly current = input<TeachingReview>();
     readonly snapshot = input<ExerciseGenerationRetainedArtifacts>();
-    protected readonly review = computed(() => teachingReview(this.context(), this.snapshot()));
+    protected readonly review = computed(() => this.current() ?? teachingReview(this.context()!, this.snapshot()));
 }

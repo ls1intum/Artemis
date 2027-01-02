@@ -12,7 +12,7 @@
 
         @if (languages(); as available) {
             @if (available.length) {
-                <fieldset [disabled]="busy() || createdExercise() !== undefined" data-testid="hyperion-brief-language">
+                <fieldset [disabled]="busy() || interviewing() || createdExercise() !== undefined" data-testid="hyperion-brief-language">
                     <legend class="mb-2 font-semibold" jhiTranslate="artemisApp.programmingExercise.programmingLanguage"></legend>
                     <div class="flex flex-wrap gap-4">
                         @for (option of available; track option) {
@@ -22,7 +22,7 @@
                                     name="hyperion-language"
                                     [value]="option"
                                     [(ngModel)]="language"
-                                    [disabled]="busy() || createdExercise() !== undefined"
+                                    [disabled]="busy() || interviewing() || createdExercise() !== undefined"
                                 />
                                 <label [for]="'hyperion-language-' + option">{{ 'artemisApp.ProgrammingLanguage.' + option | artemisTranslate }}</label>
                             </div>
@@ -111,7 +111,14 @@
             ></textarea>
             <div class="mt-2 flex items-start justify-between gap-6 text-sm">
                 <div class="min-w-0">
-                    @if (showBriefError()) {
+                    @if (briefLength() > maximumBriefLength) {
+                        <p
+                            id="hyperion-brief-error"
+                            class="m-0 text-state-danger"
+                            data-testid="hyperion-brief-error"
+                            jhiTranslate="artemisApp.hyperion.generation.examples.tooLong"
+                        ></p>
+                    } @else if (showBriefError()) {
                         <p id="hyperion-brief-error" class="m-0 text-state-danger" data-testid="hyperion-brief-error">
                             {{ 'artemisApp.hyperion.generation.brief.error' | artemisTranslate: { min: minimumBriefLength } }}
                         </p>
@@ -126,17 +133,72 @@
         @if (interviewing()) {
             <jhi-hyperion-brief-interview
                 [courseId]="courseId()"
-                [brief]="brief()"
+                [brief]="confirmedBrief()"
                 [maximumLength]="maximumBriefLength"
-                (applied)="brief.set($event); briefInput.focus()"
+                [language]="language()"
+                (applied)="applyAnswers($event); briefInput.focus()"
                 (dismissed)="interview.set($event); briefInput.focus()"
             />
         } @else if (visible() && !busy() && !createdExercise()) {
+            @if (examples().length) {
+                <fieldset class="flex min-w-0 flex-col gap-2" data-testid="hyperion-examples">
+                    <legend class="mb-1 font-semibold" jhiTranslate="artemisApp.hyperion.generation.examples.title"></legend>
+                    <p class="m-0 text-muted-color" jhiTranslate="artemisApp.hyperion.generation.examples.hint"></p>
+                    <p id="hyperion-example-format" class="m-0 text-sm">{{ 'artemisApp.hyperion.generation.examples.' + language() | artemisTranslate }}</p>
+                    @for (row of examples(); track row; let index = $index) {
+                        <div class="grid min-w-0 grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
+                            <label class="min-w-0">
+                                <span jhiTranslate="artemisApp.hyperion.generation.examples.input"></span>
+                                <input
+                                    tumAetUiInput
+                                    class="w-full"
+                                    maxlength="160"
+                                    [(ngModel)]="row.call"
+                                    [attr.data-testid]="'hyperion-example-input-' + index"
+                                    tumAetUiInputDescribedBy="hyperion-example-format"
+                                />
+                            </label>
+                            <label class="min-w-0">
+                                <span jhiTranslate="artemisApp.hyperion.generation.examples.expected"></span>
+                                <input
+                                    tumAetUiInput
+                                    class="w-full"
+                                    maxlength="160"
+                                    [(ngModel)]="row.expected"
+                                    [attr.data-testid]="'hyperion-example-expected-' + index"
+                                    tumAetUiInputDescribedBy="hyperion-example-format"
+                                />
+                            </label>
+                            <button
+                                tumAetUiButton
+                                severity="danger"
+                                variant="text"
+                                type="button"
+                                (click)="removeExample(index)"
+                                [attr.data-testid]="'hyperion-example-remove-' + index"
+                            >
+                                <span jhiTranslate="artemisApp.hyperion.generation.examples.remove"></span>
+                            </button>
+                        </div>
+                    }
+                    @if (examplesInvalid()) {
+                        <p class="m-0 text-sm text-state-danger" data-testid="hyperion-example-error" jhiTranslate="artemisApp.hyperion.generation.examples.error"></p>
+                    }
+                </fieldset>
+            }
+            @if (reservedLine()) {
+                <p class="m-0 text-sm text-state-danger" jhiTranslate="artemisApp.hyperion.generation.examples.reserved"></p>
+            }
             <div class="flex flex-wrap items-center gap-2">
+                @if (language() && examples().length < maximumExamples) {
+                    <button tumAetUiButton severity="secondary" variant="outlined" type="button" (click)="addExample()" data-testid="hyperion-add-example">
+                        <span jhiTranslate="artemisApp.hyperion.generation.examples.add"></span>
+                    </button>
+                }
                 <tumaet-ui-button
                     severity="secondary"
                     variant="outlined"
-                    [disabled]="!briefLength() || briefLength() > maximumBriefLength"
+                    [disabled]="!brief().trim() || briefLength() > maximumBriefLength || examplesInvalid() || reservedLine()"
                     (clicked)="interview.set('active')"
                     data-testid="hyperion-clarify-brief"
                 >

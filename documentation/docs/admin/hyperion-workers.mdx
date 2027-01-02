@@ -128,6 +128,14 @@ intended local concurrency. It defaults to `4`. Worker slots do not override
 per-user token admission quotas or individual run budgets. A full worker rejects
 additional admission rather than accumulating an unbounded queue.
 
+Each core node can also handle up to this many verified revisions in a separate
+approval pool. With the default limit of four, four proposals can await review
+while four other jobs use the generation slots. If the approval pool is full,
+an additional proposal stays with its original generation task until the run
+ends. This temporarily reduces capacity for new starts. Each proposal releases
+its worker sandbox before review and keeps the original deadline, exercise
+reservation and token budget.
+
 Rolling admission budgets count raw input and output tokens. The per-job token limit is weighted: cached input counts at `artemis.hyperion.agent.cached-input-token-weight` (default `0.5`). Admission reserves `ceil(weighted job limit / cached input weight)` raw tokens, then reduces that reservation as raw usage is stored. Each enabled user, course, or global budget must fit the raw-token ceiling of the largest configured effort profile. With a weighted job limit of 3,000,000 and a cache weight of 0.5, one job needs a 6,000,000-token admission reservation. Cache weights must be finite and greater than zero, and must not exceed one.
 
 Budget RAM for all simultaneously active sandboxes plus the worker JVM and host
@@ -166,8 +174,10 @@ solution and starter offline before offering the language. A failed check leaves
 qualified languages available. Check the worker log, correct the image and restart the drained
 worker to repeat the check. Instructors see a language when a qualified worker has a free slot.
 
-These languages support new drafts and variants of standard non-sequential course projects without
-static analysis or auxiliary repositories. The worker resets the isolated sandbox
+These languages support new drafts, in-place revisions and variants of standard
+non-sequential course projects without static analysis or auxiliary repositories.
+In-place revisions require the generated file layout and the original grading
+harness. The worker rejects custom build scripts before calling the model. The worker resets the isolated sandbox
 between solution and starter builds. Python uses the LocalCI `compileall` and `pytest` phases.
 C uses the GCC template and a fixed runner that compiles a C11 console program and compares
 its output with the expected output for each input. OCaml uses the standard Dune

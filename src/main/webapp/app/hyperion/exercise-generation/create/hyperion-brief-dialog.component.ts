@@ -6,7 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { catchError, of, startWith, switchMap } from 'rxjs';
 import dayjs from 'dayjs/esm';
-import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
@@ -29,6 +29,37 @@ import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/progr
 
 const MIN_BRIEF_LENGTH = 40;
 const MAX_BRIEF_LENGTH = 8000;
+const MAX_EXAMPLES = 5;
+
+// Mirror ConfirmedExample at the worker boundary. Only simple, deterministic calls are executable.
+const INTEGER = '-?(?:0|[1-9][0-9]{0,8})';
+const ARGUMENTS = `\\( *${INTEGER}(?: *, *${INTEGER}){0,7} *\\)`;
+const JAVA_CALL = new RegExp(`^[a-zA-Z]\\w{0,62}\\.[a-zA-Z]\\w{0,62}${ARGUMENTS}$`);
+const PYTHON_CALL = new RegExp(`^[a-z][a-z0-9_]{0,62}\\.[a-zA-Z]\\w{0,62}${ARGUMENTS}$`);
+const OCAML_CALL = new RegExp(`^[a-z]\\w{0,62}(?: +(?:[0-9]{1,9}|\\(${INTEGER}\\))){1,8}$`);
+const SCALAR = new RegExp(`^(?:${INTEGER}(?:\\.[0-9]{1,9})?|true|false)$`);
+
+function exampleRow(call = '', expected = '') {
+    return { call: signal(call), expected: signal(expected) };
+}
+
+function validExample(language: ProgrammingLanguage | undefined, call: string, expected: string): boolean {
+    if (!call || !expected || [call, expected].some((value) => value.length > 160 || value.includes('=>') || /[\r\n]/.test(value))) {
+        return false;
+    }
+    switch (language) {
+        case ProgrammingLanguage.JAVA:
+            return JAVA_CALL.test(call) && SCALAR.test(expected);
+        case ProgrammingLanguage.PYTHON:
+            return PYTHON_CALL.test(call) && SCALAR.test(expected);
+        case ProgrammingLanguage.OCAML:
+            return OCAML_CALL.test(call) && SCALAR.test(expected) && !expected.includes('.');
+        case ProgrammingLanguage.C:
+            return true;
+        default:
+            return false;
+    }
+}
 
 /** Creates one unreleased draft from a brief, deriving metadata before using the normal exercise setup API. */
 @Component({
@@ -43,6 +74,7 @@ const MAX_BRIEF_LENGTH = 8000;
         DecimalPipe,
         FormsModule,
         TumAetUiButtonComponent,
+        TumAetUiButtonDirective,
         TumAetUiDialogComponent,
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
@@ -105,9 +137,20 @@ export class HyperionBriefDialogComponent {
     protected readonly minimumBriefLength = MIN_BRIEF_LENGTH;
     protected readonly maximumBriefLength = MAX_BRIEF_LENGTH;
     protected readonly typicalBandParams = { min: 10, max: 25 };
-    protected readonly briefLength = computed(() => this.brief().trim().length);
-    protected readonly lengthInvalid = computed(() => this.briefLength() < MIN_BRIEF_LENGTH || this.briefLength() > MAX_BRIEF_LENGTH);
-    protected readonly briefInvalid = computed(() => this.interviewing() || this.lengthInvalid());
+    protected readonly examples = linkedSignal({ source: this.courseId, computation: (): ReturnType<typeof exampleRow>[] => [] });
+    protected readonly maximumExamples = MAX_EXAMPLES;
+    protected readonly examplesInvalid = computed(() => {
+        const rows = this.examples();
+        const calls = rows.map((row) => row.call().trim());
+        return rows.length > MAX_EXAMPLES || new Set(calls).size !== rows.length || rows.some((row) => !validExample(this.language(), row.call().trim(), row.expected().trim()));
+    });
+    protected readonly confirmedBrief = computed(() =>
+        [this.brief().trim(), ...this.examples().map((row) => '@example ' + row.call().trim() + ' => ' + row.expected().trim())].join('\n'),
+    );
+    protected readonly briefLength = computed(() => this.confirmedBrief().length);
+    protected readonly reservedLine = computed(() => /^\s*@example(?: |$)/m.test(this.brief()));
+    protected readonly lengthInvalid = computed(() => this.brief().trim().length < MIN_BRIEF_LENGTH || this.briefLength() > MAX_BRIEF_LENGTH);
+    protected readonly briefInvalid = computed(() => this.interviewing() || this.lengthInvalid() || this.examplesInvalid() || this.reservedLine());
     protected readonly showBriefError = computed(() => !this.interviewing() && this.briefTouched() && this.lengthInvalid());
     protected readonly startFailed = computed(() => this.startError() !== undefined);
     protected readonly capacityUnavailable = computed(() => this.errorKeyOf(this.startError()) === 'generationCapacityUnavailable');
@@ -117,6 +160,31 @@ export class HyperionBriefDialogComponent {
         return language !== undefined && !!this.languages()?.includes(language) && !this.briefInvalid() && !this.busy() && this.createdExercise() === undefined;
     });
 
+    protected addExample(): void {
+        this.examples.update((rows) => [...rows, exampleRow()]);
+    }
+
+    protected removeExample(index: number): void {
+        this.examples.update((rows) => rows.filter((_, position) => position !== index));
+    }
+
+    protected applyAnswers(combined: string): void {
+        const text: string[] = [];
+        const rows: ReturnType<typeof exampleRow>[] = [];
+        for (const line of combined.split('\n')) {
+            if (line.trim().startsWith('@example ')) {
+                const entry = line.trim().slice('@example '.length);
+                const split = entry.indexOf('=>');
+                rows.push(split < 0 ? exampleRow(entry) : exampleRow(entry.slice(0, split).trim(), entry.slice(split + 2).trim()));
+            } else {
+                text.push(line);
+            }
+        }
+        this.examples.set(rows);
+        this.brief.set(text.join('\n').trimEnd());
+        this.interview.set(undefined);
+    }
+
     /** Freeze the brief for metadata, creation, and retries so one run cannot combine different requests. */
     generate(): void {
         const language = this.language();
@@ -124,7 +192,7 @@ export class HyperionBriefDialogComponent {
             return;
         }
         this.runLanguage = language;
-        this.runBrief = this.brief().trim();
+        this.runBrief = this.confirmedBrief();
         this.runCourseId = this.courseId();
         this.setupFailed.set(false);
         this.provisioning.set(true);
@@ -277,6 +345,7 @@ export class HyperionBriefDialogComponent {
     reset(): void {
         this.language.set(this.languages()?.[0]);
         this.brief.set('');
+        this.examples.set([]);
         this.briefTouched.set(false);
         this.provisioning.set(false);
         this.setupFailed.set(false);

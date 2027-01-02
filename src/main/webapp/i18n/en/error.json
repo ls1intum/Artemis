@@ -525,6 +525,7 @@
         "scienceExportFailed": "The export could not be created. No file was kept.",
         "scienceCourseNotEnabled": "This course does not collect science data.",
         "scienceExportMissingEventTypes": "Select at least one event type for the export.",
+        "generationExamplesInvalid": "Check the input and expected output of each example for the selected language.",
         "generationBriefRequired": "Enter a brief before generating an exercise without a problem statement.",
         "generationTokenBudgetExceeded": "The remaining AI budget is too small for this revision. Your instructions and selection are still here. Try again when the budget is available.",
         "generationCapacityUnavailable": "Artemis has no free capacity for AI generation right now. Nothing has been generated — try again in a few minutes.",

@@ -669,6 +669,11 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
         return 'artemisApp.review.adaptExercise.reloadRequired';
     });
 
+    protected readonly openReviewThreads = computed(() => {
+        const service = this.exerciseReviewCommentService;
+        if (service.threadLoadState() !== 'ready' || !service.threads().length) return undefined;
+        return service.threads().filter((thread) => !thread.resolved).length;
+    });
     protected readonly generationOutcome = computed(() => (this.generationActivity.running() ? undefined : runOutcome(this.generationActivity.events())));
 
     /** Keep completed drafts available for review alongside active and interrupted runs. */

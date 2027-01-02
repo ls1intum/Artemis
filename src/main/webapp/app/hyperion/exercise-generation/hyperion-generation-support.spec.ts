@@ -51,6 +51,19 @@ describe('Hyperion draft eligibility', () => {
         expect(isHyperionGenerationDraft(undefined, now)).toBe(false);
     });
 
+    it.each([
+        [ProgrammingLanguage.PYTHON, undefined],
+        [ProgrammingLanguage.C, ProjectType.GCC],
+        [ProgrammingLanguage.OCAML, undefined],
+    ] as const)('allows scoped changes to unreleased %s exercises only', (language, projectType) => {
+        const exercise = draft();
+        exercise.programmingLanguage = language;
+        exercise.projectType = projectType;
+        expect(hyperionGenerationBlocker(exercise, now)).toBeUndefined();
+        exercise.numberOfParticipations = 1;
+        expect(hyperionGenerationBlocker(exercise, now)).toBe('studentParticipations');
+    });
+
     it('treats a missing release date as a draft and the current instant as released', () => {
         const exercise = draft();
         exercise.releaseDate = undefined;
@@ -62,7 +75,7 @@ describe('Hyperion draft eligibility', () => {
 
     it('names the first blocker in an order the instructor can act on', () => {
         const exercise = draft();
-        exercise.programmingLanguage = ProgrammingLanguage.PYTHON;
+        exercise.programmingLanguage = ProgrammingLanguage.RUST;
         exercise.projectType = ProjectType.MAVEN_BLACKBOX;
         exercise.staticCodeAnalysisEnabled = true;
         expect(hyperionGenerationBlocker(exercise, now)).toBe('unsupportedLanguage');

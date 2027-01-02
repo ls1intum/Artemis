@@ -591,6 +591,19 @@ describe('HyperionRunInspectorComponent', () => {
         expect(testId('hyperion-run-outcome-reason')!.textContent).toContain('artemisApp.hyperion.generation.terminationReason.CANCELLED');
     });
 
+    it.each([
+        [1, 'The solution passed your example in this run.'],
+        [3, 'The solution passed all 3 of your examples in this run.'],
+        [undefined, undefined],
+    ])('reports %s instructor examples separately from the grading tests', (verifiedExamples, message) => {
+        TestBed.inject(TranslateService).setTranslation('en', hyperionGenerationEn, true);
+        const verdict = { mechanicallyVerified: true, solutionPassed: true, templateFailed: true, testCount: 2, verifiedExamples, reasons: [] };
+        render(status({ events: [event({ type: 'DONE', completionStatus: 'SUCCESS', liveExerciseChanged: true, verdict })] }));
+
+        expect(testId('hyperion-run-outcome-checks')?.textContent).toContain('2 tests');
+        expect(testId('hyperion-verified-examples')?.textContent?.trim()).toBe(message);
+    });
+
     it('keeps the original brief collapsed in the inspector until requested', () => {
         render(status({ input: { prompt: 'Implement a stack.' } }));
         const briefToggle = () => testId('hyperion-run-input')!.querySelector('button')!;

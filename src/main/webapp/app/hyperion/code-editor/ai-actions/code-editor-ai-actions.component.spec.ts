@@ -50,6 +50,24 @@ describe('CodeEditorAiActionsComponent', () => {
         expect(open).toHaveBeenCalledOnce();
     });
 
+    it('uses saved unresolved threads after history expires and clears resolved warnings except for partial saves', () => {
+        fixture.componentRef.setInput('openThreads', 2);
+        fixture.componentRef.setInput('reviewExerciseId', 42);
+        fixture.componentRef.setInput('reviewCourseId', 7);
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).not.toBeNull();
+        expect(testId('hyperion-ai-menu')?.getAttribute('aria-description')).toContain('readiness.open');
+        openMenu();
+        expect(overlayTestId('hyperion-review-exercise')).not.toBeNull();
+        fixture.componentRef.setInput('runOutcome', 'needsReview');
+        fixture.componentRef.setInput('openThreads', 0);
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).toBeNull();
+        fixture.componentRef.setInput('runOutcome', 'partial');
+        fixture.detectChanges();
+        expect(testId('hyperion-review-warning')).not.toBeNull();
+    });
+
     it('offers every AI action in one AI tools menu', () => {
         fixture.componentRef.setInput('variantOffered', true);
         fixture.componentRef.setInput('progressLink', ['/course-management', 1, 'programming-exercises', 42]);

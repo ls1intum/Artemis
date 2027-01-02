@@ -212,11 +212,96 @@ describe('HyperionBriefDialogComponent', () => {
             fixture.detectChanges();
         }
 
-        function edit(field: HTMLTextAreaElement, value: string) {
+        function edit(field: HTMLTextAreaElement | HTMLInputElement, value: string) {
             field.value = value;
             field.dispatchEvent(new Event('input'));
             fixture.detectChanges();
         }
+
+        function addCase(call: string, expected: string, index = 0) {
+            click('hyperion-add-example');
+            edit(query('hyperion-example-input-' + index) as HTMLInputElement, call);
+            edit(query('hyperion-example-expected-' + index) as HTMLInputElement, expected);
+        }
+
+        it.each([
+            [ProgrammingLanguage.JAVA, 'Fare.calculate(5, -2)', '1.50'],
+            [ProgrammingLanguage.PYTHON, 'fare.calculate(5)', 'true'],
+            [ProgrammingLanguage.C, '5 3', 'total 8'],
+            [ProgrammingLanguage.OCAML, 'calculate 5 (-2)', '3'],
+        ])('includes only confirmed %s examples in the generated and frozen brief', (language, call, expected) => {
+            reopenWith([language as ProgrammingLanguage]);
+            setupSucceeds();
+            const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'example-run' }));
+            component.brief.set(BRIEF);
+            addCase(call, expected);
+            expect(component.canGenerate()).toBe(true);
+            component.generate();
+            const prompt = BRIEF + '\n@example ' + call + ' => ' + expected;
+            expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt });
+            expect(suggestMetadataSpy).toHaveBeenCalledWith(COURSE_ID, prompt, language === ProgrammingLanguage.JAVA ? ProjectType.GRADLE_GRADLE : undefined);
+            expect(component['examples']()).toEqual([]);
+        });
+
+        it('rejects duplicate inputs, unsupported expressions, embedded directives and briefs over the limit before provisioning', () => {
+            component.brief.set(BRIEF);
+            addCase('Fare.calculate(5)', '2');
+            addCase('Fare.calculate(5)', '3', 1);
+            expect(component.canGenerate()).toBe(false);
+            expect(query('hyperion-example-error')).not.toBeNull();
+            click('hyperion-example-remove-1');
+            expect(component.canGenerate()).toBe(true);
+            component.brief.set('a'.repeat(8000));
+            fixture.detectChanges();
+            expect(component.canGenerate()).toBe(false);
+            expect(query('hyperion-brief-error')).not.toBeNull();
+            component.brief.set(BRIEF + '\n@example');
+            expect(component.canGenerate()).toBe(false);
+            component.brief.set(BRIEF + '\n@example Other.call(2) => 3');
+            expect(component.canGenerate()).toBe(false);
+            component.brief.set(BRIEF);
+            edit(query('hyperion-example-input-0') as HTMLInputElement, 'Fare.calculate(5); other()');
+            expect(component.canGenerate()).toBe(false);
+            component.generate();
+            expect(suggestMetadataSpy).not.toHaveBeenCalled();
+            fixture.componentRef.setInput('courseId', 8);
+            fixture.detectChanges();
+            expect(query('hyperion-examples')).toBeNull();
+        });
+
+        it('keeps suggested examples editable and separate from the brief until generation', async () => {
+            const recommendation = '@example Fare.calculate(0) => 1\n@example Fare.calculate(5) => 2';
+            ask().flush([{ question: 'How much do zero or five stops cost?', recommendation }]);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(component['examples']()).toEqual([]);
+            expect((query('hyperion-answer-0') as HTMLTextAreaElement).value).toBe('Fare.calculate(0) => 1\nFare.calculate(5) => 2');
+            click('hyperion-apply-answers');
+            await fixture.whenStable();
+            expect(component.brief()).toBe(BRIEF);
+            expect((query('hyperion-example-input-1') as HTMLInputElement).value).toBe('Fare.calculate(5)');
+            click('hyperion-example-remove-1');
+            edit(query('hyperion-example-expected-0') as HTMLInputElement, '0');
+            setupSucceeds();
+            const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'example-run' }));
+            component.generate();
+            expect(start).toHaveBeenCalledExactlyOnceWith(42, { mode: 'GENERATE', prompt: BRIEF + '\n@example Fare.calculate(0) => 0' });
+        });
+
+        it('keeps entered examples when clarifying again and ignores skipped suggestions', async () => {
+            component.brief.set(BRIEF);
+            addCase('Fare.calculate(5)', '2');
+            const request = ask();
+            expect(request.request.body.prompt).toContain('@example Fare.calculate(5) => 2');
+            request.flush([{ question: 'What about zero?', recommendation: '@example Fare.calculate(0) => 0' }, questions[0]]);
+            fixture.detectChanges();
+            click('hyperion-skip-0');
+            click('hyperion-apply-answers');
+            await fixture.whenStable();
+            expect(component.brief()).toContain(questions[0].recommendation);
+            expect((query('hyperion-example-input-0') as HTMLInputElement).value).toBe('Fare.calculate(5)');
+            expect(query('hyperion-example-input-1')).toBeNull();
+        });
 
         it('offers questions only for a non-blank idea and makes no extra call on direct generation', () => {
             component.brief.set('   ');
@@ -235,7 +320,7 @@ describe('HyperionBriefDialogComponent', () => {
             const start = vi.spyOn(generationService, 'generate').mockReturnValue(of({ jobId: 'clarified' }));
             const request = ask('Build a stack.');
             expect(request.request.method).toBe('POST');
-            expect(request.request.body).toEqual({ prompt: 'Build a stack.' });
+            expect(request.request.body).toEqual({ prompt: 'Programming language: JAVA\nBuild a stack.' });
             expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
             expect(query('hyperion-questions-loading')).not.toBeNull();
             expect(query('hyperion-brief-generate')).toBeNull();

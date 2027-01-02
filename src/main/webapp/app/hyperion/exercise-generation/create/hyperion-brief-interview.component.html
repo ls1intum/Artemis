@@ -6,6 +6,9 @@
             <div class="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-2">
                 <label class="contents">
                     <span class="font-semibold wrap-anywhere" [id]="'hyperion-question-' + i">{{ item.question }}</span>
+                    @if (item.examples) {
+                        <span class="col-span-2 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.generation.interview.examples"></span>
+                    }
                     <textarea
                         #answerInput
                         tumAetUiTextarea

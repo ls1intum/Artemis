@@ -1,3 +1,4 @@
+import { ExerciseReviewCountsService } from 'app/hyperion/exercise-generation/review/exercise-review-counts.service';
 import { HyperionExerciseActionsComponent } from 'app/hyperion/exercise-generation/run/hyperion-exercise-actions.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
@@ -95,6 +96,7 @@ import { downloadZipFileFromResponse } from 'app/foundation/util/download.util';
     selector: 'jhi-programming-exercise-detail',
     templateUrl: './programming-exercise-detail.component.html',
     styleUrls: ['./programming-exercise-detail.component.css'],
+    providers: [ExerciseReviewCountsService],
     imports: [
         HyperionExerciseActionsComponent,
         TranslateDirective,

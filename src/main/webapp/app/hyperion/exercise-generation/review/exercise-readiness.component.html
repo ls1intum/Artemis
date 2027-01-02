@@ -1,0 +1,198 @@
+<tumaet-ui-dialog [header]="key + 'title' | artemisTranslate" [visible]="true" (visibleChange)="!$event && closed.emit()" size="large">
+    <div class="flex flex-col gap-3 wrap-anywhere" data-testid="hyperion-readiness">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="m-0">{{ current()?.exercise?.title }}</h3>
+            <tumaet-ui-button severity="secondary" variant="outlined" size="small" [loading]="saved.isLoading()" (clicked)="refresh()" data-testid="readiness-refresh">
+                <span [jhiTranslate]="key + 'refresh'"></span>
+            </tumaet-ui-button>
+        </div>
+        <p class="m-0 text-muted-color" [jhiTranslate]="key + 'hint'"></p>
+        @if (saved.error()) {
+            <p role="alert" [jhiTranslate]="key + 'failed'"></p>
+        } @else if (saved.isLoading()) {
+            <output [jhiTranslate]="key + 'loading'"></output>
+        } @else if (current(); as item) {
+            <div class="flex flex-wrap gap-2">
+                @for (tab of tabs; track tab) {
+                    @if (generation || tab !== 'student') {
+                        <tumaet-ui-button
+                            size="small"
+                            [severity]="section() === tab ? 'primary' : 'secondary'"
+                            (clicked)="section.set(tab)"
+                            [attr.data-testid]="'readiness-' + tab"
+                        >
+                            <span [jhiTranslate]="key + tab"></span>
+                        </tumaet-ui-button>
+                    }
+                }
+            </div>
+            @switch (section()) {
+                @case ('checks') {
+                    <section class="flex flex-col gap-3 rounded-lg border border-border p-3" data-testid="readiness-checklist">
+                        <h4
+                            class="m-0"
+                            [class.text-state-warning]="item.attention"
+                            [jhiTranslate]="key + (item.attention ? 'attention' : 'clear')"
+                            [translateValues]="{ count: item.attention }"
+                        ></h4>
+                        @if (!item.checks.statement) {
+                            <p class="m-0 text-state-warning" [jhiTranslate]="key + 'statement'"></p>
+                        }
+                        @if (!item.checks.files) {
+                            <p class="m-0 text-state-warning" [jhiTranslate]="key + 'files'"></p>
+                        }
+                        @for (hint of item.hints; track hint.evidence) {
+                            <div class="text-state-warning">
+                                <span jhiTranslate="artemisApp.hyperion.generation.teaching.checks.solutionHint.title"></span> · <code>{{ hint.evidence }}</code>
+                            </div>
+                        }
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            @for (build of [item.reference, item.initial]; track $index) {
+                                <div>
+                                    <strong [jhiTranslate]="key + ($first ? 'solution' : 'starter')"></strong>
+                                    <div [class.text-state-warning]="!build.expected">
+                                        @if (build.known) {
+                                            <span [jhiTranslate]="key + 'passed'" [translateValues]="{ passed: build.passed, total: build.total }"></span>
+                                            @if (!build.expected) {
+                                                <span [jhiTranslate]="key + ($first ? 'fixSolution' : 'checkStarter')"></span>
+                                            }
+                                        } @else {
+                                            <span [jhiTranslate]="key + 'noBuild'"></span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <p class="m-0 text-sm text-muted-color" [jhiTranslate]="key + 'buildHint'"></p>
+                        <div>
+                            <strong
+                                [class.text-state-warning]="!item.checks.tests"
+                                [jhiTranslate]="key + 'weights'"
+                                [translateValues]="{ count: item.metrics.weighted, weight: item.metrics.weight }"
+                            ></strong>
+                            @for (task of item.tasks; track $index) {
+                                <div [class.text-state-warning]="!task.tests || task.unknown.length">
+                                    {{ task.title }} · <span [jhiTranslate]="key + 'task'" [translateValues]="{ count: task.tests, weight: task.weight }"></span>
+                                    @if (task.unknown.length) {
+                                        <span [jhiTranslate]="key + 'missing'" [translateValues]="{ names: task.unknown.join(', ') }"></span>
+                                    }
+                                </div>
+                            } @empty {
+                                <p class="m-0 text-state-warning" [jhiTranslate]="key + 'noTasks'"></p>
+                            }
+                        </div>
+                        <div>
+                            <strong [class.text-state-warning]="item.threads.length" [jhiTranslate]="key + 'comments'" [translateValues]="{ count: item.threads.length }"></strong>
+                            @for (thread of item.threads; track thread.id) {
+                                <div class="mt-2">
+                                    @if (thread.outdated) {
+                                        <span [jhiTranslate]="key + 'outdated'"></span>
+                                    }
+                                    @if (thread.filePath) {
+                                        <code>{{ thread.filePath }} · {{ thread.lineNumber }}</code>
+                                    }
+                                    @if (thread.comments?.[0]?.content; as comment) {
+                                        @if (comment.contentType === 'CONSISTENCY_CHECK') {
+                                            <strong [jhiTranslate]="key + 'consistency'"></strong>
+                                        }
+                                        <div>{{ comment.text }}</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </section>
+                }
+                @case ('goals') {
+                    <label for="readiness-goals" [jhiTranslate]="key + 'editGoals'"></label>
+                    <textarea id="readiness-goals" tumAetUiTextarea rows="3" [disabled]="historyLoading()" [(ngModel)]="goals" data-testid="readiness-goal-input"></textarea>
+                    @if (teaching(); as review) {
+                        <jhi-hyperion-teaching-review [current]="review" />
+                    }
+                }
+                @case ('compare') {
+                    <p class="m-0" [jhiTranslate]="key + 'fairness'"></p>
+                    @if (exercisesForComparison.error()) {
+                        <p role="alert" [jhiTranslate]="key + 'failed'"></p>
+                    } @else if (exercisesForComparison.hasValue()) {
+                        @if (exercisesForComparison.value().length) {
+                            <tumaet-ui-select
+                                data-testid="readiness-variant"
+                                [ariaLabel]="key + 'choose' | artemisTranslate"
+                                [placeholder]="key + 'choose' | artemisTranslate"
+                                [options]="exercisesForComparison.value()"
+                                optionLabel="label"
+                                optionValue="value"
+                                [(ngModel)]="selected"
+                            />
+                        } @else {
+                            <p [jhiTranslate]="key + 'none'"></p>
+                        }
+                    }
+                    @if (comparison.error()) {
+                        <p role="alert" [jhiTranslate]="key + 'failed'"></p>
+                    } @else if (comparison.isLoading() || exercisesForComparison.isLoading()) {
+                        <output [jhiTranslate]="key + 'loading'"></output>
+                    } @else if (comparison.hasValue()) {
+                        <table class="w-full table-fixed text-left" data-testid="readiness-comparison">
+                            <thead>
+                                <tr>
+                                    <th scope="col" [jhiTranslate]="key + 'measure'"></th>
+                                    <th scope="col">{{ item.exercise.title }}</th>
+                                    <th scope="col">{{ comparison.value().exercise.title }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (row of differences(); track row.name) {
+                                    <tr class="border-t border-border" [class.text-state-warning]="row.different">
+                                        <th scope="row" class="py-1">
+                                            <span [jhiTranslate]="key + 'metrics.' + row.name"></span>
+                                            @if (row.different) {
+                                                <span [jhiTranslate]="key + 'different'"></span>
+                                            }
+                                        </th>
+                                        <td>{{ row.current ?? '—' }}</td>
+                                        <td>{{ row.other ?? '—' }}</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                }
+                @case ('student') {
+                    <p class="m-0" [jhiTranslate]="key + 'privacy'"></p>
+                    <div>
+                        <tumaet-ui-button
+                            [disabled]="!item.checks.statement || walkthrough.isLoading()"
+                            [loading]="walkthrough.isLoading()"
+                            (clicked)="simulate()"
+                            data-testid="readiness-simulate"
+                        >
+                            <span [jhiTranslate]="key + 'simulate'"></span>
+                        </tumaet-ui-button>
+                    </div>
+                    @if (walkthrough.error()) {
+                        <p role="alert" [jhiTranslate]="key + 'modelFailed'"></p>
+                    } @else if (walkthrough.hasValue()) {
+                        <dl class="m-0 flex flex-col gap-2" data-testid="readiness-walkthrough">
+                            @for (field of insights; track field) {
+                                <dt class="font-semibold" [jhiTranslate]="key + field"></dt>
+                                <dd class="m-0">{{ walkthrough.value()[field] }}</dd>
+                            }
+                        </dl>
+                    }
+                }
+                @default {}
+            }
+            <div class="flex flex-wrap items-center gap-4 border-t border-border pt-3">
+                @if (canAdapt()) {
+                    <tumaet-ui-button size="small" (clicked)="adapt.emit()" data-testid="readiness-adapt">
+                        <span jhiTranslate="artemisApp.hyperion.generation.actions.adapt"></span>
+                    </tumaet-ui-button>
+                }
+                <a [routerLink]="editor()" (click)="closed.emit()" [jhiTranslate]="key + 'editor'"></a>
+                <a [routerLink]="base().concat('grading', 'test-cases')" (click)="closed.emit()" [jhiTranslate]="key + 'grading'"></a>
+                <a [routerLink]="base().concat('edit')" (click)="closed.emit()" [jhiTranslate]="key + 'edit'"></a>
+            </div>
+        }
+    </div>
+</tumaet-ui-dialog>

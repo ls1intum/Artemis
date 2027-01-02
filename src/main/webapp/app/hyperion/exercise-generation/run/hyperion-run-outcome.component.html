@@ -39,6 +39,11 @@
                     </li>
                 }
             </ul>
+            @if (view().verifiedExamples; as count) {
+                <p class="mt-1 mb-0 text-sm" data-testid="hyperion-verified-examples">
+                    {{ (count === 1 ? 'artemisApp.hyperion.generation.verdict.oneExample' : 'artemisApp.hyperion.generation.verdict.examples') | artemisTranslate: { count } }}
+                </p>
+            }
             @if (view().testCountKey; as testCountKey) {
                 <p class="mt-1 mb-0 text-sm text-muted-color">{{ testCountKey | artemisTranslate: view().testCountParams }}</p>
             }
