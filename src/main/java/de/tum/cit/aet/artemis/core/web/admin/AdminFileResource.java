@@ -21,6 +21,13 @@ import de.tum.cit.aet.artemis.core.security.annotations.EnforceAdmin;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for files that administrators upload outside of a course.
@@ -50,7 +57,16 @@ public class AdminFileResource {
      * @return The path of the file
      */
     @PostMapping(value = "markdown-file-upload", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<FileUploadResponseDTO> saveMarkdownFile(@RequestParam(value = "file") MultipartFile file, @RequestParam(defaultValue = "false") boolean keepFileName) {
+    // The mapping names no content type, so the specification would describe a JSON body.
+    @RequestBody(required = true, content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE, schema = @Schema(type = "object", requiredProperties = "file"), schemaProperties = @SchemaProperty(name = "file", schema = @Schema(type = "string", format = "binary"))))
+    @Operation(summary = "Upload a file for a Markdown text outside of a course, such as a legal document")
+    @ApiResponse(responseCode = "201", description = "The file is stored.")
+    @ApiResponse(responseCode = "400", description = "The file is missing, or its type is not allowed.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The caller is not an administrator, or the server requires a sign-in with an approved passkey.", content = @Content)
+    @ApiResponse(responseCode = "413", description = "The file is larger than the server accepts.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file could not be stored.", content = @Content)
+    public ResponseEntity<FileUploadResponseDTO> saveMarkdownFile(@RequestParam(value = "file") MultipartFile file,
+            @Parameter(description = "Whether the stored name contains the original file name.") @RequestParam(defaultValue = "false") boolean keepFileName) {
         log.debug("REST request to upload file for markdown outside of a course: {}", file.getOriginalFilename());
         URI uri = fileUploadService.saveMarkdownFile(file, keepFileName);
         return ResponseEntity.created(uri).body(new FileUploadResponseDTO(uri.toString()));

@@ -3,10 +3,14 @@ package de.tum.cit.aet.artemis.core.util;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Utilities for validating conditional and range requests against file timestamps.
@@ -75,6 +79,22 @@ public final class FileHttpRequestValidator {
         }
         catch (IllegalArgumentException ignored) {
             return false;
+        }
+    }
+
+    /**
+     * Parses HTTP range headers and maps malformed range syntax to a client error response.
+     *
+     * @param requestHeaders request headers that may contain a Range entry
+     * @return parsed list of HTTP ranges (empty if no Range header was sent)
+     */
+    public static List<HttpRange> parseRequestedRangesOrThrowBadRequest(HttpHeaders requestHeaders) {
+        String rangeHeader = requestHeaders.getFirst(HttpHeaders.RANGE);
+        try {
+            return HttpRange.parseRanges(rangeHeader);
+        }
+        catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Range header", ex);
         }
     }
 }

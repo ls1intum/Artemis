@@ -57,6 +57,7 @@ api/apollon-conversion-resources.ts
 api/participation-deletion-resources.ts
 api/reaction-resources.ts
 api/participation-resources.ts
+api/admin-file-resources.ts
 api/iris-struggle-intervention-resources.ts
 api/hyperion-faq-resources.ts
 api/iris-tutor-suggestion-session-resources.ts

@@ -1,16 +1,15 @@
-import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { MAX_FILE_SIZE, MAX_FILE_SIZE_COMMUNICATION } from 'app/foundation/constants/input.constants';
-import { lastValueFrom } from 'rxjs';
+import { Observable, lastValueFrom } from 'rxjs';
 import { UPLOAD_MARKDOWN_FILE_EXTENSIONS } from 'app/foundation/constants/file-extensions.constants';
-
-export interface FileUploadResponse {
-    path?: string;
-}
+import { AdminFileApi } from 'app/openapi/api/admin-file-api';
+import { FileApi } from 'app/openapi/api/file-api';
+import { FileUploadResponse } from 'app/openapi/model/file-upload-response';
 
 @Service()
 export class FileUploaderService {
-    private readonly http = inject(HttpClient);
+    private readonly fileApi = inject(FileApi);
+    private readonly adminFileApi = inject(AdminFileApi);
     readonly acceptedMarkdownFileExtensions = UPLOAD_MARKDOWN_FILE_EXTENSIONS;
 
     /**
@@ -21,8 +20,7 @@ export class FileUploaderService {
      */
     uploadMarkdownFile(file: File, courseId?: number): Promise<FileUploadResponse> {
         // An editor outside of a course is part of the administration, which has its own endpoint that only administrators may call.
-        const url = courseId ? `/api/core/markdown-file-upload?courseId=${courseId}` : '/api/core/admin/markdown-file-upload';
-        return this.uploadFile(file, url, MAX_FILE_SIZE);
+        return this.uploadFile(file, MAX_FILE_SIZE, () => (courseId ? this.fileApi.saveMarkdownFile(courseId, file) : this.adminFileApi.saveMarkdownFile(file)));
     }
 
     /**
@@ -36,8 +34,7 @@ export class FileUploaderService {
         if (!courseId || !conversationId) {
             return Promise.reject(new Error('No course or conversation available for the file upload.'));
         }
-        const url = `/api/core/files/courses/${courseId}/conversations/${conversationId}`;
-        return this.uploadFile(file, url, MAX_FILE_SIZE_COMMUNICATION);
+        return this.uploadFile(file, MAX_FILE_SIZE_COMMUNICATION, () => this.fileApi.saveMarkdownFileForConversation(courseId, conversationId, file));
     }
 
     /**
@@ -51,13 +48,13 @@ export class FileUploaderService {
     }
 
     /**
-     * Uploads a file to the specified URL with size validation.
+     * Uploads a file after checking its type and its size.
      * @param file The file to upload
-     * @param url The URL to upload the file to
      * @param maxSize The maximum allowed file size
+     * @param upload Creates the request that sends the file, only called for a file that passes the checks
      * @return A promise with the response from the server or an error
      */
-    private uploadFile(file: File, url: string, maxSize: number): Promise<FileUploadResponse> {
+    private uploadFile(file: File, maxSize: number, upload: () => Observable<FileUploadResponse>): Promise<FileUploadResponse> {
         if (!this.validateFileExtension(file)) {
             return Promise.reject(
                 new Error(`Unsupported file type! Only the following file extensions are allowed: ${this.acceptedMarkdownFileExtensions.map((ext) => `.${ext}`).join(', ')}.`),
@@ -68,8 +65,6 @@ export class FileUploaderService {
             return Promise.reject(new Error(`File is too big! Maximum allowed file size: ${maxSize / (1024 * 1024)} MB.`));
         }
 
-        const formData = new FormData();
-        formData.append('file', file, file.name);
-        return lastValueFrom(this.http.post<FileUploadResponse>(url, formData));
+        return lastValueFrom(upload());
     }
 }

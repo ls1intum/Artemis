@@ -148,7 +148,7 @@ describe('AttachmentVideoUnitService', () => {
 
             service.getAttachmentFile(5, 10).subscribe((response) => (result = response));
 
-            const req = httpMock.expectOne({ url: 'api/core/files/courses/5/attachment-video-units/10', method: 'GET' });
+            const req = httpMock.expectOne({ url: '/api/core/files/courses/5/attachment-video-units/10', method: 'GET' });
             expect(req.request.responseType).toBe('blob');
             req.flush(expectedBlob);
             expect(result).toEqual(expectedBlob);

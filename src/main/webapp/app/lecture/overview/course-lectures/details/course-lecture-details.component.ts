@@ -21,6 +21,7 @@ import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { LectureUnitService } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
+import { FileApi } from 'app/openapi/api/file-api';
 import { ScienceEventType } from 'app/openapi/model/science-event-type';
 import { EMPTY, Subject, Subscription } from 'rxjs';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -93,6 +94,7 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
     private readonly activatedRoute = inject(ActivatedRoute);
     private readonly router = inject(Router);
     private readonly fileService = inject(FileService);
+    private readonly fileApi = inject(FileApi);
     private readonly profileService = inject(ProfileService);
     private readonly irisSettingsService = inject(IrisSettingsService);
     private readonly scienceService = inject(ScienceService);
@@ -360,15 +362,15 @@ export class CourseLectureDetailsComponent implements OnInit, OnDestroy {
     downloadMergedFiles(): void {
         const lectureId = this.lectureId;
         if (lectureId) {
-            this.fileService
-                .downloadMergedFile(lectureId)
+            this.fileApi
+                .getLecturePdfAttachmentsMerged(lectureId, false)
                 .pipe(
                     tap((blob) => downloadStream(blob.body, 'application/pdf', this.lecture()?.title ?? 'Lecture')),
                     catchError(() => {
                         this.alertService.error('artemisApp.courseOverview.lectureDetails.downloadMergedPdfError');
                         return EMPTY;
                     }),
-                    switchMap(() => this.fileService.completeUnitsOfMergedFile(lectureId)),
+                    switchMap(() => this.fileApi.completeMergedLecturePdfUnits(lectureId)),
                 )
                 .subscribe(() => this.loadData());
         }

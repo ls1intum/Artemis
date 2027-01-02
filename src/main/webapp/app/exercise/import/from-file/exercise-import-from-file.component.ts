@@ -168,7 +168,7 @@ export class ExerciseImportFromFileComponent {
             try {
                 const response = await this.fileUploaderService.uploadMarkdownFile(new File([data], fileName), this.selectedCourseId());
                 for (const { destination, suffix } of references) {
-                    replacements.push({ start: destination.start, end: destination.end, path: response.path! + suffix });
+                    replacements.push({ start: destination.start, end: destination.end, path: response.path + suffix });
                 }
             } catch {
                 // The localized alert identifies the failed file; the transport error provides no further action for the user.

@@ -91,6 +91,13 @@ import de.tum.cit.aet.artemis.lecture.dto.SlideFileDTO;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestionContent;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 /**
  * REST controller for managing Files.
@@ -188,8 +195,17 @@ public class FileResource {
     @FeatureUsage(UserFeature.MARKDOWN_UPLOADS)
     @PostMapping(value = "markdown-file-upload", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<FileUploadResponseDTO> saveMarkdownFile(@RequestParam(value = "file") MultipartFile file, @RequestParam(defaultValue = "false") boolean keepFileName,
-            @RequestParam Long courseId) {
+    // The mapping names no content type, so the specification would describe a JSON body.
+    @RequestBody(required = true, content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE, schema = @Schema(type = "object", requiredProperties = "file"), schemaProperties = @SchemaProperty(name = "file", schema = @Schema(type = "string", format = "binary"))))
+    @Operation(summary = "Upload a file for a Markdown text of a course")
+    @ApiResponse(responseCode = "201", description = "The file is stored.")
+    @ApiResponse(responseCode = "400", description = "The file or the ID of the course is missing, the ID is not a number, or the file type is not allowed.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not at least a tutor of the course.", content = @Content)
+    @ApiResponse(responseCode = "413", description = "The file is larger than the server accepts.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file could not be stored.", content = @Content)
+    public ResponseEntity<FileUploadResponseDTO> saveMarkdownFile(@RequestParam(value = "file") MultipartFile file,
+            @Parameter(description = "Whether the stored name contains the original file name.") @RequestParam(defaultValue = "false") boolean keepFileName,
+            @Parameter(description = "The course whose text uses the file.") @RequestParam Long courseId) {
         log.debug("REST request to upload file for markdown: {}", file.getOriginalFilename());
         URI uri = fileUploadService.saveMarkdownFile(file, keepFileName);
         return ResponseEntity.created(uri).body(new FileUploadResponseDTO(uri.toString()));
@@ -206,6 +222,14 @@ public class FileResource {
     @FeatureUsage(UserFeature.MESSAGING)
     @PostMapping(value = "files/courses/{courseId}/conversations/{conversationId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastStudentInCourse
+    // The mapping names no content type, so the specification would describe a JSON body.
+    @RequestBody(required = true, content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE, schema = @Schema(type = "object", requiredProperties = "file"), schemaProperties = @SchemaProperty(name = "file", schema = @Schema(type = "string", format = "binary"))))
+    @Operation(summary = "Upload a file for a message in a conversation")
+    @ApiResponse(responseCode = "201", description = "The file is stored.")
+    @ApiResponse(responseCode = "400", description = "The file is missing, its type is not allowed, its name is longer than 512 characters, or an ID is not a number.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not in the course, or may not use the files of the conversation.", content = @Content)
+    @ApiResponse(responseCode = "413", description = "The file is larger than 5 MB.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file could not be stored.", content = @Content)
     public ResponseEntity<FileUploadResponseDTO> saveMarkdownFileForConversation(@RequestParam(value = "file") MultipartFile file, @PathVariable Long courseId,
             @PathVariable Long conversationId) {
         log.debug("REST request to upload file for markdown in conversation: {} for conversation {} in course {}", file.getOriginalFilename(), conversationId, courseId);
@@ -508,7 +532,14 @@ public class FileResource {
      */
     @GetMapping("files/attachments/lectures/{lectureId}/merge-pdf")
     @EnforceAtLeastStudent
-    public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId, @RequestParam(defaultValue = "true") boolean markAsCompleted) {
+    @Operation(summary = "Download the PDF files of a lecture as one file", description = "Contains the PDF files that the user may see, in the order of the lecture. Only files whose name ends in .pdf in lower case count as PDF files. Changes nothing unless markAsCompleted is true.")
+    @ApiResponse(responseCode = "200", description = "The merged PDF file.", content = @Content(mediaType = MediaType.APPLICATION_PDF_VALUE, schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "400", description = "The ID is not a number, or markAsCompleted is neither true nor false.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not in the course of the lecture.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "There is no such lecture, or it has no PDF file that the user may see.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The files could not be merged.", content = @Content)
+    public ResponseEntity<byte[]> getLecturePdfAttachmentsMerged(@PathVariable Long lectureId,
+            @Parameter(description = "Whether the units that hold the files count as completed afterwards. Only the apps for iOS and Android rely on the default. Other clients send false and store the completion with a second request.") @RequestParam(defaultValue = "true") boolean markAsCompleted) {
         log.debug("REST request to get merged pdf files for a lecture with id : {}", lectureId);
         LectureRepositoryApi api = lectureRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureRepositoryApi.class));
         LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
@@ -555,6 +586,11 @@ public class FileResource {
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @PutMapping("files/attachments/lectures/{lectureId}/merge-pdf/completion")
     @EnforceAtLeastStudent
+    @Operation(summary = "Complete the lecture units of the merged PDF file", description = "The client calls this after the download. It completes the units whose files the merged PDF holds for the user.")
+    @ApiResponse(responseCode = "200", description = "The units count as completed.")
+    @ApiResponse(responseCode = "400", description = "The ID is not a number.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not in the course of the lecture.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "There is no such lecture, or it has no unit with a file.", content = @Content)
     public ResponseEntity<Void> completeMergedLecturePdfUnits(@PathVariable Long lectureId) {
         log.debug("REST request to complete the lecture units of the merged pdf file for a lecture with id : {}", lectureId);
         LectureUnitApi unitApi = lectureUnitApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitApi.class));
@@ -614,7 +650,14 @@ public class FileResource {
     @FeatureUsage(UserFeature.LECTURE_AUTHORING)
     @GetMapping("files/courses/{courseId}/attachment-video-units/{attachmentVideoUnitId}")
     @EnforceAtLeastEditorInCourse
-    public ResponseEntity<byte[]> getAttachmentVideoUnitFile(@PathVariable Long courseId, @PathVariable Long attachmentVideoUnitId, @RequestHeader HttpHeaders requestHeaders) {
+    @Operation(summary = "Download the file of an attachment video unit", description = "For editors, so the file contains hidden slides too. Requests for a part of the file and conditional requests work as usual in HTTP and are not described here.")
+    @ApiResponse(responseCode = "200", description = "The file, with its name in the Filename header.", content = @Content(mediaType = MediaType.ALL_VALUE, schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(responseCode = "400", description = "An ID is not a number.", content = @Content)
+    @ApiResponse(responseCode = "403", description = "The user is not at least an editor of the course.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "There is no such unit in the course, or it has no attachment with a stored file.", content = @Content)
+    @ApiResponse(responseCode = "500", description = "The file could not be read.", content = @Content)
+    public ResponseEntity<byte[]> getAttachmentVideoUnitFile(@PathVariable Long courseId, @PathVariable Long attachmentVideoUnitId,
+            @Parameter(hidden = true) @RequestHeader HttpHeaders requestHeaders) {
         log.debug("REST request to get the file for attachment video unit {} for editors", attachmentVideoUnitId);
         LectureAttachmentApi api = lectureAttachmentApi.orElseThrow(() -> new LectureApiNotPresentException(LectureAttachmentApi.class));
         AttachmentVideoUnitFileDTO attachment = api.findFileOfAttachmentVideoUnitElseThrow(attachmentVideoUnitId);
@@ -734,22 +777,6 @@ public class FileResource {
     }
 
     /**
-     * Parses HTTP range headers and maps malformed range syntax to a client error response.
-     *
-     * @param requestHeaders request headers that may contain a Range entry
-     * @return parsed list of HTTP ranges (empty if no Range header was sent)
-     */
-    private List<HttpRange> parseRequestedRangesOrThrowBadRequest(HttpHeaders requestHeaders) {
-        String rangeHeader = requestHeaders.getFirst(HttpHeaders.RANGE);
-        try {
-            return HttpRange.parseRanges(rangeHeader);
-        }
-        catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Range header", ex);
-        }
-    }
-
-    /**
      * Builds an attachment response for a path that already contains the filename.
      *
      * @param path            file path including the file name
@@ -788,7 +815,7 @@ public class FileResource {
             return response.build();
         }
 
-        List<HttpRange> ranges = parseRequestedRangesOrThrowBadRequest(requestHeaders);
+        List<HttpRange> ranges = FileHttpRequestValidator.parseRequestedRangesOrThrowBadRequest(requestHeaders);
         if (!ranges.isEmpty() && !FileHttpRequestValidator.ifRangeMatches(requestHeaders, lastModified)) {
             ranges = List.of();
         }

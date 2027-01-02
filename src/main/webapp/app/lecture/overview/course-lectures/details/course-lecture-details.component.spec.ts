@@ -41,7 +41,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { OnlineUnitComponent } from 'app/lecture/overview/course-lectures/online-unit/online-unit.component';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DiscussionSectionComponent } from 'app/communication/shared/discussion-section/discussion-section.component';
 import { ChatServiceMode, IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisBaseChatbotComponent } from 'app/iris/overview/base-chatbot/iris-base-chatbot.component';
@@ -432,38 +432,41 @@ describe('CourseLectureDetailsComponent', () => {
         expect(courseLecturesDetailsComponent.isDownloadingLink()).toBeUndefined();
     });
 
-    it('should download PDF file', async () => {
+    it('should download PDF file', () => {
         fixture.changeDetectorRef.detectChanges();
 
-        const downloadAttachmentStub = vi.spyOn(courseLecturesDetailsComponent, 'downloadMergedFiles');
-        const downloadStreamStub = vi.spyOn(DownloadUtils, 'downloadStream').mockImplementation(() => {});
-        const completeSpy = vi.spyOn(TestBed.inject(FileService), 'completeUnitsOfMergedFile').mockReturnValue(of(undefined));
         const reloadSpy = vi.spyOn(courseLecturesDetailsComponent, 'loadData');
+        const downloadStreamStub = vi.spyOn(DownloadUtils, 'downloadStream').mockImplementation(() => {});
         const downloadButton = debugElement.query(By.css('#downloadButton'));
         expect(downloadButton).not.toBeNull();
 
         downloadButton.nativeElement.click();
-        await fixture.whenStable();
-        expect(downloadAttachmentStub).toHaveBeenCalledTimes(1);
-        expect(downloadStreamStub).toHaveBeenCalledWith(null, 'application/pdf', 'Test lecture');
-        expect(completeSpy).toHaveBeenCalledExactlyOnceWith(courseLecturesDetailsComponent.lectureId);
+        const httpMock = TestBed.inject(HttpTestingController);
+        const request = httpMock.expectOne({ method: 'GET', url: '/api/core/files/attachments/lectures/1/merge-pdf?markAsCompleted=false' });
+        expect(request.request.responseType).toBe('blob');
+        const mergedFile = new Blob(['PDF content'], { type: 'application/pdf' });
+        request.flush(mergedFile);
+
+        expect(downloadStreamStub).toHaveBeenCalledExactlyOnceWith(mergedFile, 'application/pdf', 'Test lecture');
+        // The page loads the units again only after the server marked those of the merged file as completed.
+        expect(reloadSpy).not.toHaveBeenCalled();
+        httpMock.expectOne({ method: 'PUT', url: '/api/core/files/attachments/lectures/1/merge-pdf/completion' }).flush(null);
         expect(reloadSpy).toHaveBeenCalledOnce();
     });
 
     it.each([404, 500])('should show a localized alert when the merged PDF download fails with %s', (status) => {
         courseLecturesDetailsComponent.lectureId = 1;
-        const fileService = TestBed.inject(FileService);
-        vi.spyOn(fileService, 'downloadMergedFile').mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
         const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
         const downloadSpy = vi.spyOn(DownloadUtils, 'downloadStream').mockImplementation(() => {});
         const reloadSpy = vi.spyOn(courseLecturesDetailsComponent, 'loadData');
-        const completeSpy = vi.spyOn(fileService, 'completeUnitsOfMergedFile');
 
         courseLecturesDetailsComponent.downloadMergedFiles();
+        const httpMock = TestBed.inject(HttpTestingController);
+        httpMock.expectOne({ method: 'GET', url: '/api/core/files/attachments/lectures/1/merge-pdf?markAsCompleted=false' }).flush(new Blob(), { status, statusText: 'Error' });
 
         expect(alertSpy).toHaveBeenCalledWith('artemisApp.courseOverview.lectureDetails.downloadMergedPdfError');
         expect(downloadSpy).not.toHaveBeenCalled();
-        expect(completeSpy).not.toHaveBeenCalled();
+        httpMock.expectNone({ method: 'PUT', url: '/api/core/files/attachments/lectures/1/merge-pdf/completion' });
         expect(reloadSpy).not.toHaveBeenCalled();
     });
 

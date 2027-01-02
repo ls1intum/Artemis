@@ -3356,6 +3356,23 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/core/files/attachments/lectures/{lectureId}/merge-pdf/completion:
+    put:
+      tags: [file]
+      summary: Complete the lecture units of the merged PDF file
+      description: The client calls this after the download. It completes the units
+        whose files the merged PDF holds for the user.
+      operationId: File_completeMergedLecturePdfUnits
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: The units count as completed.}
+        '400': {description: The ID is not a number.}
+        '403': {description: The user is not in the course of the lecture.}
+        '404': {description: 'There is no such lecture, or it has no unit with a file.'}
   /api/core/data-exports/{dataExportId}/mark-as-downloaded:
     put:
       tags: [data-export]
@@ -8046,6 +8063,77 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExamImportResult'}
+  /api/core/markdown-file-upload:
+    post:
+      tags: [file]
+      summary: Upload a file for a Markdown text of a course
+      operationId: File_saveMarkdownFile
+      parameters:
+      - name: keepFileName
+        in: query
+        description: Whether the stored name contains the original file name.
+        required: false
+        schema: {type: boolean, default: false}
+      - name: courseId
+        in: query
+        description: The course whose text uses the file.
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+              required: [file]
+        required: true
+      responses:
+        '201':
+          description: The file is stored.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResponse'}
+        '400': {description: 'The file or the ID of the course is missing, the ID
+            is not a number, or the file type is not allowed.'}
+        '403': {description: The user is not at least a tutor of the course.}
+        '413': {description: The file is larger than the server accepts.}
+        '500': {description: The file could not be stored.}
+  /api/core/files/courses/{courseId}/conversations/{conversationId}:
+    post:
+      tags: [file]
+      summary: Upload a file for a message in a conversation
+      operationId: File_saveMarkdownFileForConversation
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: conversationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+              required: [file]
+        required: true
+      responses:
+        '201':
+          description: The file is stored.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResponse'}
+        '400': {description: 'The file is missing, its type is not allowed, its name
+            is longer than 512 characters, or an ID is not a number.'}
+        '403': {description: 'The user is not in the course, or may not use the files
+            of the conversation.'}
+        '413': {description: The file is larger than 5 MB.}
+        '500': {description: The file could not be stored.}
   /api/core/data-exports:
     post:
       tags: [data-export]
@@ -8059,6 +8147,38 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/RequestDataExport'}
         '403': {description: The last request is too recent.}
+  /api/core/admin/markdown-file-upload:
+    post:
+      tags: [admin-file]
+      summary: Upload a file for a Markdown text outside of a course, such as a legal
+        document
+      operationId: AdminFile_saveMarkdownFile
+      parameters:
+      - name: keepFileName
+        in: query
+        description: Whether the stored name contains the original file name.
+        required: false
+        schema: {type: boolean, default: false}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+              required: [file]
+        required: true
+      responses:
+        '201':
+          description: The file is stored.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileUploadResponse'}
+        '400': {description: 'The file is missing, or its type is not allowed.'}
+        '403': {description: 'The caller is not an administrator, or the server requires
+            a sign-in with an approved passkey.'}
+        '413': {description: The file is larger than the server accepts.}
+        '500': {description: The file could not be stored.}
   /api/communication/forwarded-messages:
     get:
       tags: [forwarded-message]
@@ -15523,6 +15643,66 @@ paths:
           content:
             text/plain:
               schema: {type: string}
+  /api/core/files/courses/{courseId}/attachment-video-units/{attachmentVideoUnitId}:
+    get:
+      tags: [file]
+      summary: Download the file of an attachment video unit
+      description: For editors, so the file contains hidden slides too. Requests for
+        a part of the file and conditional requests work as usual in HTTP and are
+        not described here.
+      operationId: File_getAttachmentVideoUnitFile
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: attachmentVideoUnitId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: The file, with its name in the Filename header.
+          content:
+            '*/*':
+              schema: {type: string, format: binary}
+        '400': {description: An ID is not a number.}
+        '403': {description: The user is not at least an editor of the course.}
+        '404': {description: 'There is no such unit in the course, or it has no attachment
+            with a stored file.'}
+        '500': {description: The file could not be read.}
+  /api/core/files/attachments/lectures/{lectureId}/merge-pdf:
+    get:
+      tags: [file]
+      summary: Download the PDF files of a lecture as one file
+      description: Contains the PDF files that the user may see, in the order of the
+        lecture. Only files whose name ends in .pdf in lower case count as PDF files.
+        Changes nothing unless markAsCompleted is true.
+      operationId: File_getLecturePdfAttachmentsMerged
+      parameters:
+      - name: lectureId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: markAsCompleted
+        in: query
+        description: Whether the units that hold the files count as completed afterwards.
+          Only the apps for iOS and Android rely on the default. Other clients send
+          false and store the completion with a second request.
+        required: false
+        schema: {type: boolean, default: true}
+      responses:
+        '200':
+          description: The merged PDF file.
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '400': {description: 'The ID is not a number, or markAsCompleted is neither
+            true nor false.'}
+        '403': {description: The user is not in the course of the lecture.}
+        '404': {description: 'There is no such lecture, or it has no PDF file that
+            the user may see.'}
+        '500': {description: The files could not be merged.}
   /api/core/data-exports/{dataExportId}/can-download:
     get:
       tags: [data-export]
@@ -25705,6 +25885,11 @@ components:
         incompleteExercises:
           type: array
           items: {type: string}
+    FileUploadResponse:
+      type: object
+      properties:
+        path: {type: string}
+      required: [path]
     DataExportState:
       type: string
       enum: [REQUESTED, IN_CREATION, EMAIL_SENT, DOWNLOADED, DOWNLOADED_DELETED, DELETED,
