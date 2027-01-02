@@ -85,7 +85,7 @@ public class LearnerProfileApi extends AbstractAtlasApi {
      * @param user the user for which the profile is deleted
      */
     public void deleteProfile(User user) {
-        learnerProfileRepository.deleteByUser(user);
+        learnerProfileRepository.deleteByUserId(user.getId());
     }
 
     /**

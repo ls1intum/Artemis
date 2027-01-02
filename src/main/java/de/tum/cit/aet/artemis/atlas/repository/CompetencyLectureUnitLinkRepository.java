@@ -84,14 +84,6 @@ public interface CompetencyLectureUnitLinkRepository extends ArtemisJpaRepositor
     @Transactional // ok because of delete
     @Query("""
             DELETE FROM CompetencyLectureUnitLink clul
-            WHERE clul.competency.id = :competencyId
-            """)
-    void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
-
-    @Modifying
-    @Transactional // ok because of delete
-    @Query("""
-            DELETE FROM CompetencyLectureUnitLink clul
             WHERE clul.lectureUnit.lecture.id = :lectureId
             """)
     void deleteAllByLectureId(@Param("lectureId") long lectureId);

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        The database deletes rows that have no meaning without their parent. Keep the existing RESTRICT keys from posts to conversations and from
+        comparisons to plagiarism results. MySQL can skip descendants of siblings in a multi-level cascade, so the repository deletes those children first.
+        No row is changed or deleted by this changelog.
+
+        Submissions, results and complaints are left out on purpose. They must never disappear as a side effect.
+
+        The previous version of the application works with these foreign keys as well.
+    -->
+
+    <!-- Answers and reactions of a post -->
+    <changeSet id="20261231173514-01-cascade-answer-post-post-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="answer_post" constraintName="FKfe9vnvra5xx2kulv4h27seksa"/>
+        <addForeignKeyConstraint constraintName="FKfe9vnvra5xx2kulv4h27seksa" baseTableName="answer_post" baseColumnNames="post_id" referencedTableName="post" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="answer_post" constraintName="FKfe9vnvra5xx2kulv4h27seksa"/>
+            <addForeignKeyConstraint constraintName="FKfe9vnvra5xx2kulv4h27seksa" baseTableName="answer_post" baseColumnNames="post_id" referencedTableName="post" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231173514-02-cascade-reaction-post-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="reaction" constraintName="fk_reaction_post_id"/>
+        <addForeignKeyConstraint constraintName="fk_reaction_post_id" baseTableName="reaction" baseColumnNames="post_id" referencedTableName="post" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="reaction" constraintName="fk_reaction_post_id"/>
+            <addForeignKeyConstraint constraintName="fk_reaction_post_id" baseTableName="reaction" baseColumnNames="post_id" referencedTableName="post" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231173514-03-cascade-reaction-answer-post-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="reaction" constraintName="fk_reaction_answer_post_id"/>
+        <addForeignKeyConstraint constraintName="fk_reaction_answer_post_id" baseTableName="reaction" baseColumnNames="answer_post_id" referencedTableName="answer_post" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="reaction" constraintName="fk_reaction_answer_post_id"/>
+            <addForeignKeyConstraint constraintName="fk_reaction_answer_post_id" baseTableName="reaction" baseColumnNames="answer_post_id" referencedTableName="answer_post" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Participants of a conversation -->
+    <changeSet id="20261231173514-05-cascade-conversation-participant-conversation-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="conversation_participant" constraintName="fk_conversation_participant_conversation_id"/>
+        <addForeignKeyConstraint constraintName="fk_conversation_participant_conversation_id" baseTableName="conversation_participant" baseColumnNames="conversation_id" referencedTableName="conversation" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="conversation_participant" constraintName="fk_conversation_participant_conversation_id"/>
+            <addForeignKeyConstraint constraintName="fk_conversation_participant_conversation_id" baseTableName="conversation_participant" baseColumnNames="conversation_id" referencedTableName="conversation" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Post of a plagiarism case -->
+    <changeSet id="20261231173514-06-cascade-post-plagiarism-case-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="post" constraintName="fk_post_plagiarism_case_id"/>
+        <addForeignKeyConstraint constraintName="fk_post_plagiarism_case_id" baseTableName="post" baseColumnNames="plagiarism_case_id" referencedTableName="plagiarism_case" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="post" constraintName="fk_post_plagiarism_case_id"/>
+            <addForeignKeyConstraint constraintName="fk_post_plagiarism_case_id" baseTableName="post" baseColumnNames="plagiarism_case_id" referencedTableName="plagiarism_case" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Similarity distribution of a plagiarism result -->
+    <changeSet id="20261231173514-08-cascade-plagiarism-result-similarity-distribution-plagiarism-result-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="plagiarism_result_similarity_distribution" constraintName="fk_plagiarism_result_similarity_distribution"/>
+        <addForeignKeyConstraint constraintName="fk_plagiarism_result_similarity_distribution" baseTableName="plagiarism_result_similarity_distribution" baseColumnNames="plagiarism_result_id" referencedTableName="plagiarism_result" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="plagiarism_result_similarity_distribution" constraintName="fk_plagiarism_result_similarity_distribution"/>
+            <addForeignKeyConstraint constraintName="fk_plagiarism_result_similarity_distribution" baseTableName="plagiarism_result_similarity_distribution" baseColumnNames="plagiarism_result_id" referencedTableName="plagiarism_result" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Links and progress of a competency -->
+    <changeSet id="20261231173514-09-cascade-competency-exercise-competency-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="competency_exercise" constraintName="FKsqsxg20yruu16ca9x383wnhci"/>
+        <addForeignKeyConstraint constraintName="FKsqsxg20yruu16ca9x383wnhci" baseTableName="competency_exercise" baseColumnNames="competency_id" referencedTableName="competency" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="competency_exercise" constraintName="FKsqsxg20yruu16ca9x383wnhci"/>
+            <addForeignKeyConstraint constraintName="FKsqsxg20yruu16ca9x383wnhci" baseTableName="competency_exercise" baseColumnNames="competency_id" referencedTableName="competency" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231173514-10-cascade-competency-lecture-unit-competency-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="competency_lecture_unit" constraintName="FK34nd0arw9mr0ei8quno6u4sw3"/>
+        <addForeignKeyConstraint constraintName="FK34nd0arw9mr0ei8quno6u4sw3" baseTableName="competency_lecture_unit" baseColumnNames="competency_id" referencedTableName="competency" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="competency_lecture_unit" constraintName="FK34nd0arw9mr0ei8quno6u4sw3"/>
+            <addForeignKeyConstraint constraintName="FK34nd0arw9mr0ei8quno6u4sw3" baseTableName="competency_lecture_unit" baseColumnNames="competency_id" referencedTableName="competency" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231173514-11-cascade-competency-user-competency-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="competency_user" constraintName="FKba695bf5823818d0997937bc5"/>
+        <addForeignKeyConstraint constraintName="FKba695bf5823818d0997937bc5" baseTableName="competency_user" baseColumnNames="competency_id" referencedTableName="competency" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="competency_user" constraintName="FKba695bf5823818d0997937bc5"/>
+            <addForeignKeyConstraint constraintName="FKba695bf5823818d0997937bc5" baseTableName="competency_user" baseColumnNames="competency_id" referencedTableName="competency" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Course profiles of a learner profile -->
+    <changeSet id="20261231173514-12-cascade-course-learner-profile-learner-profile-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="course_learner_profile" constraintName="FK_course_learner_profile_learner_profile"/>
+        <addForeignKeyConstraint constraintName="FK_course_learner_profile_learner_profile" baseTableName="course_learner_profile" baseColumnNames="learner_profile_id" referencedTableName="learner_profile" referencedColumnNames="id" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="course_learner_profile" constraintName="FK_course_learner_profile_learner_profile"/>
+            <addForeignKeyConstraint constraintName="FK_course_learner_profile_learner_profile" baseTableName="course_learner_profile" baseColumnNames="learner_profile_id" referencedTableName="learner_profile" referencedColumnNames="id" onDelete="RESTRICT" onUpdate="RESTRICT"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Parameters and status of a course notification -->
+    <changeSet id="20261231173514-13-cascade-course-notification-parameter-course-notification-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="course_notification_parameter" constraintName="fk_course_notification_parameter_notification_id"/>
+        <addForeignKeyConstraint constraintName="fk_course_notification_parameter_notification_id" baseTableName="course_notification_parameter" baseColumnNames="course_notification_id" referencedTableName="course_notification" referencedColumnNames="id" onDelete="CASCADE" onUpdate="NO ACTION"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="course_notification_parameter" constraintName="fk_course_notification_parameter_notification_id"/>
+            <addForeignKeyConstraint constraintName="fk_course_notification_parameter_notification_id" baseTableName="course_notification_parameter" baseColumnNames="course_notification_id" referencedTableName="course_notification" referencedColumnNames="id" onDelete="NO ACTION" onUpdate="NO ACTION"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261231173514-14-cascade-user-course-notification-status-course-notification-id" author="krusche">
+        <dropForeignKeyConstraint baseTableName="user_course_notification_status" constraintName="fk_user_course_notification_status_notification_id"/>
+        <addForeignKeyConstraint constraintName="fk_user_course_notification_status_notification_id" baseTableName="user_course_notification_status" baseColumnNames="course_notification_id" referencedTableName="course_notification" referencedColumnNames="id" onDelete="CASCADE" onUpdate="NO ACTION"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="user_course_notification_status" constraintName="fk_user_course_notification_status_notification_id"/>
+            <addForeignKeyConstraint constraintName="fk_user_course_notification_status_notification_id" baseTableName="user_course_notification_status" baseColumnNames="course_notification_id" referencedTableName="course_notification" referencedColumnNames="id" onDelete="NO ACTION" onUpdate="NO ACTION"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Deleting a post also deletes its Iris sessions. Without an index, each deleted post reads the whole table. MySQL already has an index for each foreign key. -->
+    <changeSet id="20261231173514-15-index-iris-session-post" author="krusche" dbms="postgresql">
+        <createIndex tableName="iris_session" indexName="idx_iris_session_post_id">
+            <column name="post_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

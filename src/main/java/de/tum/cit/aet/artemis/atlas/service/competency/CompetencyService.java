@@ -14,7 +14,6 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.CompetencyImportOptionsDTO;
 import de.tum.cit.aet.artemis.atlas.dto.ExerciseCompetencySummaryDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
-import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyRelationRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.StandardizedCompetencyRepository;
@@ -35,11 +34,10 @@ public class CompetencyService extends CourseCompetencyService {
 
     public CompetencyService(CompetencyRelationRepository competencyRelationRepository, LearningPathService learningPathService,
             CompetencyProgressService competencyProgressService, StandardizedCompetencyRepository standardizedCompetencyRepository,
-            CourseCompetencyRepository courseCompetencyRepository, LearningObjectImportService learningObjectImportService,
-            CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository, CourseRepository courseRepository,
+            CourseCompetencyRepository courseCompetencyRepository, LearningObjectImportService learningObjectImportService, CourseRepository courseRepository,
             CompetencyExerciseLinkRepository competencyExerciseLinkRepository) {
         super(courseCompetencyRepository, competencyRelationRepository, competencyProgressService, learningPathService, standardizedCompetencyRepository,
-                learningObjectImportService, courseRepository, competencyLectureUnitLinkRepository, competencyExerciseLinkRepository);
+                learningObjectImportService, courseRepository);
         this.competencyExerciseLinkRepository = competencyExerciseLinkRepository;
     }
 

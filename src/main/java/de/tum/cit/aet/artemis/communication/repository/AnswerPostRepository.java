@@ -87,20 +87,6 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
     void incrementUnreadMessagesCountOfParticipantsIn(@Param("conversationId") Long conversationId, @Param("userIds") Collection<Long> userIds);
 
     /**
-     * Deletes all answer posts associated with the given course ID via conversations.
-     * This should be called before deleting posts to handle the cascade properly.
-     *
-     * @param courseId ID of the course
-     */
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM AnswerPost a
-            WHERE a.post.conversation.course.id = :courseId
-            """)
-    void deleteAllByCourseId(@Param("courseId") long courseId);
-
-    /**
      * Retrieves an {@link AnswerPost} by ID that is **not** part of a conversation.
      *
      * @param answerPostId the ID of the answer post
@@ -370,5 +356,4 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
 
     @EntityGraph(attributePaths = { "author", "reactions.user" })
     Set<AnswerPost> findThreadRepliesByPostId(long postId);
-
 }

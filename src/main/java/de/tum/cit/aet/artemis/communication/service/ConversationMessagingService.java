@@ -366,7 +366,7 @@ public class ConversationMessagingService extends PostingService {
         post.setConversation(conversation);
 
         // delete
-        conversationMessageRepository.deleteById(postId);
+        postRepository.deletePost(postId);
         searchableEntityWeaviateService.ifPresent(service -> {
             service.deleteEntityAsync(SearchableEntitySchema.TypeValues.POST, postId);
             service.deleteAllAnswerPostsForPostAsync(postId);

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +39,16 @@ public interface LearnerProfileRepository extends ArtemisJpaRepository<LearnerPr
 
     Set<LearnerProfile> findAllByUserIn(Set<User> users);
 
+    /**
+     * Deletes the learner profile of a user. The database also deletes the profiles for the courses.
+     *
+     * @param userId the id of the user
+     */
     @Transactional // ok because of delete
     @Modifying
-    void deleteByUser(User user);
+    @Query("""
+            DELETE FROM LearnerProfile profile
+            WHERE profile.user.id = :userId
+            """)
+    void deleteByUserId(@Param("userId") long userId);
 }

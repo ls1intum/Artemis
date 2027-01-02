@@ -478,21 +478,34 @@ public interface PlagiarismCaseRepository extends ArtemisJpaRepository<Plagiaris
     int setVerdictIfAbsent(@Param("plagiarismCaseId") long plagiarismCaseId, @Param("verdict") PlagiarismVerdict verdict, @Param("verdictMessage") String verdictMessage,
             @Param("verdictPointDeduction") int verdictPointDeduction, @Param("verdictDate") ZonedDateTime verdictDate, @Param("verdictBy") User verdictBy);
 
-    Optional<PlagiarismCase> findByIdAndVerdictIsNullAndPlagiarismSubmissionsIsEmpty(long id);
-
     /**
-     * Rechecks the case when cleaning up a previously selected candidate.
-     * Deleting the entity also removes its notification, answers and reactions.
+     * Deletes a case that has neither submissions nor a verdict. The database also deletes its notification with the answers and reactions.
      *
      * @param plagiarismCaseId the id of the case
-     * @return whether the case was deleted
+     * @return the number of deleted cases, zero if the case has a submission or a verdict
      */
-    @Transactional // ok because entity removal must cascade to the notification and its replies
-    default boolean deleteIfWithoutSubmissionsAndVerdict(long plagiarismCaseId) {
-        var candidate = findByIdAndVerdictIsNullAndPlagiarismSubmissionsIsEmpty(plagiarismCaseId);
-        candidate.ifPresent(this::delete);
-        return candidate.isPresent();
-    }
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM PlagiarismCase plagiarismCase
+            WHERE plagiarismCase.id = :plagiarismCaseId
+                AND plagiarismCase.verdict IS NULL
+                AND NOT EXISTS (SELECT submission.id FROM PlagiarismSubmission submission WHERE submission.plagiarismCase.id = :plagiarismCaseId)
+            """)
+    int deleteIfWithoutSubmissionsAndVerdict(@Param("plagiarismCaseId") long plagiarismCaseId);
+
+    /**
+     * Deletes a case. The database also deletes its notification with the answers and reactions. The submissions have to be detached before.
+     *
+     * @param plagiarismCaseId the id of the case
+     */
+    @Transactional // ok because of delete
+    @Modifying
+    @Query("""
+            DELETE FROM PlagiarismCase plagiarismCase
+            WHERE plagiarismCase.id = :plagiarismCaseId
+            """)
+    void deleteCase(@Param("plagiarismCaseId") long plagiarismCaseId);
 
     @Query("""
             SELECT DISTINCT submission.plagiarismCase.id

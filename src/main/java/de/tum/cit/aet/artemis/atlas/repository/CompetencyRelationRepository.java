@@ -65,15 +65,6 @@ public interface CompetencyRelationRepository extends ArtemisJpaRepository<Compe
             """)
     void deleteRelation(@Param("relationId") long relationId);
 
-    @Transactional // ok because of delete
-    @Modifying
-    @Query("""
-            DELETE FROM CompetencyRelation relation
-            WHERE relation.headCompetency.id = :competencyId
-                OR relation.tailCompetency.id = :competencyId
-            """)
-    void deleteAllByCompetencyId(@Param("competencyId") long competencyId);
-
     @Query("""
             SELECT relation
             FROM CompetencyRelation relation
