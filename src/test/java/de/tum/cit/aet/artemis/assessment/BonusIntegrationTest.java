@@ -234,6 +234,7 @@ class BonusIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest
     void testGetBonusIncludesSourceGradeStepsOnlyWhenRequested() throws Exception {
         // Re-point the bonus to a source grading scale that actually has grade steps (the grading-key student view reads them).
         bonusRepository.delete(courseBonus);
+        gradingScaleRepository.delete(courseGradingScale);
         GradingScale sourceWithSteps = createSourceGradingScaleWithGradeStepsForGradesBonusStrategy(course);
         gradingScaleRepository.save(sourceWithSteps);
         request.postWithResponseBody(bonusesUrl(), bonusRequest(null, 1.0, BonusStrategy.GRADES_CONTINUOUS, sourceWithSteps.getId()), BonusResponseDTO.class, HttpStatus.CREATED);

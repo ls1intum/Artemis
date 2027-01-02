@@ -1,3 +1,4 @@
+import { ExerciseRefinementScope } from 'app/openapi/model/exercise-refinement-scope';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -18,6 +19,7 @@ import { CommentThreadLocationType } from 'app/openapi/model/comment-thread-loca
 import { Severity } from 'app/openapi/model/severity';
 
 export interface ReviewAdaptExerciseDialogResult {
+    scope: ExerciseRefinementScope;
     instructions?: string;
     selectedFeedbackThreadIds?: number[];
 }
@@ -113,6 +115,16 @@ export class ReviewAdaptExerciseDialogComponent {
     readonly cancelled = output<void>();
 
     readonly instructions = signal('');
+    protected readonly scope = signal<ExerciseRefinementScope>('EXERCISE');
+    protected readonly scopeOptions = [{ value: 'STATEMENT' }, { value: 'TESTS' }, { value: 'EXERCISE' }];
+    protected readonly suggestions: Record<ExerciseRefinementScope, string[]> = {
+        STATEMENT: ['simplify', 'example'],
+        TESTS: ['boundary', 'mistake'],
+        EXERCISE: ['harder', 'hints'],
+    };
+    protected useSuggestion(choice: string): void {
+        this.instructions.set(this.translateService.instant('artemisApp.review.adaptExercise.suggestions.' + choice + '.text'));
+    }
     readonly selectedIds = linkedSignal(() => [...new Set(this.selectedFeedbackThreadIds() ?? [])]);
     protected readonly filter = signal<AdaptFindingFilter>('all');
     protected readonly query = signal('');
@@ -238,7 +250,7 @@ export class ReviewAdaptExerciseDialogComponent {
         if (this.confirmDisabled()) {
             return;
         }
-        const result: ReviewAdaptExerciseDialogResult = { instructions: this.instructions().trim() || undefined };
+        const result: ReviewAdaptExerciseDialogResult = { scope: this.scope(), instructions: this.instructions().trim() || undefined };
         if (this.selectedFeedbackThreadIds() !== undefined) {
             result.selectedFeedbackThreadIds = [
                 ...new Set(

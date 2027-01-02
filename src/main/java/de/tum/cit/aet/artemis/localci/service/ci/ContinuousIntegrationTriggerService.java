@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localci.service.ci;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.TestRepositoryPushBuild.TestPushBuildContext;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 
 /**
@@ -29,6 +30,23 @@ public interface ContinuousIntegrationTriggerService {
      */
     default void triggerBuild(ProgrammingExerciseParticipation participation, String commitHash, RepositoryType triggeredByPushTo) throws ContinuousIntegrationException {
         triggerBuild(participation, false);
+    }
+
+    /**
+     * Trigger the existing tests build with its source change. External CI keeps its existing triggering and network policy.
+     *
+     * @param participation the solution or template participation
+     * @param commitHash    the tests revision requested by the caller
+     * @param context       push and submission that caused this build
+     * @param restricted    whether to enforce the generation network policy
+     */
+    default void triggerTestBuild(ProgrammingExerciseParticipation participation, String commitHash, TestPushBuildContext context, boolean restricted) {
+        if (restricted) {
+            triggerRestrictedBuild(participation, commitHash, RepositoryType.TESTS);
+        }
+        else {
+            triggerBuild(participation, commitHash, RepositoryType.TESTS);
+        }
     }
 
     /**

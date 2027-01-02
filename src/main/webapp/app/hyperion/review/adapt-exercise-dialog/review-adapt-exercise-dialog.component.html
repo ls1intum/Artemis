@@ -212,6 +212,41 @@
         ></p>
     }
 
+    <div class="flex flex-col gap-2">
+        <span class="text-sm font-semibold" jhiTranslate="artemisApp.review.adaptExercise.scopeLabel"></span>
+        <tumaet-ui-select-button
+            size="small"
+            data-testid="adapt-scope"
+            [options]="scopeOptions"
+            optionValue="value"
+            [allowEmpty]="false"
+            [itemTemplate]="scopeLabel"
+            [ngModel]="scope()"
+            (ngModelChange)="scope.set($event)"
+            [disabled]="submitting()"
+            [attr.aria-label]="'artemisApp.review.adaptExercise.scopeLabel' | artemisTranslate"
+        />
+        <ng-template #scopeLabel let-option>
+            <span [jhiTranslate]="'artemisApp.review.adaptExercise.scope.' + option.value"></span>
+        </ng-template>
+        <span class="text-sm text-muted-color" [jhiTranslate]="'artemisApp.review.adaptExercise.scopeHelp.' + scope()"></span>
+        @if (!instructions().trim()) {
+            <div class="flex flex-wrap gap-2" data-testid="adapt-suggestions">
+                @for (choice of suggestions[scope()]; track choice) {
+                    <tumaet-ui-button
+                        size="small"
+                        severity="secondary"
+                        variant="outlined"
+                        [disabled]="submitting()"
+                        [attr.data-testid]="'adapt-suggest-' + choice"
+                        (clicked)="useSuggestion(choice)"
+                    >
+                        {{ 'artemisApp.review.adaptExercise.suggestions.' + choice + '.label' | artemisTranslate }}
+                    </tumaet-ui-button>
+                }
+            </div>
+        }
+    </div>
     <label class="-mb-1 text-sm font-semibold" for="adaptExerciseInstructions">{{ 'artemisApp.review.adaptExercise.instructionsLabel' | artemisTranslate }}</label>
     <textarea
         tumAetUiTextarea
@@ -233,7 +268,7 @@
 
     <p class="m-0 text-sm text-muted-color" data-testid="adapt-persistence-notice" jhiTranslate="artemisApp.review.adaptExercise.persistenceNotice"></p>
     <div class="mt-2 flex justify-end gap-2 border-t border-surface pt-4">
-        <tumaet-ui-button size="small" severity="secondary" variant="outlined" [disabled]="submitting()" (clicked)="cancelled.emit()">
+        <tumaet-ui-button data-testid="adapt-cancel" size="small" severity="secondary" variant="outlined" [disabled]="submitting()" (clicked)="cancelled.emit()">
             {{ 'artemisApp.review.adaptExercise.cancel' | artemisTranslate }}
         </tumaet-ui-button>
         <tumaet-ui-button size="small" [icon]="facArtemisIntelligence" [loading]="submitting()" [disabled]="confirmDisabled()" data-testid="adapt-confirm" (clicked)="confirm()">

@@ -77,7 +77,7 @@ public class LocalCIService implements ContinuousIntegrationService {
         log.debug("Recreating build plans for exercise {}", exercise.getTitle());
         ProgrammingExerciseBuildConfig buildConfig = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId());
         List<BuildPhaseDTO> phases = buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(exercise, buildConfig);
-        String image = buildPhasesTemplateService.getDefaultDockerImageFor(exercise);
+        String image = buildPhasesTemplateService.getTemplateDockerImageFor(exercise, buildConfig);
         buildConfig.setBuildPlanConfiguration(new BuildPlanPhasesDTO(phases, image).toBuildPlanConfiguration());
         // recreating the build plans for the exercise means we need to store the updated build config in the database
         programmingExerciseBuildConfigRepository.save(buildConfig);

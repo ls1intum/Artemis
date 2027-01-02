@@ -1,3 +1,4 @@
+import { ExerciseRefinementScope } from 'app/openapi/model/exercise-refinement-scope';
 import { GENERATION_LANGUAGES } from './hyperion-generation-support';
 import { Service, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
@@ -27,8 +28,8 @@ export class HyperionExerciseGenerationService {
         return this.api.getSupportedGenerationLanguages().pipe(map((available) => GENERATION_LANGUAGES.filter((language) => available.includes(language))));
     }
 
-    generate(exerciseId: number, request: HyperionGenerationRequest): Observable<HyperionGenerationJobStart> {
-        return this.api.generateExercise(exerciseId, request);
+    generate(exerciseId: number, request: HyperionGenerationRequest, scope?: ExerciseRefinementScope): Observable<HyperionGenerationJobStart> {
+        return request.mode === 'ADAPT' ? this.api.refineExercise(exerciseId, scope ?? 'EXERCISE', request) : this.api.generateExercise(exerciseId, request);
     }
 
     /**

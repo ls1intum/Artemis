@@ -88,6 +88,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamForImportListDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
+import de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamIdAndWorkingTimeDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
 import de.tum.cit.aet.artemis.exam.dto.conduction.ExamExerciseRowDTO;
@@ -332,6 +333,21 @@ public class ExamService {
         else {
             return examRepository.findWithExerciseDetails(examId, this::populateExerciseDetails);
         }
+    }
+
+    /**
+     * Builds the ordered solution index from one scalar read for an already authorized exam.
+     *
+     * @param examId the authorized exam id
+     * @return the groups and their exercise references
+     */
+    public List<PracticeExamSolutionGroupDTO> getPracticeExamSolutionGroups(long examId) {
+        Map<Long, PracticeExamSolutionGroupDTO> groups = new LinkedHashMap<>();
+        for (var row : examRepository.findPracticeExamSolutionGroupRows(examId)) {
+            var group = groups.computeIfAbsent(row.groupId(), id -> new PracticeExamSolutionGroupDTO(id, row.groupTitle(), new ArrayList<>()));
+            group.exercises().add(new PracticeExamSolutionGroupDTO.PracticeExamSolutionExerciseDTO(row.exerciseId(), row.exerciseTitle(), row.programming()));
+        }
+        return List.copyOf(groups.values());
     }
 
     private void populateExerciseDetails(Exam exam) {

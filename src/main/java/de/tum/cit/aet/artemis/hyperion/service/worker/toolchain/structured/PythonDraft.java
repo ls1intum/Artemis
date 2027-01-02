@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,7 +18,7 @@ final class PythonDraft {
     private PythonDraft() {
     }
 
-    private static final Pattern MODULE = Pattern.compile("[a-z][a-z0-9_]{0,62}");
+    static final Pattern MODULE = Pattern.compile("[a-z][a-z0-9_]{0,62}");
 
     private static final Pattern TEST_DEFINITION = Pattern.compile("(?m)^def[ \\t]+(test_\\w+)[ \\t]*\\(");
 
@@ -77,7 +78,9 @@ final class PythonDraft {
             throw new IllegalArgumentException("Write top-level test_ functions that import from assignment and assert observable behavior.");
         }
         files.add(GradedDraft.source("problem-statement.md", GradedDraft.statement(introduction, tasks, declared)));
-        return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(declared));
+        // Keep each top-level test with its setup and multiline assertions. Two tests may assert the same local variable.
+        var bodies = Arrays.stream(tests.split("(?m)(?=^\\S)")).filter(block -> TEST_DEFINITION.matcher(block).lookingAt()).map(String::strip).toList();
+        return new GradedDraft(new WorkspaceSnapshot(files), Set.copyOf(declared), Set.copyOf(bodies));
     }
 
     record Module(String name, String solution, String starter) {

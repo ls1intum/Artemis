@@ -122,7 +122,7 @@ class LocalCIServiceIntegrationTest extends AbstractProgrammingIntegrationLocalC
         String actualBuildConfig = recreatedBuildConfig.getBuildPlanConfiguration();
 
         List<BuildPhaseDTO> phases = buildPhasesTemplateService.getDefaultBuildPlanPhasesFor(exercise, recreatedBuildConfig);
-        String image = buildPhasesTemplateService.getDefaultDockerImageFor(exercise);
+        String image = buildPhasesTemplateService.getTemplateDockerImageFor(exercise, recreatedBuildConfig);
         String expectedBuildConfig = new BuildPlanPhasesDTO(phases, image).toBuildPlanConfiguration();
 
         assertThat(actualBuildConfig).isEqualTo(expectedBuildConfig);

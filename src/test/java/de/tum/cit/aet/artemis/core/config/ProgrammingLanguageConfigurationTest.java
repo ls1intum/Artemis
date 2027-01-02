@@ -119,6 +119,23 @@ class ProgrammingLanguageConfigurationTest {
     }
 
     @Test
+    void preparedGradleImageRequiresThePairedJavaReleaseWithoutAnOverride() throws IOException {
+        var config = new ProgrammingLanguageConfiguration();
+        var images = readBuildImagesFromMainApplicationConfig();
+        config.setImages(images);
+        assertThat(config.canUsePreparedJavaGradleImage()).isTrue();
+
+        var java = images.get("java");
+        java.put("gradle", java.get("default"));
+        config.setImages(images);
+        assertThat(config.canUsePreparedJavaGradleImage()).isFalse();
+
+        images.put("java", Map.of("default", OVERRIDDEN_IMAGE_NAME));
+        config.setImages(images);
+        assertThat(config.canUsePreparedJavaGradleImage()).isFalse();
+    }
+
+    @Test
     void testOverriddenImageConfigurationMaven() {
         defaultConfig.get("java").put("maven", OVERRIDDEN_IMAGE_NAME);
         testOverriddenImageConfiguration(ProgrammingLanguage.JAVA, List.of(ProjectType.MAVEN_MAVEN, ProjectType.PLAIN_MAVEN));

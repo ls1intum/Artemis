@@ -737,6 +737,9 @@
                 }
             },
             "exerciseGroups": "Exercise Groups",
+            "solutions": "Example Solutions",
+            "solutionsLoadFailed": "Could not load the example solutions.",
+            "noExampleSolutions": "This exam has no exercises with example solutions. Quiz answers appear in the feedback for each submitted attempt.",
             "exerciseGroup": {
                 "create": "Create Exercise Group",
                 "import": "Import Exercise Group",

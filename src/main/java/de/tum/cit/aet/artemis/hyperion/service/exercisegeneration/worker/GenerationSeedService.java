@@ -22,10 +22,12 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
+import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.protocol.GradingContext;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.AresTestHarness;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationGrading;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.profile.GenerationRequestService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -76,9 +78,10 @@ public class GenerationSeedService {
 
     /**
      * @param exercise the authorized, eagerly loaded draft
+     * @param mode     adaptations must compare against the original statement, including short drafts
      * @return bounded immutable files and the core-only compare-and-set heads
      */
-    public Seed capture(ProgrammingExercise exercise) {
+    public Seed capture(ProgrammingExercise exercise, GenerationMode mode) {
         String configuredBranch = buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()).getBranch();
         String repositoryBranch = configuredBranch == null || configuredBranch.isBlank() ? branch : configuredBranch;
         List<WorkspaceFile> files = new ArrayList<>();
@@ -87,14 +90,15 @@ public class GenerationSeedService {
             captureRepository(exercise, role, files, heads, repositoryBranch);
         }
         ProgrammingExercise readable = withTestIdsRenderedAsNames(exercise);
-        String statement = requests.isAuthoritativeProblemStatement(readable) ? readable.getProblemStatement() : "";
-        files.add(new WorkspaceFile("problem-statement.md", statement.getBytes(StandardCharsets.UTF_8), false));
+        String statement = mode == GenerationMode.ADAPT || requests.isAuthoritativeProblemStatement(readable) ? readable.getProblemStatement() : null;
+        files.add(new WorkspaceFile("problem-statement.md", (statement == null ? "" : statement).getBytes(StandardCharsets.UTF_8), false));
         var savedTests = testCases.findByExerciseId(exercise.getId());
         var baseline = savedTests.stream().filter(GenerationSeedService::isGraded).map(ProgrammingExerciseTestCase::getTestName).filter(name -> name != null && !name.isBlank())
                 .collect(Collectors.toSet());
         var hidden = savedTests.stream().filter(test -> test.isActive() && test.isAfterDueDate()).filter(test -> test.getType() != ProgrammingExerciseTestCaseType.STRUCTURAL)
                 .map(test -> test.getTestName()).filter(name -> name != null && !name.isBlank()).collect(Collectors.toSet());
-        return new Seed(new WorkspaceSnapshot(files), Map.copyOf(heads), new GradingContext(exercise.getDueDate() != null, baseline, hidden));
+        return new Seed(new WorkspaceSnapshot(files), Map.copyOf(heads), new GradingContext(exercise.getDueDate() != null, baseline, hidden),
+                GenerationGrading.Snapshot.of(savedTests));
     }
 
     private static boolean isGraded(ProgrammingExerciseTestCase test) {
@@ -208,6 +212,6 @@ public class GenerationSeedService {
     }
 
     /** File transport and optimistic concurrency evidence are deliberately kept separate. */
-    public record Seed(WorkspaceSnapshot snapshot, Map<RepositoryType, String> heads, GradingContext gradingContext) {
+    public record Seed(WorkspaceSnapshot snapshot, Map<RepositoryType, String> heads, GradingContext gradingContext, GenerationGrading.Snapshot grading) {
     }
 }

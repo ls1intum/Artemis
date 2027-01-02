@@ -126,6 +126,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamWithExerciseGroupsDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
+import de.tum.cit.aet.artemis.exam.dto.PracticeExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
@@ -1136,6 +1137,20 @@ public class ExamResource {
         List<Exam> exams = examRepository.findByCourseIdWithExerciseGroupsAndExercises(courseId);
         Map<Long, Long> examUsers = examRepository.countExamUsersByExam(exams);
         return ResponseEntity.ok(exams.stream().map(exam -> ExamWithExerciseGroupsDTO.ofExamManagementList(exam, examUsers.get(exam.getId()))).toList());
+    }
+
+    /**
+     * Lists the exercise variants with published examples for course tutors.
+     *
+     * @param courseId the course that owns the exam
+     * @param examId   the practice exam
+     * @return the ordered exercise groups with their exercise summaries
+     */
+    @GetMapping("courses/{courseId}/exams/{examId}/solutions")
+    @EnforceAtLeastTutorInCourse
+    public ResponseEntity<List<PracticeExamSolutionGroupDTO>> getPracticeExamSolutionGroups(@PathVariable long courseId, @PathVariable long examId) {
+        examAccessService.checkPracticeExamSolutionsPublishedElseThrow(courseId, examId);
+        return ResponseEntity.ok(examService.getPracticeExamSolutionGroups(examId));
     }
 
     /**

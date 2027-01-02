@@ -1255,6 +1255,22 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
         return getArbitraryValueElseThrow(findIdByLogin(currentUserLogin), currentUserLogin);
     }
 
+    /** The identity needed to attribute repository commits and exercise versions to an instructor. */
+    record CommitAuthor(long id, String login, String firstName, String lastName, String email) {
+    }
+
+    @Query("""
+            SELECT u.id, u.login, u.firstName, u.lastName, u.email
+            FROM User u
+            WHERE u.login = :login
+            """)
+    Optional<CommitAuthor> findCommitAuthorByLogin(@Param("login") String login);
+
+    /** @return the signed-in user's commit identity without loading roles or organizations */
+    default CommitAuthor getCurrentCommitAuthor() {
+        return getArbitraryValueElseThrow(findCommitAuthorByLogin(getCurrentUserLogin()));
+    }
+
     @Query("""
             SELECT u.id, u.isTestUser
             FROM User u

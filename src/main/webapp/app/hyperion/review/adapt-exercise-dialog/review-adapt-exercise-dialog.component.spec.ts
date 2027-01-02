@@ -47,9 +47,9 @@ async function setup(findings?: AdaptFinding[]): Promise<{
     return { component: fixture.componentInstance, fixture, confirmed, cancelled };
 }
 
-/** The template renders exactly two kit buttons, cancel first. */
+/** Only the footer actions, cancel first. */
 function actionButtons(fixture: ComponentFixture<ReviewAdaptExerciseDialogComponent>): HTMLButtonElement[] {
-    return Array.from(fixture.nativeElement.querySelectorAll('tumaet-ui-button button'));
+    return Array.from(fixture.nativeElement.querySelectorAll('[data-testid="adapt-cancel"] button, [data-testid="adapt-confirm"] button'));
 }
 
 describe('ReviewAdaptExerciseDialogComponent', () => {
@@ -73,6 +73,19 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         expect(fixture.nativeElement.textContent).toContain('adaptExercise.persistenceNotice');
     });
 
+    it('keeps the selected scope when editing a suggested instruction', async () => {
+        const { component, fixture, confirmed } = await setup();
+        component['scope'].set('STATEMENT');
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector('[data-testid="adapt-suggest-simplify"] button').click();
+        expect(component.instructions()).toContain('suggestions.simplify.text');
+        component.instructions.set('Simplify the first paragraph.');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="adapt-suggestions"]')).toBeNull();
+        actionButtons(fixture)[1].click();
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'STATEMENT', instructions: 'Simplify the first paragraph.' });
+    });
+
     it('requires instructions before confirming when no findings were selected', async () => {
         const { component, fixture, confirmed } = await setup();
         const [, confirmButton] = actionButtons(fixture);
@@ -86,7 +99,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         expect(confirmButton.disabled).toBe(false);
 
         confirmButton.click();
-        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ instructions: 'make it harder' } satisfies ReviewAdaptExerciseDialogResult);
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'EXERCISE', instructions: 'make it harder' } satisfies ReviewAdaptExerciseDialogResult);
     });
 
     it('confirms with findings and no instructions, reporting an undefined prompt', async () => {
@@ -96,7 +109,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         expect(confirmButton.disabled).toBe(false);
         confirmButton.click();
 
-        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ instructions: undefined } satisfies ReviewAdaptExerciseDialogResult);
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'EXERCISE', instructions: undefined } satisfies ReviewAdaptExerciseDialogResult);
     });
 
     it('lets the instructor select and deselect existing comments without typing instructions', async () => {
@@ -110,7 +123,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         fixture.detectChanges();
         expect(confirm.disabled).toBe(false);
         confirm.click();
-        expect(confirmed).toHaveBeenCalledWith({ instructions: undefined, selectedFeedbackThreadIds: [7] });
+        expect(confirmed).toHaveBeenCalledWith({ scope: 'EXERCISE', instructions: undefined, selectedFeedbackThreadIds: [7] });
         checkbox.click();
         fixture.detectChanges();
         expect(confirm.disabled).toBe(true);
@@ -140,7 +153,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         component.instructions.set('  Include an example too.  ');
         fixture.detectChanges();
         actionButtons(fixture)[1].click();
-        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ instructions: 'Include an example too.', selectedFeedbackThreadIds: [7] });
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'EXERCISE', instructions: 'Include an example too.', selectedFeedbackThreadIds: [7] });
     });
 
     it('blocks a run that becomes active while drafting without losing either input', async () => {
@@ -155,7 +168,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         fixture.componentRef.setInput('blockedReason', undefined);
         fixture.detectChanges();
         actionButtons(fixture)[1].click();
-        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ instructions: 'Keep this instruction', selectedFeedbackThreadIds: [7] });
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'EXERCISE', instructions: 'Keep this instruction', selectedFeedbackThreadIds: [7] });
     });
 
     it('locks submission inputs while pending and retains them for retry after a failure', async () => {
@@ -176,7 +189,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('startFailed');
         actionButtons(fixture)[1].click();
-        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ instructions: 'Keep my guidance', selectedFeedbackThreadIds: [7] });
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'EXERCISE', instructions: 'Keep my guidance', selectedFeedbackThreadIds: [7] });
     });
 
     it('does not reference absent help text when comments exist but none are selected', async () => {
@@ -223,7 +236,7 @@ describe('ReviewAdaptExerciseDialogComponent', () => {
         component.instructions.set('Add a second task');
         fixture.detectChanges();
         component['confirm']();
-        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ instructions: 'Add a second task' });
+        expect(confirmed).toHaveBeenCalledExactlyOnceWith({ scope: 'EXERCISE', instructions: 'Add a second task' });
     });
 
     it('opens progress in the current tab without discarding the adaptation draft', async () => {

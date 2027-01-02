@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.En
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
+import de.tum.cit.aet.artemis.hyperion.domain.ExerciseRefinementScope;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationCapabilitiesDTO;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRetainedArtifactsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationRevertResultDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseGenerationStatusDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.ExerciseRefinementPreviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionExerciseMetadataSuggestionService;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationAdmissionService;
@@ -156,6 +158,55 @@ public class HyperionExerciseGenerationResource {
         log.debug("REST request to run agentic exercise generation ({}) for exercise [{}]", request.mode(), exerciseId);
         return ResponseEntity.accepted()
                 .body(new ExerciseGenerationJobStartDTO(admission.start(userRepository.getUserWithAuthorities(), exerciseId, request), exerciseId, exerciseId));
+    }
+
+    /**
+     * Starts a scoped adaptation that must stop before saving. A dedicated route keeps an older server from treating it as an ordinary automatic save.
+     *
+     * @param exerciseId draft exercise
+     * @param scope      allowed files
+     * @param request    adaptation instructions and optional selected feedback
+     * @return the cancellable generation job
+     */
+    @PostMapping("programming-exercises/{exerciseId}/refinements/{scope}")
+    @ApiResponse(responseCode = "202", description = "Accepted the scoped adaptation for verification.")
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<ExerciseGenerationJobStartDTO> refineExercise(@PathVariable long exerciseId, @PathVariable ExerciseRefinementScope scope,
+            @Valid @RequestBody ExerciseGenerationRequestDTO request) {
+        var author = userRepository.getCurrentCommitAuthor();
+        User committer = new User(author.id(), author.login(), author.firstName(), author.lastName(), null, author.email());
+        String jobId = admission.startRefinement(committer, exerciseId, request, scope);
+        return ResponseEntity.accepted().body(new ExerciseGenerationJobStartDTO(jobId, exerciseId, exerciseId));
+    }
+
+    /**
+     * @param exerciseId draft exercise
+     * @param jobId      pending refinement
+     * @return the complete comparison for the instructor who requested it
+     */
+    @GetMapping("programming-exercises/{exerciseId}/refinements/jobs/{jobId}/preview")
+    @ApiResponse(responseCode = "200", description = "The pending proposal for this instructor.")
+    @ApiResponse(responseCode = "404", description = "No pending proposal is available to this instructor.", content = @Content)
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<ExerciseRefinementPreviewDTO> getRefinementPreview(@PathVariable long exerciseId, @PathVariable String jobId) {
+        return jobService.refinementPreview(exerciseId, jobId, userRepository.getUserIdElseThrow()).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * @param exerciseId draft exercise
+     * @param jobId      pending refinement
+     * @param digest     exact proposal reviewed by its owner
+     * @return acceptance for the existing guarded save, or conflict if this proposal is no longer available
+     */
+    @PostMapping("programming-exercises/{exerciseId}/refinements/jobs/{jobId}/approve/{digest}")
+    @ApiResponse(responseCode = "202", description = "Approval accepted for the guarded save.", content = @Content)
+    @ApiResponse(responseCode = "409", description = "The specified proposal is no longer available for approval.", content = @Content)
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<Void> approveRefinement(@PathVariable long exerciseId, @PathVariable String jobId, @PathVariable String digest) {
+        if (jobService.approveRefinement(exerciseId, jobId, digest, userRepository.getUserIdElseThrow())) {
+            return ResponseEntity.accepted().build();
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT).build();
     }
 
     /**

@@ -7,10 +7,12 @@ import static de.tum.cit.aet.artemis.notification.web.NotificationWebsocketTopic
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Function;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
@@ -34,8 +36,11 @@ public class CourseNotificationWebappService extends CourseNotificationBroadcast
 
     private final WebsocketMessagingService websocketMessagingService;
 
-    public CourseNotificationWebappService(WebsocketMessagingService websocketMessagingService) {
+    private final Executor asyncExecutor;
+
+    public CourseNotificationWebappService(WebsocketMessagingService websocketMessagingService, @Qualifier("taskExecutor") Executor asyncExecutor) {
         this.websocketMessagingService = websocketMessagingService;
+        this.asyncExecutor = asyncExecutor;
     }
 
     /**
@@ -50,9 +55,14 @@ public class CourseNotificationWebappService extends CourseNotificationBroadcast
      * @param courseNotification The notification data to be sent
      * @param recipients         The list of recipients who should receive the notification in the web app
      */
-    @Async
     @Override
     protected CompletableFuture<Void> sendCourseNotification(CourseNotificationDTO courseNotification, List<CourseNotificationRecipientDTO> recipients) {
+        // Not @Async: Spring would wait for the returned future on a thread of the executor that the sends need as well. Many notifications at the same time would then
+        // occupy every thread, and no send could start anymore.
+        return CompletableFuture.supplyAsync(() -> startSends(courseNotification, recipients), asyncExecutor).thenCompose(Function.identity());
+    }
+
+    private CompletableFuture<Void> startSends(CourseNotificationDTO courseNotification, List<CourseNotificationRecipientDTO> recipients) {
         // Every send returns its own future and all of them are composed, so this method reports the outcome of the
         // websocket work rather than of having started it. Discarding them completed this future immediately, and a
         // broker failure afterwards was recorded as a successful delivery with dispatch-only latency.

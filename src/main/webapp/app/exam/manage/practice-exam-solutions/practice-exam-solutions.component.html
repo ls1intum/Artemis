@@ -1,0 +1,37 @@
+<div *titleBarTitle>
+    <h5 class="mb-0" jhiTranslate="artemisApp.examManagement.solutions"></h5>
+</div>
+
+@if (groups.isLoading()) {
+    <p role="status" jhiTranslate="loading"></p>
+} @else if (groups.error()) {
+    <p role="alert" jhiTranslate="artemisApp.examManagement.solutionsLoadFailed"></p>
+} @else if (groups.hasValue()) {
+    <div class="flex flex-col gap-6">
+        @for (group of groups.value(); track group.id) {
+            <section>
+                <h3 class="mb-2 text-lg font-semibold">{{ group.title }}</h3>
+                <tumaet-ui-accordion>
+                    @for (exercise of group.exercises; track exercise.id) {
+                        <tumaet-ui-accordion-panel #panel data-testid="practice-exam-exercise-solution" [header]="exercise.title ?? ''" [headingLevel]="4">
+                            @if (panel.expanded()) {
+                                @if (exercise.programming) {
+                                    <jhi-programming-exercise-example-solution-repo-download
+                                        [exerciseId]="exercise.id"
+                                        [title]="'artemisApp.programmingExercise.export.downloadExampleSolution'"
+                                        [displayedOnExamSummary]="true"
+                                        [forStaff]="true"
+                                    />
+                                } @else {
+                                    <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                                }
+                            }
+                        </tumaet-ui-accordion-panel>
+                    }
+                </tumaet-ui-accordion>
+            </section>
+        } @empty {
+            <p class="text-muted-color" jhiTranslate="artemisApp.examManagement.noExampleSolutions"></p>
+        }
+    </div>
+}

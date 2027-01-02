@@ -2,6 +2,31 @@
 <section class="flex flex-col gap-3 wrap-anywhere" aria-labelledby="hyperion-teaching-heading">
     <h3 id="hyperion-teaching-heading" class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.heading"></h3>
     <p class="m-0 text-muted-color" jhiTranslate="artemisApp.hyperion.generation.teaching.hint"></p>
+    @if (result.evidence; as evidence) {
+        <section class="flex flex-col gap-2 rounded-lg border border-border p-3" aria-labelledby="hyperion-evidence-heading" data-testid="hyperion-teaching-evidence">
+            <h4 id="hyperion-evidence-heading" class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.checks.heading"></h4>
+            <p
+                class="m-0"
+                jhiTranslate="artemisApp.hyperion.generation.teaching.checks.workload"
+                [translateValues]="{ tasks: evidence.taskCount, assessed: evidence.assessedCount, tests: evidence.testCount }"
+            ></p>
+            @if (evidence.findings.length) {
+                <ul class="m-0 flex list-none flex-col gap-3 p-0">
+                    @for (finding of evidence.findings; track $index) {
+                        <li class="flex flex-col gap-1">
+                            <strong [jhiTranslate]="'artemisApp.hyperion.generation.teaching.checks.' + finding.check + '.title'"></strong>
+                            @if (finding.evidence) {
+                                <span class="text-sm text-muted-color">{{ finding.evidence }}</span>
+                            }
+                            <span [jhiTranslate]="'artemisApp.hyperion.generation.teaching.checks.' + finding.check + '.advice'"></span>
+                        </li>
+                    }
+                </ul>
+            } @else {
+                <p class="m-0" jhiTranslate="artemisApp.hyperion.generation.teaching.checks.none"></p>
+            }
+        </section>
+    }
     @if (!result.available) {
         <output jhiTranslate="artemisApp.hyperion.generation.teaching.unavailable"></output>
     }
