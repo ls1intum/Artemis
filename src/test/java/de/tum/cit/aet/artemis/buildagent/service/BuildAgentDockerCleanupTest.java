@@ -73,7 +73,7 @@ class BuildAgentDockerCleanupTest {
     }
 
     @Test
-    void initialCleanupRemovesAllOwnContainersAndLaterOnlyExpiredOnes() {
+    void initialCleanupRemovesOwnOrphansAndLaterOnlyExpiredOnes() {
         Container old = container("old", new String[] { "/local-ci-old" }, Instant.now().minusSeconds(600).getEpochSecond());
         Container young = container("young", new String[] { "/local-ci-young" }, Instant.now().getEpochSecond());
         Container other = container("other", new String[] { "/other-service" }, 0);
@@ -87,6 +87,33 @@ class BuildAgentDockerCleanupTest {
         verify(containers, never()).stopUnresponsiveContainer("other");
         verify(containers, never()).stopUnresponsiveContainer("unnamed");
         verify(containers, never()).stopUnresponsiveContainer("empty");
+    }
+
+    @Test
+    void cleanupPreservesAJobClaimedBeforeTheFirstSweepAndReclaimsItAfterCompletion() {
+        Container active = container("current", new String[] { "/local-ci-42" }, 0);
+        Container orphan = container("orphan", new String[] { "/local-ci-4" }, 0);
+        when(listContainers.exec()).thenReturn(List.of(active, orphan));
+        when(distributed.getProcessingJobIds()).thenReturn(List.of("42")).thenReturn(List.of("42")).thenReturn(List.of());
+
+        service.cleanUpContainers();
+        service.cleanUpContainers();
+        verify(containers, never()).stopUnresponsiveContainer("current");
+        verify(containers, times(2)).stopUnresponsiveContainer("orphan");
+
+        service.cleanUpContainers();
+        verify(containers).stopUnresponsiveContainer("current");
+    }
+
+    @Test
+    void skipsCleanupWhenTheProcessingRegistryIsUnavailable() {
+        Container active = container("current", new String[] { "/local-ci-42" }, 0);
+        when(listContainers.exec()).thenReturn(List.of(active));
+        when(distributed.getProcessingJobIds()).thenThrow(new IllegalStateException("unavailable"));
+
+        service.cleanUpContainers();
+
+        verify(containers, never()).stopUnresponsiveContainer(any());
     }
 
     @Test
