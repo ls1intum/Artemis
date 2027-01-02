@@ -69,6 +69,15 @@
 <!-- A disabled entry keeps pointer events so its title explains why; the menu itself never runs a disabled entry. -->
 <ng-template #aiMenu>
     <tumaet-ui-menu>
+        @if (reviewExerciseId() && reviewCourseId()) {
+            <button type="button" tumAetUiMenuItem (triggered)="reviewing.set(true)" data-testid="hyperion-review-exercise">
+                <fa-icon [icon]="faListCheck" />
+                <span jhiTranslate="artemisApp.hyperion.generation.readiness.title"></span>
+                @if (openThreads()) {
+                    <tumaet-ui-tag severity="warn" size="sm" rounded [value]="'' + openThreads()" />
+                }
+            </button>
+        }
         @if (progressLink()) {
             <button
                 type="button"
@@ -79,12 +88,12 @@
             >
                 @if (progressRunning()) {
                     <jhi-hyperion-status state="running" [showLabel]="false" [label]="'artemisApp.hyperion.generation.status.running' | artemisTranslate" />
-                } @else if (needsReview()) {
+                } @else if (draftNeedsReview()) {
                     <fa-icon [icon]="faTriangleExclamation" class="text-state-warning" />
                 } @else {
                     <fa-icon [icon]="faListCheck" />
                 }
-                @if (needsReview()) {
+                @if (draftNeedsReview()) {
                     <span class="font-semibold" jhiTranslate="artemisApp.hyperion.generation.actions.reviewDraft"></span>
                 } @else {
                     <span
@@ -193,4 +202,10 @@
             </div>
         </div>
     </tumaet-ui-popover>
+}
+
+@defer (when reviewing()) {
+    @if (reviewing() && reviewExerciseId() && reviewCourseId()) {
+        <jhi-exercise-readiness [exerciseId]="reviewExerciseId()!" [courseId]="reviewCourseId()!" [canAdapt]="adaptOffered() && !adaptUnavailableReason()" (adapt)="reviewing.set(false); requestAdapt()" (closed)="reviewing.set(false)" />
+    }
 }

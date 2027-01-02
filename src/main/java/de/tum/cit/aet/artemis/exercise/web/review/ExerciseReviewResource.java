@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadGroupDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CreateCommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CreateCommentThreadGroupDTO;
+import de.tum.cit.aet.artemis.exercise.dto.review.ExerciseReviewSummaryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.ReviewThreadSyncDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.UpdateThreadResolvedStateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.UserCommentContentDTO;
@@ -85,6 +87,18 @@ public class ExerciseReviewResource {
         CommentThreadDTO createdThread = new CommentThreadDTO(savedThread, List.of(new CommentDTO(savedComment)));
         exerciseEditorSyncService.broadcastReviewThreadUpdate(exerciseId, ReviewThreadSyncDTO.threadCreated(createdThread));
         return ResponseEntity.created(new URI("/api/exercise/exercises/" + exerciseId + "/review-threads/" + savedThread.getId())).body(createdThread);
+    }
+
+    /**
+     * Get one summary per reviewed programming exercise, without fetching each row's threads or comments.
+     *
+     * @param courseId the course being managed
+     * @return review counts for non-exam programming exercises
+     */
+    @GetMapping("courses/{courseId}/programming-review-summaries")
+    @EnforceAtLeastEditorInCourse
+    public ResponseEntity<List<ExerciseReviewSummaryDTO>> getProgrammingReviewSummaries(@PathVariable long courseId) {
+        return ResponseEntity.ok(exerciseReviewService.getProgrammingReviewSummaries(courseId));
     }
 
     /**

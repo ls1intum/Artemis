@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.review.CommentThread;
 import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
+import de.tum.cit.aet.artemis.exercise.dto.review.ExerciseReviewSummaryDTO;
 
 /**
  * Spring Data repository for the CommentThread entity.
@@ -26,6 +27,20 @@ import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
 @Lazy
 @Repository
 public interface CommentThreadRepository extends ArtemisJpaRepository<CommentThread, Long> {
+
+    /**
+     * Includes a zero count when all threads were resolved, so callers can distinguish those exercises from ones with no review history.
+     *
+     * @param courseId the course to summarize
+     * @return one row per reviewed programming exercise, excluding exams
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.review.ExerciseReviewSummaryDTO(e.id, SUM(CASE WHEN t.resolved = FALSE THEN 1 ELSE 0 END))
+            FROM CommentThread t JOIN t.exercise e
+            WHERE e.course.id = :courseId AND TYPE(e) = ProgrammingExercise AND e.exerciseGroup IS NULL
+            GROUP BY e.id
+            """)
+    List<ExerciseReviewSummaryDTO> findProgrammingReviewSummaries(long courseId);
 
     /**
      * Find all active comment threads for a given exercise that have a concrete line reference.

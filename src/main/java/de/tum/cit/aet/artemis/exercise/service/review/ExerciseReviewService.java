@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.exercise.dto.review.CommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.ConsistencyIssueCommentContentDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CreateCommentThreadDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.CreateCommentThreadGroupDTO;
+import de.tum.cit.aet.artemis.exercise.dto.review.ExerciseReviewSummaryDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.InlineCodeChangeDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.UpdateThreadResolvedStateDTO;
 import de.tum.cit.aet.artemis.exercise.dto.review.UserCommentContentDTO;
@@ -99,6 +100,14 @@ public class ExerciseReviewService {
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.exerciseReviewRepositoryService = exerciseReviewRepositoryService;
         this.repositoryService = repositoryService;
+    }
+
+    /**
+     * @param courseId the course managed by the caller
+     * @return open review counts for its programming exercises, including fully resolved reviews
+     */
+    public List<ExerciseReviewSummaryDTO> getProgrammingReviewSummaries(long courseId) {
+        return commentThreadRepository.findProgrammingReviewSummaries(courseId);
     }
 
     /**

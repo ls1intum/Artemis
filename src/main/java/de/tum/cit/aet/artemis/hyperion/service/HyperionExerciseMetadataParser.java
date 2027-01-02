@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.hyperion.dto.ExerciseBriefQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.StudentWalkthroughDTO;
 
 /**
  * Reads model suggestions for a brief. Only the metadata path accepts free text.
@@ -98,6 +99,24 @@ final class HyperionExerciseMetadataParser {
         }
         String word = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
         return parseDifficulty(word);
+    }
+
+    static Optional<StudentWalkthroughDTO> parseWalkthrough(String answer) {
+        try {
+            StudentWalkthroughDTO result = MAPPER.readValue(CODE_FENCE.matcher(answer.strip()).replaceAll("").strip(), StudentWalkthroughDTO.class);
+            if (result == null || !validObservation(result.firstStep()) || !validObservation(result.ambiguity()) || !validObservation(result.shortcut())
+                    || !validObservation(result.workload())) {
+                return Optional.empty();
+            }
+            return Optional.of(result);
+        }
+        catch (JacksonException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean validObservation(@Nullable String value) {
+        return value != null && !value.isBlank() && value.length() <= 600;
     }
 
     /** A valid empty list means the brief is clear. A malformed answer must never be shown as that verdict. */
