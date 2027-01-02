@@ -63,7 +63,7 @@ class EntityMappingDatabaseTest extends AbstractSpringIntegrationIndependentTest
     /** #15496 replaces both tables by categories that a course defines once. Until then, a duplicate has no effect, because the entities read a set. */
     private static final Set<String> TABLES_WITHOUT_A_PRIMARY_KEY = Set.of("exercise_categories", "faq_category");
 
-    /** What Hibernate assumes for a text and for a discriminator if the entity states no length. */
+    /** The defaults of {@code @Column} and {@code @DiscriminatorColumn}. An entity that states the same length cannot be told apart from one that states none. */
     private static final Set<Long> DEFAULT_LENGTHS = Set.of(255L, 31L);
 
     @Autowired
