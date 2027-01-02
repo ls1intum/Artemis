@@ -32,8 +32,9 @@ public class PythonGenerationAdapterService extends StructuredGenerationAdapter 
             signatures, input/output rules and edge cases. Keep grader internals and answers out of the statement. Do not write task
             markers or test IDs. Group tests by learning task, naming each function exactly once in the task's tests list.
             Each module has a short snake_case name without .py and two full source strings. Keep the starter importable with matching
-            signatures and documentation. Supply helpful scaffolding and TODO comments with raise NotImplementedError in student-owned
-            functions. Keep the reference solution complete and idiomatic. For sibling modules use relative imports.
+            signatures and documentation. Give each student-owned function a single short TODO describing the required outcome and
+            one raise NotImplementedError. Leave the algorithm, intermediate steps, formulas and helper calls to students unless
+            explicitly supplied by the instructor. Keep the reference solution complete and idiomatic. For sibling modules use relative imports.
             Write one pytest file with plain, uniquely named, top-level def test_...(): functions. Import from assignment.<module>.
             Assert observable results with informative messages for normal and boundary cases. Test invalid inputs only when defined by the brief.
             All tests must pass on the solution and fail on the starter. No skips, fixtures, parametrization, class-based tests

@@ -288,11 +288,22 @@ export function starterHints(snapshot: TeachingMaterial): TeachingFinding[] {
         const expressions = new Set(solution.split(/\r?\n/).map(expression).filter(Boolean));
         const solutionCalls = calls([...expressions].join('\n'));
         const lines = file.content.split(/\r?\n/);
+        let inTodo = false;
         const index = lines.findIndex((line) => {
-            const comment = line.trim().match(/^(?:\/\/|#|\/\*+|\(\*|\*)\s*TODO\b\s*[:-]?\s*(.+)$/i);
-            if (!comment) return false;
-            const candidate = expression(comment[1].replace(/(?:\*\/|\*\))$/, '').trim());
-            return (!!candidate && expressions.has(candidate)) || [...calls(comment[1])].filter((call) => solutionCalls.has(call)).length >= 2;
+            const comment = line.trim().match(/^(?:\/\/|#|\/\*+|\(\*|\*)\s*(.*)$/)?.[1];
+            if (comment === undefined) {
+                inTodo = false;
+                return false;
+            }
+            inTodo ||= /^TODO\b/i.test(comment);
+            if (!inTodo) return false;
+            const candidate = expression(
+                comment
+                    .replace(/^TODO\b\s*[:-]?\s*/i, '')
+                    .replace(/(?:\*\/|\*\))$/, '')
+                    .trim(),
+            );
+            return (!!candidate && expressions.has(candidate)) || [...calls(comment)].filter((call) => solutionCalls.has(call)).length >= 2;
         });
         // Give the instructor a precise location without repeating solution code in the advice.
         if (index >= 0) findings.push({ check: 'solutionHint', evidence: file.path + ':' + (index + 1) });
