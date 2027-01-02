@@ -54,12 +54,21 @@ public record LectureUnitProgressRowDTO(long historyId, long unitId, String medi
 
     /** @return the precise resume position and the estimated duration of distinct intervals played */
     public LectureUnitProgressDTO summary() {
+        return new LectureUnitProgressDTO(position, duration, version, watchedSeconds(coverage, duration), updatedAt);
+    }
+
+    /**
+     * @param coverage distinct watched intervals
+     * @param duration length of the recording in seconds
+     * @return the watched duration, counting the last interval only up to the end of the video
+     */
+    public static double watchedSeconds(BitSet coverage, double duration) {
         int intervals = (int) Math.ceil(duration / INTERVAL_SECONDS);
-        double watched = coverage.cardinality() * INTERVAL_SECONDS;
+        double watched = (double) coverage.cardinality() * INTERVAL_SECONDS;
         if (coverage.get(intervals - 1)) {
-            watched -= intervals * INTERVAL_SECONDS - duration;
+            watched -= (double) intervals * INTERVAL_SECONDS - duration;
         }
-        return new LectureUnitProgressDTO(position, duration, version, watched, updatedAt);
+        return watched;
     }
 
     /** @return the stored intervals as contiguous ranges in seconds for the personal data export */

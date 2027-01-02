@@ -23,7 +23,7 @@
                 "open": "In Vorlesung öffnen",
                 "read": "Als gelesen markieren",
                 "watched": "Etwa {{percent}} % angesehen",
-                "private": "Löscht deine Position und die angesehenen Abschnitte dieser Aufnahme. Dein Abschlussstatus und deine Bewertung bleiben unverändert.",
+                "private": "Wenn du den Verlauf löschst, kann dein Kompetenzfortschritt sinken. Deine Häkchen und Noten bleiben erhalten.",
                 "clear": "Verlauf löschen",
                 "restart": "Von vorne",
                 "resume": "Weiter ab {{time}}",

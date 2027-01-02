@@ -13,7 +13,7 @@
             "optionalDescription": "Optionale Kompetenzen müssen nicht absolviert werden, um den Lernpfad zu vervollständigen. Sie dienen entweder als zusätzliche Übung oder gehen über die erwarteten Inhalte des Kurses hinaus.",
             "course": "Kurs",
             "progress": "Fortschritt",
-            "progressDescription": "Der Fortschritt basiert auf dem Prozentsatz an abgeschlossenen Vorlesungseinheiten und den erreichten Punkten in den Übungen.",
+            "progressDescription": "Dein Fortschritt berücksichtigt Übungspunkte und abgeschlossene Vorlesungseinheiten. Angesehene Videoabschnitte zählen anteilig, bis du die Einheit als abgeschlossen markierst.",
             "mastery": "Kompetenzbeherrschung",
             "masteryDescription": "Ein gewichteter Leistungsindex aus deinem Fortschritt, der Deine Entwicklung auf dem Weg zur Beherrschung der Kompetenz veranschaulicht.",
             "masteredStudents": "Studierende mit Kompetenz",

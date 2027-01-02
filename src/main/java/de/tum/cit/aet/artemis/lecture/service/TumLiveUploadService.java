@@ -22,6 +22,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
@@ -75,6 +76,8 @@ public class TumLiveUploadService {
 
     private final Optional<LectureContentProcessingService> contentProcessingService;
 
+    private final Optional<CompetencyProgressApi> competencyProgressApi;
+
     private final Duration maxAge;
 
     private final DistributedMap<String, String> activeTransfers;
@@ -84,13 +87,14 @@ public class TumLiveUploadService {
 
     public TumLiveUploadService(TumLiveUnitUploadRepository uploadRepository, TumLiveRecordingCleanupRepository cleanupRepository,
             AttachmentVideoUnitRepository attachmentVideoUnitRepository, Optional<GocastBindingApi> gocastBindingApi,
-            Optional<LectureContentProcessingService> contentProcessingService, DistributedDataProvider distributedDataProvider,
-            @Value("${artemis.tum-live.upload-max-age:PT6H}") Duration maxAge) {
+            Optional<LectureContentProcessingService> contentProcessingService, Optional<CompetencyProgressApi> competencyProgressApi,
+            DistributedDataProvider distributedDataProvider, @Value("${artemis.tum-live.upload-max-age:PT6H}") Duration maxAge) {
         this.uploadRepository = uploadRepository;
         this.cleanupRepository = cleanupRepository;
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.gocastBindingApi = gocastBindingApi;
         this.contentProcessingService = contentProcessingService;
+        this.competencyProgressApi = competencyProgressApi;
         this.maxAge = maxAge;
         this.activeTransfers = distributedDataProvider.getExpiringMap("tum-live-active-transfers", maxAge);
     }
@@ -308,8 +312,10 @@ public class TumLiveUploadService {
         String watchUrl = api.watchUrl(upload.getPendingCourseSlug(), upload.getPendingStreamId());
         if (uploadRepository.attachPending(unitId, ref, watchUrl, now)) {
             // Read again: the processing compares the stored video URL, which the attachment just changed.
-            attachmentVideoUnitRepository.findWithLectureAndCourseAndAttachmentById(unitId)
-                    .ifPresent(attached -> contentProcessingService.ifPresent(service -> service.triggerProcessing(attached)));
+            attachmentVideoUnitRepository.findWithLectureAndCourseAndAttachmentById(unitId).ifPresent(attached -> {
+                competencyProgressApi.ifPresent(progress -> progress.updateProgressByLearningObjectAsync(attached));
+                contentProcessingService.ifPresent(service -> service.triggerProcessing(attached));
+            });
         }
     }
 

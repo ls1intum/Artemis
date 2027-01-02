@@ -11,7 +11,13 @@
                     <jhi-text-unit [courseId]="courseId()" [lectureUnit]="lectureUnit" (onCompletion)="setLearningObjectCompletion($event)" />
                 }
                 @case (LectureUnitType.ATTACHMENT_VIDEO) {
-                    <jhi-attachment-video-unit [courseId]="courseId()" [lectureUnit]="lectureUnit" (onCompletion)="setLearningObjectCompletion($event)" />
+                    <jhi-attachment-video-unit
+                        [trackPlayback]="true"
+                        (coverageChange)="updateVideoCompletion($event)"
+                        [courseId]="courseId()"
+                        [lectureUnit]="lectureUnit"
+                        (onCompletion)="setLearningObjectCompletion($event)"
+                    />
                 }
                 @case (LectureUnitType.EXERCISE) {
                     @if (lecture()?.course; as course) {

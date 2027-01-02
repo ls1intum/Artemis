@@ -16,4 +16,5 @@ export interface LectureUnitProgressUpdate {
     duration: number;
     version: number;
     ranges: Array<LecturePlaybackRange>;
+    finalCheckpoint?: boolean;
 }

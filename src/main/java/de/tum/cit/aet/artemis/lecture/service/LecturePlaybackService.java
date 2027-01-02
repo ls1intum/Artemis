@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -35,7 +36,7 @@ import de.tum.cit.aet.artemis.lti.api.LtiApi;
 import de.tum.cit.aet.artemis.videosource.service.VideoSourceResolverService;
 import de.tum.cit.aet.artemis.videosource.service.YouTubeUrlService;
 
-/** Student playback follows the lecture's content order and has no effect on completion or assessment. */
+/** Playback contributes to competency progress independently of manual completion and grades. */
 @Conditional(LectureEnabled.class)
 @Lazy
 @Service
@@ -53,14 +54,17 @@ public class LecturePlaybackService {
 
     private final VideoSourceResolverService videoSourceResolver;
 
+    private final Optional<CompetencyProgressApi> competencyProgressApi;
+
     public LecturePlaybackService(LecturePlaybackRepository playbackRepository, LectureUnitProgressRepository progressRepository, AuthorizationCheckService authorization,
-            Optional<LtiApi> ltiApi, YouTubeUrlService youTubeUrlService, VideoSourceResolverService videoSourceResolver) {
+            Optional<LtiApi> ltiApi, YouTubeUrlService youTubeUrlService, VideoSourceResolverService videoSourceResolver, Optional<CompetencyProgressApi> competencyProgressApi) {
         this.playbackRepository = playbackRepository;
         this.progressRepository = progressRepository;
         this.authorization = authorization;
         this.ltiApi = ltiApi;
         this.youTubeUrlService = youTubeUrlService;
         this.videoSourceResolver = videoSourceResolver;
+        this.competencyProgressApi = competencyProgressApi;
     }
 
     /**
@@ -142,7 +146,11 @@ public class LecturePlaybackService {
      */
     public LectureUnitProgressDTO saveProgress(long lectureId, long unitId, long userId, LectureUnitProgressUpdateDTO checkpoint) {
         String source = releasedSource(lectureId, unitId, checkpoint.mediaRevision());
-        return progressRepository.recordCheckpoint(userId, lectureId, unitId, source, checkpoint, checkpoint.playedIntervals());
+        var result = progressRepository.recordCheckpoint(userId, lectureId, unitId, source, checkpoint, checkpoint.playedIntervals());
+        if (result.refresh()) {
+            competencyProgressApi.ifPresent(api -> api.refreshPlayback(unitId, userId));
+        }
+        return result.progress();
     }
 
     /**
@@ -155,7 +163,9 @@ public class LecturePlaybackService {
      */
     public void clearProgress(long lectureId, long unitId, long userId, String revision) {
         releasedSource(lectureId, unitId, revision);
-        progressRepository.clearProgress(userId, unitId, revision);
+        if (progressRepository.clearProgress(userId, unitId, revision) > 0) {
+            competencyProgressApi.ifPresent(api -> api.refreshPlayback(unitId, userId));
+        }
     }
 
     private String releasedSource(long lectureId, long unitId, String revision) {
@@ -172,9 +182,12 @@ public class LecturePlaybackService {
         return unit.videoSource();
     }
 
-    // Only the stored recording identity matters. A signed playlist, a slide edit or a different YouTube start time cannot invalidate progress.
+    /**
+     * @param videoSource stored recording URL
+     * @return the stable identity of a supported recording, independent of signed playlists, slides and YouTube start times
+     */
     @Nullable
-    String mediaRevision(@Nullable String videoSource) {
+    public String mediaRevision(@Nullable String videoSource) {
         if (!videoSourceResolver.isSupportedSource(videoSource)) {
             return null;
         }

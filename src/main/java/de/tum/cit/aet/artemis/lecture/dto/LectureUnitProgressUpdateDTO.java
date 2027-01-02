@@ -13,6 +13,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -23,7 +25,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record LectureUnitProgressUpdateDTO(@NotBlank @Size(max = 64) @Schema(requiredMode = REQUIRED) String mediaRevision,
         @NotNull @PositiveOrZero @Schema(requiredMode = REQUIRED) Double position, @NotNull @Positive @Max(86400) @Schema(requiredMode = REQUIRED) Double duration,
         @NotNull @PositiveOrZero @Schema(requiredMode = REQUIRED) Long version,
-        @NotNull @Size(max = 256) @JsonInclude @Schema(requiredMode = REQUIRED) List<@NotNull @Valid LecturePlaybackRangeDTO> ranges) {
+        @NotNull @Size(max = 256) @JsonInclude @Schema(requiredMode = REQUIRED) List<@NotNull @Valid LecturePlaybackRangeDTO> ranges, @Nullable Boolean finalCheckpoint) {
 
     static final int INTERVAL_SECONDS = 10;
 
@@ -51,7 +53,7 @@ public record LectureUnitProgressUpdateDTO(@NotBlank @Size(max = 64) @Schema(req
     // The final interval may be shorter than ten seconds. Only the coverage is rounded, never the resume position.
     private int nearestBoundary(double seconds) {
         int interval = (int) (seconds / INTERVAL_SECONDS);
-        int start = interval * INTERVAL_SECONDS;
+        double start = (double) interval * INTERVAL_SECONDS;
         double end = Math.min(start + INTERVAL_SECONDS, duration);
         return seconds > (start + end) / 2 ? interval + 1 : interval;
     }

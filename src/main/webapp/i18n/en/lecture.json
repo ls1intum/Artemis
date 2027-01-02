@@ -23,7 +23,7 @@
                 "open": "Open in lecture",
                 "read": "Mark as read",
                 "watched": "About {{percent}}% watched",
-                "private": "Clear your position and watched sections for this recording. Your completion status and grades stay the same.",
+                "private": "Clearing your history may lower your competency progress. Your checkmarks and grades stay the same.",
                 "clear": "Clear history",
                 "restart": "Start over",
                 "resume": "Resume at {{time}}",

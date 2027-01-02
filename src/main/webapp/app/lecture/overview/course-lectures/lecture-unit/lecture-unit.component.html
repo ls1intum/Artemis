@@ -36,7 +36,7 @@
                     </button>
                 </h5>
                 <div class="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2 @md:shrink-0 [&>button]:relative">
-                    @if (entry()?.history; as history) {
+                    @if (entry()?.history ?? embeddedHistory(); as history) {
                         @if (history.progress()) {
                             <span class="text-muted-color text-xs">{{ 'artemisApp.lecture.playback.watched' | artemisTranslate: { percent: percent() } }}</span>
                             <button
@@ -53,6 +53,8 @@
                                 {{ 'artemisApp.lecture.playback.clear' | artemisTranslate }}
                             </button>
                         }
+                    }
+                    @if (entry()?.history; as history) {
                         @if (history.resumeAt() && !deepLink()) {
                             <button
                                 tumAetUiButton

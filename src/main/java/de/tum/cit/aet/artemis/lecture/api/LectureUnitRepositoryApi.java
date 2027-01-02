@@ -1,9 +1,12 @@
 package de.tum.cit.aet.artemis.lecture.api;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.hibernate.NonUniqueResultException;
 import org.springframework.context.annotation.Conditional;
@@ -23,6 +26,7 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitTitleDTO;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitCompletionRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
+import de.tum.cit.aet.artemis.lecture.service.LecturePlaybackService;
 
 /**
  * API for managing lecture units.
@@ -38,11 +42,14 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
 
     private final LectureUnitProgressRepository lectureUnitProgressRepository;
 
+    private final LecturePlaybackService playbackService;
+
     public LectureUnitRepositoryApi(LectureUnitRepository lectureUnitRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository,
-            LectureUnitProgressRepository lectureUnitProgressRepository) {
+            LectureUnitProgressRepository lectureUnitProgressRepository, @Lazy LecturePlaybackService playbackService) {
         this.lectureUnitRepository = lectureUnitRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
         this.lectureUnitProgressRepository = lectureUnitProgressRepository;
+        this.playbackService = playbackService;
     }
 
     /**
@@ -51,6 +58,41 @@ public class LectureUnitRepositoryApi extends AbstractLectureApi {
      */
     public List<LectureUnitProgressRowDTO> findPlaybackForExport(long userId) {
         return lectureUnitProgressRepository.findForUser(userId, null);
+    }
+
+    /**
+     * Load each released recording once per student even when several competencies use it.
+     *
+     * @param studentIds learners in the current batch
+     * @param unitIds    unchecked units in the batch
+     * @return the fraction watched by student and unit, excluding obsolete recordings
+     */
+    public Map<Long, Map<Long, Double>> findVideoFractions(Set<Long> studentIds, Set<Long> unitIds) {
+        if (studentIds.isEmpty() || unitIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> revisions = new HashMap<>();
+        Map<Long, Map<Long, Double>> fractions = new HashMap<>();
+        for (var entry : lectureUnitProgressRepository.findCoverage(studentIds, unitIds)) {
+            if (entry.mediaRevision().equals(revisions.computeIfAbsent(entry.unitId(), id -> playbackService.mediaRevision(entry.videoSource())))) {
+                fractions.computeIfAbsent(entry.userId(), id -> new HashMap<>()).put(entry.unitId(), entry.fraction());
+            }
+        }
+        return fractions;
+    }
+
+    /**
+     * @param userId  owner of the learning path
+     * @param unitIds unchecked units in the path
+     * @return fully watched recordings that no longer need to be recommended
+     */
+    public Set<Long> findWatchedUnits(long userId, Set<Long> unitIds) {
+        return findVideoFractions(Set.of(userId), unitIds).getOrDefault(userId, Map.of()).entrySet().stream().filter(row -> row.getValue() == 1.0).map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    public Set<Long> findViewers(long unitId) {
+        return lectureUnitProgressRepository.findViewers(unitId, new byte[0]);
     }
 
     public Set<User> findCompletedUsersForLectureUnit(LectureUnit lectureUnit) {

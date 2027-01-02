@@ -52,7 +52,10 @@
         <div class="-mx-2 mt-2 flex flex-wrap">
             <div class="w-full px-2 md:w-2/3 lg:w-3/4">
                 <div class="-mx-2 flex flex-wrap">
-                    @for (lectureUnitLink of competency.lectureUnitLinks; track lectureUnitLink) {
+                    @for (
+                        lectureUnitLink of competency.lectureUnitLinks;
+                        track lectureUnitLink.lectureUnit?.type === LectureUnitType.ATTACHMENT_VIDEO ? lectureUnitLink.lectureUnit?.id : lectureUnitLink
+                    ) {
                         @if (lectureUnitLink.lectureUnit; as lectureUnit) {
                             <div class="mt-4 w-full px-2 lg:w-11/12">
                                 @switch (lectureUnit.type) {
@@ -60,7 +63,13 @@
                                         <jhi-exercise-unit [exerciseUnit]="lectureUnit" [course]="competency!.course!" />
                                     }
                                     @case (LectureUnitType.ATTACHMENT_VIDEO) {
-                                        <jhi-attachment-video-unit [courseId]="courseId()!" [lectureUnit]="lectureUnit" (onCompletion)="completeLectureUnit($event)" />
+                                        <jhi-attachment-video-unit
+                                            [trackPlayback]="true"
+                                            (coverageChange)="refreshVideoProgress()"
+                                            [courseId]="courseId()!"
+                                            [lectureUnit]="lectureUnit"
+                                            (onCompletion)="completeLectureUnit($event)"
+                                        />
                                     }
                                     @case (LectureUnitType.TEXT) {
                                         <jhi-text-unit [courseId]="courseId()!" [lectureUnit]="lectureUnit" (onCompletion)="completeLectureUnit($event)" />

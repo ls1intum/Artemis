@@ -1,5 +1,6 @@
 <jhi-lecture-unit-card
     [playback]="playback()"
+    [embeddedHistory]="embeddedHistory()"
     [courseId]="courseId()"
     [lectureUnit]="lectureUnit()"
     [icon]="getAttachmentIcon()"
@@ -64,7 +65,7 @@
             ) {
                 <hr />
             }
-            @if (isLoading()) {
+            @if (isLoading() || loadingHistory()) {
                 <div class="flex justify-center p-4">
                     <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.attachmentVideoUnit.videoPlayer.loading' | artemisTranslate" />
                 </div>

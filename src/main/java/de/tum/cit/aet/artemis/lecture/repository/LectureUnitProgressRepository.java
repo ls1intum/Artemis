@@ -5,6 +5,7 @@ import java.time.ZonedDateTime;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -41,6 +42,38 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
             """)
     List<LectureUnitProgressRowDTO> findForUser(long userId, @Nullable Long lectureId);
 
+    /** Projection used only inside the lecture module. The client never supplies the fraction. */
+    record Coverage(long userId, long unitId, String videoSource, String mediaRevision, double fraction) {
+
+        public Coverage(long userId, long unitId, String videoSource, String mediaRevision, double duration, byte[] sections) {
+            this(userId, unitId, videoSource, mediaRevision,
+                    duration > 0 ? Math.clamp(LectureUnitProgressRowDTO.watchedSeconds(BitSet.valueOf(sections), duration) / duration, 0, 1) : 0);
+        }
+    }
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository$Coverage(p.userId, p.lectureUnitId, u.videoSource, p.mediaRevision, p.durationSeconds, p.coverage)
+            FROM LectureUnitProgress p
+                JOIN AttachmentVideoUnit u ON u.id = p.lectureUnitId
+                JOIN UserCourseRole ucr ON ucr.course = u.lecture.course AND ucr.user.id = p.userId AND ucr.role = STUDENT
+                LEFT JOIN u.attachment a
+            WHERE p.userId IN :userIds AND p.lectureUnitId IN :unitIds
+                AND u.videoSource IS NOT NULL
+                AND (COALESCE(u.releaseDate, a.releaseDate) IS NULL OR COALESCE(u.releaseDate, a.releaseDate) < CURRENT_TIMESTAMP)
+            """)
+    List<Coverage> findCoverage(Set<Long> userIds, Set<Long> unitIds);
+
+    @Query("""
+            SELECT p.userId FROM LectureUnitProgress p
+                JOIN LectureUnit u ON u.id = p.lectureUnitId
+                JOIN UserCourseRole ucr ON ucr.course = u.lecture.course AND ucr.user.id = p.userId AND ucr.role = STUDENT
+            WHERE p.lectureUnitId = :unitId AND p.coverage <> :emptyCoverage
+            """)
+    Set<Long> findViewers(long unitId, byte[] emptyCoverage);
+
+    record Checkpoint(LectureUnitProgressDTO progress, boolean refresh) {
+    }
+
     /**
      * Write the timestamp first. The unique user/unit key makes simultaneous first plays update the same row.
      * Each writer therefore sees the preceding writer's coverage before merging, including across server nodes.
@@ -55,7 +88,7 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
      * @return the stored cursor and distinct watched time
      */
     @Transactional // ok because the checkpoint's timestamp, coverage and cursor are one modifying operation
-    default LectureUnitProgressDTO recordCheckpoint(long userId, long lectureId, long unitId, String videoSource, LectureUnitProgressUpdateDTO checkpoint, BitSet played) {
+    default Checkpoint recordCheckpoint(long userId, long lectureId, long unitId, String videoSource, LectureUnitProgressUpdateDTO checkpoint, BitSet played) {
         var now = ZonedDateTime.now(ZoneOffset.UTC);
         touchProgress(userId, unitId, checkpoint.mediaRevision(), checkpoint.duration(), new byte[0], now);
         var previous = findCurrentRecording(userId, lectureId, unitId, videoSource, now);
@@ -64,7 +97,14 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
         }
         var merged = previous.get().merge(checkpoint, played);
         writeProgress(userId, unitId, merged.mediaRevision(), merged.position(), merged.duration(), merged.version(), merged.coverage().toByteArray());
-        return merged.summary();
+        var saved = merged.summary();
+        var before = previous.get().summary();
+        boolean first = before.watchedSeconds() == 0 && saved.watchedSeconds() > 0;
+        boolean crossed = Math.floor(20 * saved.watchedSeconds() / saved.duration()) != Math.floor(20 * before.watchedSeconds() / before.duration());
+        // An empty final checkpoint publishes intervals deferred by the last periodic save. Replaying a range adds no credit.
+        boolean publish = Boolean.TRUE.equals(checkpoint.finalCheckpoint()) && saved.watchedSeconds() > 0
+                && (checkpoint.ranges().isEmpty() || saved.watchedSeconds() != before.watchedSeconds());
+        return new Checkpoint(saved, first || crossed || publish);
     }
 
     @Modifying
@@ -106,5 +146,5 @@ public interface LectureUnitProgressRepository extends ArtemisJpaRepository<Lect
                 AND p.lectureUnitId = :unitId
                 AND p.mediaRevision = :revision
             """)
-    void clearProgress(long userId, long unitId, String revision);
+    int clearProgress(long userId, long unitId, String revision);
 }

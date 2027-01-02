@@ -20511,6 +20511,7 @@ components:
           items: {$ref: '#/components/schemas/LecturePlaybackRange'}
           maxItems: 256
           minItems: 0
+        finalCheckpoint: {type: boolean}
       required: [duration, mediaRevision, position, ranges, version]
     LectureUnitProgress:
       type: object

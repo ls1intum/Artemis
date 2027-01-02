@@ -12,16 +12,60 @@ describe('WatchHistory', () => {
         const save = vi.fn<LecturePlaybackApi['saveLectureUnitProgress']>().mockReturnValue(of(saved));
         const clear = vi.fn().mockReturnValue(of(undefined));
         const getLecturePlayback = vi.fn().mockReturnValue(of({ units: [{ unitId: 17, mediaRevision: 'revision' }] }));
+        const changed = vi.fn();
         const history = new WatchHistory(
             { saveLectureUnitProgress: save, clearLectureUnitProgress: clear, getLecturePlayback } as unknown as LecturePlaybackApi,
             42,
             17,
             'revision',
             initial,
+            changed,
         );
         const sample = (state: PlaybackSample['state'], position: number, ms: number, duration = 100) => history.sample({ state, position, duration, rate: 1 }, ms);
-        return { history, sample, save, clear, getLecturePlayback };
+        return { history, sample, save, clear, getLecturePlayback, changed };
     }
+
+    it('publishes the last fraction when pausing during a periodic save inside a five percent band', async () => {
+        const { save, sample, changed, history } = setup({ ...saved, duration: 1000 });
+        const response = new Subject<LectureUnitProgress>();
+        const updated = { ...saved, duration: 1000, version: 4, position: 34, watchedSeconds: 30 };
+        save.mockReturnValueOnce(response).mockReturnValueOnce(of(updated));
+        sample('play', 14, 0, 1000);
+        sample('time', 34, 20000, 1000);
+        expect(save.mock.calls[0][2].finalCheckpoint).toBe(false);
+        sample('pause', 34, 20001, 1000);
+        response.next(updated);
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledExactlyOnceWith(false));
+        expect(save.mock.calls[1][2]).toMatchObject({ finalCheckpoint: true, version: 4, ranges: [], position: 34 });
+        history.flush();
+        expect(save).toHaveBeenCalledTimes(2);
+    });
+
+    it('publishes deferred credit if the last half second adds no new section', async () => {
+        const { save, sample, changed } = setup({ ...saved, duration: 1000 });
+        const updated = { ...saved, duration: 1000, version: 4, position: 34, watchedSeconds: 30 };
+        save.mockReturnValue(of(updated));
+        sample('play', 14, 0, 1000);
+        sample('time', 34, 20000, 1000);
+        sample('pause', 34.5, 20500, 1000);
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledExactlyOnceWith(false));
+        expect(save.mock.calls[2][2]).toMatchObject({ finalCheckpoint: true, ranges: [] });
+    });
+
+    it('updates a linked view on full coverage and clearing but not on a seek', async () => {
+        const { save, sample, history, changed } = setup(saved);
+        sample('seek', 99, 0);
+        history.flush();
+        await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+        expect(save.mock.calls[0][2].finalCheckpoint).toBe(false);
+        expect(changed).not.toHaveBeenCalled();
+        save.mockReturnValueOnce(of({ ...saved, position: 100, watchedSeconds: 100 }));
+        sample('play', 10, 1000);
+        sample('end', 100, 91000);
+        await vi.waitFor(() => expect(changed).toHaveBeenCalledExactlyOnceWith(true));
+        await history.clear();
+        expect(changed).toHaveBeenLastCalledWith(false);
+    });
 
     it('sends only played ranges, splitting seeks and collapsing consecutive samples', () => {
         const { save, sample } = setup(saved);
@@ -39,6 +83,7 @@ describe('WatchHistory', () => {
             {
                 mediaRevision: 'revision',
                 duration: 100,
+                finalCheckpoint: true,
                 position: 95,
                 version: 3,
                 ranges: [
@@ -127,7 +172,7 @@ describe('WatchHistory', () => {
         sample('time', 36, 22000);
         sample('time', 54, 40000);
         expect(save).toHaveBeenCalledTimes(2);
-        expect(save.mock.calls[1][2]).toEqual({ mediaRevision: 'revision', position: 54, duration: 100, version: 0, ranges: [{ start: 36, end: 54 }] });
+        expect(save.mock.calls[1][2]).toEqual({ mediaRevision: 'revision', finalCheckpoint: false, position: 54, duration: 100, version: 0, ranges: [{ start: 36, end: 54 }] });
         await vi.waitFor(() => expect(history.failed()).toBe(false));
     });
 

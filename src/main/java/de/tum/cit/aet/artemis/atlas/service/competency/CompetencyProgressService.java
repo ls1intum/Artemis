@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
 /**
@@ -137,7 +138,11 @@ public class CompetencyProgressService {
         SecurityUtils.setAuthorizationObject(); // Stands in only if no caller context reached this thread; a real user's identity is kept.
         Set<Long> competencyIds = courseCompetencyRepository.findAllIdsByLearningObject(learningObject);
 
-        refreshExistingProgress(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> Set.of())));
+        // The competency assigner can add a link after students have watched a recording.
+        Set<Long> viewers = learningObject instanceof AttachmentVideoUnit && !competencyIds.isEmpty()
+                ? lectureUnitRepositoryApi.map(api -> api.findViewers(learningObject.getId())).orElse(Set.of())
+                : Set.of();
+        refreshExistingProgress(competencyIds.stream().collect(Collectors.toMap(Function.identity(), ignored -> viewers)));
     }
 
     /**
@@ -221,12 +226,28 @@ public class CompetencyProgressService {
         refreshExistingProgress(targets);
     }
 
+    /**
+     * Refresh a student's linked competencies without counting staff previews.
+     *
+     * @param unitId recorded lecture unit
+     * @param userId viewer
+     */
+    @Async
+    public void refreshPlaybackAsync(long unitId, long userId) {
+        SecurityUtils.setAuthorizationObject();
+        refreshForUserIds(courseCompetencyRepository.findStudentVideoCompetencies(unitId, userId), Set.of(userId));
+    }
+
     private Set<Long> findParticipantIds(LearningObject learningObject) {
         // A newly linked learning object contributes the same users to every affected competency.
         return switch (learningObject) {
             case Exercise exercise -> resultRepository.findStudentIdsWithEligibleResults(exercise.getId());
-            case LectureUnit lectureUnit -> lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class))
-                    .findCompletedUsersForLectureUnit(lectureUnit).stream().map(User::getId).collect(Collectors.toSet());
+            case LectureUnit lectureUnit -> {
+                var lectures = lectureUnitRepositoryApi.orElseThrow(() -> new LectureApiNotPresentException(LectureUnitRepositoryApi.class));
+                var students = new HashSet<>(lectures.findViewers(lectureUnit.getId()));
+                lectures.findCompletedUsersForLectureUnit(lectureUnit).forEach(user -> students.add(user.getId()));
+                yield students;
+            }
             default -> throw new IllegalStateException("Unexpected value: " + learningObject);
         };
     }
@@ -353,12 +374,15 @@ public class CompetencyProgressService {
      * @return the current progress keyed by competency id
      */
     public Map<Long, CompetencyProgress> updateProgressForLearningPath(Set<CourseCompetency> competencies, User user) {
+        return calculateProgress(competencies, user, Instant.now().minusSeconds(1));
+    }
+
+    private Map<Long, CompetencyProgress> calculateProgress(Set<CourseCompetency> competencies, User user, Instant cutoff) {
         if (competencies.isEmpty()) {
             return Map.of();
         }
         var ids = competencies.stream().map(CourseCompetency::getId).collect(Collectors.toSet());
         var learners = Set.of(user.getId());
-        var cutoff = Instant.now().minusSeconds(1);
         Map<Long, CompetencyProgress> results = new HashMap<>();
         Map<Long, Set<ExerciseLink>> exerciseOnlyInserts = new HashMap<>();
         var batches = competencyProgressRepository.withProgressSnapshot(ids, learners, rows -> {
@@ -373,7 +397,7 @@ public class CompetencyProgressService {
             if (stale.isEmpty()) {
                 return pending;
             }
-            var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, stale, learners);
+            var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, lectureUnitRepositoryApi, stale, learners);
             stale.forEach(id -> results.put(id, calculateMastery(inputs.get(id).get(user.getId()))));
             var confirmed = confirmUnchangedProgress(stale, user.getId(), previous, results);
             for (var id : stale.stream().sorted().toList()) {
@@ -427,7 +451,7 @@ public class CompetencyProgressService {
                         verifyInsertedExerciseLinks(changed, exerciseOnlyInserts, batches, user.getId());
                     }
                     else {
-                        var current = CompetencyMasteryInputs.load(courseCompetencyRepository, changed, learners);
+                        var current = CompetencyMasteryInputs.load(courseCompetencyRepository, lectureUnitRepositoryApi, changed, learners);
                         changed.forEach(id -> batches.get(id).checkPublishedValue(user.getId(), calculateMastery(current.get(id).get(user.getId()))));
                     }
                 }
@@ -486,7 +510,8 @@ public class CompetencyProgressService {
         if (user == null) {
             return null;
         }
-        return updateProgressForLearningPath(Set.of(competency), user).get(competency.getId());
+        // An explicit recalculation can follow another checkpoint or a history deletion within one second.
+        return calculateProgress(Set.of(competency), user, Instant.MAX).get(competency.getId());
     }
 
     private record ProgressBatch(Map<Long, CompetencyProgress> values, Map<Long, CompetencyProgress> inserts, Set<Long> conflicts, Set<Long> committed, Set<Long> changed) {
@@ -620,7 +645,7 @@ public class CompetencyProgressService {
 
     private Map<Long, CompetencyProgress> calculateBatch(long competencyId, Set<Long> userIds) {
         Map<Long, CompetencyProgress> calculated = new TreeMap<>();
-        var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, Set.of(competencyId), userIds);
+        var inputs = CompetencyMasteryInputs.load(courseCompetencyRepository, lectureUnitRepositoryApi, Set.of(competencyId), userIds);
         inputs.get(competencyId).forEach((userId, input) -> calculated.put(userId, calculateMastery(input)));
         return calculated;
     }
@@ -635,7 +660,7 @@ public class CompetencyProgressService {
     /**
      * Calculate the progress for the given user in a competency.
      * The progress for exercises is the percentage of points achieved in all exercises linked to the competency.
-     * The progress for lecture units is the percentage of lecture units completed by the user.
+     * Each lecture unit contributes up to one unit, including partial video coverage.
      * The final progress is a weighted average of the progress in exercises and lecture units.
      *
      * @param exerciseInfos      The information about the exercises linked to the competency
@@ -655,8 +680,8 @@ public class CompetencyProgressService {
         double maxPoints = exerciseInfos.stream().mapToDouble(CompetencyExerciseMasteryCalculationDTO::maxPoints).sum();
         double exerciseProgress = maxPoints > 0 ? achievedPoints / maxPoints * 100 : 0;
 
-        long numberOfCompletedLectureUnits = lectureUnitInfos.stream().filter(CompetencyLectureUnitMasteryCalculationDTO::completed).count();
-        double lectureProgress = !lectureUnitInfos.isEmpty() ? 100.0 * numberOfCompletedLectureUnits / lectureUnitInfos.size() : 0.0;
+        double completedUnits = lectureUnitInfos.stream().mapToDouble(CompetencyLectureUnitMasteryCalculationDTO::fraction).sum();
+        double lectureProgress = !lectureUnitInfos.isEmpty() ? 100.0 * completedUnits / lectureUnitInfos.size() : 0.0;
 
         double weightedExerciseProgress = ((double) exerciseInfos.size()) / numberOfLearningObjects * exerciseProgress;
         double weightedLectureProgress = ((double) lectureUnitInfos.size()) / numberOfLearningObjects * lectureProgress;
@@ -824,7 +849,7 @@ public class CompetencyProgressService {
         double linkWeightedMaxPoints = exerciseInfos.stream().mapToDouble(info -> info.maxPoints() * info.competencyLinkWeight()).sum();
         double linkWeightedExerciseProgress = linkWeightedMaxPoints > 0 ? linkWeightedAchievedPoints / linkWeightedMaxPoints * 100 : 0;
 
-        double linkWeightedCompletedLectureUnits = lectureUnitInfos.stream().mapToDouble(info -> info.completed() ? info.competencyLinkWeight() : 0).sum();
+        double linkWeightedCompletedLectureUnits = lectureUnitInfos.stream().mapToDouble(info -> info.fraction() * info.competencyLinkWeight()).sum();
         double linkWeightedLectureUnits = lectureUnitInfos.stream().mapToDouble(CompetencyLectureUnitMasteryCalculationDTO::competencyLinkWeight).sum();
         double linkWeightedLectureProgress = linkWeightedLectureUnits > 0 ? linkWeightedCompletedLectureUnits / linkWeightedLectureUnits * 100 : 0;
 

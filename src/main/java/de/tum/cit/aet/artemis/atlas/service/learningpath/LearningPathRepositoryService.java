@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service.learningpath;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.atlas.repository.CompetencyExerciseLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyLectureUnitLinkRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.LearningPathRepository;
+import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 
 /**
  * Service to fetch learning paths together with their competencies.
@@ -35,8 +37,11 @@ public class LearningPathRepositoryService {
 
     private final CompetencyExerciseLinkRepository exerciseLinkRepository;
 
+    private final Optional<LectureUnitRepositoryApi> lectures;
+
     public LearningPathRepositoryService(LearningPathRepository learningPathRepository, CourseCompetencyRepository courseCompetencyRepository,
-            CompetencyLectureUnitLinkRepository lectureUnitLinkRepository, CompetencyExerciseLinkRepository exerciseLinkRepository) {
+            CompetencyLectureUnitLinkRepository lectureUnitLinkRepository, CompetencyExerciseLinkRepository exerciseLinkRepository, Optional<LectureUnitRepositoryApi> lectures) {
+        this.lectures = lectures;
         this.learningPathRepository = learningPathRepository;
         this.courseCompetencyRepository = courseCompetencyRepository;
         this.lectureUnitLinkRepository = lectureUnitLinkRepository;
@@ -59,11 +64,12 @@ public class LearningPathRepositoryService {
         var competencyIds = competencies.stream().map(LearningPathCompetencyRowDTO::id).collect(Collectors.toSet());
         var units = lectureUnitLinkRepository.findLearningPathUnits(competencyIds, learningPath.userId()).stream().filter(LearningPathUnitRowDTO::isVisibleToStudents)
                 .collect(Collectors.groupingBy(LearningPathUnitRowDTO::competencyId));
+        var unitIds = units.values().stream().flatMap(List::stream).filter(unit -> !unit.completed()).map(LearningPathUnitRowDTO::id).collect(Collectors.toSet());
+        var watched = lectures.map(api -> api.findWatchedUnits(learningPath.userId(), unitIds)).orElse(Set.of());
         var exercises = exerciseLinkRepository.findLearningPathExercises(competencyIds).stream().filter(LearningPathExerciseRowDTO::isVisibleToStudents)
                 .collect(Collectors.groupingBy(LearningPathExerciseRowDTO::competencyId));
-        var recommendable = competencies.stream()
-                .map(competency -> RecommendableCompetencyDTO.of(competency, units.getOrDefault(competency.id(), List.of()), exercises.getOrDefault(competency.id(), List.of())))
-                .toList();
+        var recommendable = competencies.stream().map(competency -> RecommendableCompetencyDTO.of(competency, units.getOrDefault(competency.id(), List.of()), watched,
+                exercises.getOrDefault(competency.id(), List.of()))).toList();
         return new LearningPathWithCompetencies(learningPath, new HashSet<>(recommendable));
     }
 }

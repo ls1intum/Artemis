@@ -214,6 +214,9 @@ public class AttachmentVideoUnitService {
             String newSource = savedAttachmentVideoUnit.getVideoSource();
             boolean recordingChanged = !Objects.equals(playbackService.mediaRevision(formVideoSource), playbackService.mediaRevision(newSource));
             if (attachmentVideoUnitRepository.updateVideoSourceIfUnchanged(savedAttachmentVideoUnit.getId(), formVideoSource, newSource, recordingChanged)) {
+                if (recordingChanged) {
+                    competencyProgressApi.ifPresent(api -> api.updateProgressByLearningObjectAsync(savedAttachmentVideoUnit));
+                }
                 // A link to another video ends what Artemis uploaded to TUM.Live for the unit; deleting the unit no longer offers to delete it there.
                 tumLiveUploadService.forgetUploadUnlessShown(savedAttachmentVideoUnit.getId(), savedAttachmentVideoUnit.getVideoSource());
             }

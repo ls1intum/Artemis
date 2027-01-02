@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.atlas.service.LearningObjectService.ExerciseProgre
 import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 
 /**
  * Service Implementation for the recommendation of competencies and learning objects in learning paths.
@@ -70,6 +71,8 @@ public class LearningPathRecommendationService {
     private final CompetencyExerciseLinkRepository competencyExerciseLinkRepository;
 
     private final CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository;
+
+    private final Optional<LectureUnitRepositoryApi> lectures;
 
     /**
      * Base utility that is used to calculate a competencies' utility with respect to the earliest due date of the competency.
@@ -117,7 +120,8 @@ public class LearningPathRecommendationService {
     protected LearningPathRecommendationService(CompetencyRelationRepository competencyRelationRepository, LearningObjectService learningObjectService,
             CompetencyProgressRepository competencyProgressRepository, CourseCompetencyRepository courseCompetencyRepository,
             CourseLearnerProfileRepository courseLearnerProfileRepository, CompetencyExerciseLinkRepository competencyExerciseLinkRepository,
-            CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository) {
+            CompetencyLectureUnitLinkRepository competencyLectureUnitLinkRepository, Optional<LectureUnitRepositoryApi> lectures) {
+        this.lectures = lectures;
         this.competencyRelationRepository = competencyRelationRepository;
         this.learningObjectService = learningObjectService;
         this.competencyProgressRepository = competencyProgressRepository;
@@ -876,8 +880,11 @@ public class LearningPathRecommendationService {
      * @return the recommended order of learning objects
      */
     public List<LearningPathNavigationObjectDTO> getOrderOfLearningObjectsForCompetency(long competencyId, long userId) {
-        var competency = CompetencyLearningObjectsDTO.of(courseCompetencyRepository.findMasteryOfUserElseThrow(competencyId, userId),
-                competencyLectureUnitLinkRepository.findLinkedLectureUnits(competencyId, userId), competencyExerciseLinkRepository.findLinkedExercises(competencyId));
+        var units = competencyLectureUnitLinkRepository.findLinkedLectureUnits(competencyId, userId);
+        var unitIds = units.stream().filter(unit -> !unit.completed()).map(unit -> unit.id()).collect(Collectors.toSet());
+        var watched = lectures.map(api -> api.findWatchedUnits(userId, unitIds)).orElse(Set.of());
+        var competency = CompetencyLearningObjectsDTO.of(courseCompetencyRepository.findMasteryOfUserElseThrow(competencyId, userId), units, watched,
+                competencyExerciseLinkRepository.findLinkedExercises(competencyId));
         return orderLearningObjects(competency, courseLearnerProfileOf(userId, competency.competency().courseId()), false, loadPriorConfidence(competencyId, userId),
                 learningObjectService.getExerciseProgress(competency, userId)).stream().map(object -> object.toNavigationObject(false, competencyId)).toList();
     }

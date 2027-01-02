@@ -195,9 +195,8 @@ public class AttachmentVideoUnitResource {
         validateAtLeastOneVisibleSlide(updateIntent, hiddenPages, pageOrder, existingAttachmentVideoUnit, attachment);
         validateStudentVersionForHiddenSlides(updateIntent, hiddenPages, pageOrder, studentVersion);
 
-        // Capture original competency IDs BEFORE updating links (for progress tracking)
-        Set<Long> originalCompetencyIds = existingAttachmentVideoUnit.getCompetencyLinks().stream().map(CompetencyLearningObjectLink::getCompetency).map(c -> c.getId())
-                .collect(Collectors.toSet());
+        var originalWeights = existingAttachmentVideoUnit.getCompetencyLinks().stream()
+                .collect(Collectors.toMap(link -> link.getCompetency().getId(), CompetencyLearningObjectLink::getWeight));
 
         // The update service mutates the managed unit in place, so snapshot the content-bearing field first.
         String previousDescription = existingAttachmentVideoUnit.getDescription();
@@ -205,10 +204,19 @@ public class AttachmentVideoUnitResource {
         // Update competency links using the proper mechanism
         lectureUnitService.updateCompetencyLinks(attachmentVideoUnitDTO, existingAttachmentVideoUnit, existingAttachmentVideoUnit.getLecture().getCourse().getId());
 
+        // A weight or release change affects existing viewers just like adding the link.
+        boolean releaseChanged = !Objects.equals(existingAttachmentVideoUnit.getReleaseDate(), attachmentVideoUnitDTO.releaseDate());
+        for (var link : existingAttachmentVideoUnit.getCompetencyLinks()) {
+            Long id = link.getCompetency().getId();
+            if (releaseChanged || !Objects.equals(originalWeights.get(id), link.getWeight())) {
+                originalWeights.remove(id);
+            }
+        }
+
         // Build a transient attachment carrying only the client-provided fields; the service copies them onto the managed attachment
         Attachment attachmentUpdate = toTransientAttachment(attachment);
         AttachmentVideoUnit savedAttachmentVideoUnit = attachmentVideoUnitService.updateAttachmentVideoUnit(existingAttachmentVideoUnit, attachmentVideoUnitDTO, attachmentUpdate,
-                file, studentVersion, keepFilename, hiddenPages, pageOrder, originalCompetencyIds);
+                file, studentVersion, keepFilename, hiddenPages, pageOrder, originalWeights.keySet());
 
         if (!Objects.equals(previousDescription, savedAttachmentVideoUnit.getDescription())) {
             lectureUnitService.publishContentChangedEvent(savedAttachmentVideoUnit);

@@ -422,6 +422,35 @@ describe('AttachmentVideoUnitComponent', () => {
         expect(scienceLogSpy).toHaveBeenCalledTimes(1);
     });
 
+    it('tracks a video in a competency without entering the lecture sequence or completing it by downloading slides', async () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 8 }, videoSource: 'https://youtu.be/abcd1234XYZ' });
+        fixture.componentRef.setInput('trackPlayback', true);
+        const complete = vi.spyOn(component.onCompletion, 'emit');
+        const coverage = vi.spyOn(component.coverageChange, 'emit');
+        component.handleDownload();
+        expect(complete).not.toHaveBeenCalled();
+        component.toggleCollapse(false);
+        httpMock
+            .expectOne('/api/lecture/lectures/8/playback')
+            .flush({ units: [{ unitId: 1, mediaRevision: 'v1', progress: { position: 12, duration: 60, watchedSeconds: 10, version: 1 } }] });
+        expect(component.youtubeVideoId()).toBe('abcd1234XYZ');
+        expect(component.videoInitialTimestamp()).toBe(12);
+        component['onPlaybackSample']({ state: 'play', position: 12, rate: 1, duration: 60 });
+        component['onPlaybackSample']({ state: 'pause', position: 12.25, rate: 1, duration: 60 });
+        const write = httpMock.expectOne('/api/lecture/lectures/8/lecture-units/1/progress');
+        expect(write.request.body).toMatchObject({ mediaRevision: 'v1', version: 1, finalCheckpoint: true });
+        write.flush({ position: 12.25, duration: 60, watchedSeconds: 20, version: 2 });
+        await vi.waitFor(() => expect(coverage).toHaveBeenCalledExactlyOnceWith(false));
+        expect(complete).not.toHaveBeenCalled();
+    });
+
+    it('keeps download completion for slides alongside an unsupported iframe', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, videoSource: 'https://player.vimeo.com/video/1234' });
+        const complete = vi.spyOn(component.onCompletion, 'emit');
+        component.handleDownload();
+        expect(complete).toHaveBeenCalledOnce();
+    });
+
     it('should toggle completion', () => {
         const onCompletionEmitSpy = vi.spyOn(component.onCompletion, 'emit');
 

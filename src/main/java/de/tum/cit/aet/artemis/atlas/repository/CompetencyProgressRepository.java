@@ -41,9 +41,17 @@ public interface CompetencyProgressRepository extends ArtemisJpaRepository<Compe
      */
     @Transactional
     default void resetProgressByCourseId(long courseId) {
+        deletePlaybackByCourseId(courseId);
         deleteProgressByCourseId(courseId);
         clearPathProgressByCourseId(courseId);
     }
+
+    @Modifying
+    @Query("""
+            DELETE FROM LectureUnitProgress p
+            WHERE p.lectureUnitId IN (SELECT u.id FROM LectureUnit u WHERE u.lecture.course.id = :courseId)
+            """)
+    void deletePlaybackByCourseId(long courseId);
 
     @Modifying
     @Query("""

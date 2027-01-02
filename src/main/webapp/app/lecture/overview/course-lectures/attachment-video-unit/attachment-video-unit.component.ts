@@ -15,6 +15,7 @@ import {
     effect,
     inject,
     input,
+    output,
     signal,
     untracked,
     viewChild,
@@ -25,7 +26,9 @@ import { LectureUnitDirective } from 'app/lecture/overview/course-lectures/lectu
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { LectureUnitComponent } from 'app/lecture/overview/course-lectures/lecture-unit/lecture-unit.component';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import type { PlaybackSample } from 'app/lecture/shared/playback/watch-history';
+import { PlaybackSample, WatchHistory } from 'app/lecture/shared/playback/watch-history';
+import { LecturePlaybackApi } from 'app/openapi/api/lecture-playback-api';
+import { isTumLiveUrl, parseVideoUrl } from 'app/lecture/manage/lecture-units/attachment-video-unit-form/video-url-parser';
 import { VideoPlayerComponent } from 'app/lecture/shared/video-player/video-player.component';
 import { YouTubePlayerComponent } from 'app/lecture/shared/youtube-player/youtube-player.component';
 import { PdfViewerComponent } from 'app/lecture/shared/pdf-viewer/pdf-viewer.component';
@@ -115,6 +118,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     private readonly translateService = inject(TranslateService);
     private readonly themeService = inject(ThemeService);
     private readonly chatService = inject(IrisChatService);
+    private readonly playbackApi = inject(LecturePlaybackApi);
 
     protected readonly faDownload = faDownload;
     protected readonly faXmark = faXmark;
@@ -133,7 +137,12 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     readonly isLoading = signal<boolean>(false);
 
     readonly rawVideoSource = computed(() => this.lectureUnit()?.videoSource ?? null);
-    readonly youtubeVideoId = computed(() => this.lectureUnit()?.youtubeVideoId ?? null);
+    readonly youtubeVideoId = computed(() => {
+        const unit = this.lectureUnit();
+        // Competency links contain the original URL but no pre-resolved YouTube id.
+        const source = this.trackPlayback() ? parseVideoUrl(unit.videoSource) : undefined;
+        return unit.youtubeVideoId ?? (source?.provider === 'youtube' ? source.id : null);
+    });
     /**
      * Whether the rendered video player reported that it cannot play. Exactly one player is ever rendered, so one
      * latch describes both: it puts the YouTube player on its iframe fallback, and in either case it ends the wait
@@ -198,7 +207,11 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     // The positions the student had reached when the combined view and the split layout swapped, which recreated the video player and the PDF viewer.
     private readonly resumeVideoTimestamp = signal<number | undefined>(undefined);
     private readonly resumePdfPage = signal<number | undefined>(undefined);
-    private readonly history = computed(() => this.playback()?.entry(this.lectureUnit().id)?.history);
+    readonly trackPlayback = input(false);
+    readonly coverageChange = output<boolean>();
+    protected readonly embeddedHistory = signal<WatchHistory | undefined>(undefined);
+    protected readonly loadingHistory = signal(false);
+    private readonly history = computed(() => this.playback()?.entry(this.lectureUnit().id)?.history ?? this.embeddedHistory());
     readonly videoInitialTimestamp = computed(() => {
         if (this.inPlayback() && this.playback()?.startFromBeginning()) {
             return 0;
@@ -683,6 +696,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         const playback = this.playback();
         const id = this.lectureUnit().id;
         if (!playback || !id) {
+            this.embeddedHistory()?.sample(event);
             return;
         }
         // A citation opens the combined viewer without starting the lecture sequence.
@@ -708,6 +722,45 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         }
     }
 
+    /** Competency and learning path views keep their own navigation. Only load history for the expanded player. */
+    private loadEmbeddedHistory(generation: number): void {
+        const { id, lecture } = this.lectureUnit();
+        const lectureId = lecture?.id;
+        if (!this.trackPlayback() || !lectureId || !id || !this.hasRenderableVideo()) {
+            return;
+        }
+        this.loadingHistory.set(true);
+        this.playbackApi
+            .getLecturePlayback(lectureId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (data) => {
+                    if (generation !== this.loadGeneration) {
+                        return;
+                    }
+                    const entry = data.units.find((row) => row.unitId === id);
+                    this.embeddedHistory.set(undefined);
+                    if (entry?.mediaRevision) {
+                        const history = new WatchHistory(this.playbackApi, lectureId, id, entry.mediaRevision, entry.progress, (complete) => {
+                            if (!this.destroyRef.destroyed && this.embeddedHistory() === history) {
+                                this.coverageChange.emit(complete);
+                            }
+                        });
+                        this.embeddedHistory.set(history);
+                        if (entry.progress && entry.progress.watchedSeconds === entry.progress.duration) {
+                            this.coverageChange.emit(true);
+                        }
+                    }
+                    this.loadingHistory.set(false);
+                },
+                error: () => {
+                    if (generation === this.loadGeneration) {
+                        this.loadingHistory.set(false);
+                    }
+                },
+            });
+    }
+
     override toggleCollapse(isCollapsed: boolean): void {
         super.toggleCollapse(isCollapsed);
         const loadGeneration = ++this.loadGeneration;
@@ -715,6 +768,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         if (!isCollapsed) {
             this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
 
+            this.loadEmbeddedHistory(loadGeneration);
             // reset stale state
             this.transcriptSegments.set([]);
             this.playlistUrl.set(undefined);
@@ -731,7 +785,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
             }
 
             // For YouTube sources, fetch transcript directly (no playlist URL needed)
-            if (this.lectureUnit().youtubeVideoId) {
+            if (this.youtubeVideoId()) {
                 this.fetchTranscript(loadGeneration);
                 this.isLoading.set(false);
                 if (this.hasPdf()) {
@@ -768,6 +822,8 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
                 this.loadPdf();
             }
         } else {
+            this.embeddedHistory()?.flush();
+            this.loadingHistory.set(false);
             // The latch describes the player instance being torn down here, so it must not outlive it — reopening the
             // unit builds a fresh one, and a stale failure would make every later point-out for this unit be given up
             // on as unreachable.
@@ -868,7 +924,7 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
     }
 
     ngOnDestroy(): void {
-        if (this.isFullscreen()) {
+        if (this.isFullscreen() || this.trackPlayback()) {
             this.history()?.flush();
         }
         if (this.inPlayback()) {
@@ -1174,6 +1230,12 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
         return '';
     }
 
+    private hasTrackableRecording(): boolean {
+        const source = this.rawVideoSource();
+        const url = source && URL.parse(source);
+        return !!this.history() || !!this.youtubeVideoId() || (!!url && (isTumLiveUrl(url) || parseVideoUrl(source ?? undefined)?.provider === 'youtube'));
+    }
+
     /** Downloads student version if available, otherwise instructor version. */
     handleDownload() {
         this.scienceService.logEvent(ScienceEventType.LectureOpenUnit, this.lectureUnit().id);
@@ -1188,7 +1250,9 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
             } else {
                 this.fileService.downloadFileByAttachmentName(link, attachment.name!, attachment.version);
             }
-            this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: true });
+            if (!this.hasTrackableRecording()) {
+                this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: true });
+            }
         }
     }
 
@@ -1214,7 +1278,9 @@ export class AttachmentVideoUnitComponent extends LectureUnitDirective<Attachmen
 
         if (link) {
             this.fileService.downloadFileByAttachmentName(link, this.lectureUnit().attachment!.name!, this.lectureUnit().attachment!.version);
-            this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: true });
+            if (!this.hasTrackableRecording()) {
+                this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: true });
+            }
         }
     }
 

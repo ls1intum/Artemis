@@ -25,7 +25,8 @@ export class WatchHistory {
     private pending: LecturePlaybackRange[] = [];
     private cursor?: { position: number; duration: number };
     private writing?: Promise<void>;
-    private flushQueued = false;
+    private flushQueued?: boolean;
+    private pendingCredit = false;
     private saving?: { position: number; duration: number };
     private lastCheckpoint = 0;
     private played = false;
@@ -37,6 +38,7 @@ export class WatchHistory {
         private readonly unitId: number,
         readonly mediaRevision: string,
         initial?: LectureUnitProgress,
+        private readonly onCoverageChange?: (complete: boolean) => void,
     ) {
         this.progress.set(initial);
     }
@@ -45,6 +47,7 @@ export class WatchHistory {
     refresh(progress?: LectureUnitProgress): void {
         if (!this.writing && !this.cursor && !this.clearing()) {
             this.progress.set(progress);
+            this.pendingCredit = false;
             this.invalidated = false;
             this.failed.set(false);
         }
@@ -58,7 +61,7 @@ export class WatchHistory {
 
     /** Returns true only for the end of a finite recording that actually played. */
     sample(event: PlaybackSample, time = performance.now()): boolean {
-        const { position, duration, state, rate } = event;
+        const { position, duration, state } = event;
         if (!Number.isFinite(duration) || duration <= 0 || duration > 86400 || !Number.isFinite(position) || position < 0 || position > duration + 1) {
             this.previous = undefined;
             return false;
@@ -73,25 +76,32 @@ export class WatchHistory {
         }
         if (state === 'play') {
             this.lastCheckpoint = time;
-        } else if (this.previous && position !== this.previous.position) {
-            // YouTube does not report every seek. Reject jumps faster than the actual playback speed.
-            const delta = position - this.previous.position;
-            this.played = delta > 0 && delta <= ((time - this.previous.time) / 1000) * rate + 0.5;
-            if (this.played && !this.invalidated) {
-                this.recordInterval(this.previous.position, position, duration);
-            }
+        } else {
+            this.recordSample(event, time);
         }
         const stopped = state === 'pause' || state === 'end';
         this.previous = stopped ? undefined : { position, time };
         if (stopped || time - this.lastCheckpoint >= CHECKPOINT_MS) {
             this.lastCheckpoint = time;
-            this.flush();
+            this.flush(stopped);
         }
         const ended = state === 'end' && this.played && position >= duration - 1;
         if (state === 'end') {
             this.played = false;
         }
         return ended;
+    }
+
+    private recordSample({ position, duration, rate }: PlaybackSample, time: number): void {
+        if (!this.previous || position === this.previous.position) {
+            return;
+        }
+        // YouTube does not report every seek. Reject jumps faster than the actual playback speed.
+        const delta = position - this.previous.position;
+        this.played = delta > 0 && delta <= ((time - this.previous.time) / 1000) * rate + 0.5;
+        if (this.played && !this.invalidated) {
+            this.recordInterval(this.previous.position, position, duration);
+        }
     }
 
     private recordInterval(start: number, position: number, duration: number): void {
@@ -106,17 +116,22 @@ export class WatchHistory {
     }
 
     /** Serialize saves so each checkpoint carries the server version returned for the preceding one. */
-    flush(): void {
-        if (!this.cursor || this.clearing()) {
+    flush(final = true): void {
+        if (this.clearing()) {
             return;
         }
         // Navigating away can destroy the player without a pause event.
         if (this.writing) {
-            this.flushQueued = true;
+            this.flushQueued = this.flushQueued || final;
+            return;
+        }
+        const previous = this.progress();
+        // A pause can follow a periodic save before the player emits another time sample.
+        const cursor = this.cursor ?? (final && this.pendingCredit ? previous : undefined);
+        if (!cursor) {
             return;
         }
         const ranges = this.pending;
-        const cursor = this.cursor;
         this.pending = [];
         this.cursor = undefined;
         this.saving = cursor;
@@ -129,7 +144,8 @@ export class WatchHistory {
                     duration: cursor.duration,
                     ranges,
                     mediaRevision: this.mediaRevision,
-                    version: this.progress()?.version ?? 0,
+                    version: previous?.version ?? 0,
+                    finalCheckpoint: final && (ranges.length > 0 || this.pendingCredit),
                 },
                 { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) },
             ),
@@ -137,6 +153,7 @@ export class WatchHistory {
             .then((result) => {
                 this.progress.set(result);
                 this.failed.set(false);
+                this.updateCredit(previous, result, final, ranges.length > 0);
             })
             .catch(async (error: unknown) => {
                 this.failed.set(true);
@@ -146,8 +163,9 @@ export class WatchHistory {
                 }
                 // Restore continuous playback as one range even if new samples arrived during the request.
                 const last = ranges.at(-1);
-                if (last && last.end === this.pending[0]?.start) {
-                    this.pending[0].start = last.start;
+                const first = this.pending[0];
+                if (first && last?.end === first.start) {
+                    first.start = last.start;
                     ranges.pop();
                 }
                 this.pending = ranges.concat(this.pending).slice(-MAX_RANGES);
@@ -157,11 +175,26 @@ export class WatchHistory {
                 this.writing = undefined;
                 this.saving = undefined;
                 const queued = this.flushQueued;
-                this.flushQueued = false;
-                if (queued && !this.failed()) {
-                    this.flush();
+                this.flushQueued = undefined;
+                if (queued !== undefined && !this.failed()) {
+                    this.flush(queued);
                 }
             });
+    }
+
+    private updateCredit(previous: LectureUnitProgress | undefined, saved: LectureUnitProgress, final: boolean, hasRanges: boolean): void {
+        const before = previous ? previous.watchedSeconds / previous.duration : 0;
+        const now = saved.watchedSeconds / saved.duration;
+        if (final && hasRanges && before === now && this.pendingCredit) {
+            // The final sample did not cover a new section. Publish the earlier, deferred change with an empty checkpoint.
+            this.flushQueued = true;
+            return;
+        }
+        this.pendingCredit ||= before !== now;
+        if (this.pendingCredit && (final || !before || Math.floor(20 * before) !== Math.floor(20 * now))) {
+            this.pendingCredit = false;
+            this.onCoverageChange?.(now >= 1);
+        }
     }
 
     /** A clear in another tab or a different recording invalidates the cursor and all pending intervals. */
@@ -185,6 +218,7 @@ export class WatchHistory {
         this.previous = undefined;
         this.played = false;
         this.pending = [];
+        this.pendingCredit = false;
         this.cursor = undefined;
         this.saving = undefined;
         this.progress.set(undefined);
@@ -199,6 +233,7 @@ export class WatchHistory {
             await this.writing;
             await firstValueFrom(this.api.clearLectureUnitProgress(this.lectureId, this.unitId, this.mediaRevision));
             this.reset();
+            this.onCoverageChange?.(false);
             this.invalidated = false;
             this.failed.set(false);
         } catch {

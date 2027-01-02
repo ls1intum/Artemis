@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.lecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,6 +13,7 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -24,7 +26,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.admin.service.export.DataExportLectureProgressService;
+import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
+import de.tum.cit.aet.artemis.atlas.domain.competency.CompetencyLectureUnitLink;
+import de.tum.cit.aet.artemis.atlas.dto.CompetencyProgressDTO;
+import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyLectureUnitLinkTestRepository;
+import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.lecture.api.LectureUnitRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.dto.LecturePlaybackDTO;
@@ -35,6 +44,7 @@ import de.tum.cit.aet.artemis.lecture.dto.LectureUnitProgressUpdateDTO.LecturePl
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitProgressRepository;
 import de.tum.cit.aet.artemis.lecture.service.LecturePlaybackService;
+import de.tum.cit.aet.artemis.lecture.service.LectureUnitService;
 import de.tum.cit.aet.artemis.lecture.test_repository.AttachmentVideoUnitTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureUnitCompletionTestRepository;
@@ -87,6 +97,21 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     @Autowired
     private DataExportLectureProgressService export;
 
+    @Autowired
+    private CourseCompetencyRepository competencies;
+
+    @Autowired
+    private CompetencyLectureUnitLinkTestRepository links;
+
+    @Autowired
+    private CompetencyProgressTestRepository atlasProgress;
+
+    @Autowired
+    private LectureUnitRepositoryApi unitApi;
+
+    @Autowired
+    private LectureUnitService unitService;
+
     private Course course;
 
     private Lecture lecture;
@@ -120,7 +145,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     private static LectureUnitProgressUpdateDTO checkpoint(String revision, long version, double position, double start, double end) {
-        return new LectureUnitProgressUpdateDTO(revision, position, 120.0, version, List.of(new LecturePlaybackRangeDTO(start, end)));
+        return new LectureUnitProgressUpdateDTO(revision, position, 120.0, version, List.of(new LecturePlaybackRangeDTO(start, end)), null);
     }
 
     private LectureUnitProgressDTO save(LectureUnitProgressUpdateDTO update) throws Exception {
@@ -147,6 +172,85 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(stored.updatedAt()).isNotNull();
         assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-40, 80-100");
         assertThat(completions.existsByLectureUnit_IdAndUser_Id(video.getId(), userId)).isFalse();
+    }
+
+    private long linkVideo(String name) {
+        var competency = new Competency();
+        competency.setTitle(name);
+        competency.setCourse(course);
+        competency.setMasteryThreshold(80);
+        competency = competencies.save(competency);
+        links.save(new CompetencyLectureUnitLink(competency, video, 1));
+        return competency.getId();
+    }
+
+    private void expectProgress(long competencyId, double percent) {
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            var saved = atlasProgress.findStudentProgress(competencyId, userId).orElse(null);
+            assertThat(saved).isNotNull();
+            assertThat(saved.progress()).isEqualTo(percent);
+            assertThat(saved.confidence()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void distinctPlaybackRefreshesEveryLinkAndManualCompletionTakesPrecedence() throws Exception {
+        long first = linkVideo("Functions");
+        long second = linkVideo("Abstraction");
+        var revision = playback().units().getFirst().mediaRevision();
+        var checkpoint = save(checkpoint(revision, 0, 60, 0, 60));
+        expectProgress(first, 50);
+        expectProgress(second, 50);
+        assertThat(unitApi.findViewers(video.getId())).containsExactly(userId);
+        assertThat(unitApi.findWatchedUnits(userId, Set.of(video.getId()))).isEmpty();
+        assertThat(atlasProgress.findStudentProgress(first, userUtilService.getUserByLogin(PREFIX + "student2").getId())).isEmpty();
+
+        unitService.setCompletedForAllLectureUnits(List.of(video), userUtilService.getUserByLogin(PREFIX + "student1"));
+        assertThat(completions.existsByLectureUnit_IdAndUser_Id(video.getId(), userId)).isFalse();
+        var path = LECTURES + lecture.getId() + "/lecture-units/" + video.getId() + "/completion?competencyId=" + first + "&completed=";
+        assertThat(request.postWithResponseBody(path + "true", null, CompetencyProgressDTO.class, HttpStatus.OK, null).progress()).isEqualTo(100);
+        assertThat(request.postWithResponseBody(path + "false", null, CompetencyProgressDTO.class, HttpStatus.OK, null).progress()).isEqualTo(50);
+
+        save(checkpoint(revision, checkpoint.version(), 120, 55, 120));
+        expectProgress(first, 100);
+        assertThat(unitApi.findWatchedUnits(userId, Set.of(video.getId()))).containsExactly(video.getId());
+        request.delete(progressPath() + "?mediaRevision=" + revision, HttpStatus.NO_CONTENT);
+        expectProgress(first, 0);
+        expectProgress(second, 0);
+        assertThat(unitApi.findViewers(video.getId())).isEmpty();
+    }
+
+    @Test
+    void partialVideoAndCompletedReadingUseTheSameFractionForProgressAndConfidence() throws Exception {
+        long equal = linkVideo("Equal weights");
+        long weighted = linkVideo("Emphasize the recording");
+        var reading = lectureUtilService.createTextUnit(lecture);
+        links.save(new CompetencyLectureUnitLink(competencies.findById(equal).orElseThrow(), reading, 1));
+        links.save(new CompetencyLectureUnitLink(competencies.findById(weighted).orElseThrow(), reading, 0.5));
+        completions.completeIfAbsent(reading.getId(), userId, now);
+
+        save(checkpoint(playback().units().getFirst().mediaRevision(), 0, 60, 0, 60));
+        expectProgress(equal, 75);
+        await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
+            var progressWithWeights = atlasProgress.findStudentProgress(weighted, userId).orElseThrow();
+            assertThat(progressWithWeights.progress()).isEqualTo(75);
+            // The weighted average is 2/3, so the existing confidence reduction reaches its cap.
+            assertThat(progressWithWeights.confidence()).isEqualTo(0.75);
+        });
+    }
+
+    @Test
+    void firstIntervalAndFinalCheckpointRefreshEvenWithinAFivePercentBand() throws Exception {
+        long competency = linkVideo("Recursion");
+        var revision = playback().units().getFirst().mediaRevision();
+        var saved = save(new LectureUnitProgressUpdateDTO(revision, 10.0, 1000.0, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 10.0)), false));
+        expectProgress(competency, 1);
+        var periodic = save(new LectureUnitProgressUpdateDTO(revision, 20.0, 1000.0, saved.version(), List.of(new LecturePlaybackRangeDTO(10.0, 20.0)), false));
+        assertThat(atlasProgress.findStudentProgress(competency, userId).orElseThrow().progress()).isEqualTo(1);
+        save(new LectureUnitProgressUpdateDTO(revision, 20.0, 1000.0, periodic.version(), List.of(), true));
+        expectProgress(competency, 2);
+        atlasProgress.resetProgressByCourseId(course.getId());
+        assertThat(progress.findForUser(userId, lecture.getId())).isEmpty();
     }
 
     @Test
@@ -271,7 +375,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     void ninetyMinuteRecordingUsesOneBitPerTenSeconds() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
-        var saved = save(new LectureUnitProgressUpdateDTO(revision, 5400.0, 5400.0, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 5400.0))));
+        var saved = save(new LectureUnitProgressUpdateDTO(revision, 5400.0, 5400.0, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 5400.0)), null));
         assertThat(saved.watchedSeconds()).isEqualTo(5400);
         var row = progress.findForUser(userId, lecture.getId()).getFirst();
         assertThat(row.coverage().cardinality()).isEqualTo(540);
@@ -282,7 +386,7 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     void storesTheLastIntervalOfTheLongestRecordingWithoutCountingTheSeek() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
         var ranges = List.of(new LecturePlaybackRangeDTO(0.0, 10.0), new LecturePlaybackRangeDTO(86_390.0, 86_400.0));
-        save(new LectureUnitProgressUpdateDTO(revision, 86_400.0, 86_400.0, 0L, ranges));
+        save(new LectureUnitProgressUpdateDTO(revision, 86_400.0, 86_400.0, 0L, ranges, null));
         assertThat(playback().units().getFirst().progress().watchedSeconds()).isEqualTo(20);
         var row = progress.findForUser(userId, lecture.getId()).getFirst();
         assertThat(row.coverage().toByteArray()).hasSize(1080);
@@ -292,10 +396,10 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     void countsThePartialLastIntervalOnlyOnce() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
-        var saved = save(new LectureUnitProgressUpdateDTO(revision, 0.0, 12.25, 0L, List.of(new LecturePlaybackRangeDTO(10.0, 12.25))));
+        var saved = save(new LectureUnitProgressUpdateDTO(revision, 0.0, 12.25, 0L, List.of(new LecturePlaybackRangeDTO(10.0, 12.25)), null));
         assertThat(saved.watchedSeconds()).isEqualTo(2.25);
         assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("10-12.25");
-        var completed = save(new LectureUnitProgressUpdateDTO(revision, 12.25, 12.25, saved.version(), List.of(new LecturePlaybackRangeDTO(0.0, 12.25))));
+        var completed = save(new LectureUnitProgressUpdateDTO(revision, 12.25, 12.25, saved.version(), List.of(new LecturePlaybackRangeDTO(0.0, 12.25)), null));
         assertThat(completed.watchedSeconds()).isEqualTo(completed.duration());
         assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-12.25");
     }
@@ -303,9 +407,9 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
     @Test
     void aRecordingShorterThanOneIntervalRetainsItsRealDurationAndCursor() throws Exception {
         String revision = playback().units().getFirst().mediaRevision();
-        var first = save(new LectureUnitProgressUpdateDTO(revision, 1.0, 3.75, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 1.0))));
+        var first = save(new LectureUnitProgressUpdateDTO(revision, 1.0, 3.75, 0L, List.of(new LecturePlaybackRangeDTO(0.0, 1.0)), null));
         assertThat(first.watchedSeconds()).isZero();
-        var second = save(new LectureUnitProgressUpdateDTO(revision, 2.5, 3.75, first.version(), List.of(new LecturePlaybackRangeDTO(1.0, 2.5))));
+        var second = save(new LectureUnitProgressUpdateDTO(revision, 2.5, 3.75, first.version(), List.of(new LecturePlaybackRangeDTO(1.0, 2.5)), null));
         assertThat(second.watchedSeconds()).isEqualTo(3.75);
         assertThat(second.position()).isEqualTo(2.5);
         assertThat(progress.findForUser(userId, lecture.getId()).getFirst().playedRanges()).isEqualTo("0-3.75");
@@ -318,8 +422,8 @@ class LecturePlaybackIntegrationTest extends AbstractSpringIntegrationIndependen
         request.put(progressPath(), checkpoint(revision, 0, 10, 10, 9), HttpStatus.BAD_REQUEST);
         request.put(progressPath(), checkpoint(revision, 0, 10, -1, 9), HttpStatus.BAD_REQUEST);
         request.put(progressPath(), checkpoint(revision, 0, 10, 80, 125), HttpStatus.BAD_REQUEST);
-        request.put(progressPath(), new LectureUnitProgressUpdateDTO(revision, 0.0, 86401.0, 0L, List.of()), HttpStatus.BAD_REQUEST);
-        request.put(progressPath(), new LectureUnitProgressUpdateDTO(revision, 0.0, 20.0, 0L, Collections.nCopies(257, new LecturePlaybackRangeDTO(0.0, 1.0))),
+        request.put(progressPath(), new LectureUnitProgressUpdateDTO(revision, 0.0, 86401.0, 0L, List.of(), null), HttpStatus.BAD_REQUEST);
+        request.put(progressPath(), new LectureUnitProgressUpdateDTO(revision, 0.0, 20.0, 0L, Collections.nCopies(257, new LecturePlaybackRangeDTO(0.0, 1.0)), null),
                 HttpStatus.BAD_REQUEST);
         assertThat(playback().units().getFirst().progress()).isNull();
     }

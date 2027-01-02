@@ -62,7 +62,7 @@ class TumLiveUploadServiceTest {
     private final LectureContentProcessingService contentProcessingService = mock(LectureContentProcessingService.class);
 
     private final TumLiveUploadService service = new TumLiveUploadService(uploadRepository, cleanupRepository, unitRepository, Optional.of(api),
-            Optional.of(contentProcessingService), new LocalDataProviderService(), Duration.ofHours(6));
+            Optional.of(contentProcessingService), Optional.empty(), new LocalDataProviderService(), Duration.ofHours(6));
 
     private static AttachmentVideoUnit unit() {
         var course = new Course();
@@ -533,7 +533,7 @@ class TumLiveUploadServiceTest {
     @Test
     void withoutTheTumLiveConnectionAnUploadIsForgottenWhenTheLinkChanges() {
         var withoutConnection = new TumLiveUploadService(uploadRepository, cleanupRepository, unitRepository, Optional.empty(), Optional.of(contentProcessingService),
-                new LocalDataProviderService(), Duration.ofHours(6));
+                Optional.empty(), new LocalDataProviderService(), Duration.ofHours(6));
 
         withoutConnection.forgetUploadUnlessShown(UNIT_ID, "https://tum.live/w/algo/56");
 
