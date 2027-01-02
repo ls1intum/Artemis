@@ -61,7 +61,7 @@
             "submitBeforeComment": "Submit the exercise before starting a thread.",
             "adaptExercise": {
                 "title": "Adapt exercise",
-                "summary": "Artemis Intelligence applies the selected review comments and your instructions together in one run and verifies the result before it saves anything.",
+                "summary": "Select comments or describe one change. Artemis Intelligence checks the result and shows you the differences.",
                 "findingsListLabel": "Review comments · {{ count }} of {{ total }} selected",
                 "freeHelp": "There are no open review comments on this exercise. Describe the change you want below.",
                 "instructionsLabel": "Additional instructions",
@@ -70,8 +70,8 @@
                 "suggestedFixLabel": "Suggested fix",
                 "suggestedFixRemoveLabel": "Remove",
                 "cancel": "Cancel",
-                "confirm": "Adapt exercise",
-                "persistenceNotice": "Verified changes are saved automatically to the statement and all repositories. Review them before release. Undo is temporary and may become unavailable after later edits.",
+                "confirm": "Prepare preview",
+                "persistenceNotice": "You decide whether to save. Closing the preview without approval leaves the draft unchanged when the run expires.",
                 "charactersRemaining": "{{ count }} characters remaining",
                 "starting": "Starting adaptation… Your feedback is being submitted.",
                 "runInProgress": "An AI run is already changing this exercise. Adaptation is available when it finishes. Open AI progress to inspect or cancel the run.",
@@ -96,7 +96,60 @@
                 "noMatch": "No comment matches the current filter.",
                 "selectionLimit": "Choose up to {{max}} comments per run. Bulk selection stops at this limit.",
                 "selectionLimitReached": "{{max}} comments selected. Deselect a comment to choose another; the remaining comments can be addressed in a later run.",
-                "selectionOverLimit": "More than {{max}} comments are selected. Deselect comments before starting. Your selection and instructions have been preserved."
+                "selectionOverLimit": "More than {{max}} comments are selected. Deselect comments before starting. Your selection and instructions have been preserved.",
+                "scopeLabel": "What may change?",
+                "scope": {
+                    "STATEMENT": "Wording",
+                    "TESTS": "Tests",
+                    "EXERCISE": "Exercise"
+                },
+                "scopeHelp": {
+                    "STATEMENT": "Only the problem statement. All repositories stay unchanged.",
+                    "TESTS": "Tests and the problem statement may change. Check the task links in the preview. The starter and solution stay unchanged.",
+                    "EXERCISE": "The statement, starter, solution and tests may change. Choose a suggestion to edit it or write your own request."
+                },
+                "suggestions": {
+                    "simplify": {
+                        "label": "Simplify the wording",
+                        "text": "Use shorter sentences and introduce each term before using it. Preserve all requirements and task links."
+                    },
+                    "example": {
+                        "label": "Give an example",
+                        "text": "Add one worked example that illustrates a boundary. Keep the implementation for the students to work out."
+                    },
+                    "boundary": {
+                        "label": "Check a boundary",
+                        "text": "For an existing rule, test values immediately on both sides of the boundary. Keep unrelated cases unchanged."
+                    },
+                    "mistake": {
+                        "label": "Catch a common mistake",
+                        "text": "Strengthen a test to detect a plausible wrong solution. Do not prescribe an implementation."
+                    },
+                    "harder": {
+                        "label": "Increase difficulty",
+                        "text": "Keep the learning goals and remove one scaffolding step. Explain what students must now decide and make the tests accept alternative correct solutions."
+                    },
+                    "hints": {
+                        "label": "Remove solution hints",
+                        "text": "Remove hints that reveal the algorithm from the instructions and starter. Preserve the public API, requirements and tests."
+                    }
+                }
+            },
+            "refinement": {
+                "title": "Review proposed changes",
+                "summary": "Changed files: {{ count }}. Verified tests: {{ tests }}. Approve by {{ until }} to save this revision.",
+                "loading": "Loading the comparison…",
+                "findings": "Open review notes: {{ count }}. Check the exercise carefully before release.",
+                "edited": "Changed",
+                "deleted": "Deleted",
+                "added": "New",
+                "removed": "Removed",
+                "inserted": "Added",
+                "discard": "Discard changes",
+                "approve": "Approve and save",
+                "accepted": "Approved. Artemis is checking the draft again before saving.",
+                "failed": "Approval could not be confirmed. Reload the run to check whether the draft was saved.",
+                "unavailable": "This comparison is unavailable or has expired. Check the run status."
             }
         }
     }

@@ -119,7 +119,7 @@
                     "stepCounter": "Step {{position}} of {{total}}",
                     "spendLabel": "Spend",
                     "spendAtLeast": "at least this much",
-                    "filesLabel": "Files",
+                    "filesLabel": "Files touched",
                     "costNotPriced": "no USD cost available",
                     "typicalBand": "usually {{min}}–{{max}} min",
                     "longerThanUsual": "longer than usual — still working",
@@ -180,7 +180,48 @@
                         "unknown": "Choose an observable action and check whether the template leaves that action to students."
                     },
                     "competencies": "To confirm course competencies, open the current exercise in advanced mode. Under Problem statement, use the Instructor Checklist and review each proposed link before applying it.",
-                    "edit": "Open exercise form"
+                    "edit": "Open exercise form",
+                    "checks": {
+                        "heading": "Before release",
+                        "workload": "Tasks with visible grading evidence: {{assessed}} of {{tasks}}. Distinct confirmed tests: {{tests}}. Difficulty depends on prior knowledge.",
+                        "none": "No additional checks suggested by the available evidence. Compare the work with your students’ prior knowledge.",
+                        "solutionHint": {
+                            "title": "Check a hint in the starter",
+                            "advice": "A TODO repeats an expression from the solution. If students should derive it, describe the required behavior instead."
+                        },
+                        "noTask": {
+                            "title": "Make the goal visible",
+                            "advice": "No task matched this wording. Check for a paraphrase or add a task that demonstrates the skill."
+                        },
+                        "missingEvidence": {
+                            "title": "Check the grading evidence",
+                            "advice": "No visible, graded test with a confirmed starter failure was found for this task. Check the binding and try a typical mistake."
+                        },
+                        "reasoning": {
+                            "title": "Ask for the reasoning",
+                            "advice": "The task wording may ask for less than the goal. Ask students to explain their choice with an example and decide how to assess that explanation."
+                        },
+                        "designChoice": {
+                            "title": "Leave a design choice open",
+                            "advice": "The matching tasks use existing stubs. Check which design decision students still make and allow alternative correct designs."
+                        },
+                        "unclear": {
+                            "title": "Clarify what to deliver",
+                            "advice": "Check the placeholder or short instruction. Give one observable result and one concrete example."
+                        },
+                        "oneTest": {
+                            "title": "Check the range of cases",
+                            "advice": "Each listed task has one confirmed visible test. It may cover several cases. Check a typical input and a boundary before adding another test."
+                        },
+                        "multipleFiles": {
+                            "title": "Check the workload",
+                            "advice": "Students need to create several types. For a first exercise, consider supplying one type or splitting the task into steps."
+                        },
+                        "noTasks": {
+                            "title": "Check the task links",
+                            "advice": "No linked tasks were found. Check the task markers in the problem statement before interpreting the test results."
+                        }
+                    }
                 },
                 "artifacts": {
                     "title": "Exercise materials",

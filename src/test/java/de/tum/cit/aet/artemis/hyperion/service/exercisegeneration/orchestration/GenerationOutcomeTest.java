@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 import de.tum.cit.aet.artemis.hyperion.runtime.agent.AgentLoopResult;
+import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.persistence.GenerationGrading;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.worker.GenerationSeedService;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
@@ -136,7 +137,8 @@ class GenerationOutcomeTest {
     }
 
     private static GenerationSeedService.Seed seed(List<WorkspaceFile> files) {
-        return new GenerationSeedService.Seed(new WorkspaceSnapshot(files), Map.of(RepositoryType.TEMPLATE, "core-only-head"), new GradingContext(false, Set.of(), Set.of()));
+        return new GenerationSeedService.Seed(new WorkspaceSnapshot(files), Map.of(RepositoryType.TEMPLATE, "core-only-head"), new GradingContext(false, Set.of(), Set.of()),
+                GenerationGrading.Snapshot.EMPTY);
     }
 
     private static GenerationOutput unverifiedOutput(List<WorkspaceFile> files) {

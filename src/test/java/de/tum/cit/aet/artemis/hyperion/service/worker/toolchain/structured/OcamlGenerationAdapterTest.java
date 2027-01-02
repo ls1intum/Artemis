@@ -2,7 +2,9 @@ package de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.structured;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,7 @@ import de.tum.cit.aet.artemis.aiworker.service.sandbox.DockerSandboxService;
 import de.tum.cit.aet.artemis.aiworker.service.sandbox.SandboxTestPolicy;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationBuildTool;
 import de.tum.cit.aet.artemis.hyperion.protocol.GenerationToolchain;
+import de.tum.cit.aet.artemis.hyperion.protocol.VerificationResult;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceFile;
 import de.tum.cit.aet.artemis.hyperion.protocol.WorkspaceSnapshot;
 
@@ -92,6 +95,23 @@ class OcamlGenerationAdapterTest {
     }
 
     @Test
+    void bindsAnExtraGradingCaseWithoutChangingTheOriginalSuite() throws IOException {
+        DraftVerifier verifier = mock();
+        when(verifier.verify(any())).thenReturn(new VerificationResult(true, true, true, 2, List.of()));
+        var tools = new OcamlAuthoringTools(OcamlAuthoringTools.projectFiles(PythonFixture.template("ocaml")), verifier, mock());
+        tools.submit("Twice the input.", TASKS, SIGNATURE, SOLUTION, STARTER, EXAMPLES);
+        var input = new ReviewProbe.Example("test_negative", "double (-2)", "-4");
+        assertThatThrownBy(() -> tools.reviewTests(List.of(input))).isInstanceOf(IllegalArgumentException.class);
+        var probe = new ReviewProbe(List.of(input), "assignment.ml", 1, "let double n = abs (2 * n)").resolve(tools.draft(), GenerationBuildTool.DUNE);
+        var sample = probe.examples().getFirst();
+        assertThat(sample.input()).isEqualTo("Assignment.double (-2)");
+        var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_positive"));
+        assertThat(new String(tools.reviewTests(List.of(sample)).content(), java.nio.charset.StandardCharsets.UTF_8)).contains("test_negative").doesNotContain("test_zero");
+        assertThat(repaired.tests()).containsAll(tools.draft().tests()).contains("test_negative");
+        assertThat(tools.draft().tests()).doesNotContain("test_negative");
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "AI_WORKER_OCAML_TEST_IMAGE", matches = "sha256:[a-f0-9]{64}")
     @ResourceLock(SandboxTestPolicy.SANDBOX_RESOURCE)
     void qualifiesTheRealDuneHarnessAndRejectsCompilationFailuresAndTrivialStarters() throws IOException {
@@ -112,6 +132,14 @@ class OcamlGenerationAdapterTest {
                 var result = verifier.verify(draft(SOLUTION, STARTER));
                 assertThat(result.mechanicallyVerified()).as(result.report()).isTrue();
                 assertThat(result.testCount()).isEqualTo(2);
+                var tools = new OcamlAuthoringTools(OcamlAuthoringTools.projectFiles(PythonFixture.template("ocaml")), verifier, mock());
+                tools.submit("Twice the input.", TASKS, SIGNATURE, SOLUTION, STARTER, EXAMPLES);
+                var sample = new ReviewProbe.Example("test_negative", "Assignment.double (-2)", "-4");
+                var probe = new ReviewProbe(List.of(sample), "solution/src/assignment.ml", 1, "let double n = abs (2 * n)");
+                assertThat(probe.evaluate(tools, verifier).result()).isEqualTo(ReviewProbe.Result.SURVIVED);
+                var repaired = tools.extend(new ReviewProbe.Addition(sample, "test_positive"));
+                assertThat(verifier.verify(repaired).mechanicallyVerified()).isTrue();
+                assertThat(verifier.review(probe.changeSolution(repaired))).singleElement().satisfies(failure -> assertThat(failure.testName()).isEqualTo(sample.name()));
             }
             finally {
                 environment.destroySession(session);

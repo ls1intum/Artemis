@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildPhaseCondition;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
+import de.tum.cit.aet.artemis.programming.service.MavenCentralMirrorService;
 
 /**
  * Handles the request to {@link BuildPhasesTemplateResource} and Artemis internal
@@ -46,6 +48,8 @@ public class BuildPhasesTemplateService {
 
     private final ProgrammingLanguageConfiguration programmingLanguageConfiguration;
 
+    private final MavenCentralMirrorService mavenCentralMirrorService;
+
     private final Map<String, List<BuildPhaseDTO>> templateCache = new ConcurrentHashMap<>();
 
     private final ResourceLoaderService resourceLoaderService;
@@ -55,7 +59,8 @@ public class BuildPhasesTemplateService {
     private static final YAMLMapper yamlMapper = new YAMLMapper();
 
     public BuildPhasesTemplateService(ProgrammingLanguageConfiguration programmingLanguageConfiguration, ResourceLoaderService resourceLoaderService,
-            BuildScriptProviderService buildScriptProviderService) {
+            BuildScriptProviderService buildScriptProviderService, MavenCentralMirrorService mavenCentralMirrorService) {
+        this.mavenCentralMirrorService = mavenCentralMirrorService;
         this.programmingLanguageConfiguration = programmingLanguageConfiguration;
         this.resourceLoaderService = resourceLoaderService;
         this.buildScriptProviderService = buildScriptProviderService;
@@ -137,8 +142,7 @@ public class BuildPhasesTemplateService {
 
         String yamlString = null;
         try {
-            Path resourcePath = Path.of("templates", "phases", programmingLanguage.name().toLowerCase(Locale.ROOT), templateFileName);
-            var resource = this.resourceLoaderService.getResource(resourcePath);
+            var resource = phaseTemplate(programmingLanguage, templateFileName);
             if (resource != null && resource.exists()) {
                 yamlString = readResourceAsString(resource);
             }
@@ -154,6 +158,10 @@ public class BuildPhasesTemplateService {
         List<BuildPhaseDTO> phases = readBuildPhases(yamlString);
         templateCache.put(uniqueKey, phases);
         return phases;
+    }
+
+    private Resource phaseTemplate(ProgrammingLanguage language, String fileName) {
+        return resourceLoaderService.getResource(Path.of("templates", "phases", language.name().toLowerCase(Locale.ROOT), fileName));
     }
 
     /**
@@ -226,7 +234,42 @@ public class BuildPhasesTemplateService {
     }
 
     /**
-     * Gets the default docker image for the specified programming exercise.
+     * Selects the image when creating or explicitly recreating a default plan.
+     *
+     * @param exercise    the exercise whose template is used
+     * @param buildConfig the build settings that determine the phases
+     * @return the image to store with the plan
+     */
+    public String getTemplateDockerImageFor(ProgrammingExercise exercise, ProgrammingExerciseBuildConfig buildConfig) {
+        return getTemplateDockerImageFor(exercise.getProgrammingLanguage(), Optional.ofNullable(exercise.getProjectType()), exercise.isStaticCodeAnalysisEnabled(),
+                buildConfig.hasSequentialTestRuns());
+    }
+
+    /**
+     * The prepared image contains only the two standard Java Gradle phases with the pinned template's repository URL.
+     * Other plans and explicit administrator overrides keep their configured image.
+     *
+     * @param language       the programming language
+     * @param projectType    the assignment and test project types
+     * @param staticAnalysis whether the plan includes static analysis
+     * @param sequentialRuns whether the plan runs tests in separate stages
+     * @return the image for the selected template
+     */
+    public String getTemplateDockerImageFor(ProgrammingLanguage language, Optional<ProjectType> projectType, boolean staticAnalysis, boolean sequentialRuns) {
+        String image = getDefaultDockerImageFor(language, projectType);
+        if (language == ProgrammingLanguage.JAVA && projectType.filter(ProjectType::isGradle).isPresent() && !staticAnalysis && !sequentialRuns
+                && programmingLanguageConfiguration.canUsePreparedJavaGradleImage() && mavenCentralMirrorService.usesMirror("https://reposilite.aet.cit.tum.de/releases")) {
+            // An administrator can replace the YAML for this project type without changing the configured Docker image.
+            String fileName = buildScriptProviderService.buildTemplateName(projectType, false, false, "yaml");
+            if (phaseTemplate(language, fileName) instanceof ClassPathResource) {
+                return image + "-gradle";
+            }
+        }
+        return image;
+    }
+
+    /**
+     * Fallback for an existing build container without an image, whose phases may have been customized.
      *
      * @param programmingExercise to get the default docker image for
      * @return the string of the docker image

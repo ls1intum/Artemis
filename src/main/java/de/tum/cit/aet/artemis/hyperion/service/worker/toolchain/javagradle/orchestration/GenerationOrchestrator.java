@@ -70,6 +70,18 @@ public class GenerationOrchestrator {
 
     private static final int MAX_ADAPTATION_CHANGE_CHARS = 24_000;
 
+    private static final Pattern PUBLIC_CLASS = Pattern.compile("\\bpublic\\s+class\\s+\\w+");
+
+    private static final Pattern PUBLIC_STATIC = Pattern.compile("\\bpublic\\s+static\\b");
+
+    private static final String SCALAR = "(?:boolean|byte|short|int|long|float|double|char|String)";
+
+    // Restrict the shortcut to small signatures. The bounded argument list also keeps matching cost predictable.
+    private static final Pattern SCALAR_METHOD = Pattern
+            .compile("\\bpublic\\s+static\\s+" + SCALAR + "\\s+\\w+\\s*\\(\\s*" + SCALAR + "\\s+\\w+(?:\\s*,\\s*" + SCALAR + "\\s+\\w+){0,7}\\s*\\)");
+
+    private static final Pattern RESULT_RULE = Pattern.compile("(?iu)\\b(?:returns?|liefert)\\s+(?:-?\\d+|true|false|whether|ob)\\b");
+
     static final String CHANGE_SUMMARY_TRUNCATED = "\n... [change summary truncated]\n";
 
     private final InteractiveSandbox interactiveSandbox;
@@ -222,9 +234,10 @@ public class GenerationOrchestrator {
             // already operate on a workspace the agent has explored.
             String firstPrompt = prependWorkspaceLayout(workspace.probeWorkspaceLayout(sandbox, sessionId), renderAuthoringBrief(sourceBrief, mode));
 
+            boolean exploreConcepts = !statementAuthoritative && !specifiesSingleOperation(sourceBrief);
             attemptLoop = new GenerationAttemptLoop(this, runDependencies,
                     new GenerationAttemptLoop.RunContext(exercise, mode, sandbox, sessionId, workspaceSeed, testsSeedSnapshot, baselineRepositoryFiles, baselineProblemStatement,
-                            baselineGradedTestNames, sourceBrief, mode == Mode.GENERATE, !statementAuthoritative, systemPrompt, firstPrompt, baseTools, tools, cancelled, progress,
+                            baselineGradedTestNames, sourceBrief, mode == Mode.GENERATE, exploreConcepts, systemPrompt, firstPrompt, baseTools, tools, cancelled, progress,
                             effectiveUsageSink, capture, specObserver, checkpointObserver));
             GenerationOutcome decidedInLoop = attemptLoop.run();
             if (decidedInLoop != null) {
@@ -320,6 +333,13 @@ public class GenerationOrchestrator {
             }
         });
         return Map.copyOf(changed);
+    }
+
+    // A named entry point with a result rule already gives the author a concrete task. This only skips brainstorming.
+    // The specification, learning objectives, executable assessment and final review still have to pass the same checks.
+    static boolean specifiesSingleOperation(String brief) {
+        return PUBLIC_CLASS.matcher(brief).results().limit(2).count() == 1 && PUBLIC_STATIC.matcher(brief).results().limit(2).count() == 1 && SCALAR_METHOD.matcher(brief).find()
+                && RESULT_RULE.matcher(brief).find();
     }
 
     static String renderReviewBrief(Mode mode, String runInstruction, @Nullable String startingProblemStatement) {

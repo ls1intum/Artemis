@@ -70,6 +70,7 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.TestRepositoryPushService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyReadOnlyReason;
@@ -252,7 +253,7 @@ class SandboxPolicyServiceTest {
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
                 Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
-                Optional.empty(), distributedDataProvider, configurationService);
+                Optional.empty(), distributedDataProvider, mock(TestRepositoryPushService.class), configurationService);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService);
     }
@@ -870,7 +871,7 @@ class SandboxPolicyServiceTest {
             // The save is exactly one commit on top of the one the editor loaded.
             assertThat(commit.getParents()).extracting(RevCommit::name).containsExactly(loaded.baseCommitHash());
         }
-        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -946,7 +947,7 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
         assertThat(pushedHead()).isEqualTo(concurrentHead);
-        verify(localVCPushProcessingService, never()).processNewPush(any(), any(), any(), any(), any());
+        verify(localVCPushProcessingService, never()).processNewPush(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -1017,16 +1018,16 @@ class SandboxPolicyServiceTest {
     void aSavedChangeWhoseProcessingFailedIsResumedWithoutSavingItAgain() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
-        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxProcessingFailed"));
         String pushed = pushedHead();
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any(), any());
 
         activationService.resumeProcessing(exercise(), user);
 
         assertThat(pushedHead()).isEqualTo(pushed).isNotEqualTo(loaded.baseCommitHash());
-        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any(), any());
     }
 
     @Test

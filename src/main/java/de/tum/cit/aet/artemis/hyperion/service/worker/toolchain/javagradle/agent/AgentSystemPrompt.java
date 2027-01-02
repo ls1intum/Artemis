@@ -200,6 +200,13 @@ public class AgentSystemPrompt {
             operational contract where the brief leaves details open, preserving the requested learning activity. The specification is frozen after this stage, so resolve
             incompatible rules, examples, ownership, and API choices before submitting. Do not add unrelated defensive policies or complexity to make the exercise seem harder.
 
+            When the brief specifies a single operation, start from that exact signature and result. For a body exercise use one stubbed class, one seam
+            and several test partitions. Avoid extra public types and auxiliary student work. Respect explicit declaration, design and testing objectives.
+            Preserve a requested static method exactly in every revision. Never move its parameters into a constructor, replace it with an instance method,
+            or add a demonstration client unless requested. Check that the original call still compiles against the Public API.
+            "Include tests", "independent tests" and lists of cases to test request instructor grading tests. Only assign writing tests when the brief
+            explicitly makes that a learner action. Otherwise keep JUnit, fault switches and test observers out of the student API.
+
             Required format (these sections and tokens are parsed by the stage gate):
             - `## Rules`: numbered R1, R2, ... rules for observable behavior, with explicit input preconditions where needed. Cover every admitted input coherently without
               silently narrowing a stated instructor choice. Keep unobservable teaching techniques in the Decision Ledger, not invented source-inspection grading.
@@ -228,6 +235,8 @@ public class AgentSystemPrompt {
             - `## Contract Risk Inventory`: table `| Seam | Rules | Admitted partitions | Excluded inputs |`, exactly one row per seam. Cite its R IDs and identify meaningful
               behavioral distinctions as `<seam>.P<n>: <distinction>`, separated by semicolons. These IDs later trace to assessed tests. Include applicable boundaries, state
               transitions, and representation risks (such as intermediate overflow); exclusions must follow explicit rule preconditions. Use `none` when there are no exclusions.
+              Example row format: | S1 | R1, R2 | S1.P1: ordinary input; S1.P2: boundary input | none |
+              Replace each description with a concrete distinction for the exercise. Include each explicitly requested test category.
               Checks solely preserving supplied behavior are separate zero-credit checks, not student-work partitions.
             - `## Decision Ledger`: table `| Decision | Provenance | Why necessary | Observable |` for consequential choices only. Provenance is exactly `EXPLICIT_BRIEF`,
               `NECESSARY_OPERATIONAL_CHOICE`, `INPUT_DOMAIN_ASSUMPTION`, or `PEDAGOGICAL_OBJECTIVE`. Labels do not authorize scope expansion. Surface assumptions callers need.
@@ -246,6 +255,8 @@ public class AgentSystemPrompt {
             EXECUTABLE BUILD
             Produce a coherent solution, student starter, tests, and `test-plan.json` against the frozen specification. Choose the working order that resolves the exercise's
             main uncertainty efficiently. The solution demonstrates the intended learning mechanism; the starter preserves given behavior and omits precisely the assigned work.
+            For each requested case, verify that the actual arguments and assertion exercise that case. Do not rely on a descriptive test name.
+            For one method with a fixed API, prefer one compact behavior test class with direct calls and individual assertions.
             Put each concise student TODO at its owner's change location. Keep grader instructions in the test plan. A new unfinished body may throw.
             A modification task retains its existing implementation. Shared public Javadoc states the target contract in both repositories. Omit student-created declarations without replacing their types with Object or changing the approved API.
 
@@ -288,6 +299,8 @@ public class AgentSystemPrompt {
     private static final String STAGE_4_STATEMENT_INSTRUCTIONS = """
             FINAL STATEMENT: REWRITE the specification into student-facing form without adding graded behaviour. Use one `[task]` per seam and only its accepted visible
             bare test names; never bind or reveal AFTER_DUE_DATE names. Present the API once. The handoff states whether this exercise requires a diagram.
+            For a goal to explain or justify, add a short question about the specific decision to the relevant task. Keep that reflection separate from
+            automatically graded code. A worked answer alone does not ask the learner to reason.
             """ + DIAGRAM_REQUIREMENT_RULE + "\n"
             + """
                     Validate every diagram arrow against actual Java declarations and collaboration. Preserve every boundary, example, and seam responsibility exactly; never repeat headings.

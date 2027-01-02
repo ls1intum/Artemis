@@ -60,9 +60,9 @@ final class DraftVerifier {
     VerificationResult verify(GradedDraft draft) {
         boolean solutionPassed = false;
         try {
-            build(draft, SOLUTION_PREFIX);
+            build(draft, Target.SOLUTION);
             solutionPassed = true;
-            List<TestFailureEvidence> failures = build(draft, "template/");
+            List<TestFailureEvidence> failures = build(draft, Target.STARTER);
             return new VerificationResult(true, true, true, draft.tests().size(), List.of(), failures);
         }
         catch (IllegalArgumentException rejection) {
@@ -73,8 +73,17 @@ final class DraftVerifier {
         }
     }
 
-    private List<TestFailureEvidence> build(GradedDraft draft, String role) throws IOException {
-        boolean solution = role.equals(SOLUTION_PREFIX);
+    private enum Target {
+        SOLUTION, STARTER, REVIEW
+    }
+
+    /** A review can pass some cases and fail others. Only assertion failures count as counterexamples. */
+    List<TestFailureEvidence> review(GradedDraft draft) throws IOException {
+        return build(draft, Target.REVIEW);
+    }
+
+    private List<TestFailureEvidence> build(GradedDraft draft, Target target) throws IOException {
+        String role = target == Target.STARTER ? "template/" : SOLUTION_PREFIX;
         requireActive();
         // resetSession kills children and independently clears every writable mount. Do this even before the first build of a resubmitted draft.
         sandbox.resetSession(session);
@@ -91,13 +100,34 @@ final class DraftVerifier {
             throw new SandboxUnavailableException("The build timed out");
         }
         requireActive();
-        if (result.exitCode() != (solution || buildTool == GenerationBuildTool.DUNE ? 0 : 1)) {
-            String expected = solution ? "The solution must compile and pass all tests." : "The starter must compile, collect the same tests and fail every test.";
-            throw new IllegalArgumentException(expected + " Build output: " + diagnostic(result.combinedOutput()));
+        return collect(draft, target, result.exitCode(), result.combinedOutput());
+    }
+
+    private List<TestFailureEvidence> collect(GradedDraft draft, Target target, int exit, String output) throws IOException {
+        int failureExit = buildTool == GenerationBuildTool.DUNE ? 0 : 1;
+        if (target == Target.REVIEW && exit != 0 && exit != failureExit) {
+            throw new IllegalArgumentException("The independent build failed.");
+        }
+        // The C harness writes mismatches only to JUnit XML and exits with 1. Compiler errors use a different exit code.
+        boolean failedCExample = target == Target.SOLUTION && buildTool == GenerationBuildTool.GCC && exit == failureExit;
+        if (target != Target.REVIEW && !failedCExample && exit != (target == Target.SOLUTION ? 0 : failureExit)) {
+            String expected = target == Target.SOLUTION ? "The solution must compile and pass all tests." : "The starter must compile, collect the same tests and fail every test.";
+            throw new IllegalArgumentException(expected + " Build output: " + diagnostic(output));
         }
         try (var tar = sandbox.copyOut(session, "/workspace/test-reports/results.xml")) {
             String report = WorkspaceArchive.readTar(tar, "").get("results.xml");
-            return checkReport(report, draft.tests(), solution, buildTool);
+            if (target != Target.REVIEW) {
+                var failures = checkReport(report, draft.tests(), target == Target.SOLUTION, buildTool);
+                if (failedCExample) {
+                    throw new IllegalArgumentException("Solution exit code disagrees with the passing test report.");
+                }
+                return failures;
+            }
+            var failures = readReport(report, draft.tests(), buildTool, false);
+            if (exit != (failures.isEmpty() ? 0 : failureExit)) {
+                throw new IllegalArgumentException("Review exit code disagrees with the test report.");
+            }
+            return failures;
         }
     }
 
@@ -118,6 +148,18 @@ final class DraftVerifier {
     }
 
     static List<TestFailureEvidence> checkReport(String report, Set<String> expected, boolean solution, GenerationBuildTool buildTool) throws IOException {
+        var failed = readReport(report, expected, buildTool, !solution);
+        if (solution && !failed.isEmpty()) {
+            var first = failed.getFirst();
+            throw new IllegalArgumentException("Solution failed " + first.testName() + ": " + first.message());
+        }
+        if (!solution && failed.size() != expected.size()) {
+            throw new IllegalArgumentException("Starter already passes at least one test.");
+        }
+        return failed;
+    }
+
+    private static List<TestFailureEvidence> readReport(String report, Set<String> expected, GenerationBuildTool buildTool, boolean starter) throws IOException {
         // LocalCI omits skipped cases and treats setup errors as failures. Neither is evidence of a test distinguishing the starter.
         if (report == null || report.isBlank() || report.contains("<skipped") || report.contains("<error")) {
             throw new IllegalArgumentException("Expected a complete JUnit report without skips or collection/setup errors.");
@@ -125,11 +167,8 @@ final class DraftVerifier {
         List<TestCaseResult> passed = new ArrayList<>();
         List<TestCaseResult> failed = new ArrayList<>();
         JUnitXmlParser.processTestResultFile(report, 500, failed::add, passed::add);
-        List<TestCaseResult> graded = solution ? passed : failed;
-        List<TestCaseResult> unexpected = solution ? failed : passed;
-        if (!unexpected.isEmpty()) {
-            throw new IllegalArgumentException((solution ? "Solution failed " : "Starter already passes ") + unexpected.getFirst().name());
-        }
+        var graded = new ArrayList<>(passed);
+        graded.addAll(failed);
         String testClass = switch (buildTool) {
             case GCC -> "CProgram";
             case DUNE -> "Exercise";
@@ -141,22 +180,23 @@ final class DraftVerifier {
         }
         // A missing parameter, broken import or unexpected exception in every case would otherwise look like a useful starter.
         for (var test : failed) {
-            String message = test.testMessages().getFirst();
-            if (!expectedFailure(buildTool, message)) {
-                throw new IllegalArgumentException("Unexpected starter failure in " + test.name() + ". Got: " + diagnostic(message));
+            String message = test.testMessages().isEmpty() ? "" : test.testMessages().getFirst();
+            if (!expectedFailure(buildTool, message, starter)) {
+                throw new IllegalArgumentException("Unexpected test failure in " + test.name() + ". Got: " + diagnostic(message));
             }
         }
         return failed.stream().map(test -> new TestFailureEvidence(test.name(), diagnostic(String.join("\n", test.testMessages())))).toList();
     }
 
-    private static boolean expectedFailure(GenerationBuildTool tool, String message) {
+    private static boolean expectedFailure(GenerationBuildTool tool, String message, boolean starter) {
         if (tool == GenerationBuildTool.DUNE) {
-            return message.equals("Not implemented") || message.equals("Output mismatch");
+            return (starter && message.equals("Not implemented")) || message.equals("Output mismatch");
         }
         if (tool == GenerationBuildTool.GCC) {
             return message.startsWith("Output mismatch");
         }
-        return message.startsWith("NotImplementedError") || message.startsWith("AssertionError") || message.startsWith("assert ") || message.startsWith("Failed: DID NOT RAISE");
+        return (starter && message.startsWith("NotImplementedError")) || message.startsWith("AssertionError") || message.startsWith("assert ")
+                || message.startsWith("Failed: DID NOT RAISE");
     }
 
     private void requireActive() {

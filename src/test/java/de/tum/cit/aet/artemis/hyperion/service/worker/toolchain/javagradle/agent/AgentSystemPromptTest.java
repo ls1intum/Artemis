@@ -37,6 +37,13 @@ class AgentSystemPromptTest {
     }
 
     @Test
+    void singleOperationKeepsTestDesignSeparateFromLearnerWork() {
+        assertThat(prompts.buildStage(input(false), GenerationStage.SPEC)).contains("one seam", "S1.P1:", "S1.P2:", "instructor grading tests", "static method exactly");
+        assertThat(prompts.buildStage(input(false), GenerationStage.TESTS)).contains("actual arguments");
+        assertThat(prompts.buildStage(input(false), GenerationStage.STATEMENT)).contains("explain or justify");
+    }
+
+    @Test
     void specificationDeclaresTheCompletedApiRatherThanAnIntermediateStarter() {
         assertThat(prompts.buildStage(input(false), GenerationStage.SPEC)).contains("completed solution", "enum constants");
     }

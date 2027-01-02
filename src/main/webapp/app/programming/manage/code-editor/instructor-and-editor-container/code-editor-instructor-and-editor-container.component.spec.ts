@@ -1594,7 +1594,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
     });
 
     // The specs run with an empty template, so these stand in for what the rendered tumaet-ui-dialog emits.
-    const confirmAdaptDialog = (instructions?: string) => (comp as any).onAdaptDialogConfirmed({ instructions });
+    const confirmAdaptDialog = (instructions?: string) => (comp as any).onAdaptDialogConfirmed({ scope: 'EXERCISE', instructions });
     const dismissAdaptDialog = () => {
         comp.adaptDialogVisible.set(false);
         (comp as any).onAdaptDialogHidden();
@@ -2041,7 +2041,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         (comp as any).onHyperionGenerationCompleted({ jobId: 'job-1', mode: 'ADAPT', liveExerciseChanged: true });
 
         expect(reloadEditor).not.toHaveBeenCalled();
-        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: 'Improve the exercise', selectedFeedbackThreadIds: undefined });
+        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: 'Improve the exercise', selectedFeedbackThreadIds: undefined }, 'EXERCISE');
         expect((comp as any).generationRefreshPending()).toBe(false);
         expect((comp as any).generationRefreshFailed()).toBe(true);
     });
@@ -2234,17 +2234,17 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         comp['openAdaptDialog']();
         const pending = new Subject<{ jobId: string }>();
         generationService.generate.mockReturnValueOnce(pending);
-        comp['onAdaptDialogConfirmed']({ instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
         expect(comp.adaptDialogVisible()).toBe(true);
         expect(comp['generationStartPending']()).toBe(true);
-        comp['onAdaptDialogConfirmed']({ instructions: 'Duplicate', selectedFeedbackThreadIds: [] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Duplicate', selectedFeedbackThreadIds: [] });
         expect(generationService.generate).toHaveBeenCalledTimes(1);
         pending.error(new Error('Unavailable'));
         expect(comp.adaptDialogVisible()).toBe(true);
         expect(comp.adaptSubmissionError()).toBe('artemisApp.review.adaptExercise.startFailed');
         expect(selectedIds()).toEqual([7]);
-        comp['onAdaptDialogConfirmed']({ instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
-        expect(generationService.generate).toHaveBeenLastCalledWith(42, { mode: 'ADAPT', prompt: 'Clarify examples', selectedFeedbackThreadIds: [7] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Clarify examples', selectedFeedbackThreadIds: [7] });
+        expect(generationService.generate).toHaveBeenLastCalledWith(42, { mode: 'ADAPT', prompt: 'Clarify examples', selectedFeedbackThreadIds: [7] }, 'EXERCISE');
         expect(comp.adaptDialogVisible()).toBe(false);
         expect(comp.adaptSubmissionError()).toBeUndefined();
     });
@@ -2273,13 +2273,18 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect(generationService.generate).not.toHaveBeenCalled();
     });
 
-    it.each(['generationCapacityUnavailable', 'exerciseGenerationRunning'])('explains %s while retaining the feedback for retry', (errorKey) => {
+    it.each([
+        ['generationCapacityUnavailable', 'generationCapacityUnavailable'],
+        ['exerciseGenerationCapacityExceeded', 'generationCapacityUnavailable'],
+        ['exerciseGenerationRunning', 'exerciseGenerationRunning'],
+        ['generationTokenBudgetExceeded', 'generationTokenBudgetExceeded'],
+    ])('explains %s while retaining the feedback for retry', (errorKey, message) => {
         generationService.generate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { errorKey } })));
         reviewCommentService.threads.set([userThread(7)]);
         comp['openAdaptDialog']();
-        comp['onAdaptDialogConfirmed']({ instructions: 'Keep my request', selectedFeedbackThreadIds: [7] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', instructions: 'Keep my request', selectedFeedbackThreadIds: [7] });
         expect(comp.adaptDialogVisible()).toBe(true);
-        expect(comp.adaptSubmissionError()).toBe('error.' + errorKey);
+        expect(comp.adaptSubmissionError()).toBe('error.' + message);
         expect(selectedIds()).toEqual([7]);
     });
 
@@ -2289,8 +2294,8 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         comp['openAdaptDialog']();
         expect(comp.adaptDialogFindings().map((finding) => finding.threadId)).toEqual([7, 8]);
         expect(comp.adaptDialogSelectedIds()).toEqual([]);
-        comp['onAdaptDialogConfirmed']({ selectedFeedbackThreadIds: [8] });
-        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: undefined, selectedFeedbackThreadIds: [8] });
+        comp['onAdaptDialogConfirmed']({ scope: 'EXERCISE', selectedFeedbackThreadIds: [8] });
+        expect(generationService.generate).toHaveBeenCalledWith(42, { mode: 'ADAPT', prompt: undefined, selectedFeedbackThreadIds: [8] }, 'EXERCISE');
     });
 
     it('includes instructor feedback but excludes resolved and outdated threads from adaptation', () => {
@@ -2307,22 +2312,30 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
 
         confirmAdaptDialog('also rename the method');
 
-        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(42, {
-            mode: 'ADAPT',
-            prompt: 'also rename the method',
-            selectedFeedbackThreadIds: [7, 11],
-        });
+        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(
+            42,
+            {
+                mode: 'ADAPT',
+                prompt: 'also rename the method',
+                selectedFeedbackThreadIds: [7, 11],
+            },
+            'EXERCISE',
+        );
     });
 
     it('openAdaptDialog with no selected threads dispatches an ADAPT run with undefined ids', () => {
         (comp as any).openAdaptDialog();
         confirmAdaptDialog('also rename the method');
 
-        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(42, {
-            mode: 'ADAPT',
-            prompt: 'also rename the method',
-            selectedFeedbackThreadIds: undefined,
-        });
+        expect(generationService.generate).toHaveBeenCalledExactlyOnceWith(
+            42,
+            {
+                mode: 'ADAPT',
+                prompt: 'also rename the method',
+                selectedFeedbackThreadIds: undefined,
+            },
+            'EXERCISE',
+        );
         expect(attachToJob).toHaveBeenCalledExactlyOnceWith('job-adapt-1', 'ADAPT');
         expect(TestBed.inject(HyperionJobRegistryService).track).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-adapt-1', exerciseId: 42, mode: 'ADAPT' }));
     });
